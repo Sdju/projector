@@ -1,5 +1,5 @@
 import { handleHubRelay } from "../modules/hub/index.ts";
-import { isLocalRequest, withRequestOrigin } from "../modules/access/index.ts";
+import { isHubRequest, isLocalRequest, withRequestOrigin } from "../modules/access/index.ts";
 import { registerBuiltinProviderDrivers } from "./providers.ts";
 import { routes as hubRoutes } from "../routes/api/hub.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -178,7 +178,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     if (!localOrigin(context)) return true;
     if (handleHubRelay(req, res, url.pathname)) return true;
     const handled = await withRequestOrigin(
-      isLocalRequest(req),
+      isHubRequest(req) ? "hub" : isLocalRequest(req) ? "local" : "lan",
       async () => (await dispatch(context)) || (await handlePluginRoute(context)),
     );
     if (handled) return true;

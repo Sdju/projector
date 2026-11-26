@@ -28,6 +28,7 @@ import {
   readChatgptRegistration,
   saveChatgptCredential,
   setChatgptBackgroundAllowed,
+  setChatgptPersonalAccess,
   useChatgptVault,
 } from "../modules/provider-chatgpt/index.ts";
 import { failureFromError } from "../modules/agent/index.ts";
@@ -355,7 +356,7 @@ describe("ChatGPT tokens", () => {
     await saveChatgptCredential("p1", credential());
     await expect(chatgptAccessToken("p1", true)).rejects.toMatchObject({ status: 409 });
     await expect(
-      withRequestOrigin(false, () => setChatgptBackgroundAllowed("p1", true)),
+      withRequestOrigin("lan", () => setChatgptBackgroundAllowed("p1", true)),
     ).rejects.toMatchObject({ status: 403 });
     await setChatgptBackgroundAllowed("p1", true);
     expect((await loadPublicProviders()).providers[0]?.backgroundAllowed).toBe(true);
@@ -394,24 +395,54 @@ describe("ChatGPT tokens", () => {
     expect(await readChatgptCredential("p1")).toMatchObject({ subject: "original" });
   });
 
-  test("remote origins and shared server modes cannot load a ChatGPT token", async () => {
+  test("LAN and the active Hub require separate revocable personal access confirmations", async () => {
     fakeKeyring();
     await saveChatgptCredential("p1", credential());
-    await expect(withRequestOrigin(false, () => chatgptAccessToken("p1"))).rejects.toMatchObject({
+    await expect(withRequestOrigin("lan", () => chatgptAccessToken("p1"))).rejects.toMatchObject({
       status: 403,
     });
     writeNetworkMode("lan");
     await expect(chatgptAccessToken("p1")).rejects.toMatchObject({ status: 403 });
     writeNetworkMode("local");
     await expect(chatgptAccessToken("p1")).resolves.toBe("access-1");
-    const url = "https://hub.example.invalid";
-    await writeFile(
-      join(dataDir(), "hub.json"),
-      JSON.stringify({
-        activeUrl: url,
-        connections: [{ url, deviceId: "fixture", token: "fake" }],
-      }),
+    const hub = { url: "https://hub.example.invalid", deviceId: "fixture" };
+    const second = { url: "https://other-hub.example.invalid", deviceId: "fixture" };
+    const selectHub = (activeUrl) =>
+      writeFile(
+        join(dataDir(), "hub.json"),
+        JSON.stringify({
+          activeUrl,
+          connections: [hub, second].map((item) => ({ ...item, token: "fake" })),
+        }),
+      );
+    await selectHub(hub.url);
+    writeNetworkMode("lan");
+    await expect(chatgptAccessToken("p1")).rejects.toMatchObject({ status: 403 });
+    await setChatgptPersonalAccess("lan", true);
+    await expect(chatgptAccessToken("p1")).rejects.toMatchObject({ status: 403 });
+    await expect(setChatgptPersonalAccess("hub", true, second)).rejects.toMatchObject({
+      status: 409,
+    });
+    await setChatgptPersonalAccess("hub", true, hub);
+    for (const origin of ["local", "lan", "hub"])
+      await expect(withRequestOrigin(origin, () => chatgptAccessToken("p1"))).resolves.toBe(
+        "access-1",
+      );
+    await expect(
+      withRequestOrigin("unknown", () => chatgptAccessToken("p1")),
+    ).rejects.toMatchObject({
+      status: 403,
+    });
+    await selectHub(second.url);
+    await expect(chatgptAccessToken("p1")).rejects.toMatchObject({ status: 403 });
+    await selectHub(null);
+    await expect(withRequestOrigin("hub", () => chatgptAccessToken("p1"))).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(withRequestOrigin("lan", () => chatgptAccessToken("p1"))).resolves.toBe(
+      "access-1",
     );
+    await setChatgptPersonalAccess("lan", false);
     await expect(chatgptAccessToken("p1")).rejects.toMatchObject({ status: 403 });
   });
 

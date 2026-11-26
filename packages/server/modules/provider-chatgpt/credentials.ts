@@ -1,14 +1,14 @@
+import { getRequestOrigin } from "../access/index.ts";
 import {
   CHATGPT_RESOURCE,
   CHATGPT_REVOKE_URL,
   CHATGPT_TOKEN_SHARING_SCOPE,
   CHATGPT_TOKEN_URL,
 } from "./constants.ts";
-import { isLocalOperation } from "../access/index.ts";
 import { HttpError } from "../http/index.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { vault as systemVault } from "../secrets/index.ts";
-import { assertChatgptLocalUse } from "./access.ts";
+import { assertChatgptUse } from "./access.ts";
 import { withCredentialLock } from "./credential-lock.ts";
 
 let chatgptVault = systemVault;
@@ -127,7 +127,7 @@ export async function chatgptConnection(providerId: string): Promise<{
   try {
     const value = await readRecord(providerId);
     const credential = credentialOf(value);
-    const email = isLocalOperation() ? registrationOf(value)?.email : undefined;
+    const email = getRequestOrigin() === "local" ? registrationOf(value)?.email : undefined;
     return {
       hasApiKey: credential?.scopes.includes(CHATGPT_TOKEN_SHARING_SCOPE) === true,
       ...(email ? { account: email } : {}),
@@ -142,7 +142,8 @@ export async function setChatgptBackgroundAllowed(
   providerId: string,
   allowed: boolean,
 ): Promise<void> {
-  assertChatgptLocalUse();
+  if (getRequestOrigin() !== "local")
+    throw new HttpError(403, "Согласие на фоновые запросы доступно только с локальной машины");
   await withCredentialLock(async () => {
     const credential = await readChatgptCredential(providerId);
     if (!credential?.scopes.includes(CHATGPT_TOKEN_SHARING_SCOPE))
@@ -152,7 +153,7 @@ export async function setChatgptBackgroundAllowed(
 }
 
 export async function assertChatgptBackgroundAllowed(providerId: string): Promise<void> {
-  assertChatgptLocalUse();
+  assertChatgptUse();
   assertBackground(await readChatgptCredential(providerId));
 }
 
@@ -261,13 +262,17 @@ export async function forgetChatgptCredential(providerId: string): Promise<boole
  * tabs share one refresh, so a rotated refresh token is never spent twice.
  */
 export async function chatgptAccessToken(providerId: string, background = false): Promise<string> {
-  assertChatgptLocalUse();
-  if (background) return withCredentialLock(() => once(providerId, true));
+  assertChatgptUse();
+  if (background)
+    return withCredentialLock(() => {
+      assertChatgptUse();
+      return once(providerId, true);
+    });
   const running = refreshes.get(providerId);
   if (running) return running;
   let task: Promise<string>;
   task = withCredentialLock(() => {
-    assertChatgptLocalUse();
+    assertChatgptUse();
     return once(providerId);
   }).finally(() => {
     if (refreshes.get(providerId) === task) refreshes.delete(providerId);

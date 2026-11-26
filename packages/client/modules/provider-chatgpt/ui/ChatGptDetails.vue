@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { CHATGPT_BASE_URL, CHATGPT_USAGE_URL } from "@ai-projector/core/modules/providers/index.ts";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
@@ -12,10 +12,13 @@ import type { OpenAIProviderPublic } from "../../provider/index.ts";
 import { useProviders } from "../../provider/index.ts";
 import {
   cancelChatgptLogin,
+  loadChatgptPersonalAccess,
   logoutChatgpt,
   pollChatgptLogin,
   setChatgptBackgroundAllowed,
+  setChatgptPersonalAccess,
   startChatgptLogin,
+  type ChatgptPersonalAccess,
 } from "../api.ts";
 
 const props = defineProps<{ provider: OpenAIProviderPublic }>();
@@ -34,6 +37,45 @@ interface LoginAttempt {
 const attempt = shallowRef<LoginAttempt>();
 const waiting = computed(() => !!attempt.value);
 const settingBackground = ref(false);
+const personalAccess = shallowRef<ChatgptPersonalAccess | null>(null);
+const accessBusy = ref(false);
+const accessError = ref("");
+const accessLoad = new AbortController();
+
+async function refreshAccess(): Promise<void> {
+  try {
+    personalAccess.value = await loadChatgptPersonalAccess(accessLoad.signal);
+    accessError.value = "";
+  } catch (cause) {
+    if (!accessLoad.signal.aborted)
+      accessError.value =
+        cause instanceof Error ? cause.message : "Не удалось загрузить личный доступ";
+  }
+}
+
+async function changePersonalAccess(
+  input: HTMLInputElement,
+  channel: "lan" | "hub",
+): Promise<void> {
+  const state = personalAccess.value;
+  if (!state || accessBusy.value || (channel === "hub" && !state.activeHub)) return;
+  const allowed = input.checked;
+  input.checked = state[channel];
+  accessBusy.value = true;
+  accessError.value = "";
+  try {
+    personalAccess.value = await setChatgptPersonalAccess(channel, allowed, state.activeHub);
+  } catch (cause) {
+    await refreshAccess();
+    accessError.value =
+      cause instanceof Error ? cause.message : "Не удалось сохранить личный доступ";
+  } finally {
+    accessBusy.value = false;
+  }
+}
+
+onMounted(refreshAccess);
+onBeforeUnmount(() => accessLoad.abort());
 
 async function changeBackground(allowed: boolean): Promise<void> {
   if (settingBackground.value || busy.value || !props.provider.hasApiKey) return;
@@ -169,6 +211,20 @@ const commands = useCommandScope("provider-chatgpt", () => ({
   provider: props.provider.id,
 }));
 commands.scope.registerCommand({
+  id: "ide.providers.chatgpt.personalAccess.set",
+  title: "Подтвердить личный доступ к подписке ChatGPT",
+  description:
+    "Меняет подтверждение, что подключение по LAN или через активный Hub использует только владелец подписки.",
+  palette: false,
+  enabled: () => !!personalAccess.value && !accessBusy.value,
+  run: (event) => {
+    if (!(event instanceof Event && event.isTrusted && event.target instanceof HTMLInputElement))
+      throw new Error("Измените подтверждение флажком в настройках провайдера");
+    const channel = event.target.name;
+    if (channel === "lan" || channel === "hub") return changePersonalAccess(event.target, channel);
+  },
+});
+commands.scope.registerCommand({
   id: "ide.providers.chatgpt.background.set",
   title: "Разрешить фоновые запросы по плану ChatGPT",
   description:
@@ -265,8 +321,38 @@ commands.scope.registerCommand({
         истории.
       </span>
     </label>
+    <UiStack v-if="personalAccess" :gap="2">
+      <strong>Личный доступ к подписке</strong>
+      <UiHint>
+        Включайте только для подключений, доступных вам одному. Устанавливая флажок, вы обязуетесь
+        не предоставлять другим пользователям доступ к своей подписке. Нарушение условий может
+        привести к блокировке со стороны провайдера.
+      </UiHint>
+      <label class="background-choice">
+        <UiControl
+          name="lan"
+          type="checkbox"
+          :model-value="personalAccess.lan"
+          :disabled="accessBusy"
+          @change="commands.run('ide.providers.chatgpt.personalAccess.set', $event)"
+        />
+        <span>Использую доступ по LAN только я</span>
+      </label>
+      <label v-if="personalAccess.activeHub" class="background-choice">
+        <UiControl
+          name="hub"
+          type="checkbox"
+          :model-value="personalAccess.hub"
+          :disabled="accessBusy"
+          @change="commands.run('ide.providers.chatgpt.personalAccess.set', $event)"
+        />
+        <span>Использую Hub {{ personalAccess.activeHub.url }} только я</span>
+      </label>
+    </UiStack>
+    <UiMessage v-if="accessError" tone="danger" size="xs" flush role="alert">{{
+      accessError
+    }}</UiMessage>
     <UiHint>
-      Используйте подписку на личном компьютере в локальном режиме Projector без активного Hub.
       <a :href="CHATGPT_USAGE_URL" target="_blank" rel="noopener noreferrer"
         >Управлять расходом в ChatGPT</a
       >

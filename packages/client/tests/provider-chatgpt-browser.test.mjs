@@ -34,6 +34,15 @@ window.fetch = async (path, options) => {
     fixture.cancelled = JSON.parse(options.body).id;
     return Response.json({ ok: true });
   }
+  if (path === '/api/providers/chatgpt/personal-access') {
+    const access = (fixture.access ??= { lan: false, hub: false, activeHub: { url: 'https://hub.example.invalid', deviceId: 'desk' } });
+    if (options.method === 'PUT') {
+      const change = JSON.parse(options.body);
+      fixture.accessChange = change;
+      access[change.channel] = change.allowed;
+    }
+    return Response.json(access);
+  }
   if (path === '/api/providers/chatgpt/background') {
     fixture.background = JSON.parse(options.body);
     return Response.json({ ok: true });
@@ -82,14 +91,30 @@ test.skipIf(!chromium)(
     expect(await browser.evaluate("document.querySelector('#app a').href")).toBe(
       "https://chatgpt.com/settings/usage",
     );
-    const checkbox = "document.querySelector('#app input[type=checkbox]')";
+    expect(await browser.evaluate("document.querySelector('#app').innerText")).toContain(
+      "может привести к блокировке",
+    );
+    await browser.click('#app input[name="hub"]');
+    await expect
+      .poll(() => browser.evaluate("fixture.accessChange"))
+      .toEqual({
+        channel: "hub",
+        allowed: true,
+        hubUrl: "https://hub.example.invalid",
+        hubDeviceId: "desk",
+      });
+    await expect
+      .poll(() => browser.evaluate("document.querySelector('input[name=hub]').checked"))
+      .toBe(true);
+    expect(await browser.evaluate("document.querySelector('input[name=lan]').checked")).toBe(false);
+    const checkbox = "document.querySelector('#app input[type=checkbox]:not([name])')";
     expect(await browser.evaluate(`${checkbox}.checked`)).toBe(false);
-    await browser.click("#app input[type=checkbox]");
+    await browser.click("#app input[type=checkbox]:not([name])");
     await expect
       .poll(() => browser.evaluate("fixture.background"))
       .toEqual({ providerId: "fixture", allowed: true });
     await expect.poll(() => browser.evaluate(`!${checkbox}.disabled`)).toBe(true);
-    await browser.click("#app input[type=checkbox]");
+    await browser.click("#app input[type=checkbox]:not([name])");
     await expect.poll(() => browser.evaluate("fixture.background?.allowed")).toBe(false);
     await expect.poll(() => browser.evaluate(`!${checkbox}.disabled`)).toBe(true);
     expect(await browser.evaluate("document.querySelector('#controls a').href")).toBe(

@@ -3,7 +3,7 @@ import {
   CHATGPT_DEFAULT_MODEL,
 } from "@ai-projector/core/modules/providers/index.ts";
 import { chatgptAccessToken, hasChatgptCredential } from "./credentials.ts";
-import { assertChatgptLocalUse } from "./access.ts";
+import { assertChatgptUse } from "./access.ts";
 
 const LIST_TIMEOUT_MS = 15_000;
 /** The plan's default input window; gpt-6.1 and newer get the larger one, Astra stays small. */
@@ -16,7 +16,7 @@ const NON_CHAT =
 export const isChatgptModelId = (id: string): boolean => Boolean(id) && !NON_CHAT.test(id);
 
 export async function listChatgptModels(providerId: string): Promise<string[] | undefined> {
-  assertChatgptLocalUse();
+  assertChatgptUse();
   if (!(await hasChatgptCredential(providerId))) return;
   return fetchChatgptModels(await chatgptAccessToken(providerId));
 }

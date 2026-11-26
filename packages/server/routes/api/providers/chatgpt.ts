@@ -1,6 +1,10 @@
 import { isLocalRequest } from "../../../modules/access/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
-import { setChatgptBackgroundAllowed } from "../../../modules/provider-chatgpt/index.ts";
+import {
+  chatgptPersonalAccess,
+  setChatgptBackgroundAllowed,
+  setChatgptPersonalAccess,
+} from "../../../modules/provider-chatgpt/index.ts";
 import { sanitizeProviderId } from "../../../modules/providers/index.ts";
 import {
   beginChatgptLogin,
@@ -16,6 +20,27 @@ import {
 } from "../../../modules/transport/index.ts";
 
 export const routes: RouteDefinition[] = [
+  {
+    method: "GET",
+    path: "/api/providers/chatgpt/personal-access",
+    handler: ({ req, res }) => {
+      res.setHeader("Cache-Control", "no-store");
+      json(res, 200, isLocalRequest(req) ? chatgptPersonalAccess() : null);
+    },
+  },
+  {
+    method: "PUT",
+    path: "/api/providers/chatgpt/personal-access",
+    handler: async ({ req, res }) => {
+      if (!isLocalRequest(req))
+        throw new HttpError(403, "Подтвердить личный доступ можно только с локальной машины");
+      const { channel, allowed, hubUrl, hubDeviceId } = await readBody(req);
+      if ((channel !== "lan" && channel !== "hub") || typeof allowed !== "boolean")
+        throw new HttpError(400, "Укажите подключение и подтвердите личный доступ");
+      const hub = { url: asString(hubUrl), deviceId: asString(hubDeviceId) };
+      json(res, 200, await setChatgptPersonalAccess(channel, allowed, hub));
+    },
+  },
   {
     method: "PUT",
     path: "/api/providers/chatgpt/background",

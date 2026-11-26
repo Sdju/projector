@@ -9,7 +9,7 @@ import {
 } from "../providers/index.ts";
 import {
   assertChatgptKeyring,
-  assertChatgptLocalUse,
+  assertChatgptUse,
   CHATGPT_CALLBACK_FALLBACK_PORT,
   CHATGPT_CALLBACK_PATH,
   CHATGPT_CALLBACK_PORT,
@@ -101,7 +101,7 @@ function finish(session: LoginSession, error?: string) {
 
 async function handleCallback(session: LoginSession, code: string, clientID: string) {
   const signal = session.abort.signal;
-  assertChatgptLocalUse();
+  assertChatgptUse();
   const { credential, idToken } = await exchange(
     code,
     clientID,
@@ -116,7 +116,7 @@ async function handleCallback(session: LoginSession, code: string, clientID: str
     session.requireExisting,
     signal,
     () => {
-      assertChatgptLocalUse();
+      assertChatgptUse();
       session.committing = true;
     },
   );
@@ -124,7 +124,7 @@ async function handleCallback(session: LoginSession, code: string, clientID: str
 
 /** Starts a browser sign-in. The caller opens `url`; the callback lands on this process. */
 export async function beginChatgptLogin(providerId: string): Promise<ChatgptLoginStart> {
-  assertChatgptLocalUse();
+  assertChatgptUse();
   const id = providerId.trim();
   if (sanitizeProviderId(id) !== id) throw new HttpError(400, "Некорректный id провайдера");
   await assertChatgptKeyring();

@@ -8,7 +8,7 @@ import { createSideTools, SIDE_LIMITS, sideAbort, sideSystem } from "./projector
 import { projectorSystem } from "./projector-system.ts";
 import { featureEnabled } from "../../agent-features/index.ts";
 import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
-import { isLocalOperation } from "../../access/index.ts";
+import { getRequestOrigin } from "../../access/index.ts";
 import {
   assertProviderBackgroundAllowed,
   chatProviderOptions,
@@ -52,7 +52,7 @@ async function run(options: AgentRunOptions): Promise<void> {
     {
       runner: RUNNER,
       cwd: options.cwd || process.cwd(),
-      env: { ...process.env, PROJECTOR_REMOTE_OPERATION: isLocalOperation() ? "0" : "1" },
+      env: { ...process.env, PROJECTOR_REQUEST_ORIGIN: getRequestOrigin() },
     },
     options.messageId,
   );

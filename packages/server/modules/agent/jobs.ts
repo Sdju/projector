@@ -5,7 +5,7 @@ import type { AgentBackendId, AgentPermissionMode } from "./backend.ts";
 import type { AgentSelection } from "./controls.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
-import { isLocalOperation, withRequestOrigin } from "../access/index.ts";
+import { getRequestOrigin, withRequestOrigin } from "../access/index.ts";
 import { dropPending, isFinished, live, persist, record, type Live } from "./jobs-live.ts";
 import {
   JOB_RETAIN_MS,
@@ -74,7 +74,7 @@ export async function startJob(input: StartJobInput): Promise<AgentJob> {
     ...(input.selection ? { selection: input.selection } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     unattended: input.unattended === true,
-    localOrigin: isLocalOperation(),
+    requestOrigin: getRequestOrigin(),
     status: "queued",
     rev: 1,
     createdAt: Date.now(),
@@ -111,7 +111,9 @@ async function collect(): Promise<void> {
     // Registered before anything else is awaited: a second recovery must find it taken.
     const entry = open(job, []);
     entry.journal = await loadJournal(id);
-    void withRequestOrigin(job.localOrigin === true, () => drive(entry, !!job.runId));
+    void withRequestOrigin(job.requestOrigin ?? (job.localOrigin ? "local" : "unknown"), () =>
+      drive(entry, !!job.runId),
+    );
   }
 }
 
@@ -120,7 +122,7 @@ export interface JobSummary extends Omit<AgentJob, "result" | "history"> {
 }
 
 const summarize = (job: AgentJob): JobSummary => {
-  const { result, history: _history, ...rest } = job;
+  const { result, ...rest } = publicJob(job);
   return { ...rest, resultPreview: answerPreview(result, 300) };
 };
 
@@ -132,7 +134,7 @@ export async function listJobs(projectId?: string): Promise<JobSummary[]> {
   return jobs
     .filter((job): job is AgentJob => !!job && (!projectId || job.projectId === projectId))
     .sort((a, b) => b.createdAt - a.createdAt)
-    .map((job) => summarize(structuredClone(job)));
+    .map(summarize);
 }
 
 export async function readJob(

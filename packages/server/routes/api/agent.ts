@@ -5,7 +5,7 @@ import {
   setAgentMode,
 } from "../../modules/preferences/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
-import { isLocalOperation } from "../../modules/access/index.ts";
+import { getRequestOrigin } from "../../modules/access/index.ts";
 import {
   agentCommands,
   agentControls,
@@ -374,7 +374,7 @@ export const routes: RouteDefinition[] = [
     const resume = { at: resetAt, auto: true };
     const updated = await setRecentRunResume(chat, {
       ...resume,
-      localOrigin: isLocalOperation(),
+      requestOrigin: getRequestOrigin(),
     });
     json(res, 200, { resume: updated ? resume : null });
   }),

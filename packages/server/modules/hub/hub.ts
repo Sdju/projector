@@ -182,11 +182,12 @@ function readConnections(): { connections: HubConnection[]; config?: HubConnecti
 }
 
 /** Hosted runners also need the current configuration, independently of connector state. */
-export function hasActiveHubConnection(): boolean {
+export function activeHubIdentity(): { url: string; deviceId: string } | undefined {
   try {
-    return Boolean(readConnections().config);
+    const config = readConnections().config;
+    if (config) return { url: config.url, deviceId: config.deviceId };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
   }
 }

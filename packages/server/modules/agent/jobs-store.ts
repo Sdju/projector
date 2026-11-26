@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
+import { isRequestOrigin, type RequestOrigin } from "../access/index.ts";
 import { writeFileAtomic } from "../atomic-files/index.ts";
 import { jobsChanged } from "./change-events.ts";
 import { isAgentHistoryTurn, isAgentRoleSnapshot } from "./run-record.ts";
@@ -80,6 +81,7 @@ export interface AgentJob {
   /** The user explicitly chose no questions: permissions are granted and questions skipped. */
   unattended: boolean;
   /** Trusted origin of the request that created the job, for recovery after a restart. */
+  requestOrigin?: RequestOrigin;
   localOrigin?: boolean;
   status: AgentJobStatus;
   /** Grows with every change, so a long poll can tell something happened. */
@@ -101,6 +103,7 @@ export interface AgentJob {
 export function publicJob(job: AgentJob): AgentJob {
   const copy = structuredClone(job);
   delete copy.history;
+  delete copy.requestOrigin;
   delete copy.localOrigin;
   return copy;
 }
@@ -215,6 +218,7 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
     if (!optionalField(value, key, isCount)) return;
   if (!optionalField(value, "worktreeCleared", isBoolean)) return;
   if (!optionalField(value, "localOrigin", isBoolean)) return;
+  if (!optionalField(value, "requestOrigin", isRequestOrigin)) return;
   return { value: value as unknown as AgentJob };
 }
 

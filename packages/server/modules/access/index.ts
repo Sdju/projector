@@ -10,5 +10,10 @@ export { protectLanSockets } from "./connections.ts";
 export { hasLanPassword, verifyLanPassword, setLanPassword, clearLanPassword } from "./password.ts";
 export { lanUrl, lanUrls } from "./lan-url.ts";
 
-export { markHubSocket } from "./hub.ts";
-export { isLocalOperation, withRequestOrigin } from "./origin.ts";
+export { isHubRequest, markHubSocket } from "./hub.ts";
+export {
+  getRequestOrigin,
+  isRequestOrigin,
+  withRequestOrigin,
+  type RequestOrigin,
+} from "./origin.ts";

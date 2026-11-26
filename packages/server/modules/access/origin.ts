@@ -1,13 +1,20 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-const requestOrigin = new AsyncLocalStorage<boolean>();
+export type RequestOrigin = "local" | "lan" | "hub" | "unknown";
 
-/** Runs an operation with the known locality of the originating request (loopback vs remote/Hub). */
-export function withRequestOrigin<T>(local: boolean, run: () => T): T {
-  return requestOrigin.run(local, run);
+const requestOrigin = new AsyncLocalStorage<RequestOrigin>();
+
+export function isRequestOrigin(value: unknown): value is RequestOrigin {
+  return value === "local" || value === "lan" || value === "hub" || value === "unknown";
 }
 
-/** Whether the current operation originated from the local machine (including hosted child runners). */
-export function isLocalOperation(): boolean {
-  return requestOrigin.getStore() ?? process.env.PROJECTOR_REMOTE_OPERATION !== "1";
+export function withRequestOrigin<T>(origin: RequestOrigin, run: () => T): T {
+  return requestOrigin.run(origin, run);
+}
+
+/** Hosted runners inherit the origin verified by the server. */
+export function getRequestOrigin(): RequestOrigin {
+  const origin = requestOrigin.getStore() ?? process.env.PROJECTOR_REQUEST_ORIGIN;
+  if (origin !== undefined) return isRequestOrigin(origin) ? origin : "unknown";
+  return process.env.PROJECTOR_REMOTE_OPERATION === "1" ? "unknown" : "local";
 }

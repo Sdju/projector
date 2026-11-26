@@ -1,3 +1,4 @@
+import { isRequestOrigin, type RequestOrigin } from "../access/index.ts";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
@@ -34,7 +35,7 @@ export interface RecentRun {
   /** The same failure as data: class, retry advice and the quota reset, when known. */
   failure?: AgentFailure;
   /** Continuation planned by the user: when to send and whether to do it without a page. */
-  resume?: { at: number; auto: boolean; localOrigin?: boolean };
+  resume?: { at: number; auto: boolean; requestOrigin?: RequestOrigin; localOrigin?: boolean };
   /** Where the answer ran: a resume repeats the run in the same folder. */
   cwd?: string;
   /** Model controls of the answer, so a resume keeps the same model and effort. */
@@ -95,7 +96,8 @@ function isRecentRun(value: unknown): value is RecentRun {
         isRecord(item) &&
         isCount(item.at) &&
         typeof item.auto === "boolean" &&
-        optionalField(item, "localOrigin", (value) => typeof value === "boolean"),
+        optionalField(item, "localOrigin", (value) => typeof value === "boolean") &&
+        optionalField(item, "requestOrigin", isRequestOrigin),
     )
   )
     return false;

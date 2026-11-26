@@ -38,4 +38,4 @@ export {
   fetchChatgptModels,
   listChatgptModels,
 } from "./models.ts";
-export { assertChatgptLocalUse } from "./access.ts";
+export { assertChatgptUse, chatgptPersonalAccess, setChatgptPersonalAccess } from "./access.ts";

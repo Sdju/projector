@@ -2,7 +2,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { wrapLanguageModel, type LanguageModel } from "ai";
 import { CHATGPT_BASE_URL } from "@ai-projector/core/modules/providers/index.ts";
 import { chatgptAccessToken } from "./credentials.ts";
-import { assertChatgptLocalUse } from "./access.ts";
+import { assertChatgptUse } from "./access.ts";
 
 /**
  * The subscription answers through the Responses API. The key resolver runs before every request,
@@ -19,7 +19,7 @@ export function chatgptModel(
     apiKey: () => chatgptAccessToken(providerId, background),
     headers: { originator: "projector" },
     fetch: (input, init) => {
-      assertChatgptLocalUse();
+      assertChatgptUse();
       return fetch(input, { ...init, redirect: "error" });
     },
   }).responses(model);

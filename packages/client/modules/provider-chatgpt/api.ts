@@ -57,4 +57,33 @@ export function setChatgptBackgroundAllowed(
   });
 }
 
+export interface ChatgptPersonalAccess {
+  lan: boolean;
+  hub: boolean;
+  activeHub: { url: string; deviceId: string } | null;
+}
+
+const PERSONAL_ACCESS_URL = "/api/providers/chatgpt/personal-access";
+
+export function loadChatgptPersonalAccess(
+  signal: AbortSignal,
+): Promise<ChatgptPersonalAccess | null> {
+  return request(PERSONAL_ACCESS_URL, { signal });
+}
+
+export function setChatgptPersonalAccess(
+  channel: "lan" | "hub",
+  allowed: boolean,
+  hub?: ChatgptPersonalAccess["activeHub"],
+): Promise<ChatgptPersonalAccess> {
+  return request(PERSONAL_ACCESS_URL, {
+    method: "PUT",
+    body: JSON.stringify({
+      channel,
+      allowed,
+      ...(channel === "hub" && hub ? { hubUrl: hub.url, hubDeviceId: hub.deviceId } : {}),
+    }),
+  });
+}
+
 export type { OpenAIProviderPublic };

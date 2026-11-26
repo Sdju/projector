@@ -282,7 +282,10 @@ export async function sweepChatResumes(now = Date.now()): Promise<void> {
       continue;
     }
     starting.add(entry.chat);
-    void withRequestOrigin(entry.resume?.localOrigin === true, () => startResume(entry))
+    void withRequestOrigin(
+      entry.resume?.requestOrigin ?? (entry.resume?.localOrigin ? "local" : "unknown"),
+      () => startResume(entry),
+    )
       .catch(() => {})
       .finally(() => starting.delete(entry.chat));
   }

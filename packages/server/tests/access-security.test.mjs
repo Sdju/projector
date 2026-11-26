@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from "vite-plus/test";
 import { expectPrivate } from "../../../tests/fixtures/private.mjs";
-import { mkdtemp, rm, writeFile, chmod, stat, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
@@ -135,6 +135,32 @@ test("LAN cannot turn attacker-controlled Host/Origin into local authority", asy
     ),
   ).toBe(false);
 });
+
+test.skipIf(!lanAddress())(
+  "only loopback can confirm personal use of a ChatGPT subscription",
+  async () => {
+    await isolatedLan();
+    const server = await listen(createServer((req, res) => void handleApi(req, res)));
+    const path = "/api/providers/chatgpt/personal-access";
+    const url = (host) => `http://${host}:${server.address().port}${path}`;
+    const update = {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-only-password" },
+      body: JSON.stringify({ channel: "lan", allowed: true }),
+    };
+    const remote = await fetch(url(lanAddress()), update);
+    expect(remote.status).toBe(403);
+    expect(await remote.json()).toMatchObject({
+      error: expect.stringContaining("локальной машины"),
+    });
+
+    const initial = await fetch(url("127.0.0.1"));
+    expect(await initial.json()).toEqual({ lan: false, hub: false, activeHub: null });
+    const local = await fetch(url("127.0.0.1"), update);
+    expect(local.status).toBe(200);
+    expect(await local.json()).toEqual({ lan: true, hub: false, activeHub: null });
+  },
+);
 
 test("corrupt credentials fail closed, and replacing a password restores file permissions", async () => {
   await isolatedLan();
