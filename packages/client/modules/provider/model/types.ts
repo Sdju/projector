@@ -7,7 +7,13 @@ export type {
   ProviderModelPrice,
 } from "@ai-projector/core/modules/providers/index.ts";
 
-export type BuiltinProviderKind = "custom" | "local" | "deepseek" | "openrouter" | "qwencloud";
+export type BuiltinProviderKind =
+  | "custom"
+  | "local"
+  | "deepseek"
+  | "openrouter"
+  | "qwencloud"
+  | "chatgpt";
 
 /** Built-in presets plus kinds contributed by trusted balance plugins. */
 export type ProviderKind = BuiltinProviderKind | (string & {});
@@ -54,6 +60,8 @@ export interface OpenAIProviderPublic {
   enabled: boolean;
   models: ProviderModel[];
   hasApiKey: boolean;
+  account?: string;
+  backgroundAllowed?: boolean;
   hasBalanceApiKey?: boolean;
 }
 

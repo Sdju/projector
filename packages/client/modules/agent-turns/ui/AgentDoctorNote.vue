@@ -94,7 +94,7 @@ const label = computed(() => {
         >Попыток: {{ report.attempts }} · заняло {{ duration(report.took) }}</span
       >
       <span v-if="canRetry" class="doctor-line doctor-detail"
-        >Нажмите, чтобы попробовать ещё раз</span
+        >Нажмите, чтобы повторить запрос к настроенной модели</span
       >
     </template>
   </UiTooltip>

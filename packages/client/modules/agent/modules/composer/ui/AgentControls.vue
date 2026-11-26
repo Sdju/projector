@@ -9,7 +9,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import UiIsland from "../../../../../common/ui/UiIsland.vue";
 import { useIslandMenu } from "../../../../../common/utilities/island-menu.ts";
 import type { McpServer } from "../../../../agent-core/index.ts";
-import type { AgentControl } from "../../../../agent-core/index.ts";
+import { selectedProviderOption, type AgentControl } from "../../../../agent-core/index.ts";
 
 const props = defineProps<{
   controls: AgentControl[];
@@ -27,6 +27,7 @@ const menu = useIslandMenu({
   returnFocus: ".trigger",
 });
 const { open, toggle, close } = menu;
+const usageLink = computed(() => selectedProviderOption(props.controls)?.usageLink);
 
 const icons: Record<AgentControl["category"], string> = {
   model: "cpu",
@@ -117,6 +118,15 @@ defineExpose({ toggle: () => menu.toggle() });
       <ProjectorIcon name="chevron-up" class="arrow" aria-hidden="true" />
     </button>
   </div>
+  <a
+    v-if="usageLink"
+    class="plan-link"
+    :href="usageLink.url"
+    target="_blank"
+    rel="noopener noreferrer"
+    :title="usageLink.title"
+    >{{ usageLink.label }}</a
+  >
   <UiIsland :menu="menu" label="Параметры агента" :width="300">
     <UiStack
       flow="flex"
@@ -218,6 +228,11 @@ defineExpose({ toggle: () => menu.toggle() });
 .agent-controls {
   display: flex;
   min-width: 0;
+}
+.plan-link {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 .trigger {
   display: inline-flex;

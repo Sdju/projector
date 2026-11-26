@@ -71,7 +71,19 @@ export interface AgentControl {
   name: string;
   description?: string;
   current: string;
-  options: { value: string; name: string; description?: string; group?: string }[];
+  options: {
+    value: string;
+    name: string;
+    description?: string;
+    group?: string;
+    backgroundAllowed?: boolean;
+    usageLink?: { label: string; url: string; title?: string };
+  }[];
+}
+
+export function selectedProviderOption(controls: readonly AgentControl[]) {
+  const provider = controls.find((control) => control.id === "provider");
+  return provider?.options.find((option) => option.value === provider.current);
 }
 
 /** Choices by control id. */

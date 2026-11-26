@@ -14,6 +14,7 @@ import {
   registerChat,
   shownPlan,
   useAgent,
+  selectedProviderOption,
   type AgentBackendId,
   type ChatUsage,
 } from "../../agent-core/index.ts";
@@ -373,14 +374,18 @@ async function retryMessage(id: string) {
 async function openHistory() {
   await Promise.all([loadSessions(), loadRecent()]);
 }
+const autoCompactEnabled = computed(
+  () => selectedProviderOption(controls.value)?.backgroundAllowed !== false,
+);
 const { compact } = useAutoCompact({
   busy,
   capabilities,
   contextShare,
+  autoEnabled: () => autoCompactEnabled.value,
   queue,
   turns,
   error,
-  send,
+  send: (text, options) => send(text, undefined, options),
   toBottom,
 });
 // The chat publishes itself to the workspace's commands (see `registerAgentCommands`).
@@ -619,10 +624,10 @@ onBeforeUnmount(() => release());
           capabilities.compact && contextShare >= capabilities.compact.hintAt && !busy && !zenMode
         "
         class="compact-hint"
-        :class="{ urgent: contextShare >= capabilities.compact.autoAt }"
+        :class="{ urgent: autoCompactEnabled && contextShare >= capabilities.compact.autoAt }"
         role="status"
       >
-        <template v-if="contextShare >= capabilities.compact.autoAt"
+        <template v-if="autoCompactEnabled && contextShare >= capabilities.compact.autoAt"
           >Контекст почти заполнен ({{ Math.round(contextShare * 100) }}%): после этого ответа он
           сожмётся сам.</template
         >

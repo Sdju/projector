@@ -203,7 +203,7 @@ export function useAgentLens(options: AgentLensOptions) {
   }
 
   /** Asks for a new caption; an in-flight request is replaced, and its answer dropped. */
-  async function refresh(force = true): Promise<string> {
+  async function refresh(force = true, explicit = force): Promise<string> {
     if (!state.open || state.busy) return state.text;
     // The first seconds of a turn have no reasoning yet: a request here only earns "nothing
     // to describe". Keep the placeholder locally and wait for the first thought or call.
@@ -239,6 +239,7 @@ export function useAgentLens(options: AgentLensOptions) {
             options.plan.value,
           ),
           selection: options.selection.value,
+          explicit,
         },
         next.signal,
       );
@@ -311,10 +312,10 @@ export function useAgentLens(options: AgentLensOptions) {
     if (!state.open || !state.auto) return;
     if (busy) {
       clearStep();
-      void refresh();
+      void refresh(true, false);
     } else if (Date.now() - state.at > 1_000) {
       clearStep();
-      void refresh();
+      void refresh(true, false);
     }
   });
   // Reasoning, the first text or a new call is exactly when there is something to name. The

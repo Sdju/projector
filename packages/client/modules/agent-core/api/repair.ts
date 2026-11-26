@@ -5,6 +5,7 @@ interface DoctorInput {
   history?: string;
   selection?: AgentSelection;
   signal?: AbortSignal;
+  explicit?: boolean;
   /** 1-based attempt of the same repair round, so the doctor continues instead of restarting. */
   attempt?: number;
   /** How many attempts the round allows. */
@@ -26,7 +27,10 @@ export async function repairForm(input: DoctorInput & { form: string }): Promise
     signal: input.signal,
   });
   const data = (await response.json().catch(() => ({}))) as { form?: string; error?: string };
-  if (!response.ok) throw new Error(data.error || "Form Doctor недоступен");
+  if (!response.ok)
+    throw Object.assign(new Error(data.error || "Form Doctor недоступен"), {
+      status: response.status,
+    });
   if (typeof data.form !== "string" || !data.form.trim())
     throw new Error("Form Doctor не вернул форму");
   return data.form;
@@ -41,7 +45,10 @@ export async function repairAnswer(input: DoctorInput & { answer: string }): Pro
     signal: input.signal,
   });
   const data = (await response.json().catch(() => ({}))) as { answer?: string; error?: string };
-  if (!response.ok) throw new Error(data.error || "Answer Doctor недоступен");
+  if (!response.ok)
+    throw Object.assign(new Error(data.error || "Answer Doctor недоступен"), {
+      status: response.status,
+    });
   if (typeof data.answer !== "string" || !data.answer.trim())
     throw new Error("Answer Doctor не вернул ответ");
   return data.answer;

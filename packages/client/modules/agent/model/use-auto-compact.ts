@@ -1,4 +1,5 @@
 import { watch, type Ref } from "vue";
+import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
 import type { AgentCapabilities, AgentTurn, QueuedMessage } from "../../agent-core/index.ts";
 
 /**
@@ -9,16 +10,18 @@ export function useAutoCompact(options: {
   busy: Ref<boolean>;
   capabilities: Ref<AgentCapabilities>;
   contextShare: Ref<number>;
+  autoEnabled: () => boolean;
   queue: Ref<QueuedMessage[]>;
   turns: Ref<AgentTurn[]>;
   error: Ref<string>;
-  send: (text?: string) => Promise<void>;
+  send: (text: string, options?: { auto: string; autoTitle: string }) => Promise<void>;
   toBottom: () => Promise<void>;
 }) {
   watch(options.busy, (working) => {
     const policy = options.capabilities.value.compact;
     if (
       working ||
+      !options.autoEnabled() ||
       !policy ||
       options.contextShare.value < policy.autoAt ||
       options.queue.value.length
@@ -27,15 +30,19 @@ export function useAutoCompact(options: {
     if (options.turns.value.findLast((turn) => turn.role === "user")?.text === policy.command)
       return;
     if (options.error.value) return;
-    void compact();
+    void compact(true);
   });
 
-  async function compact() {
+  async function compact(automatic = false) {
     await options.toBottom();
     const policy = options.capabilities.value.compact;
     if (!policy) throw new Error("Агент не поддерживает сжатие разговора");
-    await options.send(policy.command);
+    if (automatic && !options.autoEnabled()) return;
+    await options.send(
+      policy.command,
+      automatic ? { auto: AUTOMATIC_COMPACTION, autoTitle: "Автосжатие истории" } : undefined,
+    );
   }
 
-  return { compact };
+  return { compact: () => compact() };
 }

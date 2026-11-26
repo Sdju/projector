@@ -212,6 +212,13 @@ const lastWork = computed(
             >
           </p>
           <p class="turn-failure-text">{{ failureText }}</p>
+          <a
+            v-if="failure?.action"
+            :href="failure.action.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            >{{ failure.action.label }}</a
+          >
         </div>
         <UiButton
           v-if="quotaUntil"

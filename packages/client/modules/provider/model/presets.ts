@@ -18,6 +18,10 @@ export interface ProviderPreset {
   thinking: ThinkingStyle;
   /** What Projector can show about the account besides chat. */
   hint: string;
+  /** `oauth`: the provider signs in via its own flow and has no API-key field. */
+  auth?: "key" | "oauth";
+  /** `false`: the address is fixed by the kind and is not edited in the card. */
+  urlEditable?: boolean;
 }
 
 /** Presets that need no provider-specific module; a kind may register its own at composition. */
@@ -75,6 +79,7 @@ export const BUILTIN_PROVIDER_KINDS: readonly BuiltinProviderKind[] = [
   "deepseek",
   "openrouter",
   "qwencloud",
+  "chatgpt",
   "local",
   "custom",
 ];

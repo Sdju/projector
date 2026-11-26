@@ -94,7 +94,7 @@ export function useAnswerDoctor(options: {
     });
   }
 
-  async function prepare(turn: AgentTurn): Promise<void> {
+  async function prepare(turn: AgentTurn, explicit = false): Promise<void> {
     if (turn.role !== "assistant" || attempted.get(turn.id) === turn.text) return;
     // A saved fix or verdict is final for this text; only a failure invites another run.
     const saved = reportFor(turn);
@@ -124,11 +124,13 @@ export function useAnswerDoctor(options: {
     controllers.set(turn.id, controller);
     const alive = () =>
       controllers.get(turn.id) === controller && attempted.get(turn.id) === turn.text;
+    let attempts = 0;
     for (
       let attempt = 0;
       attempt < ANSWER_DOCTOR_ATTEMPTS && !controller.signal.aborted;
       attempt++
     ) {
+      attempts = attempt + 1;
       progress.set(turn.id, {
         status: "repairing",
         attempts: attempt + 1,
@@ -147,6 +149,7 @@ export function useAnswerDoctor(options: {
           limit: ANSWER_DOCTOR_ATTEMPTS,
           history: answerHistory(options.turns.value),
           selection: options.selection?.value,
+          explicit,
           signal: controller.signal,
         });
         if (!alive()) return;
@@ -206,6 +209,7 @@ export function useAnswerDoctor(options: {
       } catch (error) {
         if (!alive()) return;
         diagnosis = error instanceof Error ? error.message : String(error);
+        if (error instanceof Error && "status" in error && error.status === 409) break;
       }
     }
     if (!alive()) return;
@@ -213,7 +217,7 @@ export function useAnswerDoctor(options: {
     if (currentTurn?.text === turn.text) {
       remember(currentTurn, {
         status: "failed",
-        attempts: ANSWER_DOCTOR_ATTEMPTS,
+        attempts,
         problem: originalError,
         remaining: diagnosis,
         took: Date.now() - startedAt,
@@ -223,7 +227,7 @@ export function useAnswerDoctor(options: {
     }
     progress.set(turn.id, {
       status: "failed",
-      attempts: ANSWER_DOCTOR_ATTEMPTS,
+      attempts,
       limit: ANSWER_DOCTOR_ATTEMPTS,
       problem: originalError,
       remaining: diagnosis,
@@ -238,7 +242,7 @@ export function useAnswerDoctor(options: {
     controllers.get(turn.id)?.abort();
     controllers.delete(turn.id);
     progress.delete(turn.id);
-    await prepare(turn);
+    await prepare(turn, true);
   }
 
   watch(

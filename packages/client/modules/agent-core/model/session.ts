@@ -1,3 +1,4 @@
+import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
 import { newId } from "../../../common/utilities/new-id.ts";
 import { computed, reactive } from "vue";
 import { useProjects } from "../../project/index.ts";
@@ -245,7 +246,10 @@ export function useAgent(
         commands,
         backend,
         permissionMode: state.permissionMode,
-        selection: state.selection,
+        selection:
+          options?.auto === AUTOMATIC_COMPACTION
+            ? { ...state.selection, [AUTOMATIC_COMPACTION]: "true" }
+            : state.selection,
         parts: content,
         messageId: userTurn.id,
         tail: branchFrom,

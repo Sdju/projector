@@ -24,6 +24,7 @@ export async function fetchLens(
     history: AgentHistoryTurn[];
     state: LensStateReport;
     selection?: AgentSelection;
+    explicit?: boolean;
   },
   signal?: AbortSignal,
 ): Promise<LensAnswer> {

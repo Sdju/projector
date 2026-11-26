@@ -286,11 +286,12 @@ function balanceKeyDraft(): string {
             aria-label="URL API"
             :value="selected.url"
             spellcheck="false"
+            :disabled="preset.urlEditable === false"
             :placeholder="preset.urlPlaceholder || preset.url || 'https://…'"
             @input="patchProvider(selected.id, { url: ($event.target as HTMLInputElement).value })"
           />
         </UiField>
-        <UiField v-slot="{ control }" label="api key">
+        <UiField v-if="preset.auth !== 'oauth'" v-slot="{ control }" label="api key">
           <UiControl
             v-bind="control"
             aria-label="API key"

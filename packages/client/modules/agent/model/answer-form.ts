@@ -177,6 +177,7 @@ export function useAnswerForm(options: {
       } catch (error) {
         if (run !== generation || next.signal.aborted) return;
         diagnosis = error instanceof Error ? error.message : String(error);
+        if (error instanceof Error && "status" in error && error.status === 409) break;
       }
     }
     if (run === generation) {
