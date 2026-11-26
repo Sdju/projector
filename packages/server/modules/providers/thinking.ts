@@ -37,10 +37,14 @@ export function isThinkingStyle(value: unknown): value is ThinkingStyle {
 }
 
 /** Request fields as the SDK takes them: plain JSON. */
-export type ThinkingBody = { [key: string]: ThinkingBody | string | boolean };
+export type ThinkingBody = { [key: string]: ThinkingBody | string | number | boolean };
 
 /** The level that switches thinking off. */
 export const THINKING_OFF = "off";
+
+function validBudget(budget?: number): number | undefined {
+  return typeof budget === "number" && Number.isInteger(budget) && budget > 0 ? budget : undefined;
+}
 
 interface Profile {
   /** Levels above "off", weakest first. */
@@ -49,8 +53,8 @@ interface Profile {
   initial: string;
   /** The provider can switch thinking off. */
   canOff: boolean;
-  /** The request fields for a level (one of `levels`) or for "off". */
-  body(level: string): ThinkingBody;
+  /** The request fields for a level (one of `levels`) or for "off", with an optional token budget. */
+  body(level: string, budget?: number): ThinkingBody;
 }
 
 const toggle = (field: (on: boolean) => ThinkingBody): Profile => ({
@@ -61,7 +65,18 @@ const toggle = (field: (on: boolean) => ThinkingBody): Profile => ({
 });
 
 const PROFILES: Record<Exclude<ThinkingStyle, "none">, Profile> = {
-  qwen: toggle((on) => ({ enable_thinking: on })),
+  qwen: {
+    levels: ["on"],
+    initial: "on",
+    canOff: true,
+    body: (level, budget): ThinkingBody => {
+      if (level === THINKING_OFF) return { enable_thinking: false };
+      const tokens = validBudget(budget);
+      return tokens !== undefined
+        ? { enable_thinking: true, thinking_budget: tokens }
+        : { enable_thinking: true };
+    },
+  },
   vllm: toggle((on) => ({ chat_template_kwargs: { enable_thinking: on } })),
   deepseek: {
     levels: ["low", "high", "max"],
@@ -88,9 +103,12 @@ const PROFILES: Record<Exclude<ThinkingStyle, "none">, Profile> = {
     levels: ["low", "medium", "high"],
     initial: "medium",
     canOff: true,
-    body: (level): ThinkingBody => {
+    body: (level, budget): ThinkingBody => {
       if (level === THINKING_OFF) return { reasoning: { enabled: false } };
-      return { reasoning: { effort: level } };
+      const tokens = validBudget(budget);
+      return tokens !== undefined
+        ? { reasoning: { max_tokens: tokens } }
+        : { reasoning: { effort: level } };
     },
   },
 };
@@ -133,9 +151,13 @@ export function thinkingLevel(style: ThinkingStyle, chosen?: string): string {
 }
 
 /** Request fields that ask for `chosen` thinking; `undefined` when the provider has no such knob. */
-export function thinkingBody(style: ThinkingStyle, chosen?: string): ThinkingBody | undefined {
+export function thinkingBody(
+  style: ThinkingStyle,
+  chosen?: string,
+  budget?: number,
+): ThinkingBody | undefined {
   if (style === "none") return undefined;
-  return PROFILES[style].body(thinkingLevel(style, chosen));
+  return PROFILES[style].body(thinkingLevel(style, chosen), budget);
 }
 
 /** Request fields for the cheapest answer: thinking off, or the lowest level where it cannot be off. */

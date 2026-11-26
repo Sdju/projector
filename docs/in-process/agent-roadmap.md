@@ -4,7 +4,7 @@
 
 ## Агент
 
-- [ ] Бюджет токенов размышления: `thinking_budget` для Qwen, `reasoning.max_tokens` для OpenRouter (`packages/server/modules/providers/thinking.ts`).
+- [x] Бюджет токенов размышления: `thinking_budget` для Qwen, `reasoning.max_tokens` для OpenRouter (`packages/server/modules/providers/thinking.ts`).
 - [ ] Явный `cache_control` для Anthropic/Gemini через OpenRouter: SDK кладёт его на уровень сообщения, OpenRouter ждёт в части содержимого; нужна проверка на живом API.
 - [ ] Расход: цена ответа и всего чата уже считается; открыты цены по умолчанию для известных моделей, учёт сжатия истории и проверки команд, расход за период.
 - [ ] Расписание и триггеры по событиям; нужно решение о правах без пользователя.

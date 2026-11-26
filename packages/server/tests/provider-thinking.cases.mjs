@@ -26,6 +26,20 @@ describe("thinking adapter", () => {
     expect(thinkingBody("none", "high")).toBeUndefined();
   });
 
+  it("passes an explicit thinking token budget for Qwen and OpenRouter", () => {
+    expect(thinkingBody("qwen", "on", 4096)).toEqual({
+      enable_thinking: true,
+      thinking_budget: 4096,
+    });
+    expect(thinkingBody("qwen", "off", 4096)).toEqual({ enable_thinking: false });
+    expect(thinkingBody("qwen", "on", 0)).toEqual({ enable_thinking: true });
+    expect(thinkingBody("openrouter", "high", 8192)).toEqual({
+      reasoning: { max_tokens: 8192 },
+    });
+    expect(thinkingBody("openrouter", "off", 8192)).toEqual({ reasoning: { enabled: false } });
+    expect(thinkingBody("openrouter", "medium", -10)).toEqual({ reasoning: { effort: "medium" } });
+  });
+
   it("falls back to the initial level for a choice the dialect does not have", () => {
     expect(thinkingLevel("deepseek", "on")).toBe("high");
     expect(thinkingLevel("openai", "off")).toBe("medium");
