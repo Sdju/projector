@@ -7,12 +7,13 @@ import UiInline from "../../common/ui/UiInline.vue";
 import UiHeading from "../../common/ui/UiHeading.vue";
 import UiLoader from "../../common/ui/UiLoader.vue";
 import UiMessage from "../../common/ui/UiMessage.vue";
-import { useId } from "vue";
+import { computed, ref, useId } from "vue";
 import UiButton from "../../common/ui/UiButton.vue";
 import UiHint from "../../common/ui/UiHint.vue";
 import { commandArgs } from "../../common/utilities/commands.ts";
 import { readoutLines, useTabReadout } from "../../common/utilities/tab-readout.ts";
 import { useNetworkSettings } from "./model.ts";
+import { lanAddressQrSvg } from "./qr.ts";
 
 const { state, password, busy, status, error, commands } = useNetworkSettings("panel");
 // Что штатный агент видит во вкладке локальной сети. Значение пароля не раскрывается.
@@ -71,6 +72,28 @@ commands.scope.registerCommand({
     return copyAddress(address);
   },
 });
+const qrAddress = ref<string | null>(null);
+const qrSvg = computed(() => (qrAddress.value ? lanAddressQrSvg(qrAddress.value) : ""));
+const httpLan = computed(
+  () =>
+    state.value?.mode === "lan" && state.value.lanUrls.some((item) => item.startsWith("http://")),
+);
+
+commands.scope.registerCommand({
+  id: "ide.network.qr.toggle",
+  title: "Показать или скрыть QR-код LAN-адреса",
+  description:
+    "Показывает QR-код выбранного локального адреса Projector для открытия на телефоне без включения пароля.",
+  arguments: { address: "Один из LAN-адресов текущего сервера (необязательно)" },
+  enabled: () => !busy.value && state.value?.mode === "lan" && !!state.value.lanUrls.length,
+  run: (value) => {
+    const { address = state.value?.lanUrls[0] } = commandArgs(value);
+    if (typeof address !== "string" || !state.value?.lanUrls.includes(address))
+      throw new Error("Выберите LAN-адрес сервера");
+    qrAddress.value = qrAddress.value === address ? null : address;
+    return { address: qrAddress.value };
+  },
+});
 </script>
 
 <template>
@@ -109,12 +132,33 @@ commands.scope.registerCommand({
           :key="address"
         >
           <code>{{ address }}</code>
-          <button :disabled="busy" @click="commands.run('ide.network.address.copy', { address })">
-            копировать
-          </button>
+          <UiInline :gap="2">
+            <button :disabled="busy" @click="commands.run('ide.network.qr.toggle', { address })">
+              {{ qrAddress === address ? "скрыть QR" : "QR" }}
+            </button>
+            <button :disabled="busy" @click="commands.run('ide.network.address.copy', { address })">
+              копировать
+            </button>
+          </UiInline>
         </UiInline>
       </UiStack>
-      <UiMessage v-else tone="muted" size="sm" class="muted">
+      <div v-if="qrSvg" class="qr-card">
+        <div class="qr" role="img" :aria-label="`QR-код адреса ${qrAddress}`" v-html="qrSvg" />
+        <UiHint class="qr-note"
+          >Отсканируйте на телефоне: в QR зашит только адрес без пароля.</UiHint
+        >
+      </div>
+      <UiMessage v-if="httpLan" tone="muted" size="xs" variant="note" class="network-message">
+        HTTP в сети: по незащищённому HTTP на телефоне браузер не разрешает установку PWA,
+        уведомления, буфер обмена и диктовку (микрофон). Для полного мобильного доступа используйте
+        Hub по HTTPS.
+      </UiMessage>
+      <UiMessage
+        v-if="!(state.mode === 'lan' && state.lanUrls.length)"
+        tone="muted"
+        size="sm"
+        class="muted"
+      >
         {{
           state.mode === "lan" ? "Адреса сети не найдены" : "Сервер доступен только на этой машине"
         }}
@@ -218,5 +262,26 @@ dd {
 }
 .network-message {
   margin: var(--sp-3) 0 0;
+}
+.qr-card {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.qr {
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #ffffff;
+}
+.qr :deep(svg) {
+  display: block;
+  width: 148px;
+  height: 148px;
+}
+.qr-note {
+  margin: 0;
+  font-size: var(--fs-xs);
 }
 </style>

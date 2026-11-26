@@ -7,14 +7,32 @@ import UiChoiceGroup from "../../common/ui/UiChoiceGroup.vue";
 import UiChoiceRow from "../../common/ui/UiChoiceRow.vue";
 import UiInline from "../../common/ui/UiInline.vue";
 
-import { useId } from "vue";
+import { computed, ref, useId } from "vue";
 import UiButton from "../../common/ui/UiButton.vue";
 import UiHint from "../../common/ui/UiHint.vue";
 import { useNetworkSettings } from "./model.ts";
+import { lanAddressQrSvg } from "./qr.ts";
 
 const { mode, passwordRequired, lanUrl, password, busy, error, status, ready, commands } =
   useNetworkSettings("settings");
 const passwordId = useId();
+const showQr = ref(false);
+const qrSvg = computed(() => (showQr.value && lanUrl.value ? lanAddressQrSvg(lanUrl.value) : ""));
+const httpLan = computed(
+  () => mode.value === "lan" && Boolean(lanUrl.value?.startsWith("http://")),
+);
+
+commands.scope.registerCommand({
+  id: "ide.network.qr.toggle",
+  title: "Показать или скрыть QR-код LAN-адреса",
+  description:
+    "Показывает QR-код локального LAN-адреса в настройках сети, чтобы открыть Projector на телефоне.",
+  enabled: () => ready.value && !busy.value && mode.value === "lan" && Boolean(lanUrl.value),
+  run: () => {
+    showQr.value = !showQr.value;
+    return { open: showQr.value, address: lanUrl.value };
+  },
+});
 </script>
 
 <template>
@@ -61,7 +79,22 @@ const passwordId = useId();
       </UiHint>
       <UiHint v-if="lanUrl" class="hint">
         Адрес для другого устройства: <code>{{ lanUrl }}</code>
+        <UiButton
+          size="sm"
+          class="qr-toggle"
+          :disabled="!ready || busy"
+          @click="commands.run('ide.network.qr.toggle')"
+          >{{ showQr ? "Скрыть QR" : "Открыть на телефоне (QR)" }}</UiButton
+        >
       </UiHint>
+      <div v-if="qrSvg" class="qr-card">
+        <div class="qr" role="img" :aria-label="`QR-код адреса ${lanUrl}`" v-html="qrSvg" />
+        <UiHint class="qr-note">QR содержит только адрес без пароля.</UiHint>
+      </div>
+      <UiMessage v-if="httpLan" tone="muted" size="xs" variant="note" class="hint">
+        HTTP в сети: по HTTP на телефоне недоступны установка PWA, уведомления, буфер обмена и
+        диктовка (микрофон). Для полного мобильного доступа используйте Hub по HTTPS.
+      </UiMessage>
     </template>
     <UiInline class="actions" align="stretch" wrap>
       <UiButton
@@ -96,5 +129,29 @@ const passwordId = useId();
 }
 input[type="password"] {
   max-width: 320px;
+}
+.qr-toggle {
+  margin-left: var(--sp-2);
+}
+.qr-card {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.qr {
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #ffffff;
+}
+.qr :deep(svg) {
+  display: block;
+  width: 148px;
+  height: 148px;
+}
+.qr-note {
+  margin: 0;
+  font-size: var(--fs-xs);
 }
 </style>
