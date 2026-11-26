@@ -65,6 +65,8 @@ export interface FilesProvider extends ReadProvider {
   write?(endpoint: FileWrite, body: unknown, failure?: string): Promise<unknown>;
   /** Shows an entry in the OS file manager; present only where the files live on this machine. */
   reveal?(path: string): Promise<unknown>;
+  /** Opens a local file in an external editor on the server's desktop. */
+  openInEditor?(path: string, line?: number): Promise<unknown>;
   /** Reads size and contents (`info`); present only where the files have real local stats. */
   entryInfo?: boolean;
   /** Loads one browser file (or an empty folder when `body` is absent) into the project; present only where uploads are possible. */

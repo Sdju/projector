@@ -181,6 +181,13 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
           ),
         reveal: (path) =>
           send(`${base(projectId)}/reveal`, "POST", { path }, "Не удалось показать в проводнике"),
+        openInEditor: (path, line) =>
+          send(
+            `${base(projectId)}/open-editor`,
+            "POST",
+            { path, ...(line !== undefined ? { line } : {}) },
+            "Не удалось открыть файл во внешнем редакторе",
+          ),
       },
       git: {
         read,

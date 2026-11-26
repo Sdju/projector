@@ -1,6 +1,7 @@
 export { os, createOs, UnsupportedPlatformError, type OsAdapter } from "./os.ts";
 export { clearSessionEnv, PARENT_SESSION_ENV } from "./session-env.ts";
 export { bashShellLaunch } from "./bash.ts";
+export { resolveEditorLaunch, type EditorLaunchOptions, type EditorLaunchPlan } from "./editor.ts";
 export type {
   ProcessInfo,
   DesktopAction,

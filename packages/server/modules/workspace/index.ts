@@ -14,7 +14,7 @@ export {
   importProjectEntries,
   uploadProjectEntry,
 } from "./import.ts";
-export { revealProjectEntry } from "./reveal.ts";
+export { openProjectInEditor, revealProjectEntry } from "./reveal.ts";
 export {
   deleteProjectTrash,
   emptyProjectTrash,

@@ -18,6 +18,7 @@ import {
   clearImportNames,
   importProjectEntries,
   uploadProjectEntry,
+  openProjectInEditor,
   revealProjectEntry,
   watchProject,
   deleteProjectTrash,
@@ -109,6 +110,27 @@ export const routes: RouteDefinition[] = [
       if (typeof body.path !== "string") throw new HttpError(400, "Укажите путь");
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, await revealProjectEntry(project.path, body.path));
+    },
+  ),
+  mutation(
+    "POST",
+    "/api/projects/:id/workspace/open-editor",
+    "Открытие во внешнем редакторе доступно только со страницы Projector",
+    async ({ req, res }, project) => {
+      if (!isLocalRequest(req))
+        throw new HttpError(
+          403,
+          "Открытие во внешнем редакторе доступно только на этом компьютере",
+        );
+      const body = await readBody(req);
+      if (typeof body.path !== "string") throw new HttpError(400, "Укажите путь");
+      const line =
+        typeof body.line === "number" && Number.isInteger(body.line) && body.line >= 1
+          ? body.line
+          : undefined;
+      const editor = typeof body.editor === "string" ? body.editor : undefined;
+      res.setHeader("Cache-Control", "no-store");
+      json(res, 200, await openProjectInEditor(project.path, body.path, { line, editor }));
     },
   ),
   mutation(

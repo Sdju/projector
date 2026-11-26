@@ -5,7 +5,7 @@ import { commandArgs, type useCommandScope } from "../../../common/utilities/com
 import { copyWithNotice } from "../../../common/utilities/notice.ts";
 import type { TabRegistry, WorkspaceCapability } from "../../workspace-api/index.ts";
 import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";
-import { workspaceSiteUrl } from "../../workspace-api/index.ts";
+import { openWorkspaceInEditor, workspaceSiteUrl } from "../../workspace-api/index.ts";
 import { normalizeBrowserInput } from "@ai-projector/core/modules/browser/index.ts";
 import { isEditable, isHtml, isMarkdown, type OpenFile } from "../open-file.ts";
 import { registerSelectionCommands } from "./selection-commands.ts";
@@ -166,6 +166,29 @@ export function registerEditorCommands(ctx: EditorCommandContext) {
     "Показать в дереве файлов",
     (args) => ctx.revealInTree(commandFile(args)!.path, commandFile(args)!.scope),
     (args) => !!commandFile(args) && !commandFile(args)!.external,
+  );
+  register(
+    "ide.editor.file.openInEditor",
+    "Открыть во внешнем редакторе",
+    (value) => {
+      const file = commandFile(value);
+      const args = commandArgs(value);
+      const line =
+        typeof args.line === "number" && Number.isInteger(args.line) && args.line >= 1
+          ? args.line
+          : undefined;
+      return openWorkspaceInEditor(ctx.projectId, file!.path, line);
+    },
+    (args) => !!commandFile(args) && !commandFile(args)!.external && !commandFile(args)!.scope,
+    "reveal",
+    {
+      description:
+        "Открывает текущий локальный файл во внешнем редакторе ($VISUAL, $EDITOR, code или cursor) на машине сервера.",
+      arguments: {
+        id: "Ключ вкладки; по умолчанию активная вкладка",
+        line: "Номер строки с 1 (необязательно)",
+      },
+    },
   );
   register(
     "ide.workbench.tree.reveal",

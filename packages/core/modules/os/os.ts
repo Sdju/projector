@@ -5,6 +5,7 @@ import * as linux from "./modules/linux/index.ts";
 import * as darwin from "./modules/darwin/index.ts";
 import * as windows from "./modules/windows/index.ts";
 import { clearSessionEnv } from "./session-env.ts";
+import { resolveEditorLaunch } from "./editor.ts";
 import type {
   AgentHostSpec,
   AskpassSpec,
@@ -213,6 +214,25 @@ export function createOs(platform: NodeJS.Platform = process.platform) {
     pickFolder: () => backend("pickFolder").pickFolder(),
     /** Shows a file or folder in the desktop file manager; path must be absolute. */
     revealInFileManager: (path: string) => backend("revealInFileManager").revealInFileManager(path),
+    /** Opens a local file in an external editor without shell concatenation. */
+    openInEditor(filePath: string, options: { line?: number; editor?: string } = {}) {
+      const plan = resolveEditorLaunch(filePath, {
+        ...options,
+        resolveBin: (bin) => adapter.tools.commandPath(bin) ?? undefined,
+      });
+      if (!plan) {
+        throw new Error(
+          "Внешний редактор не найден. Задайте $VISUAL, $EDITOR или установите code / cursor.",
+        );
+      }
+      const child = adapter.tools.spawnProcess({
+        command: plan.command,
+        args: plan.args,
+        stdio: ["ignore", "ignore", "ignore"],
+      });
+      child.unref();
+      return plan;
+    },
     catalog: () => backend("catalog").catalog(),
     async runDesktop(url: string, action: DesktopAction, options: ResidentOptions) {
       if (!supported || (!options.webPalette && !nativeDesktop))

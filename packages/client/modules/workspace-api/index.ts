@@ -134,6 +134,11 @@ export function revealWorkspaceEntry(projectId: string, path: string) {
   if (!files.reveal) throw new Error("Проводник недоступен для этого проекта");
   return files.reveal(path);
 }
+export function openWorkspaceInEditor(projectId: string, path: string, line?: number) {
+  const { files } = workspaceProfile(projectId).providers;
+  if (!files.openInEditor) throw new Error("Внешний редактор недоступен для этого проекта");
+  return files.openInEditor(path, line);
+}
 
 /**
  * Сообщает провайдеру открытые файлы (`paths`) и раскрытые папки (`directories`).
