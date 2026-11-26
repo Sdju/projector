@@ -16,6 +16,8 @@ import { bindTerminalTouchScroll, terminalScroller } from "../lib/touch-scroll.t
 import { bindTerminalLinks, type TerminalLink } from "../lib/links.ts";
 import { droppedTerminalPaths, isTerminalFileDrag, terminalTextForPaths } from "../lib/drop.ts";
 import { useTerminalSelection } from "../lib/selection.ts";
+import { useTerminalSearch } from "../lib/search.ts";
+import TerminalSearchBar from "./TerminalSearchBar.vue";
 import { terminalRequest } from "../lib/api.ts";
 import type {
   TerminalClientMessage,
@@ -107,6 +109,31 @@ const {
   container,
   source: () => `Выделение из терминала «${props.session.customTitle ?? props.session.title}»`,
   toChat: (text, source) => emit("command", "ide.terminal.selection.toChat", { text, source }),
+});
+
+const search = useTerminalSearch(() => terminal);
+portCommands.scope.registerCommand({
+  id: "ide.terminal.find",
+  title: "Найти текст в буфере терминала",
+  description:
+    "Ищет текст по скроллбеку и экрану открытого терминала без записи в PTY и возвращает список совпадений с номерами строк и столбцов.",
+  arguments: {
+    query: "Искомая строка (пустая строка закрывает поиск)",
+    caseSensitive: "Учитывать регистр (по умолчанию false)",
+    limit: "Максимум совпадений (по умолчанию 500)",
+  },
+  run: (value) => {
+    const args = commandArgs(value);
+    const query = typeof args.query === "string" ? args.query : "";
+    const caseSensitive = typeof args.caseSensitive === "boolean" ? args.caseSensitive : undefined;
+    const limit = typeof args.limit === "number" ? args.limit : undefined;
+    if (!query) {
+      search.closeSearch();
+      return { query: "", total: 0, activeIndex: -1, matches: [] };
+    }
+    search.open.value = true;
+    return search.runSearch(query, { caseSensitive, limit });
+  },
 });
 
 const running = () => ready && props.session.status === "running" && !props.session.stopRequested;
@@ -391,6 +418,17 @@ onMounted(() => {
   bindTerminalInput(terminal, send, running);
   unbindTouchScroll = bindTerminalTouchScroll(container.value!, terminalScroller(terminal));
   terminal.attachCustomKeyEventHandler((event) => {
+    if (
+      event.type === "keydown" &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.code === "KeyF"
+    ) {
+      event.preventDefault();
+      search.openSearch();
+      return false;
+    }
     if (event.type === "keydown" && event.ctrlKey && event.shiftKey && event.code === "KeyC") {
       const selection = terminal?.getSelection();
       if (selection)
@@ -468,6 +506,21 @@ onBeforeUnmount(() => {
       "
       @drop.stop="dropFiles"
     >
+      <TerminalSearchBar
+        :open="search.open.value"
+        :query="search.query.value"
+        :case-sensitive="search.caseSensitive.value"
+        :total="search.matches.value.length"
+        :active-index="search.activeIndex.value"
+        @update:query="search.query.value = $event"
+        @update:case-sensitive="search.caseSensitive.value = $event"
+        @next="search.next()"
+        @prev="search.prev()"
+        @close="
+          search.closeSearch();
+          focusTerminal();
+        "
+      />
       <div v-if="draggingFiles" class="drop-hint">Бросьте файлы — вставим пути в терминал</div>
       <button
         v-if="selectionText && selectionPosition"
