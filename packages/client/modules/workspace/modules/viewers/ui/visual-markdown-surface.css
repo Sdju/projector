@@ -73,6 +73,9 @@
 .visual-markdown :deep(.ProseMirror img) {
   max-width: 100%;
 }
+.visual-markdown :deep(.ProseMirror img:not(.ProseMirror-separator, .github-emoji, a img)) {
+  cursor: zoom-in;
+}
 /* Таблица не обязана вмещаться по ширине: колонки получают столько места, сколько нужно тексту
    (слова не рвутся посреди), а широкая таблица прокручивается по горизонтали. */
 .visual-markdown :deep(.milkdown-table-block) {

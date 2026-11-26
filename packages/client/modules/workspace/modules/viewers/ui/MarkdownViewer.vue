@@ -60,7 +60,7 @@ function focusOut(event: FocusEvent) {
     </EditorTopbarActions>
     <div class="markdown-body">
       <VisualMarkdownEditor
-        v-show="mode === 'document'"
+        :visible="mode === 'document'"
         :path="path"
         :editable="editable !== false"
         :project-id="projectId"

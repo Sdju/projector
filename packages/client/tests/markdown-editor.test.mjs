@@ -41,6 +41,21 @@ test.concurrent(
       await wait(() => document.querySelector('[aria-label="Редактор документа Markdown"]'));
       check(changes === 0, 'Opening the document must not create a draft');
       const editor = document.querySelector('.milkdown .ProseMirror');
+      async function checkImagePreview() {
+        const image = editor.querySelector('img.image-inline');
+        await wait(() => image?.naturalWidth);
+        const before = changes;
+        image.click();
+        await wait(() => document.querySelector('dialog[open] .image-viewport'));
+        const dialog = document.querySelector('dialog[open]');
+        const preview = dialog.querySelector('img');
+        check(preview?.src === image.currentSrc && preview.alt === image.alt, 'Image preview must use the resolved source and original alt text');
+        check(dialog.querySelector('[aria-label="Вписать"]'), 'Image preview must have the shared viewer controls');
+        dialog.querySelector('[aria-label="Закрыть"]').click();
+        await wait(() => !document.querySelector('dialog[open]'));
+        check(changes === before, 'Opening and closing an image must not change the document');
+      }
+      await checkImagePreview();
       check(!document.querySelector('.markdown-toolbar'), 'There must be no upper toolbar');
       check(editor.contentEditable === 'true', 'The formatted document must be editable');
       check(editor.querySelector('strong').textContent === 'bold', 'Bold must render visually');
@@ -160,6 +175,11 @@ test.concurrent(
         previewLink.remove();
       }
       check(changes === linkChanges && content.value === links, 'Following links must not edit the Markdown');
+      content.value = '[![Linked image](../image.png)](../README.md)'; await nextTick();
+      const linkedImage = editor.querySelector('a img.image-inline');
+      await wait(() => linkedImage?.naturalWidth);
+      linkedImage.dispatchEvent(new MouseEvent('click', {bubbles:true,cancelable:true,ctrlKey:true}));
+      check(opened.at(-1) === 'README.md' && !document.querySelector('dialog[open]'), 'An image inside a link must follow the link');
       content.value = '# From source\\n\\nNew **text**.\\n'; await nextTick();
       check(editor.querySelector('h1').textContent === 'From source', 'Source changes must update the visual document');
       check(editor.querySelector('strong').textContent === 'text', 'Source formatting must render');
@@ -184,6 +204,9 @@ test.concurrent(
       await nextTick(); await new Promise(resolve => setTimeout(resolve, 50));
       check(editor.contentEditable === 'false', 'Readonly mode must disable the same visual editor');
       check(!editor.querySelector('[contenteditable=true]'), 'Nested code blocks must also be readonly');
+      content.value = initial;
+      await nextTick();
+      await checkImagePreview();
       const readonlyContent = content.value; const readonlyChanges = changes;
       editor.focus(); document.execCommand('insertText', false, ' forbidden');
       await nextTick();
