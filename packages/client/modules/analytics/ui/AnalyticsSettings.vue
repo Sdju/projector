@@ -69,6 +69,8 @@ const {
   priced,
   rangeLabel,
   costNote,
+  unpricedAnswers,
+  agentCoverageNote,
   sourceRows,
   formatTokens: tokens,
 } = useUsageAnalytics();
@@ -120,9 +122,11 @@ const stats = computed(() => {
       value: priced.value ? formatCost(value.cost) : "—",
       hint: priced.value
         ? costNote.value || `${countRu(value.pricedAnswers, "ответ", "ответа", "ответов")} с ценой`
-        : providerTotals.value.length
-          ? "цена не задана · ниже кошельки"
-          : "цена моделей не задана",
+        : unpricedAnswers.value > 0
+          ? `без цены: ${countRu(unpricedAnswers.value, "ответ", "ответа", "ответов")}${providerTotals.value.length ? " · ниже кошельки" : ""}`
+          : providerTotals.value.length
+            ? "цена не задана · ниже кошельки"
+            : "цена моделей не задана",
     },
     ...providerTotals.value.map((total) => ({
       label: `Кошельки · ${total.currency}`,
@@ -338,6 +342,7 @@ const stats = computed(() => {
             :format="tokens"
           />
           <UiEmpty v-else density="compact" align="start">Нет данных за период</UiEmpty>
+          <p v-if="agentCoverageNote" class="task-note">{{ agentCoverageNote }}</p>
         </UiCard>
 
         <UiCard appearance="frame" as="section">

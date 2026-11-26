@@ -1,8 +1,12 @@
 import type {
   ProviderSpend,
   UsageBreakdown,
+  UsageSource,
+  UsageTotals,
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
+import { countRu } from "../../../common/utilities/plural.ts";
+import { formatCost } from "./format.ts";
 
 /** One row of a breakdown: a label, its tokens and the share of the total. */
 export interface BreakdownRow {
@@ -114,4 +118,30 @@ export function breakdownRows(
   const rest = rows.slice(TOP).reduce((sum, row) => sum + row.value, 0);
   if (rest) head.push({ label: "Другие", value: rest, share: total ? rest / total : 0 });
   return head;
+}
+
+/** Provenance of the cost total, including how many answers had no price. */
+export function formatCostNote(value: UsageTotals | undefined): string {
+  if (!value) return "";
+  const parts: string[] = [];
+  if (value.recordedCost > 0) parts.push(`записано агентом ${formatCost(value.recordedCost)}`);
+  if (value.computedCost > 0) parts.push(`по тарифу ${formatCost(value.computedCost)}`);
+  const unpriced = Math.max(0, value.answers - value.pricedAnswers);
+  if (unpriced > 0) parts.push(`без цены: ${countRu(unpriced, "ответ", "ответа", "ответов")}`);
+  return parts.join(" · ");
+}
+
+/** Explains missing prices and empty/unavailable journal sources in the agents card. */
+export function formatAgentCoverageNote(
+  value: UsageTotals | undefined,
+  sources: readonly UsageSource[] | undefined,
+): string {
+  const parts: string[] = [];
+  const unpriced = value ? Math.max(0, value.answers - value.pricedAnswers) : 0;
+  if (unpriced > 0) parts.push(`Без цены: ${countRu(unpriced, "ответ", "ответа", "ответов")}`);
+  const missing = (sources ?? []).filter((source) => source.status !== "ok");
+  if (missing.length > 0) {
+    parts.push(`Без данных журналов за период: ${missing.map((item) => item.label).join(", ")}`);
+  }
+  return parts.join(" · ");
 }

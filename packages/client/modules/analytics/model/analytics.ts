@@ -12,8 +12,15 @@ import { commandArgs, useCommandScope } from "../../../common/utilities/commands
 import { countRu } from "../../../common/utilities/plural.ts";
 import { readUsageAnalytics } from "../api/analytics.ts";
 import { isDayKey, useUsageDay } from "./day.ts";
-import { formatCost, formatDay, formatRange, formatTokens, windowLabel } from "./format.ts";
-import { agentTitle, breakdownRows, taskLabel, walletTotals } from "./rows.ts";
+import { formatDay, formatRange, formatTokens, windowLabel } from "./format.ts";
+import {
+  agentTitle,
+  breakdownRows,
+  formatAgentCoverageNote,
+  formatCostNote,
+  taskLabel,
+  walletTotals,
+} from "./rows.ts";
 
 export type { BreakdownRow } from "./rows.ts";
 
@@ -305,15 +312,13 @@ export function useUsageAnalytics() {
   const hasUsage = computed(() => (totals.value?.answers ?? 0) > 0);
   const rangeLabel = computed(() => formatRange(days.value));
   const todayLabel = computed(() => formatTokens(today.value?.tokens ?? 0));
-  /** Provenance of the cost total: an agent's own report and Projector's tariff are not the same. */
-  const costNote = computed(() => {
-    const value = totals.value;
-    if (!value) return "";
-    const parts: string[] = [];
-    if (value.recordedCost > 0) parts.push(`записано агентом ${formatCost(value.recordedCost)}`);
-    if (value.computedCost > 0) parts.push(`по тарифу ${formatCost(value.computedCost)}`);
-    return parts.join(" · ");
-  });
+  const unpricedAnswers = computed(() =>
+    totals.value ? Math.max(0, totals.value.answers - totals.value.pricedAnswers) : 0,
+  );
+  const costNote = computed(() => formatCostNote(totals.value));
+  const agentCoverageNote = computed(() =>
+    formatAgentCoverageNote(totals.value, data.value?.sources),
+  );
   const sourceRows = computed(() =>
     (data.value?.sources ?? []).map((source) => ({
       ...source,
@@ -373,6 +378,8 @@ export function useUsageAnalytics() {
     hasUsage,
     rangeLabel,
     costNote,
+    unpricedAnswers,
+    agentCoverageNote,
     sourceRows,
     formatTokens,
     refresh,
