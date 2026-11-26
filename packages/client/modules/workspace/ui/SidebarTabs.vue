@@ -420,6 +420,9 @@ function runPickerCommand(id: string) {
 }
 .side-tabs.vertical .side-group > button {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
   border: 0;
