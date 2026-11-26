@@ -9,6 +9,7 @@ import {
 } from "./dock-items.ts";
 import {
   dockActionOf,
+  isDockItemHideable,
   parseDockAlign,
   parseDockEdge,
   type DockAlign,
@@ -29,9 +30,19 @@ type DockCommandRegistrar = (
  * этого модуля: шапка и нижняя строка получают один и тот же набор команд.
  */
 export function useDockWorkspace(register: DockCommandRegistrar, inbox: () => boolean) {
+  const delegates = shallowRef(new Map<string, DockActionDelegate>());
   provide(DOCK_CELL_PREFIX, `dock-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`);
   provide(DOCK_CELLS, shallowRef(new Map<string, HTMLElement>()));
-  provide(DOCK_ACTION_DELEGATES, shallowRef(new Map<string, DockActionDelegate>()));
+  provide(DOCK_ACTION_DELEGATES, delegates);
+  function registerDelegate(action: string, delegate: DockActionDelegate) {
+    delegates.value = new Map(delegates.value).set(action, delegate);
+    return () => {
+      if (delegates.value.get(action) !== delegate) return;
+      const next = new Map(delegates.value);
+      next.delete(action);
+      delegates.value = next;
+    };
+  }
   const catalog = useDockCatalog();
   const dockInbox = computed(inbox);
 
@@ -136,6 +147,8 @@ export function useDockWorkspace(register: DockCommandRegistrar, inbox: () => bo
       const value = args as { item?: unknown; visible?: unknown };
       const item = itemArg(value?.item);
       if (typeof value.visible !== "boolean") throw new Error("Укажите visible");
+      if (!value.visible && !isDockItemHideable(item))
+        throw new Error("Этот элемент нельзя скрыть");
       await catalog.layout.setHidden(item, !value.visible);
       const action = dockActionOf(item);
       if (value.visible && action) await catalog.layout.clearActionHidden(action);
@@ -152,5 +165,5 @@ export function useDockWorkspace(register: DockCommandRegistrar, inbox: () => bo
     },
   );
 
-  return { dockInbox };
+  return { dockInbox, registerDelegate };
 }

@@ -276,5 +276,25 @@ export function useWorkspaceSidebarLayout(options: {
       },
     },
   );
+  const visibility = useHiddenActions();
+  options.register(
+    "ide.workbench.section.visibility.set",
+    "Изменить видимость раздела",
+    async (value) => {
+      const { section: id, visible } = commandArgs(value);
+      if (typeof id !== "string" || typeof visible !== "boolean")
+        throw new Error("Укажите section и visible");
+      await visibility.setHidden(`sidebar:${id}`, !visible);
+    },
+    () => true,
+    undefined,
+    {
+      description: "Скрывает кнопку раздела или возвращает её на боковую панель.",
+      arguments: {
+        section: "string: идентификатор раздела",
+        visible: "boolean: показывать кнопку",
+      },
+    },
+  );
   return { layout, movedSections, rightSections, showSection };
 }

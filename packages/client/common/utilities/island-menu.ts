@@ -4,9 +4,9 @@ import { useCompactViewport } from "./compact-viewport.ts";
 
 /** Общий lifecycle острова; содержимое и политика обхода остаются у владельца. */
 export function useIslandMenu(options: {
-  anchor: "left" | "right";
+  anchor: "left" | "right" | (() => "left" | "right");
   /** `above` растёт вверх от нижнего края триггера, для триггеров у нижней кромки окна. */
-  placement?: "below" | "above";
+  placement?: "below" | "above" | (() => "below" | "above");
   initialFocus: string | readonly string[];
   returnFocus?: string;
   items?: string;
@@ -51,11 +51,14 @@ export function useIslandMenu(options: {
     const bounds = trigger.value?.getBoundingClientRect();
     if (!bounds) return;
     const current = ++generation;
+    const anchor = typeof options.anchor === "function" ? options.anchor() : options.anchor;
+    const placement =
+      typeof options.placement === "function" ? options.placement() : options.placement;
     const top = Math.max(8, bounds.top - 4);
     const bottom = Math.max(8, window.innerHeight - bounds.bottom - 4);
     origin.value = {
-      [options.anchor]: `${options.anchor === "left" ? bounds.left - 4 : window.innerWidth - bounds.right - 4}px`,
-      ...(options.placement === "above"
+      [anchor]: `${anchor === "left" ? bounds.left - 4 : window.innerWidth - bounds.right - 4}px`,
+      ...(placement === "above"
         ? { bottom: `${bottom}px`, maxHeight: `calc(100dvh - ${bottom}px - 8px)` }
         : { top: `${top}px`, "--island-top": `${top}px` }),
     };
@@ -65,11 +68,10 @@ export function useIslandMenu(options: {
     if (disposed || !open.value || current !== generation) return;
     if (!compact.value && island.value) {
       const width = island.value.getBoundingClientRect().width;
-      const offset =
-        options.anchor === "left" ? bounds.left - 4 : window.innerWidth - bounds.right - 4;
+      const offset = anchor === "left" ? bounds.left - 4 : window.innerWidth - bounds.right - 4;
       origin.value = {
         ...origin.value,
-        [options.anchor]: `${Math.max(8, Math.min(offset, window.innerWidth - width - 8))}px`,
+        [anchor]: `${Math.max(8, Math.min(offset, window.innerWidth - width - 8))}px`,
       };
     }
     const selectors =

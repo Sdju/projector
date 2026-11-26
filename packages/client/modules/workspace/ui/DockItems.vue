@@ -8,6 +8,7 @@ import {
   DOCK_MIME,
   dockDragging,
   endDockDrag,
+  isDockItemHideable,
   type DockAlign,
   type DockEdge,
 } from "../lib/dock-layout.ts";
@@ -133,19 +134,23 @@ const contextItems = computed<ContextMenuItem[]>(() => {
       args: { item: item.id, edge: other },
       run: () => emit("command", "ide.workbench.dock.item.place", { item: item.id, edge: other }),
     },
-    {
-      id: "hide",
-      label: "Скрыть",
-      icon: "eye-off",
-      separator: true,
-      command: "ide.workbench.dock.item.visibility.set",
-      args: { item: item.id, visible: false },
-      run: () =>
-        emit("command", "ide.workbench.dock.item.visibility.set", {
-          item: item.id,
-          visible: false,
-        }),
-    },
+    ...(isDockItemHideable(item.id)
+      ? [
+          {
+            id: "hide",
+            label: "Скрыть",
+            icon: "eye-off" as const,
+            separator: true,
+            command: "ide.workbench.dock.item.visibility.set",
+            args: { item: item.id, visible: false },
+            run: () =>
+              emit("command", "ide.workbench.dock.item.visibility.set", {
+                item: item.id,
+                visible: false,
+              }),
+          },
+        ]
+      : []),
   ];
 });
 </script>

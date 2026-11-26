@@ -49,13 +49,17 @@ export function parseDockAlign(value: unknown): DockAlign | undefined {
   if (value === "end" || value === "right") return "end";
 }
 
-/** Кнопка шапки, которую можно перенести в нижнюю строку. */
+/** Кнопка шапки или нижней строки, которую можно перетаскивать между панелями. */
 export interface DockAction {
   id: string;
   title: string;
   description: string;
   icon: IconName;
   command: string;
+  /** Панель по умолчанию; без поля кнопка начинается в шапке. */
+  edge?: DockEdge;
+  /** Кнопку управления скрытыми элементами нельзя скрыть. */
+  hideable?: boolean;
 }
 
 export const dockActions: readonly DockAction[] = [
@@ -112,8 +116,17 @@ export const dockActions: readonly DockAction[] = [
     id: "layout",
     title: "Раскладка",
     description: "Панели и раскладки рабочей области",
-    icon: "layout-panel-left",
+    icon: "layout-template",
     command: "",
+  },
+  {
+    id: "elements",
+    title: "Скрытые элементы",
+    description: "Скрытые элементы панелей и боковых полос",
+    icon: "menu",
+    command: "ide.workbench.dock.settings.toggle",
+    edge: "bottom",
+    hideable: false,
   },
 ];
 
@@ -122,6 +135,11 @@ export const dockActionOf = (item: string): string | undefined =>
   item.startsWith("action:") ? item.slice("action:".length) : undefined;
 export function isDockActionName(id: string): boolean {
   return dockActions.some((action) => action.id === id);
+}
+export function isDockItemHideable(item: string): boolean {
+  const action = dockActionOf(item);
+  if (!action) return true;
+  return dockActions.find((entry) => entry.id === action)?.hideable !== false;
 }
 
 /** Элемент, который сейчас перетаскивают; общий для шапки и нижней строки. */
@@ -150,6 +168,7 @@ export function useDockLayout() {
   const sideScopes = LEGACY_SIDE_SCOPES.map((scope) => useActionOrder(scope));
 
   const isHidden = (item: string): boolean => {
+    if (!isDockItemHideable(item)) return false;
     const action = dockActionOf(item);
     return (
       visibility.hidden.value.includes(`dock:${item}`) ||
@@ -201,6 +220,7 @@ export function useDockLayout() {
 
   async function setHidden(item: string, hidden: boolean): Promise<void> {
     if (hidden) {
+      if (!isDockItemHideable(item)) return;
       if (!isHidden(item)) await visibility.setHidden(`dock:${item}`, true);
       return;
     }

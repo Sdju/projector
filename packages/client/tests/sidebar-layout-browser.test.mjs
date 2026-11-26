@@ -266,13 +266,56 @@ test(
       browser,
       `${exists(last)} && ${exists(settings)} && !${exists(hidden)} && !${exists(analytics)}`,
     );
-    await browser.click('[data-command="ide.workbench.actions.hidden.toggle"]');
-    await waitFor(browser, exists('[aria-label="Вернуть «Аналитика расхода»"]'));
-    await browser.click('[aria-label="Вернуть «Аналитика расхода»"]');
+    expect(
+      await browser.evaluate(
+        "document.querySelectorAll('[data-command=\"ide.workbench.dock.settings.toggle\"]').length",
+      ),
+    ).toBe(1);
+    expect(
+      await browser.evaluate(
+        'document.querySelectorAll(\'[data-command="ide.workbench.actions.hidden.toggle"], [data-command="ide.workbench.section.hidden.toggle"]\').length',
+      ),
+    ).toBe(0);
+    await browser.click('[data-command="ide.workbench.dock.settings.toggle"]');
+    await waitFor(browser, exists('[aria-label="Показать «Аналитика расхода»"]'));
+    expect(await browser.evaluate(exists('.island [data-item="action:settings"]'))).toBe(false);
+    expect(await browser.evaluate(exists('.island [data-section="anchor-test"]'))).toBe(false);
+    expect(await browser.evaluate(exists(".island select"))).toBe(false);
+    await browser.click('[aria-label="Показать «Аналитика расхода»"]');
     await waitFor(browser, exists(analytics));
-    await browser.click(`${left} [data-command="ide.workbench.section.hidden.toggle"]`);
-    await browser.click('[aria-label="Вернуть «Hidden»"]');
+    await waitFor(browser, exists('[aria-label="Показать «Hidden»"]'));
+    await browser.click('[aria-label="Показать «Hidden»"]');
     await waitFor(browser, exists(hidden));
+    await browser.click('[data-command="ide.workbench.dock.settings.toggle"]');
+    const elementsTrigger = '.status-bar [data-item="action:elements"] button';
+    await waitFor(browser, exists(elementsTrigger));
+    const elementsFrom = await point(elementsTrigger);
+    await mouse("mousePressed", elementsFrom);
+    await mouse("mouseMoved", { ...elementsFrom, y: elementsFrom.y - 8 });
+    await waitFor(browser, exists(".dock-item.dragging"));
+    const elementsTop = await point('.toolbar .dock-items[data-edge="top"][data-align="start"]');
+    await mouse("mouseMoved", elementsTop);
+    await mouse("mouseMoved", { ...elementsTop, x: elementsTop.x + 1 });
+    await mouse("mouseReleased", elementsTop);
+    await waitFor(browser, exists('.toolbar [data-item="action:elements"]'));
+    const elementsPoint = await point('.toolbar [data-item="action:elements"] button');
+    await mouse("mousePressed", elementsPoint, "right");
+    await mouse("mouseReleased", elementsPoint, "right");
+    await waitFor(
+      browser,
+      exists(':popover-open [role="menuitem"][data-command="ide.workbench.dock.item.place"]'),
+    );
+    expect(
+      await browser.evaluate(
+        exists(
+          ':popover-open [role="menuitem"][data-command="ide.workbench.dock.item.visibility.set"]',
+        ),
+      ),
+    ).toBe(false);
+    await browser.click(
+      ':popover-open [role="menuitem"][data-command="ide.workbench.dock.item.place"]',
+    );
+    await waitFor(browser, exists('.status-bar [data-item="action:elements"]'));
     const precedes = (first, second) =>
       `Boolean(document.querySelector(${JSON.stringify(first)}).compareDocumentPosition(document.querySelector(${JSON.stringify(second)})) & Node.DOCUMENT_POSITION_FOLLOWING)`;
     await waitFor(browser, `${precedes(analytics, settings)} && ${precedes(settings, media)}`);

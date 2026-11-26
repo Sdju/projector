@@ -51,7 +51,13 @@ export interface DockActionDelegate {
 export const DOCK_ACTION_DELEGATES: InjectionKey<
   ShallowRef<ReadonlyMap<string, DockActionDelegate>>
 > = Symbol("dock-action-delegates");
-const delegatedActions = new Set(["session", "project-run", "project-repository", "layout"]);
+const delegatedActions = new Set([
+  "session",
+  "project-run",
+  "project-repository",
+  "layout",
+  "elements",
+]);
 
 export function registerDockActionDelegate(action: string, delegate: DockActionDelegate) {
   const delegates = inject(DOCK_ACTION_DELEGATES);
@@ -104,7 +110,7 @@ export function useDockCatalog() {
         id,
         title: action.title,
         icon: action.icon,
-        edge: layout.edgeOf(id, "top"),
+        edge: layout.edgeOf(id, action.edge ?? "top"),
         align: layout.alignOf(id),
         action,
       };

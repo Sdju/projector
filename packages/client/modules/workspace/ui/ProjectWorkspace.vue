@@ -28,6 +28,7 @@ import { useWorkspaceSession } from "../lib/workspace-session.ts";
 import WorkbenchDock from "./WorkbenchDock.vue";
 import StatusBar from "./StatusBar.vue";
 import DockWidgets from "./DockWidgets.vue";
+import DockElementsMenu, { type SidebarElementItem } from "./DockElementsMenu.vue";
 import { useDockWorkspace } from "../lib/dock-commands.ts";
 import type { DockTarget } from "../../dock/index.ts";
 import { type OpenFile } from "../open-file.ts";
@@ -35,7 +36,7 @@ import { fileScopeKey, isLiveScope } from "@ai-projector/core/modules/workspace/
 import { createPanelHosts } from "../panel-hosts.ts";
 import { TerminalCloseDialog } from "../../terminal/index.ts";
 import { useDocker } from "../../docker/index.ts";
-import { sidebarSections, type SidebarViews } from "../lib/sidebar-views.ts";
+import { baseSidebarViews, sidebarSections, type SidebarViews } from "../lib/sidebar-views.ts";
 import { useWorkspaceSidebarLayout } from "../lib/sidebar-layout.ts";
 import { useWorkspaceAsidePanel } from "../lib/workspace-aside.ts";
 import { provideLastSession } from "../lib/session-launchers.ts";
@@ -106,7 +107,7 @@ const registerEditor = (
     run,
     enabled: (args) => (!requires || capabilities[requires]) && enabled(args),
   });
-useDockWorkspace(registerEditor, () => tabTypes.has("inbox"));
+const dockWorkspace = useDockWorkspace(registerEditor, () => tabTypes.has("inbox"));
 registerAgentCommands(registerEditor, props.projectId);
 registerProjectWidgetCommands(editorCommands.scope, () => props.projectId);
 function treeChanged() {
@@ -240,6 +241,43 @@ const {
   register: registerEditor,
 });
 const rightViews = computed(() => ({ ...mergedSidebarViews.value, ...asideViews.value }));
+const allSidebarItems = computed<SidebarElementItem[]>(() => {
+  const result: SidebarElementItem[] = [];
+  const seen = new Set<string>();
+  const leftViews = { ...baseSidebarViews, ...mergedSidebarViews.value };
+  const asideAllViews = { ...baseSidebarViews, ...rightViews.value };
+  for (const type of sections.value.list()) {
+    const view = leftViews[type.kind ?? type.id];
+    if (!view || seen.has(type.id)) continue;
+    seen.add(type.id);
+    result.push({ id: type.id, title: type.title, icon: view.icon, command: type.command });
+  }
+  if (asideVisible.value) {
+    for (const type of asideRegistry.list()) {
+      const view = asideAllViews[type.kind ?? type.id];
+      if (!view || seen.has(type.id)) continue;
+      seen.add(type.id);
+      result.push({ id: type.id, title: type.title, icon: view.icon, command: type.command });
+    }
+  }
+  if (capabilities.settings) {
+    result.push({
+      id: "project-settings",
+      title: "Настройки проекта",
+      icon: "sliders-horizontal",
+      command: "ide.workbench.project.settings.open",
+    });
+  }
+  return result;
+});
+const releaseElementsDelegate = dockWorkspace.registerDelegate("elements", {
+  component: DockElementsMenu,
+  props: () => ({
+    inbox: tabTypes.has("inbox"),
+    sidebarItems: allSidebarItems.value,
+    openSection: showSection,
+  }),
+});
 const files = useOpenFiles({
   projectId: () => props.projectId,
   tabs,
@@ -322,6 +360,8 @@ const docker = useDocker(props.projectId, {
     revealPanel(`terminal:${session.id}`);
   },
 });
+const runWorkspaceCommand = (id: string, args?: unknown) =>
+  (id.startsWith("ide.docker.") ? docker.commands : editorCommands).run(id, args);
 const panelHosts = createPanelHosts();
 registerEditor(
   "ide.workbench.sidebar.refresh",
@@ -431,6 +471,7 @@ const { refresh, entryMoved } = useWorkspaceRefresh({
 });
 defineExpose({ openFile, refresh, openTab, openSection });
 onBeforeUnmount(() => {
+  releaseElementsDelegate();
   releaseAgentTurnEnd();
   overview.cancel();
 });
@@ -607,11 +648,7 @@ onBeforeUnmount(() => {
       class="workspace-status"
       @command="(id, args) => editorCommands.run(id, args)"
     />
-    <DockWidgets
-      :inbox="tabTypes.has('inbox')"
-      :mobile="mobile"
-      @command="(id, args) => editorCommands.run(id, args)"
-    />
+    <DockWidgets :inbox="tabTypes.has('inbox')" :mobile="mobile" @command="runWorkspaceCommand" />
     <UiButton
       v-if="zenMode"
       shape="icon"

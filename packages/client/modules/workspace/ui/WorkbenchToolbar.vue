@@ -7,10 +7,8 @@ import LayoutMenu from "./LayoutMenu.vue";
 import NewSessionMenu from "./NewSessionMenu.vue";
 import type { LayoutPreset } from "../lib/workbench-layout.ts";
 import { computed, defineComponent, onBeforeUnmount, ref, useSlots } from "vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
 import ContextMenu from "../../../common/ui/ContextMenu.vue";
 import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { useHiddenActions } from "../lib/hidden-actions.ts";
 import { useActionDrag } from "../lib/action-drag.ts";
@@ -23,6 +21,7 @@ import {
   dockItemId,
   endDockDrag,
   isDockActionName,
+  isDockItemHideable,
   parseDockAlign,
   parseDockEdge,
   useDockLayout,
@@ -81,11 +80,6 @@ for (const [action, name] of [
   releases.push(registerDockActionDelegate(action, { component }));
 }
 onBeforeUnmount(() => releases.forEach((release) => release()));
-const menu = useIslandMenu({
-  anchor: "right",
-  initialFocus: ".hidden-action button",
-  ignore: [".island"],
-});
 const context = ref<InstanceType<typeof ContextMenu>>();
 const target = ref("");
 const actions = computed(() => [
@@ -148,7 +142,6 @@ const { dropTarget, dragStart, dragOver, dragLeave, drop, endDrag } = useActionD
 const isHidden = (id: string) =>
   visibility.hidden.value.includes(`toolbar:${id}`) ||
   (isDockActionName(id) && dock.isHidden(dockItemId(id)));
-const hiddenActions = computed(() => actions.value.filter((item) => isHidden(item.id)));
 const commands = useCommandScope("workbench-hidden-actions", () => ({ surface: "workbench" }));
 commands.scope.registerCommand({
   id: "ide.workbench.action.move",
@@ -177,12 +170,6 @@ commands.scope.registerCommand({
   },
 });
 commands.scope.registerCommand({
-  id: "ide.workbench.actions.hidden.toggle",
-  title: "Открыть скрытые действия",
-  description: "Открывает или закрывает список скрытых кнопок шапки.",
-  run: () => void menu.toggle(),
-});
-commands.scope.registerCommand({
   id: "ide.workbench.action.visibility.set",
   title: "Изменить видимость кнопки шапки",
   description: "Скрывает кнопку шапки или возвращает её обратно.",
@@ -191,6 +178,8 @@ commands.scope.registerCommand({
     const value = args as { action?: unknown; visible?: unknown };
     if (typeof value?.action !== "string" || typeof value.visible !== "boolean")
       throw new Error("Укажите action и visible");
+    if (!value.visible && !isDockItemHideable(dockItemId(value.action)))
+      throw new Error("Этот элемент нельзя скрыть");
     await visibility.setHidden(`toolbar:${value.action}`, !value.visible);
     if (value.visible) await dock.setHidden(dockItemId(value.action), false);
   },
@@ -378,81 +367,6 @@ function openContext(event: MouseEvent, id: string) {
       </span>
       <div v-if="align === 'start'" class="toolbar-spacer" />
     </template>
-    <span :ref="menu.trigger"
-      ><UiButton
-        shape="icon"
-        size="sm"
-        title="Скрытые действия"
-        aria-label="Скрытые действия"
-        aria-haspopup="dialog"
-        :aria-expanded="menu.open.value"
-        data-command="ide.workbench.actions.hidden.toggle"
-        @click="commands.run('ide.workbench.actions.hidden.toggle')"
-        ><ProjectorIcon name="menu" aria-hidden="true" /></UiButton
-    ></span>
-    <UiIsland :menu="menu" label="Скрытые действия" :width="300">
-      <p v-if="visibility.error.value" role="alert">{{ visibility.error.value }}</p>
-      <p v-if="!hiddenActions.length" class="empty">Скрытых действий нет</p>
-      <div v-for="item in hiddenActions" :key="item.id" class="hidden-action">
-        <slot v-if="item.id === 'project-run'" name="project-run" />
-        <slot v-else-if="item.id === 'project-repository'" name="project-repository" />
-        <NewSessionMenu
-          v-else-if="item.id === 'session'"
-          variant="split"
-          :busy="terminalsBusy"
-          :agent="capabilities.agent"
-          :project-id="projectId"
-          @command="(id, args) => emit('command', id, args)"
-        />
-        <AgentInboxBell
-          v-else-if="item.id === 'inbox'"
-          @open="emit('command', 'ide.workbench.inbox.open')"
-        />
-        <LayoutMenu
-          v-else-if="item.id === 'layout'"
-          :groups="layoutGroups"
-          :preset="preset"
-          :presets-available="presetsAvailable"
-          :sidebar-hidden="sidebarHidden"
-          @command="(id, args) => emit('command', id, args)"
-        />
-        <button
-          v-else
-          class="hidden-run"
-          @click="
-            menu.close();
-            emit(
-              'command',
-              item.id === 'media'
-                ? 'ide.media.open'
-                : item.id === 'analytics'
-                  ? 'ide.workbench.analytics.open'
-                  : 'ide.workbench.settings.open',
-            );
-          "
-        >
-          {{ item.title }}
-        </button>
-        <span
-          v-if="
-            ['session', 'inbox', 'layout', 'project-run', 'project-repository'].includes(item.id)
-          "
-          class="hidden-label"
-          >{{ item.title }}</span
-        >
-        <UiButton
-          shape="icon"
-          size="sm"
-          :title="`Вернуть «${item.title}»`"
-          :aria-label="`Вернуть «${item.title}»`"
-          data-command="ide.workbench.action.visibility.set"
-          @click="
-            commands.run('ide.workbench.action.visibility.set', { action: item.id, visible: true })
-          "
-          ><ProjectorIcon name="eye" aria-hidden="true"
-        /></UiButton>
-      </div>
-    </UiIsland>
     <ContextMenu ref="context" :items="contextItems" label="Действия кнопки" />
   </div>
 </template>
@@ -485,33 +399,6 @@ function openContext(event: MouseEvent, id: string) {
 }
 .sortable-action.dragging {
   opacity: 0.4;
-}
-.hidden-action {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1);
-  border-radius: var(--r-md);
-}
-.hidden-action:hover {
-  background: var(--hover);
-}
-.hidden-run,
-.hidden-label {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  color: var(--text);
-  font-size: var(--fs-xs);
-}
-.hidden-run {
-  padding: var(--sp-2);
-  border-radius: var(--r-md);
-}
-.empty {
-  margin: var(--sp-3);
-  color: var(--muted);
-  font-size: var(--fs-xs);
 }
 /* На десктопе полоса телепортируется в шапку и живёт на общем фоне, без собственной подложки */
 .toolbar {

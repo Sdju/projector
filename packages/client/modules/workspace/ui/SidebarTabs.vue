@@ -11,7 +11,6 @@ import { useActionDrag } from "../lib/action-drag.ts";
 import type { SidebarAlign, SidebarLayout, SidebarSide } from "../lib/sidebar-layout.ts";
 import { groupSidebar } from "../../workspace-api/index.ts";
 
-import SidebarHiddenSections from "./SidebarHiddenSections.vue";
 import SidebarSectionPicker from "./SidebarSectionPicker.vue";
 import type { SidebarItem } from "../lib/sidebar-item.ts";
 export type { SidebarItem } from "../lib/sidebar-item.ts";
@@ -47,7 +46,6 @@ const picker = useIslandMenu({
   initialFocus: [".sidebar-section-item.selected", ".sidebar-section-item"],
   items: ".sidebar-section-item",
 });
-const overflow = useIslandMenu({ anchor: "left", initialFocus: ".sidebar-section-item" });
 const visibility = useHiddenActions();
 const dragging = computed({
   get: () => props.layout.drag.value,
@@ -98,11 +96,6 @@ const settingsItem: SidebarItem = {
   badge: 0,
   command: "ide.workbench.project.settings.open",
 };
-const hiddenItems = computed(() =>
-  [...props.items, ...(props.projectSettings ? [settingsItem] : [])].filter((item) =>
-    visibility.hidden.value.includes(keyFor(item.id)),
-  ),
-);
 /** Служебные разделы идут после проектных; на полосе они образуют нижнюю группу. */
 const groups = computed(() => {
   const all = groupSidebar(props.items)
@@ -136,24 +129,6 @@ commands.scope.registerCommand({
     "Показывает список разделов проекта (файлы, поиск, Git и другие) в мобильной боковой панели.",
   enabled: () => !props.vertical,
   run: () => void picker.toggle(),
-});
-commands.scope.registerCommand({
-  id: "ide.workbench.section.hidden.toggle",
-  title: "Открыть скрытые разделы",
-  description: "Открывает или закрывает список скрытых кнопок разделов.",
-  run: () => void overflow.toggle(),
-});
-commands.scope.registerCommand({
-  id: "ide.workbench.section.visibility.set",
-  title: "Изменить видимость раздела",
-  description: "Скрывает кнопку раздела или возвращает её на боковую панель.",
-  arguments: { section: "string: идентификатор раздела", visible: "boolean: показывать кнопку" },
-  run: async (args) => {
-    const value = args as { section?: unknown; visible?: unknown };
-    if (typeof value?.section !== "string" || typeof value.visible !== "boolean")
-      throw new Error("Укажите section и visible");
-    await visibility.setHidden(keyFor(value.section), !value.visible);
-  },
 });
 const sectionMenu = ref<InstanceType<typeof ContextMenu>>();
 const menuTarget = ref<SidebarItem>();
@@ -202,7 +177,7 @@ const menuItems = computed<ContextMenuItem[]>(() => {
       command: "ide.workbench.section.visibility.set",
       args: { section: item.id, visible: false },
       run: () =>
-        commands.scope.executeCommand("ide.workbench.section.visibility.set", {
+        emit("command", "ide.workbench.section.visibility.set", {
           section: item.id,
           visible: false,
         }),
@@ -230,7 +205,6 @@ function openSectionMenu(event: MouseEvent, item: SidebarItem) {
 }
 function choose(item: SidebarItem) {
   picker.close();
-  overflow.close();
   if (item.command) emit("command", item.command);
   else emit("update:section", item.id);
 }
@@ -314,19 +288,6 @@ function runPickerCommand(id: string) {
       @drop.stop="drop($event, undefined)"
     />
     <i v-if="!firstEnd" class="rail-divider" aria-hidden="true" />
-    <span :ref="overflow.trigger" class="overflow-trigger">
-      <UiButton
-        shape="icon"
-        size="sm"
-        title="Скрытые разделы"
-        aria-label="Скрытые разделы"
-        aria-haspopup="dialog"
-        :aria-expanded="overflow.open.value"
-        data-command="ide.workbench.section.hidden.toggle"
-        @click="commands.run('ide.workbench.section.hidden.toggle')"
-        ><ProjectorIcon name="menu" aria-hidden="true"
-      /></UiButton>
-    </span>
     <div
       v-if="projectSettings && !visibility.hidden.value.includes(keyFor(settingsItem.id))"
       class="side-actions"
@@ -354,16 +315,6 @@ function runPickerCommand(id: string) {
       <ProjectorIcon name="arrow-down" aria-hidden="true" />
     </div>
   </nav>
-  <SidebarHiddenSections
-    v-if="vertical"
-    :overflow="overflow"
-    :hidden-items="hiddenItems"
-    :error="visibility.error.value"
-    @choose="choose"
-    @restore="
-      (section) => commands.run('ide.workbench.section.visibility.set', { section, visible: true })
-    "
-  />
   <ContextMenu ref="sectionMenu" :items="menuItems" label="Действия раздела" />
 </template>
 
@@ -412,9 +363,6 @@ function runPickerCommand(id: string) {
 }
 .side-group.dragging {
   opacity: 0.4;
-}
-.overflow-trigger {
-  display: flex;
 }
 .side-tabs {
   display: flex;
