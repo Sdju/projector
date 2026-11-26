@@ -34,7 +34,7 @@ export interface RecentRun {
   /** The same failure as data: class, retry advice and the quota reset, when known. */
   failure?: AgentFailure;
   /** Continuation planned by the user: when to send and whether to do it without a page. */
-  resume?: { at: number; auto: boolean };
+  resume?: { at: number; auto: boolean; localOrigin?: boolean };
   /** Where the answer ran: a resume repeats the run in the same folder. */
   cwd?: string;
   /** Model controls of the answer, so a resume keeps the same model and effort. */
@@ -91,7 +91,11 @@ function isRecentRun(value: unknown): value is RecentRun {
     !optionalField(
       value,
       "resume",
-      (item) => isRecord(item) && isCount(item.at) && typeof item.auto === "boolean",
+      (item) =>
+        isRecord(item) &&
+        isCount(item.at) &&
+        typeof item.auto === "boolean" &&
+        optionalField(item, "localOrigin", (value) => typeof value === "boolean"),
     )
   )
     return false;
@@ -205,7 +209,7 @@ export async function listRecentRuns(now = Date.now()): Promise<RecentRun[]> {
  */
 export async function setRecentRunResume(
   chat: string,
-  resume: { at: number; auto: boolean } | null,
+  resume: RecentRun["resume"] | null,
 ): Promise<RecentRun | undefined> {
   if (!chat) return;
   const path = recentRunsPath();

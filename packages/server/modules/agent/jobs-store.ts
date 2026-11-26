@@ -79,6 +79,8 @@ export interface AgentJob {
   messageId: string;
   /** The user explicitly chose no questions: permissions are granted and questions skipped. */
   unattended: boolean;
+  /** Trusted origin of the request that created the job, for recovery after a restart. */
+  localOrigin?: boolean;
   status: AgentJobStatus;
   /** Grows with every change, so a long poll can tell something happened. */
   rev: number;
@@ -99,6 +101,7 @@ export interface AgentJob {
 export function publicJob(job: AgentJob): AgentJob {
   const copy = structuredClone(job);
   delete copy.history;
+  delete copy.localOrigin;
   return copy;
 }
 
@@ -211,6 +214,7 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
   for (const key of ["startedAt", "endedAt"] as const)
     if (!optionalField(value, key, isCount)) return;
   if (!optionalField(value, "worktreeCleared", isBoolean)) return;
+  if (!optionalField(value, "localOrigin", isBoolean)) return;
   return { value: value as unknown as AgentJob };
 }
 

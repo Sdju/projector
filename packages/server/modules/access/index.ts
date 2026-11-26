@@ -11,3 +11,4 @@ export { hasLanPassword, verifyLanPassword, setLanPassword, clearLanPassword } f
 export { lanUrl, lanUrls } from "./lan-url.ts";
 
 export { markHubSocket } from "./hub.ts";
+export { isLocalOperation, withRequestOrigin } from "./origin.ts";

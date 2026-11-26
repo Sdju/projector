@@ -42,10 +42,10 @@ export function createVault(
   }
   return {
     storage,
-    async get(name: string): Promise<string | undefined> {
+    async get(name: string, { fresh = false } = {}): Promise<string | undefined> {
       allowAccess();
       const hit = cache.get(name);
-      if (hit && Date.now() - hit.at < READ_TTL) return hit.value;
+      if (!fresh && hit && Date.now() - hit.at < READ_TTL) return hit.value;
       const value = await backend.get(key(name));
       cache.set(name, { at: Date.now(), value });
       return value;

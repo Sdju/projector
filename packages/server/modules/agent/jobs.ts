@@ -5,6 +5,7 @@ import type { AgentBackendId, AgentPermissionMode } from "./backend.ts";
 import type { AgentSelection } from "./controls.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
+import { isLocalOperation, withRequestOrigin } from "../access/index.ts";
 import { dropPending, isFinished, live, persist, record, type Live } from "./jobs-live.ts";
 import {
   JOB_RETAIN_MS,
@@ -73,6 +74,7 @@ export async function startJob(input: StartJobInput): Promise<AgentJob> {
     ...(input.selection ? { selection: input.selection } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     unattended: input.unattended === true,
+    localOrigin: isLocalOperation(),
     status: "queued",
     rev: 1,
     createdAt: Date.now(),
@@ -109,7 +111,7 @@ async function collect(): Promise<void> {
     // Registered before anything else is awaited: a second recovery must find it taken.
     const entry = open(job, []);
     entry.journal = await loadJournal(id);
-    void drive(entry, !!job.runId);
+    void withRequestOrigin(job.localOrigin === true, () => drive(entry, !!job.runId));
   }
 }
 

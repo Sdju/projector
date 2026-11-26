@@ -164,6 +164,33 @@ export function configureHub(value: unknown): void {
   state.config = config;
   if (changed) state.apply?.(config);
 }
+function readConnections(): { connections: HubConnection[]; config?: HubConnection } {
+  const stored = JSON.parse(readFileSync(path(), "utf8"));
+  if (stored && Array.isArray(stored.connections)) {
+    const connections: HubConnection[] = stored.connections.map((item: unknown) =>
+      connectionConfig(item)!,
+    );
+    if (
+      connections.some((item) => !item) ||
+      new Set(connections.map((item) => item.url)).size !== connections.length
+    )
+      throw new Error("Некорректный список Hub");
+    return { connections, config: connections.find((item) => item.url === stored.activeUrl) };
+  }
+  const config = connectionConfig(stored);
+  return { connections: config ? [config] : [], config };
+}
+
+/** Hosted runners also need the current configuration, independently of connector state. */
+export function hasActiveHubConnection(): boolean {
+  try {
+    return Boolean(readConnections().config);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
 export function bindHub(handlers: HubHandlers): () => void {
   let stop: (() => void) | undefined;
   let epoch = 0;
@@ -191,20 +218,9 @@ export function bindHub(handlers: HubHandlers): () => void {
   state.apply?.(undefined);
   state.apply = apply;
   try {
-    const stored = JSON.parse(readFileSync(path(), "utf8"));
-    if (stored && Array.isArray(stored.connections)) {
-      const connections = stored.connections.map((item: unknown) => connectionConfig(item)!);
-      if (
-        connections.some((item: HubConnection) => !item) ||
-        new Set(connections.map((item: HubConnection) => item.url)).size !== connections.length
-      )
-        throw new Error("Некорректный список Hub");
-      state.connections = connections;
-      state.config = connections.find((item: HubConnection) => item.url === stored.activeUrl);
-    } else {
-      state.config = connectionConfig(stored);
-      state.connections = state.config ? [state.config] : [];
-    }
+    const { config, connections } = readConnections();
+    state.config = config;
+    state.connections = connections;
   } catch {
     state.connections = [];
     state.config = undefined;

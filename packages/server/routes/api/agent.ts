@@ -5,6 +5,7 @@ import {
   setAgentMode,
 } from "../../modules/preferences/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
+import { isLocalOperation } from "../../modules/access/index.ts";
 import {
   agentCommands,
   agentControls,
@@ -370,8 +371,12 @@ export const routes: RouteDefinition[] = [
     const resetAt = recent?.failure?.class === "usage_limit" ? recent.failure.resetAt : undefined;
     if (resetAt === undefined || resetAt <= Date.now())
       throw new HttpError(400, "Нет сброса квоты, к которому можно привязать продолжение");
-    const updated = await setRecentRunResume(chat, { at: resetAt, auto: true });
-    json(res, 200, { resume: updated?.resume ?? null });
+    const resume = { at: resetAt, auto: true };
+    const updated = await setRecentRunResume(chat, {
+      ...resume,
+      localOrigin: isLocalOperation(),
+    });
+    json(res, 200, { resume: updated ? resume : null });
   }),
   route("POST", "/api/agent/cancel", async ({ req, res }) => {
     const body = await readBody(req);

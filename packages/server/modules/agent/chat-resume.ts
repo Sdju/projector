@@ -28,6 +28,7 @@ import { listRecentRuns, setRecentRunResume } from "./recent-runs.ts";
 import type { RecentRun } from "./recent-runs.ts";
 import { preferences } from "../preferences/index.ts";
 import { createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
+import { withRequestOrigin } from "../access/index.ts";
 
 /** The built-in agent replays the saved chat; external agents continue their own native session. */
 const PROJECTOR_BACKEND = "projector";
@@ -281,7 +282,7 @@ export async function sweepChatResumes(now = Date.now()): Promise<void> {
       continue;
     }
     starting.add(entry.chat);
-    void startResume(entry)
+    void withRequestOrigin(entry.resume?.localOrigin === true, () => startResume(entry))
       .catch(() => {})
       .finally(() => starting.delete(entry.chat));
   }
