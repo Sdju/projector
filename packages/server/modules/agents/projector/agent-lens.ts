@@ -1,6 +1,9 @@
-import { generateText } from "ai";
 import { serviceRoleSelection } from "../../agent-roles/index.ts";
-import { quietChatModel, type AgentHistoryTurn } from "../../providers/index.ts";
+import {
+  generateProviderText,
+  quietChatModel,
+  type AgentHistoryTurn,
+} from "../../providers/index.ts";
 import { recordTaskSpend } from "../../spend/index.ts";
 import type { LensRequest } from "../../agent/index.ts";
 
@@ -92,12 +95,17 @@ export function lensLine(text: string): string {
 }
 
 /** Asks the chat's own provider for a caption of the current work. */
-export async function runLens(request: LensRequest & { signal?: AbortSignal }): Promise<string> {
+export async function runLens(
+  request: LensRequest & { signal?: AbortSignal; explicit?: boolean },
+): Promise<string> {
   // A request at the very start of a turn has no reasoning yet: a model can only answer that
   // there is nothing to describe, so the page gets the same short placeholder for free.
   if (!lensHasMaterial(request))
     return request.busy ? LENS_THINKING_TEXT : "В чате пока нет работы, которую можно описать.";
-  const quiet = await quietChatModel(await serviceRoleSelection("lens", request.selection));
+  const quiet = await quietChatModel(
+    await serviceRoleSelection("lens", request.selection),
+    request.explicit,
+  );
   const timeout = AbortSignal.timeout(LENS_LIMITS.seconds * 1_000);
   const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
   const history = lensHistoryText(request.history);
@@ -105,7 +113,7 @@ export async function runLens(request: LensRequest & { signal?: AbortSignal }): 
   const reasoning = thoughts
     ? `\n\nСамое свежее рассуждение агента (главный источник намерения):\n${thoughts}`
     : "";
-  const result = await generateText({
+  const result = await generateProviderText({
     model: quiet.model,
     system: LENS_PROMPT,
     prompt: `История чата (последние сообщения):\n${history || "нет"}${reasoning}\n\n${lensStateText(request)}\n\nОпиши, чем агент занят сейчас.`,

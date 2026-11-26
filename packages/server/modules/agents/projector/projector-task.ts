@@ -12,7 +12,8 @@ import type { AgentEmitter, AgentSelection } from "../../agent/index.ts";
 import { readAgentRole } from "../../agent-roles/index.ts";
 import { recordTaskSpend } from "../../spend/index.ts";
 import {
-  createQwenOpenAI,
+  chatProviderOptions,
+  createChatModel,
   envFallbackFromProcess,
   resolveOpenAIProvider,
   thinkingBody,
@@ -235,12 +236,7 @@ export async function runProjectorTask(
     model: rest.join(":"),
     fallback: envFallbackFromProcess(),
   });
-  const provider = createQwenOpenAI({
-    openaiUrl: resolved.url,
-    openaiApiKey: resolved.apiKey,
-    kind: resolved.kind,
-  });
-  const model = provider.chatModel(resolved.model);
+  const model = createChatModel(resolved);
   const style = resolved.thinking === false ? "none" : resolved.thinkingStyle;
   const thinking = thinkingBody(style, selection.thinking);
   const timeout =
@@ -288,7 +284,7 @@ export async function runProjectorTask(
       maxRetries: 0,
       ...(TASK_LIMITS.tokens > 0 ? { maxOutputTokens: TASK_LIMITS.tokens } : {}),
       abortSignal: signal,
-      providerOptions: thinking ? { qwenOpenai: thinking } : undefined,
+      providerOptions: chatProviderOptions(resolved.kind, thinking),
     });
     const text = (await result.text).trim();
     const steps = await result.steps;

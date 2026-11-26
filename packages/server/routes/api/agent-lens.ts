@@ -22,7 +22,11 @@ export const routes: RouteDefinition[] = [
         throw new Error("Пока нечего показывать: в чате ещё нет работы");
       const abort = new AbortController();
       res.on("close", () => abort.abort());
-      const text = await runLens({ ...request, signal: abort.signal });
+      const text = await runLens({
+        ...request,
+        signal: abort.signal,
+        explicit: body.explicit === true,
+      });
       json(res, 200, { text, at: Date.now() });
     },
   },

@@ -39,6 +39,20 @@ test("the model list is read from an OpenAI-style /models answer", async () => {
   }
 });
 
+test("a plan-style models answer is read from slug", async () => {
+  const server = createServer((_req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ models: [{ slug: "gpt-6.2-sol" }, { slug: "gpt-6.2-astra" }] }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}`;
+    expect(await fetchRemoteModels(url, "k")).toEqual(["gpt-6.2-astra", "gpt-6.2-sol"]);
+  } finally {
+    server.close();
+  }
+});
+
 test("QwenCloud endpoints keep chat and media bases apart", () => {
   for (const url of [
     "https://ap-southeast-1.maas.qwencloudapi.com",

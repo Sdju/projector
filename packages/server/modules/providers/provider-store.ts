@@ -1,22 +1,20 @@
-import { readFile } from "node:fs/promises";
-import { providersPath } from "@ai-projector/core/modules/app-paths/index.ts";
-import { setAsideBroken, writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
 import { HttpError } from "../http/index.ts";
 import { vault as systemVault } from "../secrets/index.ts";
 import { inferProviderKind, isProviderKind } from "./kinds.ts";
+import { providerKindDriver } from "./kind-registry.ts";
 import { resolveModel, sanitizeModels } from "./models.ts";
 import { defaultThinkingStyle, isThinkingStyle } from "./thinking.ts";
+import { loadStoredProviders, withWriteLock, writeProvidersFile } from "./provider-file.ts";
 import { providerReaderKinds } from "./reader-kinds.ts";
-import { DEFAULT_MODEL, ENV_PROVIDER_ID, envProvider, seededConfig } from "./provider-seeds.ts";
+import { DEFAULT_MODEL, ENV_PROVIDER_ID, envProvider } from "./provider-seeds.ts";
 import { DEFAULT_PROVIDERS_SECRET, revealSecret } from "./secret-obfuscation.ts";
 import {
   fallbackModelOf,
   fallbackOf,
-  normalizeStoredProvider,
+  publicProviders,
   sanitizeName,
   sanitizeProviderId,
   sanitizeUrl,
-  toPublic,
 } from "./provider-normalize.ts";
 import type {
   EnvOpenAIFallback,
@@ -25,7 +23,6 @@ import type {
   OpenAIProvidersWriteState,
   ResolvedOpenAIProvider,
   StoredOpenAIProvider,
-  StoredProvidersConfig,
 } from "./types.ts";
 
 let providerVault = systemVault;
@@ -34,52 +31,6 @@ export const useProviderVault = (next: typeof systemVault) => {
   providerVault = next;
 };
 const keyAccount = (id: string, balance = false) => `provider:${id}${balance ? ":balance" : ""}`;
-
-/** Записи providers.json идут по очереди: два сохранения не должны потерять друг друга. */
-function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
-  return withFileLock(providersPath(), fn);
-}
-
-export async function loadStoredProviders(
-  fallback: EnvOpenAIFallback = {},
-): Promise<StoredProvidersConfig> {
-  const file = providersPath();
-  try {
-    let parsed: { activeProviderId?: unknown; providers?: unknown };
-    try {
-      const value: unknown = JSON.parse(await readFile(file, "utf8"));
-      if (!value || typeof value !== "object" || Array.isArray(value))
-        throw new SyntaxError("providers.json не объект");
-      parsed = value;
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-      const backup = await setAsideBroken(file);
-      console.error(
-        backup
-          ? `providers.json повреждён и сохранён как ${backup}:`
-          : "providers.json повреждён и уже удалён, сохранять нечего:",
-        error.message,
-      );
-      return seededConfig(fallback);
-    }
-    const providers = Array.isArray(parsed.providers)
-      ? parsed.providers
-          .map((item, index) => normalizeStoredProvider(item, index))
-          .filter((item): item is StoredOpenAIProvider => item !== null)
-      : [];
-    if (providers.length === 0) return seededConfig(fallback);
-    const activeProviderId =
-      typeof parsed.activeProviderId === "string" &&
-      providers.some((item) => item.id === parsed.activeProviderId)
-        ? parsed.activeProviderId
-        : (providers[0]?.id ?? null);
-    return { activeProviderId, providers };
-  } catch (error) {
-    // A missing file is the first run; any other failure must not look like one.
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return seededConfig(fallback);
-    throw error;
-  }
-}
 
 export async function loadPublicProviders(
   fallback: EnvOpenAIFallback = {},
@@ -91,13 +42,9 @@ export async function loadPublicProviders(
   const stored = await loadStoredProviders(fallback);
   return {
     activeProviderId: stored.activeProviderId,
-    providers: stored.providers.map((item) => toPublic(item, fallback.apiKey)),
+    providers: await publicProviders(stored.providers, fallback.apiKey),
     ...providerReaderKinds(),
   };
-}
-
-async function writeProvidersFile(config: StoredProvidersConfig): Promise<void> {
-  await writeFileAtomic(providersPath(), `${JSON.stringify(config, null, 2)}\n`);
 }
 
 /**
@@ -129,6 +76,8 @@ async function mergeProviderWrite(
   const previous = existingById.get(id);
   const url = sanitizeUrl(item.url);
   const kind = isProviderKind(item.kind) ? item.kind : (previous?.kind ?? inferProviderKind(url));
+  const driver = providerKindDriver(kind);
+  const oauth = driver?.auth === "oauth";
   const base = {
     id,
     name: sanitizeName(item.name, `Провайдер ${index + 1}`),
@@ -137,7 +86,7 @@ async function mergeProviderWrite(
       ? item.thinkingStyle
       : (previous?.thinkingStyle ?? defaultThinkingStyle(kind)),
     ...fallbackOf(item.fallbackModel ?? previous?.fallbackModel),
-    url,
+    url: driver?.fixedUrl ?? url,
     enabled: item.enabled === undefined ? (previous?.enabled ?? true) : item.enabled !== false,
     models:
       item.models === undefined && !item.model
@@ -146,12 +95,14 @@ async function mergeProviderWrite(
   };
   const stored: StoredOpenAIProvider = {
     ...base,
-    apiKey: previous?.apiKey ?? "",
-    ...(previous?.vault ? { vault: previous.vault } : {}),
-    ...(previous?.balanceApiKey ? { balanceApiKey: previous.balanceApiKey } : {}),
-    ...(previous?.balanceVault ? { balanceVault: previous.balanceVault } : {}),
+    // An OAuth provider owns its own token; an API key left from another kind would look like a
+    // successful connection while requests still require OAuth.
+    apiKey: oauth ? "" : (previous?.apiKey ?? ""),
+    ...(!oauth && previous?.vault ? { vault: previous.vault } : {}),
+    ...(!oauth && previous?.balanceApiKey ? { balanceApiKey: previous.balanceApiKey } : {}),
+    ...(!oauth && previous?.balanceVault ? { balanceVault: previous.balanceVault } : {}),
   };
-  if (typeof item.apiKey === "string") {
+  if (typeof item.apiKey === "string" && !oauth) {
     const plain = item.apiKey.trim();
     if (plain) {
       await storeKey(id, plain);
@@ -162,7 +113,7 @@ async function mergeProviderWrite(
       delete stored.vault;
     }
   }
-  if (typeof item.balanceApiKey === "string") {
+  if (typeof item.balanceApiKey === "string" && !oauth) {
     const plain = item.balanceApiKey.trim();
     if (plain) {
       await storeKey(id, plain, true);
@@ -195,6 +146,26 @@ async function dropRetiredKeys(
   }
 }
 
+/** Driver-owned credentials of a provider that was deleted or changed to another kind. */
+async function dropRetiredDrivers(
+  before: StoredOpenAIProvider[],
+  after: StoredOpenAIProvider[],
+): Promise<void> {
+  for (const old of before) {
+    const driver = providerKindDriver(old.kind);
+    if (!driver?.onRetire) continue;
+    if (after.some((item) => item.id === old.id && item.kind === old.kind)) continue;
+    await driver
+      .onRetire(old.id)
+      .catch((error) =>
+        console.error(
+          `${old.kind} ${old.id}: не удалось удалить учётные данные:`,
+          (error as Error).message,
+        ),
+      );
+  }
+}
+
 export async function saveProviders(
   payload: OpenAIProvidersWriteState,
   fallback: EnvOpenAIFallback = {},
@@ -210,6 +181,7 @@ export async function saveProviders(
     if (providers.length === 0) {
       const next = { activeProviderId: null, providers: [] };
       await writeProvidersFile(next);
+      await dropRetiredDrivers(existing.providers, providers);
       return {
         activeProviderId: null,
         providers: [],
@@ -225,11 +197,58 @@ export async function saveProviders(
       : providers[0].id;
     const next = { activeProviderId, providers };
     await writeProvidersFile(next);
+    await dropRetiredDrivers(existing.providers, providers);
     return {
       activeProviderId,
-      providers: providers.map((item) => toPublic(item, fallback.apiKey)),
+      providers: await publicProviders(providers, fallback.apiKey),
       ...providerReaderKinds(),
     };
+  });
+}
+
+/**
+ * Atomically upserts one provider row while letting an external credential store commit alongside
+ * the file write under the providers write lock.
+ */
+export function upsertProviderWithCommit({
+  id,
+  kind,
+  name,
+  url,
+  fallback,
+  requireExisting,
+  models,
+  commit,
+}: {
+  id: string;
+  kind: StoredOpenAIProvider["kind"];
+  name: string;
+  url: string;
+  fallback: EnvOpenAIFallback;
+  requireExisting: boolean;
+  models: (previous: StoredOpenAIProvider["models"]) => StoredOpenAIProvider["models"];
+  commit: (write: () => Promise<void>) => Promise<void>;
+}): Promise<void> {
+  return withWriteLock(async () => {
+    const stored = await loadStoredProviders(fallback);
+    const current = stored.providers.find((item) => item.id === id);
+    if ((current && current.kind !== kind) || (!current && requireExisting))
+      throw new HttpError(409, "Провайдер изменился во время входа");
+    const row = await mergeProviderWrite(
+      {
+        id,
+        name: current?.name ?? name,
+        kind,
+        url,
+        models: models(current?.models ?? []),
+      },
+      0,
+      new Map(current ? [[id, current]] : []),
+    );
+    const providers = stored.providers.map((item) => (item.id === id ? row : item));
+    if (!current) providers.push(row);
+    const next = { activeProviderId: stored.activeProviderId ?? id, providers };
+    await commit(() => writeProvidersFile(next));
   });
 }
 
@@ -247,7 +266,7 @@ export async function setActiveProvider(
     await writeProvidersFile(next);
     return {
       activeProviderId: id,
-      providers: stored.providers.map((item) => toPublic(item, fallback.apiKey)),
+      providers: await publicProviders(stored.providers, fallback.apiKey),
       ...providerReaderKinds(),
     };
   });
@@ -286,6 +305,7 @@ async function toResolved(
   envKey: string,
   modelName?: string,
 ): Promise<ResolvedOpenAIProvider> {
+  const oauth = providerKindDriver(provider.kind)?.auth === "oauth";
   return {
     id: provider.id,
     name: provider.name,
@@ -294,8 +314,8 @@ async function toResolved(
     url: provider.url.trim(),
     ...resolveModel(provider.models, modelName, DEFAULT_MODEL),
     fallback: fallbackModelOf(provider),
-    apiKey: await revealProviderKey(provider, secret, envKey),
-    balanceApiKey: await revealProviderKey(provider, secret, envKey, true),
+    apiKey: oauth ? "" : await revealProviderKey(provider, secret, envKey),
+    balanceApiKey: oauth ? "" : await revealProviderKey(provider, secret, envKey, true),
   };
 }
 

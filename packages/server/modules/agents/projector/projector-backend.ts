@@ -7,8 +7,12 @@ import { taskRunnerFor } from "./projector-task.ts";
 import { createSideTools, SIDE_LIMITS, sideAbort, sideSystem } from "./projector-side.ts";
 import { projectorSystem } from "./projector-system.ts";
 import { featureEnabled } from "../../agent-features/index.ts";
+import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
+import { isLocalOperation } from "../../access/index.ts";
 import {
-  createQwenOpenAI,
+  assertProviderBackgroundAllowed,
+  chatProviderOptions,
+  createChatModel,
   envFallbackFromProcess,
   quietThinkingBody,
   resolveOpenAIProvider,
@@ -48,7 +52,7 @@ async function run(options: AgentRunOptions): Promise<void> {
     {
       runner: RUNNER,
       cwd: options.cwd || process.cwd(),
-      env: { ...process.env },
+      env: { ...process.env, PROJECTOR_REMOTE_OPERATION: isLocalOperation() ? "0" : "1" },
     },
     options.messageId,
   );
@@ -80,19 +84,20 @@ async function turn(
     model: rest.join(":"),
     fallback: envFallbackFromProcess(),
   });
-  const provider = createQwenOpenAI({
-    openaiUrl: resolved.url,
-    openaiApiKey: resolved.apiKey,
-  });
-  const model = provider.chatModel(resolved.model);
+  const automaticCompaction =
+    options.message.trim() === COMPACT_COMMAND &&
+    options.selection?.[AUTOMATIC_COMPACTION] === "true";
+  if (automaticCompaction) await assertProviderBackgroundAllowed(resolved);
+  const model = createChatModel(resolved, resolved.model, automaticCompaction);
   const style = resolved.thinking === false ? "none" : resolved.thinkingStyle;
   // The side requests (summary, command review) never think; the answer itself follows the chat's choice.
   const quiet = quietThinkingBody(style);
-  const quietModel = quiet
+  const quietOptions = chatProviderOptions(resolved.kind, quiet);
+  const quietModel = quietOptions
     ? wrapLanguageModel({
         model,
         middleware: defaultSettingsMiddleware({
-          settings: { providerOptions: { qwenOpenai: quiet } },
+          settings: { providerOptions: quietOptions },
         }),
       })
     : model;
@@ -211,7 +216,7 @@ async function turn(
   const wanted = options.selection?.[THINKING];
   const answer = await streamProjectorAnswer({
     model,
-    fallbackModel: (id) => provider.chatModel(id),
+    fallbackModel: (id) => createChatModel(resolved, id),
     resolved,
     style,
     wanted,

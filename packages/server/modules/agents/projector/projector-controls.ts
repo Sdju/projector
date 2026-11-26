@@ -2,6 +2,7 @@ import type { AgentControl } from "../../agent/index.ts";
 import {
   envFallbackFromProcess,
   loadPublicProviders,
+  providerKindDriver,
   thinkingLevel,
   thinkingOptions,
 } from "../../providers/index.ts";
@@ -36,14 +37,16 @@ export async function controls(selection: Record<string, string> = {}): Promise<
   // One option per registered model of every enabled provider; `provider:alias` picks both.
   const options = providers
     .filter((item) => item.enabled && item.url)
-    .flatMap((item) =>
-      item.models.length
+    .flatMap((item) => {
+      const extra = providerKindDriver(item.kind)?.controlMeta?.(item) ?? {};
+      return item.models.length
         ? item.models.map((model) => ({
             value: `${item.id}:${model.alias}`,
             name: `${item.name} · ${model.alias}`,
+            ...extra,
           }))
-        : [{ value: item.id, name: item.name }],
-    );
+        : [{ value: item.id, name: item.name, ...extra }];
+    });
   if (options.length) {
     const wanted = selection.provider ?? "";
     const byProvider = (id: string) => options.find((item) => item.value.split(":")[0] === id);

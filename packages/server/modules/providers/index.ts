@@ -1,10 +1,23 @@
 export { envFallbackFromProcess } from "./provider-store.ts";
 export { loadPublicProviders } from "./provider-store.ts";
-export { saveProviders } from "./provider-store.ts";
+export { saveProviders, upsertProviderWithCommit } from "./provider-store.ts";
+export { sanitizeProviderId } from "./provider-normalize.ts";
 export { setActiveProvider } from "./provider-store.ts";
 export { resolveOpenAIProvider } from "./provider-store.ts";
-export { loadStoredProviders } from "./provider-store.ts";
+export { loadStoredProviders } from "./provider-file.ts";
 export { assertKeyStore, useProviderVault } from "./provider-store.ts";
+export {
+  classifyProviderError,
+  providerKindDriver,
+  registerProviderKindDriver,
+} from "./kind-registry.ts";
+export type {
+  ProjectorChatModel,
+  ProviderControlMeta,
+  ProviderFailureMatch,
+  ProviderKindDriver,
+  ProviderPublicMeta,
+} from "./kind-registry.ts";
 
 export { listProviderModels, type ProviderModelList } from "./model-list.ts";
 export { preloadProviderModelCatalog, providerModelCatalog } from "./model-catalog.ts";
@@ -54,4 +67,10 @@ export {
 } from "./thinking.ts";
 export type { ThinkingStyle } from "./thinking.ts";
 export { createQwenOpenAI, normalizeOpenAiBaseUrl, providerBaseUrl } from "./openai-client.ts";
+export {
+  assertProviderBackgroundAllowed,
+  chatProviderOptions,
+  createChatModel,
+  generateProviderText,
+} from "./provider-model.ts";
 export { quietChatModel } from "./quiet-model.ts";

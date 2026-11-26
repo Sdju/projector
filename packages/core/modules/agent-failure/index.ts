@@ -7,6 +7,12 @@ export type AgentFailureClass =
   | "validation_error"
   | "unknown";
 
+/** Optional external link a failure may offer (for example, provider plan usage settings). */
+export interface AgentFailureAction {
+  label: string;
+  url: string;
+}
+
 /**
  * A failure of one agent turn, safe to store and to show. `message` is already redacted and
  * bounded; `resetAt` is present only when the provider told us when the quota comes back.
@@ -19,6 +25,8 @@ export interface AgentFailure {
   retryable: boolean | null;
   /** When the quota resets (ms since the epoch); only for `usage_limit`. */
   resetAt?: number;
+  /** External management or help link attached by the provider driver. */
+  action?: AgentFailureAction;
 }
 
 /** The longest failure text kept in history or sent to a page. */
@@ -41,7 +49,14 @@ export function isAgentFailure(value: unknown): value is AgentFailure {
   if (typeof row.message !== "string" || !row.message) return false;
   if (row.code !== null && typeof row.code !== "string") return false;
   if (row.retryable !== null && typeof row.retryable !== "boolean") return false;
-  return row.resetAt === undefined || typeof row.resetAt === "number";
+  if (row.resetAt !== undefined && typeof row.resetAt !== "number") return false;
+  if (row.action !== undefined) {
+    if (typeof row.action !== "object" || row.action === null) return false;
+    const action = row.action as Record<string, unknown>;
+    if (typeof action.label !== "string" || !action.label) return false;
+    if (typeof action.url !== "string" || !action.url.startsWith("https://")) return false;
+  }
+  return true;
 }
 
 const CLASSES = new Set<AgentFailureClass>([

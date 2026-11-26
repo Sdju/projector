@@ -1,8 +1,9 @@
 import { streamText, type ModelMessage, type StepResult, type ToolSet } from "ai";
 import { failureFromError, type AgentRunOptions } from "../../agent/index.ts";
 import {
+  chatProviderOptions,
   thinkingBody,
-  type createQwenOpenAI,
+  type ProjectorChatModel,
   type resolveOpenAIProvider,
 } from "../../providers/index.ts";
 import type { createTurnInput } from "./projector-input.ts";
@@ -10,7 +11,7 @@ import type { turnBudget } from "./projector-budget.ts";
 import { tokensOf, type Price, type SdkUsage, type Tokens } from "./projector-usage.ts";
 import { isRetryable, MAX_RETRIES, pause, retryDelay } from "./projector-retry.ts";
 
-type ChatModel = ReturnType<ReturnType<typeof createQwenOpenAI>["chatModel"]>;
+type ChatModel = ProjectorChatModel;
 
 export async function streamProjectorAnswer<Tools extends ToolSet>({
   model,
@@ -61,7 +62,7 @@ export async function streamProjectorAnswer<Tools extends ToolSet>({
       stopWhen: () => true,
       abortSignal: options.abort,
       maxRetries: 0,
-      providerOptions: thinking ? { qwenOpenai: thinking } : undefined,
+      providerOptions: chatProviderOptions(resolved.kind, thinking),
     });
 
     let failure: unknown;

@@ -11,6 +11,10 @@ export interface AgentControlOption {
   value: string;
   name: string;
   description?: string;
+  /** `false` disables automatic background requests (such as auto-compaction) for this option. */
+  backgroundAllowed?: boolean;
+  /** Optional external link for managing this provider's plan/usage. */
+  usageLink?: { label: string; url: string; title?: string };
   /** Select group this value belongs to, when the agent sent grouped options. */
   group?: string;
 }

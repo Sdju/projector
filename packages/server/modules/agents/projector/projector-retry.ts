@@ -1,4 +1,5 @@
 import { APICallError } from "ai";
+import { classifyProviderError } from "../../providers/index.ts";
 
 /** Repeats of a request that failed before the model said anything. */
 export const MAX_RETRIES = 3;
@@ -12,6 +13,7 @@ const TRANSIENT_MESSAGE =
 
 /** Rate limits, provider-side failures and dropped connections are worth another try; bad requests and keys are not. */
 export function isRetryable(error: unknown): boolean {
+  if (classifyProviderError(error)?.retryable === false) return false;
   if (APICallError.isInstance(error)) {
     const status = error.statusCode;
     if (error.isRetryable || status === 429 || (status !== undefined && status >= 500)) return true;

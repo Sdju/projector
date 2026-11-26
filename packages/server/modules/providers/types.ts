@@ -1,7 +1,13 @@
 import type { ThinkingStyle } from "./thinking.ts";
 
 /** Built-in presets of a provider. */
-export type BuiltinProviderKind = "custom" | "local" | "deepseek" | "openrouter" | "qwencloud";
+export type BuiltinProviderKind =
+  | "custom"
+  | "local"
+  | "deepseek"
+  | "openrouter"
+  | "qwencloud"
+  | "chatgpt";
 
 /**
  * Kind of a provider. Besides the built-in presets a trusted plugin may add its own kind and the
@@ -43,6 +49,10 @@ export interface OpenAIProviderPublic {
   enabled: boolean;
   models: ProviderModel[];
   hasApiKey: boolean;
+  /** Connected account label for OAuth-backed providers (e.g. email). */
+  account?: string;
+  /** Whether background/automatic requests are explicitly permitted for this provider. */
+  backgroundAllowed?: boolean;
   /** OpenRouter can use a separate management key for its wallet. */
   hasBalanceApiKey?: boolean;
 }

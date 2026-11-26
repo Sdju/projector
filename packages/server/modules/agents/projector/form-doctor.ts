@@ -1,6 +1,5 @@
-import { generateText } from "ai";
 import { serviceRoleSelection } from "../../agent-roles/index.ts";
-import { quietChatModel } from "../../providers/index.ts";
+import { generateProviderText, quietChatModel } from "../../providers/index.ts";
 import { recordTaskSpend } from "../../spend/index.ts";
 import { doctorMessages } from "./doctor-messages.ts";
 
@@ -36,7 +35,7 @@ export async function repairForm(request: FormDoctorRequest): Promise<string> {
   const quiet = await quietChatModel(await serviceRoleSelection("doctor", request.selection));
   const attempt = Math.min(Math.max(Math.trunc(request.attempt ?? 1), 1), 10);
   const limit = Math.min(Math.max(Math.trunc(request.limit ?? 3), attempt), 10);
-  const result = await generateText({
+  const result = await generateProviderText({
     model: quiet.model,
     system: SYSTEM,
     messages: doctorMessages({

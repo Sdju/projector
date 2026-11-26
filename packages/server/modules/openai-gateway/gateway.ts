@@ -5,6 +5,7 @@ import {
   envFallbackFromProcess,
   loadStoredProviders,
   providerBaseUrl,
+  providerKindDriver,
   resolveOpenAIProvider,
 } from "../providers/index.ts";
 
@@ -111,6 +112,8 @@ export async function listModels(): Promise<{ object: "list"; data: unknown[] }>
   const data: unknown[] = [];
   for (const provider of providers) {
     if (!provider.enabled || !provider.url.trim()) continue;
+    // Drivers that do not speak the gateway's chat-completions contract opt out here.
+    if (providerKindDriver(provider.kind)?.gateway === false) continue;
     for (const { alias } of provider.models) {
       if (seen.has(alias)) continue;
       seen.add(alias);
@@ -137,6 +140,9 @@ async function providerForModel(model: unknown) {
 export async function forward(req: IncomingMessage, res: ServerResponse, endpoint: string) {
   const body = await readJson(req);
   const provider = await providerForModel(body.model);
+  const driver = providerKindDriver(provider.kind);
+  if (driver?.gateway === false)
+    throw new HttpError(400, driver.gatewayError ?? "Этот провайдер недоступен через OpenAI-шлюз");
   // The client asks by registered name; upstream knows the model by its own id.
   body.model = provider.model;
   const base = providerBaseUrl(provider.kind, provider.url);

@@ -6,6 +6,7 @@ export const BUILTIN_PROVIDER_KINDS: readonly BuiltinProviderKind[] = [
   "deepseek",
   "openrouter",
   "qwencloud",
+  "chatgpt",
 ];
 
 /** A kind that can safely live in providers.json; plugin kinds use the same alphabet. */

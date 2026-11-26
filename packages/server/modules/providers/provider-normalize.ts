@@ -1,5 +1,6 @@
 import { HttpError } from "../http/index.ts";
 import { inferProviderKind, isProviderKind } from "./kinds.ts";
+import { providerKindDriver, type ProviderPublicMeta } from "./kind-registry.ts";
 import { sanitizeModels } from "./models.ts";
 import { defaultThinkingStyle, isThinkingStyle } from "./thinking.ts";
 import { ENV_PROVIDER_ID } from "./provider-seeds.ts";
@@ -23,8 +24,16 @@ export function sanitizeName(value: unknown, fallback: string): string {
 export const sanitizeUrl = (value: unknown): string =>
   typeof value === "string" ? value.trim().slice(0, 500) : "";
 
-export function toPublic(provider: StoredOpenAIProvider, envKey = ""): OpenAIProviderPublic {
+export function toPublic(
+  provider: StoredOpenAIProvider,
+  envKey = "",
+  meta?: ProviderPublicMeta,
+): OpenAIProviderPublic {
   const fromEnv = provider.id === ENV_PROVIDER_ID && envKey.trim() !== "";
+  const oauth = providerKindDriver(provider.kind)?.auth === "oauth";
+  const keyed = oauth
+    ? false
+    : provider.vault === "keyring" || Boolean(provider.apiKey.trim()) || fromEnv;
   return {
     id: provider.id,
     name: provider.name,
@@ -34,7 +43,9 @@ export function toPublic(provider: StoredOpenAIProvider, envKey = ""): OpenAIPro
     url: provider.url,
     enabled: provider.enabled,
     models: provider.models,
-    hasApiKey: provider.vault === "keyring" || Boolean(provider.apiKey.trim()) || fromEnv,
+    hasApiKey: meta?.hasApiKey ?? keyed,
+    ...(meta?.account ? { account: meta.account } : {}),
+    ...(meta?.backgroundAllowed ? { backgroundAllowed: true } : {}),
     ...(provider.balanceVault === "keyring" || provider.balanceApiKey?.trim()
       ? { hasBalanceApiKey: true }
       : {}),
@@ -43,6 +54,23 @@ export function toPublic(provider: StoredOpenAIProvider, envKey = ""): OpenAIPro
 
 export const fallbackOf = (value: unknown) =>
   typeof value === "string" && value.trim() ? { fallbackModel: value.trim().slice(0, 200) } : {};
+
+/** Public rows of providers; custom kinds may enrich rows with driver-owned connection metadata. */
+export async function publicProviders(
+  providers: StoredOpenAIProvider[],
+  envKey: string | undefined,
+): Promise<OpenAIProviderPublic[]> {
+  return Promise.all(
+    providers.map(async (item) => {
+      const driver = providerKindDriver(item.kind);
+      return toPublic(
+        item,
+        envKey,
+        driver?.publicMeta ? await driver.publicMeta(item.id) : undefined,
+      );
+    }),
+  );
+}
 
 /** The fallback model of a provider, when it is still one of the registered models. */
 export function fallbackModelOf(
@@ -75,7 +103,7 @@ export function normalizeStoredProvider(
         ? record.thinkingStyle
         : defaultThinkingStyle(kind),
       ...fallbackOf(record.fallbackModel),
-      url,
+      url: providerKindDriver(kind)?.fixedUrl ?? url,
       enabled: record.enabled !== false,
       models: sanitizeModels(record.models, record.model),
       apiKey: typeof record.apiKey === "string" ? record.apiKey : "",

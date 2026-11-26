@@ -36,6 +36,7 @@ export const routes: RouteDefinition[] = [
         limit: typeof body.limit === "number" ? body.limit : undefined,
         history: asString(body.history),
         selection,
+        explicit: body.explicit === true,
         signal: abort.signal,
       });
       json(res, 200, { answer: repaired });

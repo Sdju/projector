@@ -6,8 +6,10 @@ import {
   sanitizeFailureText,
   failureRetryable,
   type AgentFailure,
+  type AgentFailureAction,
   type AgentFailureClass,
 } from "@ai-projector/core/modules/agent-failure/index.ts";
+import { classifyProviderError } from "../providers/index.ts";
 
 /** Network codes that mean the same thing as a dropped connection. */
 const TRANSIENT_CODES = new Set([
@@ -28,6 +30,7 @@ export function makeFailure(input: {
   statusClass?: AgentFailureClass | undefined;
   retryable?: boolean | null;
   resetAt?: number | null;
+  action?: AgentFailureAction | undefined;
 }): AgentFailure {
   const raw = input.message?.trim() || "Ошибка агента";
   const message = sanitizeFailureText(raw) || "Ошибка агента";
@@ -52,11 +55,23 @@ export function makeFailure(input: {
   if (failure.class === "usage_limit" && resetAt !== undefined && Number.isFinite(resetAt)) {
     failure.resetAt = resetAt;
   }
+  if (input.action?.label && input.action.url.startsWith("https://")) {
+    failure.action = input.action;
+  }
   return failure;
 }
 
 /** A failure from any thrown value: AI SDK errors keep their status and retry advice. */
 export function failureFromError(error: unknown, fallback = "Ошибка агента"): AgentFailure {
+  const matched = classifyProviderError(error);
+  if (matched)
+    return makeFailure({
+      class: matched.class,
+      code: matched.code,
+      retryable: matched.retryable,
+      message: matched.message,
+      action: matched.action,
+    });
   if (APICallError.isInstance(error)) {
     const status = error.statusCode ?? null;
     return makeFailure({

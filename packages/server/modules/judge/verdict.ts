@@ -1,4 +1,3 @@
-import { generateText } from "ai";
 import {
   judgeScoreLabel,
   type JudgeConfidence,
@@ -6,7 +5,7 @@ import {
   type JudgeVerdict,
 } from "@ai-projector/core/modules/agent-judge/index.ts";
 import { serviceRoleSelection } from "../agent-roles/index.ts";
-import { quietChatModel } from "../providers/index.ts";
+import { generateProviderText, quietChatModel } from "../providers/index.ts";
 import { recordTaskSpend } from "../spend/index.ts";
 
 const JUDGE_PROMPT = `Ты Projector Judge — оцениваешь одно действие, которое ИИ-агент просит выполнить на машине разработчика. Пользователь решает, разрешить ли его, и хочет понять смысл и риск.
@@ -142,7 +141,7 @@ export async function judgeAction(action: JudgeAction): Promise<JudgeVerdict> {
   const signal = action.signal ? AbortSignal.any([action.signal, timeout]) : timeout;
   try {
     const quiet = await quietChatModel(await serviceRoleSelection("judge", action.selection));
-    const result = await generateText({
+    const result = await generateProviderText({
       model: quiet.model,
       system: JUDGE_PROMPT,
       prompt: [

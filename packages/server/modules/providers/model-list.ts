@@ -1,9 +1,7 @@
-import {
-  loadStoredProviders,
-  resolveOpenAIProvider,
-  envFallbackFromProcess,
-} from "./provider-store.ts";
+import { loadStoredProviders } from "./provider-file.ts";
+import { resolveOpenAIProvider, envFallbackFromProcess } from "./provider-store.ts";
 import type { ProviderKind } from "./types.ts";
+import { providerKindDriver } from "./kind-registry.ts";
 import { preloadProviderModelCatalog, providerModelCatalog } from "./model-catalog.ts";
 import { fetchRemoteModels } from "./models.ts";
 import type { ProviderModelCatalog } from "@ai-projector/core/modules/providers/index.ts";
@@ -29,12 +27,21 @@ export async function listProviderModels(input: {
   const known = stored.providers.find((item) => item.id === input.id);
   const url = input.url?.trim() || known?.url || "";
   const kind: ProviderKind | undefined = input.kind?.trim() || known?.kind;
-  const typed = input.apiKey?.trim() ?? "";
-  const apiKey =
-    typed ||
-    (known ? (await resolveOpenAIProvider({ providerId: known.id, fallback })).apiKey : "");
   const shared = preloadProviderModelCatalog();
-  const models = await fetchRemoteModels(url, apiKey, kind);
+  const driver = providerKindDriver(kind);
+  let models: string[];
+  if (driver?.listModels) {
+    const saved = known?.kind === kind ? known : undefined;
+    models = await driver.listModels(saved);
+  } else {
+    const apiKey =
+      input.apiKey?.trim() ||
+      (known && providerKindDriver(known.kind)?.auth !== "oauth"
+        ? (await resolveOpenAIProvider({ providerId: known.id, fallback })).apiKey
+        : "");
+    models = await fetchRemoteModels(url, apiKey, kind);
+  }
   const details = await providerModelCatalog({ ids: models, kind, shared });
+  driver?.decorateModelCatalog?.(models, details);
   return { models, details };
 }

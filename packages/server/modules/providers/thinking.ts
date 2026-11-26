@@ -1,4 +1,5 @@
 import type { ProviderKind } from "./types.ts";
+import { providerKindDriver } from "./kind-registry.ts";
 
 /**
  * How a provider asks a model to think. Every API has its own switch, so one adapter turns the
@@ -106,6 +107,8 @@ const NAMES: Record<string, string> = {
 
 /** The dialect a provider of this kind speaks until the user picks another one. */
 export function defaultThinkingStyle(kind: ProviderKind): ThinkingStyle {
+  const fromDriver = providerKindDriver(kind)?.thinkingStyle;
+  if (fromDriver) return fromDriver;
   if (kind === "qwencloud") return "qwen";
   if (kind === "deepseek") return "deepseek";
   if (kind === "openrouter") return "openrouter";

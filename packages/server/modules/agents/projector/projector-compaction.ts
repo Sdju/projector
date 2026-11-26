@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { generateText, type LanguageModel, type LanguageModelUsage } from "ai";
+import type { LanguageModel, LanguageModelUsage } from "ai";
 import type { AgentRunOptions } from "../../agent/index.ts";
-import type { AgentHistoryTurn } from "../../providers/index.ts";
+import { generateProviderText, type AgentHistoryTurn } from "../../providers/index.ts";
 import { recentTurns } from "./projector-history.ts";
 
 const SUMMARY_CHARS = 6_000;
@@ -102,7 +102,7 @@ export async function summarize(
   signal?: AbortSignal,
   onUsage?: (usage: LanguageModelUsage) => void,
 ): Promise<string> {
-  const result = await generateText({
+  const result = await generateProviderText({
     model,
     system: SUMMARY_PROMPT,
     prompt: [

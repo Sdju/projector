@@ -1,4 +1,5 @@
-import { generateText, type LanguageModel, type LanguageModelUsage } from "ai";
+import type { LanguageModel, LanguageModelUsage } from "ai";
+import { generateProviderText } from "../../providers/index.ts";
 
 export interface BashVerdict {
   safe: boolean;
@@ -35,7 +36,7 @@ export function createBashReviewer(
 ) {
   return async (command: string): Promise<BashVerdict> => {
     try {
-      const result = await generateText({
+      const result = await generateProviderText({
         model,
         system: REVIEW_PROMPT,
         prompt: `Каталог проекта: ${cwd ?? "не задан"}\nКоманда:\n${command}`,

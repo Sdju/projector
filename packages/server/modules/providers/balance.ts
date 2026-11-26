@@ -1,11 +1,8 @@
+import { loadStoredProviders } from "./provider-file.ts";
 import { createHash } from "node:crypto";
 import { HttpError } from "../http/index.ts";
 import { normalizeOpenAiBaseUrl } from "./openai-client.ts";
-import {
-  envFallbackFromProcess,
-  loadStoredProviders,
-  resolveOpenAIProvider,
-} from "./provider-store.ts";
+import { envFallbackFromProcess, resolveOpenAIProvider } from "./provider-store.ts";
 import {
   balanceResolver,
   registerBalanceResolver,

@@ -132,7 +132,7 @@ export async function fetchRemoteModels(
   if (!Array.isArray(rows)) throw new HttpError(502, "Провайдер не отдаёт список моделей");
   const ids = rows.map((row) => {
     const item = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
-    return clean(typeof row === "string" ? row : (item.id ?? item.name));
+    return clean(typeof row === "string" ? row : (item.id ?? item.name ?? item.slug));
   });
   return [...new Set(ids.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
