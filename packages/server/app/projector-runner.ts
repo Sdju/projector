@@ -7,9 +7,11 @@ import { registerAgentBackend, runHostedRunner } from "../modules/agent/index.ts
 import { projectorBackend, runProjector } from "../modules/agents/projector/index.ts";
 import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
+import { registerBuiltinProviderDrivers } from "./providers.ts";
 
 // The server registers these when it starts; the system prompt of the answer lists them. This
 // process runs one agent, so it registers that backend before the features ask for the catalog.
+registerBuiltinProviderDrivers();
 registerAgentBackend(projectorBackend, { asDefault: true });
 registerBuiltinWidgetDefinitions();
 registerBuiltinAgentFeatures();

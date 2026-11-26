@@ -5,6 +5,7 @@ allowBuilds:
 packages:
   - packages/*
 catalog:
+  "@ai-sdk/openai": "^4.0.125"
   "@ai-sdk/openai-compatible": "^3.0.54"
   "@codemirror/commands": "^6.11.1"
   "@codemirror/language": "^6.12.4"
@@ -42,6 +43,7 @@ catalog:
   "dbus-next": "0.10.2"
   "dompurify": "^3.4.16"
   "highlight.js": "^11.12.0"
+  "jose": "^6.2.17"
   "jsonc-parser": "^3.3.1"
   "markdown-it": "^15.0.2"
   "markdown-it-task-lists": "^2.1.1"

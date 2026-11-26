@@ -1,4 +1,6 @@
 import { handleHubRelay } from "../modules/hub/index.ts";
+import { isLocalRequest, withRequestOrigin } from "../modules/access/index.ts";
+import { registerBuiltinProviderDrivers } from "./providers.ts";
 import { routes as hubRoutes } from "../routes/api/hub.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError } from "../modules/http/index.ts";
@@ -23,6 +25,7 @@ import { routes as launcherIconRoutes } from "../routes/api/launcher/icon.ts";
 import { routes as eventsRoutes } from "../routes/api/events.ts";
 import { routes as statusRoutes } from "../routes/api/status.ts";
 import { routes as providersRoutes } from "../routes/api/providers.ts";
+import { routes as providersChatgptRoutes } from "../routes/api/providers/chatgpt.ts";
 import { routes as providersActiveRoutes } from "../routes/api/providers/active.ts";
 import { routes as providersBalanceRoutes } from "../routes/api/providers/balance.ts";
 import { routes as providersModelsRoutes } from "../routes/api/providers/models.ts";
@@ -117,6 +120,7 @@ const dispatch = createRouteDispatcher([
   ...eventsRoutes,
   ...statusRoutes,
   ...providersRoutes,
+  ...providersChatgptRoutes,
   ...providersActiveRoutes,
   ...providersBalanceRoutes,
   ...providersModelsRoutes,
@@ -156,6 +160,7 @@ const dispatch = createRouteDispatcher([
   ...projectActionsRoutes,
 ]);
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  registerBuiltinProviderDrivers();
   // Plugin agents are discovered asynchronously; the first request sees the whole catalog.
   await ensureAgentsReady();
   let url: URL;
@@ -172,8 +177,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
   try {
     if (!localOrigin(context)) return true;
     if (handleHubRelay(req, res, url.pathname)) return true;
-    if (await dispatch(context)) return true;
-    if (await handlePluginRoute(context)) return true;
+    const handled = await withRequestOrigin(
+      isLocalRequest(req),
+      async () => (await dispatch(context)) || (await handlePluginRoute(context)),
+    );
+    if (handled) return true;
     json(res, 404, { error: "Не найден" });
   } catch (error) {
     json(res, error instanceof HttpError ? error.status : 400, {

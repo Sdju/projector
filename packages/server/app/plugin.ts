@@ -22,6 +22,7 @@ import {
   startChatResume,
 } from "../modules/agent/index.ts";
 import { registerBuiltinAgents } from "./agents.ts";
+import { registerBuiltinProviderDrivers } from "./providers.ts";
 import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
 import { ensureIdeMcpToken, bindIdeCommandEvents } from "../modules/ide/index.ts";
@@ -67,6 +68,7 @@ export function bindRuntime(
   // The daemon owns its log file: keep it bounded while dev warnings write megabytes.
   startServerLogRotation();
   // Регистрация при вызове, а не при импорте: импорт конфига Vite не должен трогать агентов.
+  registerBuiltinProviderDrivers();
   registerBuiltinAgents();
   registerBuiltinWidgetDefinitions();
   registerBuiltinAgentFeatures();
