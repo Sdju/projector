@@ -17,6 +17,7 @@ import type { ServerMode } from "@ai-projector/core/modules/server-mode/index.ts
 import { attachTerminalServer, listTerminalSessions } from "../modules/terminal/index.ts";
 import {
   pruneRuns,
+  reconcileStaleRuns,
   recoverJobs,
   bindAgentEventStreams,
   startChatResume,
@@ -134,7 +135,10 @@ export function bindRuntime(
     // Jobs first: they rejoin the runs that the cleanup keeps for them.
     void recoverJobs()
       .catch((error) => console.error("Фоновые агенты:", error.message))
-      .then(() => {
+      .then(async () => {
+        await reconcileStaleRuns().catch((error) =>
+          console.error("Проверка зависших ходов:", error instanceof Error ? error.message : error),
+        );
         startChatResume();
         return pruneRuns();
       })

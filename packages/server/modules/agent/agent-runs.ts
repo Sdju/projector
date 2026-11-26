@@ -7,7 +7,7 @@ import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import type { AgentBackendId } from "./backend.ts";
 import { runsChanged } from "./change-events.ts";
-import { recordRecentRun } from "./recent-runs.ts";
+import { listRecentRuns, recordRecentRun } from "./recent-runs.ts";
 import { parseRunRecord, type AgentRunRecord } from "./run-record.ts";
 import { readStateFile } from "./state-file.ts";
 import { pendingRunRequests, type RunPending } from "./run-hub.ts";
@@ -176,6 +176,61 @@ export async function waitRunExit(id: string): Promise<void> {
   // Signalling is asynchronous: keep the record until the host actually releases the run.
   const deadline = Date.now() + 5000;
   while ((await liveHost(id)) !== undefined && Date.now() < deadline) await sleep(25);
+}
+
+/**
+ * Marks orphaned chat runs (whose host process is gone and that never recorded completion)
+ * as failed on server startup so they surface honestly as interrupted instead of hanging.
+ */
+export async function reconcileStaleRuns(now = Date.now()): Promise<number> {
+  const ids = await readdir(runsRoot()).catch(() => [] as string[]);
+  if (!ids.length) return 0;
+  const recent = await listRecentRuns(now).catch(() => []);
+  const TERMINAL = /"event"\s*:\s*"(?:done|error|stopped)"/;
+  let reconciled = 0;
+  for (const id of ids) {
+    if (!RUN_ID.test(id)) continue;
+    if (active.has(id)) continue;
+    if ((await liveHost(id)) !== undefined) continue;
+    const record = await readRun(id);
+    if (!record || !record.chat || record.chat.startsWith(JOB_CHAT)) continue;
+    const startedAt =
+      record.startedAt ??
+      (await stat(join(runDirectory(id), "run.json")).catch(() => null))?.mtimeMs ??
+      now;
+    if (
+      recent.some(
+        (item) => item.id === id || (item.chat === record.chat && item.startedAt >= startedAt),
+      )
+    )
+      continue;
+    const trace = await readFile(join(runDirectory(id), "trace.log"), "utf8").catch(() => "");
+    if (TERMINAL.test(trace)) continue;
+    const message = "Ход прервался при перезапуске сервера";
+    await recordRecentRun({
+      id,
+      backend: record.backend,
+      projectId: record.projectId ?? "",
+      chat: record.chat,
+      topic: record.message.trim().slice(0, 120),
+      status: "error",
+      error: message,
+      failure: {
+        class: "transport_error",
+        message,
+        code: "server_restart",
+        retryable: true,
+      },
+      ...(record.session ? { session: record.session } : {}),
+      ...(record.cwd ? { cwd: record.cwd } : {}),
+      ...(record.selection ? { selection: record.selection } : {}),
+      ...(record.permissionMode ? { permissionMode: record.permissionMode } : {}),
+      startedAt,
+      endedAt: now,
+    }).catch(() => {});
+    reconciled += 1;
+  }
+  return reconciled;
 }
 
 /**

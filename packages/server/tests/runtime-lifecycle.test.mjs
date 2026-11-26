@@ -21,6 +21,7 @@ vi.mock("../modules/terminal-control/index.ts", () => ({
 }));
 vi.mock("../modules/agent/index.ts", () => ({
   recoverJobs: vi.fn().mockResolvedValue(undefined),
+  reconcileStaleRuns: vi.fn().mockResolvedValue(0),
   pruneRuns: vi.fn().mockResolvedValue(undefined),
   bindAgentEventStreams: () => () => {},
 }));

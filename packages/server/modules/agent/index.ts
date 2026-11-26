@@ -67,6 +67,7 @@ export {
   hasLiveSession,
   pruneRuns,
   readRun,
+  reconcileStaleRuns,
   rememberSession,
   removeRun,
   rememberHost,

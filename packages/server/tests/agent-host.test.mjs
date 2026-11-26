@@ -330,3 +330,36 @@ test("finished runs nobody rejoined are collected after their retention", async 
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test("reconcileStaleRuns marks orphaned chat runs without a live host as failed", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "projector-host-stale-"));
+  const previous = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = directory;
+  try {
+    const { createRun, reconcileStaleRuns } = await import("../modules/agent/agent-runs.ts");
+    const { listRecentRuns } = await import("../modules/agent/recent-runs.ts");
+    const orphaned = await createRun({
+      backend: "codex",
+      message: "unfinished turn",
+      history: [],
+      projectId: "proj-1",
+      chat: "proj-1:chat-1",
+    });
+    const count = await reconcileStaleRuns();
+    expect(count).toBe(1);
+    const recent = await listRecentRuns();
+    const entry = recent.find((item) => item.id === orphaned);
+    expect(entry).toMatchObject({
+      id: orphaned,
+      chat: "proj-1:chat-1",
+      status: "error",
+      failure: { class: "transport_error", code: "server_restart", retryable: true },
+    });
+    // Running reconciliation a second time does not duplicate or re-count the entry.
+    expect(await reconcileStaleRuns()).toBe(0);
+  } finally {
+    if (previous === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = previous;
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
