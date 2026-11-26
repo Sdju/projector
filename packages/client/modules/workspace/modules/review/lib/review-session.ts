@@ -1,5 +1,7 @@
 import { onBeforeUnmount, provide, ref, watch, type InjectionKey, type Ref } from "vue";
 
+export type ReviewCommentStatus = "open" | "fixed" | "accepted";
+
 /** A remark on a line or a range of a file in the current review. */
 export interface ReviewComment {
   id: string;
@@ -13,6 +15,8 @@ export interface ReviewComment {
   /** Short excerpt of the remarked lines captured when the remark was opened. */
   snippet?: string;
   text: string;
+  /** Resolution status of the remark; absent means `"open"`. */
+  status?: ReviewCommentStatus;
   createdAt: number;
 }
 
@@ -26,6 +30,8 @@ export interface ReviewRange {
 
 export interface ReviewSession {
   comments: Ref<ReviewComment[]>;
+  /** Files marked as viewed in this review, keyed by path -> last-seen signature. */
+  viewed: Ref<Record<string, string>>;
   /** Lines the inline composer is writing about; absent when it is closed. */
   composing: Ref<ReviewRange | undefined>;
   /** Remark id currently being edited inline; absent when none is open. */
@@ -34,10 +40,13 @@ export interface ReviewSession {
   sentAt: Ref<number | undefined>;
   add(input: ReviewRange & { text: string }): ReviewComment;
   update(id: string, text: string): ReviewComment;
+  setStatus(id: string, status: ReviewCommentStatus): ReviewComment;
   remove(id: string): void;
   clear(): number;
   comment(id: string): ReviewComment | undefined;
   commentsFor(path: string, staged?: boolean): ReviewComment[];
+  isViewed(path: string, signature?: string): boolean;
+  setViewed(path: string, viewed: boolean, signature?: string): boolean;
   begin(range: ReviewRange): void;
   edit(id?: string): void;
   finish(text: string): ReviewComment;
@@ -83,6 +92,12 @@ function asRange(value: unknown): ReviewRange | undefined {
   };
 }
 
+const REVIEW_STATUSES = new Set<ReviewCommentStatus>(["open", "fixed", "accepted"]);
+
+export function isReviewCommentStatus(value: unknown): value is ReviewCommentStatus {
+  return typeof value === "string" && REVIEW_STATUSES.has(value as ReviewCommentStatus);
+}
+
 function asComment(value: unknown): ReviewComment | undefined {
   const range = asRange(value);
   if (!range || !value || typeof value !== "object") return undefined;
@@ -90,26 +105,42 @@ function asComment(value: unknown): ReviewComment | undefined {
   if (typeof item.id !== "string" || !item.id) return undefined;
   if (typeof item.text !== "string" || !item.text.trim()) return undefined;
   const createdAt = typeof item.createdAt === "number" ? item.createdAt : Date.now();
-  return { ...range, id: item.id, text: item.text.trim(), createdAt };
+  const status = isReviewCommentStatus(item.status) ? item.status : undefined;
+  return {
+    ...range,
+    id: item.id,
+    text: item.text.trim(),
+    ...(status && status !== "open" ? { status } : {}),
+    createdAt,
+  };
 }
 
-function load(projectId: string): { comments: ReviewComment[] } {
+function asViewed(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (key && typeof entry === "string") result[key] = entry;
+  }
+  return result;
+}
+
+function load(projectId: string): { comments: ReviewComment[]; viewed: Record<string, string> } {
   try {
     const raw = sessionStorage.getItem(storageKey(projectId));
-    if (!raw) return { comments: [] };
-    const parsed = JSON.parse(raw) as { comments?: unknown };
+    if (!raw) return { comments: [], viewed: {} };
+    const parsed = JSON.parse(raw) as { comments?: unknown; viewed?: unknown };
     const comments = Array.isArray(parsed.comments)
       ? parsed.comments.map(asComment).filter((item): item is ReviewComment => !!item)
       : [];
-    return { comments };
+    return { comments, viewed: asViewed(parsed.viewed) };
   } catch {
-    return { comments: [] };
+    return { comments: [], viewed: {} };
   }
 }
 
-function persist(projectId: string, comments: ReviewComment[]) {
+function persist(projectId: string, comments: ReviewComment[], viewed: Record<string, string>) {
   try {
-    sessionStorage.setItem(storageKey(projectId), JSON.stringify({ comments }));
+    sessionStorage.setItem(storageKey(projectId), JSON.stringify({ comments, viewed }));
   } catch {
     // Private mode or a full store: the review still works until reload.
   }
@@ -139,10 +170,11 @@ export function matchesReviewSide(item: { staged?: boolean }, staged?: boolean):
 
 /** In-memory review: tests and the workspace composable share this. */
 export function createReviewSession(
-  initial: { comments?: ReviewComment[] } = {},
+  initial: { comments?: ReviewComment[]; viewed?: Record<string, string> } = {},
   options: { openTab?: () => void; sendToChat?: () => Promise<unknown> } = {},
 ): ReviewSession {
   const comments = ref(initial.comments ?? []);
+  const viewed = ref<Record<string, string>>(initial.viewed ?? {});
   const composing = ref<ReviewRange>();
   const editing = ref<string>();
   const sentAt = ref<number>();
@@ -173,13 +205,47 @@ export function createReviewSession(
     return updated;
   }
 
+  function setStatus(id: string, status: ReviewCommentStatus) {
+    if (!isReviewCommentStatus(status)) throw new Error("Неизвестный статус замечания");
+    let updated: ReviewComment | undefined;
+    const next = comments.value.map((item) => {
+      if (item.id !== id) return item;
+      const copy: ReviewComment = { ...item };
+      if (status === "open") delete copy.status;
+      else copy.status = status;
+      updated = copy;
+      return copy;
+    });
+    if (!updated) throw new Error("Замечание не найдено");
+    comments.value = next;
+    return updated;
+  }
+
+  function isViewed(path: string, signature?: string): boolean {
+    const stored = viewed.value[path];
+    if (stored === undefined) return false;
+    if (signature !== undefined && stored !== signature) return false;
+    return true;
+  }
+
+  function setViewed(path: string, mark: boolean, signature = "1"): boolean {
+    if (!path.trim()) throw new Error("Укажите путь файла");
+    const next = { ...viewed.value };
+    if (mark) next[path] = signature;
+    else delete next[path];
+    viewed.value = next;
+    return mark;
+  }
+
   return {
     comments,
+    viewed,
     composing,
     editing,
     sentAt,
     add,
     update,
+    setStatus,
     remove(id) {
       const next = comments.value.filter((item) => item.id !== id);
       if (next.length === comments.value.length) throw new Error("Замечание не найдено");
@@ -190,6 +256,7 @@ export function createReviewSession(
     clear() {
       const count = comments.value.length;
       comments.value = [];
+      viewed.value = {};
       composing.value = undefined;
       editing.value = undefined;
       sentAt.value = undefined;
@@ -201,6 +268,8 @@ export function createReviewSession(
     commentsFor(path, staged) {
       return comments.value.filter((item) => item.path === path && matchesReviewSide(item, staged));
     },
+    isViewed,
+    setViewed,
     begin(range) {
       editing.value = undefined;
       composing.value = normalizeRange(range);
@@ -236,9 +305,11 @@ export function useReviewSession(
   options: { openTab: () => void; sendToChat?: () => Promise<unknown> },
 ): ReviewSession {
   const session = createReviewSession(load(projectId()), options);
-  const stop = watch(session.comments, () => persist(projectId(), session.comments.value), {
-    deep: true,
-  });
+  const stop = watch(
+    [session.comments, session.viewed],
+    () => persist(projectId(), session.comments.value, session.viewed.value),
+    { deep: true },
+  );
   onBeforeUnmount(stop);
   provide(reviewSessionKey, session);
   return session;

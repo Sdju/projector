@@ -13,7 +13,11 @@ import {
   formatLineLabel,
   formatLineRange,
 } from "../lib/review-message.ts";
-import { reviewSessionKey, type ReviewComment } from "../lib/review-session.ts";
+import {
+  reviewSessionKey,
+  type ReviewComment,
+  type ReviewCommentStatus,
+} from "../lib/review-session.ts";
 
 const props = defineProps<{
   projectId: string;
@@ -27,10 +31,28 @@ const editingId = ref<string>();
 const editDraft = ref("");
 const editError = ref("");
 const editInput = ref<UiControlHandle[] | UiControlHandle>();
+const onlyOpen = ref(false);
+
+const STATUS_LABELS: Record<ReviewCommentStatus, string> = {
+  open: "Открыто",
+  fixed: "Исправлено",
+  accepted: "Принято",
+};
+const STATUS_ORDER: readonly ReviewCommentStatus[] = ["open", "fixed", "accepted"];
+
+const statusOf = (comment: ReviewComment): ReviewCommentStatus => comment.status ?? "open";
+const visibleComments = computed(() =>
+  onlyOpen.value
+    ? review.comments.value.filter((item) => statusOf(item) === "open")
+    : review.comments.value,
+);
+const openCount = computed(
+  () => review.comments.value.filter((item) => statusOf(item) === "open").length,
+);
 
 const groups = computed(() => {
   const byKey = new Map<string, { path: string; staged: boolean; rows: ReviewComment[] }>();
-  for (const comment of review.comments.value) {
+  for (const comment of visibleComments.value) {
     const staged = comment.staged === true;
     const key = `${comment.path}:${staged ? "staged" : "working"}`;
     let group = byKey.get(key);
@@ -137,6 +159,15 @@ useTabReadout(() => {
         <div v-if="totalCount" class="actions">
           <UiButton
             size="sm"
+            :active="onlyOpen"
+            :aria-pressed="onlyOpen"
+            title="Показать только открытые замечания"
+            @click="onlyOpen = !onlyOpen"
+          >
+            Только открытые ({{ openCount }})
+          </UiButton>
+          <UiButton
+            size="sm"
             appearance="quiet"
             tone="muted"
             title="Удалить все замечания"
@@ -182,6 +213,21 @@ useTabReadout(() => {
               <span v-if="group.directory" class="file-dir u-truncate">{{ group.directory }}</span>
               <span v-if="group.staged" class="side-badge">Staged</span>
             </button>
+            <UiButton
+              size="sm"
+              appearance="quiet"
+              :active="review.isViewed(group.path)"
+              :aria-pressed="review.isViewed(group.path)"
+              data-command="ide.review.file.viewed"
+              @click="
+                run('ide.review.file.viewed', {
+                  path: group.path,
+                  viewed: !review.isViewed(group.path),
+                })
+              "
+            >
+              {{ review.isViewed(group.path) ? "Просмотрено ✓" : "Просмотрено" }}
+            </UiButton>
             <span class="file-count">{{ group.rows.length }}</span>
           </div>
           <ul class="remarks">
@@ -198,6 +244,18 @@ useTabReadout(() => {
                   <ProjectorIcon name="corner-down-right" class="jump-icon" aria-hidden="true" />
                 </button>
                 <div class="remark-actions">
+                  <UiButton
+                    v-for="status in STATUS_ORDER"
+                    :key="status"
+                    size="sm"
+                    appearance="quiet"
+                    :active="statusOf(comment) === status"
+                    :aria-pressed="statusOf(comment) === status"
+                    data-command="ide.review.comment.status"
+                    @click="run('ide.review.comment.status', { id: comment.id, status })"
+                  >
+                    {{ STATUS_LABELS[status] }}
+                  </UiButton>
                   <UiButton
                     v-if="editingId !== comment.id"
                     shape="icon"

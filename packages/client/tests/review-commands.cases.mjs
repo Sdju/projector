@@ -160,3 +160,21 @@ test("sending remarks puts file chips and the message into the open chat and mar
   expect(texts[0]).toContain("Пустой массив");
   expect(session.sentAt.value).toBeTypeOf("number");
 });
+
+test("comment status and viewed file marks update and reset on signature change", async () => {
+  const session = createReviewSession();
+  const comment = session.add({ path: "src/app.ts", from: 4, to: 4, text: "Проверить" });
+  const { scope } = reviewScope(session);
+  await scope.executeCommand("ide.review.comment.status", { id: comment.id, status: "fixed" });
+  expect(session.comment(comment.id)?.status).toBe("fixed");
+  await scope.executeCommand("ide.review.comment.status", { id: comment.id, status: "open" });
+  expect(session.comment(comment.id)?.status).toBeUndefined();
+
+  await scope.executeCommand("ide.review.file.viewed", {
+    path: "src/app.ts",
+    viewed: true,
+    signature: "v1",
+  });
+  expect(session.isViewed("src/app.ts", "v1")).toBe(true);
+  expect(session.isViewed("src/app.ts", "v2")).toBe(false);
+});

@@ -2,7 +2,7 @@ import { commandArgs } from "../../../../../common/utilities/commands.ts";
 import { attachChipsToChat, attachTextToChat } from "../../../../agent/index.ts";
 import type { WorkspaceCapability } from "../../../../workspace-api/index.ts";
 import { formatReviewMessage, reviewChips } from "./review-message.ts";
-import type { ReviewRange, ReviewSession } from "./review-session.ts";
+import { isReviewCommentStatus, type ReviewRange, type ReviewSession } from "./review-session.ts";
 
 export interface ReviewCommandContext {
   projectId: string;
@@ -110,6 +110,50 @@ export function registerReviewCommands(ctx: ReviewCommandContext) {
       arguments: {
         id: "Идентификатор замечания",
         text: "Новый текст замечания",
+      },
+    },
+  );
+  register(
+    "ide.review.comment.status",
+    "Изменить статус замечания ревью",
+    (value) => {
+      const args = commandArgs(value);
+      if (typeof args.id !== "string" || !args.id) throw new Error("Укажите id замечания");
+      if (!isReviewCommentStatus(args.status))
+        throw new Error("status должен быть open, fixed или accepted");
+      return review.setStatus(args.id, args.status);
+    },
+    () => review.comments.value.length > 0,
+    "git",
+    {
+      description:
+        "Меняет статус замечания ревью: открыто (open), исправлено (fixed) или принято (accepted).",
+      arguments: {
+        id: "Идентификатор замечания",
+        status: "open | fixed | accepted",
+      },
+    },
+  );
+  register(
+    "ide.review.file.viewed",
+    "Отметить файл просмотренным в ревью",
+    (value) => {
+      const args = commandArgs(value);
+      if (typeof args.path !== "string" || !args.path.trim()) throw new Error("Укажите путь файла");
+      const signature = typeof args.signature === "string" ? args.signature : undefined;
+      const viewed =
+        typeof args.viewed === "boolean" ? args.viewed : !review.isViewed(args.path, signature);
+      return { path: args.path, viewed: review.setViewed(args.path, viewed, signature) };
+    },
+    () => true,
+    "git",
+    {
+      description:
+        "Ставит или снимает отметку «просмотрено» для файла в текущем ревью; при передаче signature отметка автоматически сбрасывается после изменения файла.",
+      arguments: {
+        path: "Путь относительно корня проекта",
+        viewed: "true — просмотрено, false — снять отметку; без аргумента переключает",
+        signature: "Необязательная сигнатура версии файла для автоматического сброса",
       },
     },
   );
