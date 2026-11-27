@@ -5,12 +5,13 @@ import { useCommandScope } from "../../common/utilities/commands.ts";
 import UiButton from "../../common/ui/UiButton.vue";
 import UiInline from "../../common/ui/UiInline.vue";
 import { fetchHubPresence, logoutHub } from "./client.ts";
+const props = withDefaults(defineProps<{ scopeId?: string }>(), { scopeId: "hub-navigation" });
 const device = computed(() => deviceBase().split("/")[2]);
 const local = ref<boolean>();
 onMounted(async () => {
   if (device.value) local.value = (await fetchHubPresence().catch(() => undefined))?.local ?? false;
 });
-const commands = useCommandScope("hub-navigation", () => ({
+const commands = useCommandScope(props.scopeId, () => ({
   surface: "hub-navigation",
   device: device.value ?? "",
 }));

@@ -93,3 +93,125 @@ test("refresh works only for an open panel; narrow screens keep terminals in the
     f.scope.stop();
   }
 });
+
+test("mobile sidebar merges non-terminal right-bar sections and resets cleanly on desktop", async () => {
+  const { nextTick } = await import("vue");
+  const { useWorkspaceSidebarLayout } = await import("../modules/workspace/lib/sidebar-layout.ts");
+  const left = ref(
+    createSidebarRegistry(
+      () => true,
+      [
+        { id: "files", title: "Файлы" },
+        { id: "git", title: "Git" },
+      ],
+    ),
+  );
+  const aside = createSidebarRegistry(
+    () => true,
+    [
+      { id: "terminals", title: "Терминалы" },
+      { id: "trajectory", title: "Траектория" },
+    ],
+  );
+  const mobile = ref(false);
+  const section = ref("files");
+  const asideSection = ref("terminals");
+  const commands = new Map();
+  let sidebarOpens = 0;
+  const scope = effectScope();
+  try {
+    const state = scope.run(() =>
+      useWorkspaceSidebarLayout({
+        projectId: () => "p1",
+        sections: left,
+        asideRegistry: aside,
+        section,
+        asideSection,
+        showSidebar: () => ++sidebarOpens,
+        showAside: () => {},
+        rightAvailable: () => !mobile.value,
+        includeAsideOnLeft: () => mobile.value,
+        canTransfer: () => !mobile.value,
+        register: (id, _title, run, enabled) => commands.set(id, { run, enabled }),
+      }),
+    );
+
+    expect(state.leftSidebarSections.value.list().map((item) => item.id)).toStrictEqual([
+      "files",
+      "git",
+    ]);
+
+    mobile.value = true;
+    expect(state.leftSidebarSections.value.list().map((item) => item.id)).toStrictEqual([
+      "files",
+      "git",
+      "trajectory",
+    ]);
+    expect(state.layout.sideOf("trajectory")).toBe("left");
+
+    commands.get("ide.workbench.section.show").run({ section: "trajectory" });
+    expect(section.value).toBe("trajectory");
+    expect(sidebarOpens).toBe(1);
+
+    mobile.value = false;
+    await nextTick();
+    expect(section.value).toBe("files");
+  } finally {
+    scope.stop();
+  }
+});
+
+test("mobile menu command toggles the sheet and closes on surface switch or desktop resize", async () => {
+  const { nextTick } = await import("vue");
+  const { registerMobileCommands } = await import("../modules/workspace/lib/mobile-surfaces.ts");
+  const commands = new Map();
+  const editorCommands = {
+    scope: {
+      registerCommand: (cmd) => commands.set(cmd.id, cmd),
+    },
+  };
+  const mobile = ref(false);
+  const surface = ref("editor");
+  const menuOpen = ref(false);
+  const activeKey = ref();
+  const restoringSession = ref(false);
+  const scope = effectScope();
+  try {
+    scope.run(() =>
+      registerMobileCommands({
+        editorCommands,
+        capabilities: { terminals: true },
+        surface,
+        menuOpen,
+        mobile,
+        activeKey,
+        focusedPanel: () => undefined,
+        restoringSession,
+      }),
+    );
+    const toggle = commands.get("ide.workbench.mobile.menu.toggle");
+    const showSurface = commands.get("ide.workbench.mobile.surface.show");
+    expect(toggle.enabled()).toBe(false);
+
+    mobile.value = true;
+    await nextTick();
+    expect(toggle.enabled()).toBe(true);
+    toggle.run();
+    expect(menuOpen.value).toBe(true);
+    toggle.run({ on: false });
+    expect(menuOpen.value).toBe(false);
+    toggle.run({ on: true });
+    expect(menuOpen.value).toBe(true);
+
+    showSurface.run({ surface: "terminal" });
+    expect(surface.value).toBe("terminal");
+    expect(menuOpen.value).toBe(false);
+
+    toggle.run({ on: true });
+    mobile.value = false;
+    await nextTick();
+    expect(menuOpen.value).toBe(false);
+  } finally {
+    scope.stop();
+  }
+});

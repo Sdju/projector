@@ -10,6 +10,7 @@ export type MobileSurface = "editor" | "files" | "terminal";
 export function useMobileSurfaces(sidebarHidden: Ref<boolean>) {
   const mobile = useCompactViewport();
   const mobileSurface = ref<MobileSurface>("editor");
+  const mobileMenuOpen = ref(false);
   const mobileSidebarOpen = computed({
     get: () => mobileSurface.value === "files",
     set: (open: boolean) => {
@@ -26,6 +27,7 @@ export function useMobileSurfaces(sidebarHidden: Ref<boolean>) {
   return {
     mobile,
     mobileSurface,
+    mobileMenuOpen,
     mobileSidebarOpen,
     sidebarInvisible,
     showSidebar,
@@ -37,12 +39,13 @@ export function registerMobileCommands(options: {
   editorCommands: ReturnType<typeof useCommandScope>;
   capabilities: Readonly<WorkspaceCapabilities>;
   surface: Ref<MobileSurface>;
+  menuOpen: Ref<boolean>;
   mobile: Ref<boolean>;
   activeKey: Ref<string | undefined>;
   focusedPanel: () => string | undefined;
   restoringSession: Ref<boolean>;
 }) {
-  const { editorCommands, capabilities, surface, mobile } = options;
+  const { editorCommands, capabilities, surface, menuOpen, mobile } = options;
   editorCommands.scope.registerCommand({
     id: "ide.workbench.mobile.surface.show",
     title: "Открыть мобильную поверхность",
@@ -57,7 +60,20 @@ export function registerMobileCommands(options: {
         (target !== "editor" && target !== "files" && target !== "terminal")
       )
         throw new Error("surface: editor, files или terminal");
+      menuOpen.value = false;
       surface.value = target;
+    },
+  });
+  editorCommands.scope.registerCommand({
+    id: "ide.workbench.mobile.menu.toggle",
+    title: "Открыть или закрыть мобильное меню",
+    description:
+      "Показывает лист с действиями проекта, индикаторами лимитов и баланса, режимом Zen и полным экраном.",
+    arguments: { on: "boolean (необязательно): явно открыть или закрыть лист" },
+    enabled: () => mobile.value,
+    run: (value) => {
+      const { on } = commandArgs(value);
+      menuOpen.value = typeof on === "boolean" ? on : !menuOpen.value;
     },
   });
   editorCommands.scope.registerCommand({
@@ -76,6 +92,7 @@ export function registerMobileCommands(options: {
       surface.value = "terminal";
   });
   watch(mobile, () => {
+    menuOpen.value = false;
     surface.value = "editor";
   });
 }

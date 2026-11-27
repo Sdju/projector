@@ -24,6 +24,7 @@ function createSidebarLayout(options: {
   left: SidebarRegistry;
   right: SidebarRegistry;
   rightAvailable: () => boolean;
+  includeAsideOnLeft?: () => boolean;
   canTransfer: () => boolean;
 }) {
   const legacy = useActionOrder("sidebar");
@@ -64,7 +65,8 @@ function createSidebarLayout(options: {
   }
   function sideOf(id: string): SidebarSide {
     const root = groupOf(id)?.id ?? id;
-    if (!options.rightAvailable() && options.left.has(root)) return "left";
+    if (!options.rightAvailable() && (options.left.has(root) || options.includeAsideOnLeft?.()))
+      return "left";
     return assigned(root);
   }
   function sort<T extends { id: string }>(items: T[]) {
@@ -166,6 +168,7 @@ export function useWorkspaceSidebarLayout(options: {
   showSidebar: () => void;
   showAside: () => void;
   rightAvailable: () => boolean;
+  includeAsideOnLeft?: () => boolean;
   canTransfer: () => boolean;
   register: RegisterWorkspaceCommand;
 }) {
@@ -179,14 +182,23 @@ export function useWorkspaceSidebarLayout(options: {
     },
     right: asideRegistry,
     rightAvailable: options.rightAvailable,
+    includeAsideOnLeft: options.includeAsideOnLeft,
     canTransfer: options.canTransfer,
   });
   const movedSections = computed(() =>
     sections.value.list().filter((type) => layout.sideOf(type.id) === "right"),
   );
   const rightSections = extendSidebarRegistry(asideRegistry, () => movedSections.value);
+  /** На узком экране правая полоса скрыта: её разделы (кроме терминалов) доступны в общем списке слева. */
+  const leftSidebarSections = computed<SidebarRegistry>(() =>
+    options.includeAsideOnLeft?.()
+      ? extendSidebarRegistry(sections.value, () =>
+          asideRegistry.list().filter((type) => type.id !== "terminals"),
+        )
+      : sections.value,
+  );
   const leftSections = computed(() =>
-    sections.value.list().filter((type) => layout.sideOf(type.id) === "left"),
+    leftSidebarSections.value.list().filter((type) => layout.sideOf(type.id) === "left"),
   );
   watch([leftSections, section], ([types, selected]) => {
     if (!types.some((type) => type.id === selected))
@@ -209,9 +221,9 @@ export function useWorkspaceSidebarLayout(options: {
     "Открыть раздел боковой панели",
     (value) => {
       const id = commandArgs(value).section;
-      if (typeof id !== "string" || !sections.value.has(id))
+      if (typeof id !== "string" || !leftSidebarSections.value.has(id))
         throw new Error(
-          `section: ${sections.value
+          `section: ${leftSidebarSections.value
             .list()
             .map((type) => type.id)
             .join(", ")}`,
@@ -296,5 +308,5 @@ export function useWorkspaceSidebarLayout(options: {
       },
     },
   );
-  return { layout, movedSections, rightSections, showSection };
+  return { layout, movedSections, leftSidebarSections, rightSections, showSection };
 }

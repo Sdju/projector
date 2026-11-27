@@ -154,7 +154,7 @@ const zen = computed(() => zenMode.value && !!props.currentProject);
         <span class="u-truncate">projector</span>
       </router-link>
       <nav class="nav">
-        <HubNavigation />
+        <HubNavigation v-if="!currentProject || !compact" />
         <router-link v-if="!currentProject" to="/settings">настройки</router-link>
         <ActivityIsland v-if="!currentProject || !compact" />
       </nav>

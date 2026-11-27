@@ -9,7 +9,7 @@ const catalog = useDockCatalog();
 const cells = inject(DOCK_CELLS);
 const items = computed(() => catalog.available(props.inbox));
 const detached = (item: (typeof items.value)[number]) =>
-  props.mobile || catalog.layout.isHidden(item.id);
+  !props.mobile && catalog.layout.isHidden(item.id);
 const target = (id: string) => cells?.value.get(id);
 </script>
 

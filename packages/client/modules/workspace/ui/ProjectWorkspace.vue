@@ -14,6 +14,7 @@ import { commandArgs, useCommandScope } from "../../../common/utilities/commands
 import WorkbenchToolbar from "./WorkbenchToolbar.vue";
 import QuickOpenDialog from "./QuickOpenDialog.vue";
 import MobileSurfaces from "./MobileSurfaces.vue";
+import MobileDockSheet from "./MobileDockSheet.vue";
 import WorkspaceSidebar from "./WorkspaceSidebar.vue";
 import { useGitOverview, useGitHistory, useGitBranches } from "../modules/git/index.ts";
 import { useGitChangeSync } from "../lib/git-change-sync.ts";
@@ -79,7 +80,7 @@ const tabTypes = useWorkspaceTabTypes(profile, props.tabViews, {
 const frame = ref<InstanceType<typeof WorkspaceFrame>>();
 const workspaceElement = computed(() => frame.value?.element);
 const sidebarHidden = ref(false);
-const { mobile, mobileSurface, mobileSidebarOpen, sidebarInvisible, showSidebar } =
+const { mobile, mobileSurface, mobileMenuOpen, mobileSidebarOpen, sidebarInvisible, showSidebar } =
   useMobileSurfaces(sidebarHidden);
 const { treeWidth, asideWidth, sizes, resizeTree, resizeTreeKey, resizeAside, resizeAsideKey } =
   useSidebarResize(workspaceElement);
@@ -231,6 +232,7 @@ const {
 const {
   layout: sidebarLayout,
   movedSections,
+  leftSidebarSections,
   rightSections,
   showSection,
 } = useWorkspaceSidebarLayout({
@@ -242,6 +244,7 @@ const {
   showSidebar,
   showAside,
   rightAvailable: () => asideVisible.value,
+  includeAsideOnLeft: () => mobile.value,
   canTransfer: () => asideShown.value && !asideBottom.value && !zenMode.value,
   register: registerEditor,
 });
@@ -434,17 +437,14 @@ useWorkspaceSession({
   resetFiles: files.reset,
   openCommitFile: files.openCommitFile,
   openPullFile: files.openPullFile,
-  resetGit: () => {
-    overview.reset();
-    history.reset();
-    branches.reset();
-  },
+  resetGit: () => (overview.reset(), history.reset(), branches.reset()),
   reloadGit: () => void loadGit(),
 });
 registerMobileCommands({
   editorCommands,
   capabilities,
   surface: mobileSurface,
+  menuOpen: mobileMenuOpen,
   mobile,
   activeKey,
   focusedPanel: () => workbench.focusedGroup.value?.active,
@@ -493,11 +493,7 @@ const { refresh, entryMoved } = useWorkspaceRefresh({
   loadGit,
 });
 defineExpose({ openFile, refresh, openTab, openSection });
-onBeforeUnmount(() => {
-  releaseElementsDelegate();
-  releaseAgentTurnEnd();
-  overview.cancel();
-});
+onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overview.cancel()));
 </script>
 
 <template>
@@ -557,11 +553,11 @@ onBeforeUnmount(() => {
         :inert="zenMode"
         :project-id="projectId"
         :capabilities="capabilities"
-        :sections="sections"
+        :sections="leftSidebarSections"
         :layout="sidebarLayout"
         :right-target="asidePanel?.panelTarget"
         :right-section="asideSection"
-        :views="mergedSidebarViews"
+        :views="mobile ? rightViews : mergedSidebarViews"
         :hidden="sidebarInvisible"
         :rail="!mobile"
         :active="active"
@@ -664,6 +660,14 @@ onBeforeUnmount(() => {
       :inert="zenMode"
       :terminals="capabilities.terminals"
       :surface="mobileSurface"
+      :menu-open="mobileMenuOpen"
+      :inbox="tabTypes.has('inbox')"
+      @command="(id, args) => editorCommands.run(id, args)"
+    />
+    <MobileDockSheet
+      v-if="mobile && !zenMode"
+      v-model:open="mobileMenuOpen"
+      :inbox="tabTypes.has('inbox')"
       @command="(id, args) => editorCommands.run(id, args)"
     />
     <TerminalCloseDialog

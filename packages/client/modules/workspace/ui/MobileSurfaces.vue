@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import { computed } from "vue";
-import { fullscreenAvailable, usePwa } from "../../pwa/index.ts";
+import { inboxAttention, useAgentActivity } from "../../agent/index.ts";
 
 /** Навигация по поверхностям проекта на узком экране: файлы, редактор, терминалы. */
-const props = defineProps<{ terminals: boolean; surface: string }>();
+const props = defineProps<{
+  terminals: boolean;
+  surface: string;
+  menuOpen?: boolean;
+  inbox?: boolean;
+}>();
 defineEmits<{ command: [id: string, args?: unknown] }>();
-const canFullscreen = fullscreenAvailable();
-const { fullscreen } = usePwa();
+const { items: agentActivity } = useAgentActivity();
+const menuBadge = computed(
+  () => (props.inbox && inboxAttention() > 0) || agentActivity.value.length > 0,
+);
 const entries = computed(() => [
   { id: "files", title: "Файлы", icon: "folder-tree" },
   { id: "editor", title: "Редактор", icon: "file-code" },
@@ -40,16 +47,18 @@ const entries = computed(() => [
       <ProjectorIcon name="search" aria-hidden="true" />
     </button>
     <button
-      v-if="canFullscreen"
       class="surface-tab action"
-      :class="{ active: fullscreen }"
-      :aria-pressed="fullscreen"
-      :aria-label="fullscreen ? 'Выйти из полного экрана' : 'На весь экран'"
-      title="Полноэкранный режим"
-      data-command="ide.workbench.fullscreen.toggle"
-      @click="$emit('command', 'ide.workbench.fullscreen.toggle')"
+      :class="{ active: menuOpen }"
+      :aria-pressed="menuOpen"
+      aria-haspopup="dialog"
+      :aria-expanded="menuOpen"
+      aria-label="Меню и индикаторы"
+      title="Меню и индикаторы"
+      data-command="ide.workbench.mobile.menu.toggle"
+      @click="$emit('command', 'ide.workbench.mobile.menu.toggle')"
     >
-      <ProjectorIcon :name="fullscreen ? 'minimize' : 'maximize'" aria-hidden="true" />
+      <ProjectorIcon name="menu" aria-hidden="true" />
+      <i v-if="menuBadge" class="badge-dot" aria-hidden="true" />
     </button>
   </nav>
 </template>
@@ -102,9 +111,20 @@ const entries = computed(() => [
   display: inline;
 }
 .surface-tab.action {
+  position: relative;
   inline-size: 40px;
   padding-inline: 0;
   color: var(--text-2);
+}
+.badge-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  pointer-events: none;
 }
 .surface-tab.action.active {
   inline-size: 40px;

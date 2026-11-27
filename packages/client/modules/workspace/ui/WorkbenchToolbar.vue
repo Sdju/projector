@@ -76,7 +76,7 @@ for (const [action, name] of [
   ["project-repository", "project-repository"],
 ] as const) {
   if (!slots[name]) continue;
-  const component = defineComponent({ setup: () => () => slots[name]?.() });
+  const component = defineComponent({ inheritAttrs: false, setup: () => () => slots[name]?.() });
   releases.push(registerDockActionDelegate(action, { component }));
 }
 onBeforeUnmount(() => releases.forEach((release) => release()));
@@ -287,7 +287,7 @@ function openContext(event: MouseEvent, id: string) {
     <p v-if="terminalsError" class="toolbar-error u-truncate" role="alert">
       {{ terminalsError }}
     </p>
-    <template v-for="align in DOCK_ALIGNS" :key="align">
+    <template v-for="align in mobile ? [] : DOCK_ALIGNS" :key="align">
       <DockItems
         edge="top"
         :align="align"
