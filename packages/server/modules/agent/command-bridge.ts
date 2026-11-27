@@ -154,6 +154,7 @@ export function createQuestionBridge(
   emit: (event: "question-request", data: unknown) => void,
   signal: AbortSignal,
   timeoutMs = 60 * 60_000,
+  onAnswer?: (questions: AgentQuestion[], answer: QuestionAnswer) => void,
 ) {
   return async (request: QuestionRequest): Promise<QuestionAnswer> => {
     const output = await bridgeRequest(
@@ -170,6 +171,7 @@ export function createQuestionBridge(
       if (!Array.isArray(value)) continue;
       result[id] = value.filter((item): item is string => typeof item === "string").slice(0, 50);
     }
+    onAnswer?.(request.questions, result);
     return result;
   };
 }

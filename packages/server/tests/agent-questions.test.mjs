@@ -1,6 +1,7 @@
 import "../../../tests/helpers/builtins.mjs";
 import { expect, test } from "vite-plus/test";
 import { completeCommandRequest, createQuestionBridge } from "../modules/agent/command-bridge.ts";
+import { createJudgeContext } from "../modules/judge/index.ts";
 import { askClaudeQuestions } from "../../../plugins/claude-code/src/questions.ts";
 import { codexProgram } from "../modules/agents/codex/index.ts";
 
@@ -59,9 +60,12 @@ test("a skipped or impossible question is denied, never answered with nothing", 
 
 test("the question bridge delivers the answers of the page and null for a skip", async () => {
   const events = [];
+  const context = createJudgeContext({ history: [] });
   const ask = createQuestionBridge(
     (event, data) => events.push([event, data]),
     new AbortController().signal,
+    undefined,
+    context.answer,
   );
   const request = {
     questions: [{ id: "0", question: "?", options: [], multiple: false }],
@@ -74,6 +78,7 @@ test("the question bridge delivers the answers of the page and null for a skip",
   const second = ask(request);
   completeCommandRequest(events[1][1].id, { output: {} });
   expect(await second).toBeNull();
+  expect(JSON.parse(context.snapshot()).exchanges).toEqual([{ question: "?", user: "x" }]);
 });
 
 test("an OpenCode question form is shown as questions and answered with choices and own words", async () => {

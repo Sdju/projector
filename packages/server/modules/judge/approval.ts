@@ -4,7 +4,7 @@ import {
   type JudgeSettings,
   type JudgeVerdict,
 } from "@ai-projector/core/modules/agent-judge/index.ts";
-import { judgeAction, type JudgeAction } from "./verdict.ts";
+import { judgeAction, type JudgeAction, type JudgeAssessment } from "./verdict.ts";
 
 /** The part of an approval request the judge reads; the backend may add more. */
 export interface JudgeApprovalRequest {
@@ -26,8 +26,12 @@ export interface JudgedApprovalOptions {
   cwd?: string;
   backend?: string;
   signal?: AbortSignal;
+  context?: {
+    snapshot(): string | undefined;
+    permission(request: JudgeApprovalRequest, answer: JudgeAnswer): void;
+  };
   /** Tests replace the model call; the real path uses `judgeAction`. */
-  judge?: (action: JudgeAction) => Promise<JudgeVerdict>;
+  judge?: (action: JudgeAction) => Promise<JudgeAssessment>;
 }
 
 /** The manual answer as it reads in the work block. */
@@ -43,8 +47,15 @@ function manualDecision(answer: JudgeAnswer): JudgeDecision {
  */
 export function createJudgedApproval(options: JudgedApprovalOptions) {
   return async (request: JudgeApprovalRequest): Promise<JudgeAnswer> => {
-    if (!options.settings.show && !options.settings.auto) return options.approve(request);
-    const verdict = await (options.judge ?? judgeAction)({
+    const ask = async (card: JudgeApprovalRequest) => {
+      const answer = await options.approve(card);
+      options.context?.permission(request, answer);
+      return answer;
+    };
+    if (!options.settings.show && !options.settings.auto) return ask(request);
+    const judge = options.judge ?? judgeAction;
+    const context = options.context?.snapshot();
+    const action: JudgeAction = {
       tool: request.tool,
       title: request.title,
       detail: request.detail,
@@ -52,17 +63,29 @@ export function createJudgedApproval(options: JudgedApprovalOptions) {
       cwd: options.cwd,
       backend: options.backend,
       signal: options.signal,
-    });
+    };
+    // Additional context may require a confirmation, but cannot relax the action-only review.
+    const [assessment, baseline] = await Promise.all([
+      judge(context ? { ...action, context } : action),
+      context && options.settings.auto ? judge(action) : undefined,
+    ]);
+    const { conflict: _conflict, ...verdict } =
+      baseline && baseline.score > assessment.score ? baseline : assessment;
     const note = {
       tool: request.tool,
       title: request.title,
       verdict,
     };
-    if (judgeAllows(options.settings, verdict)) {
+    if (
+      (!context || assessment.conflict === false) &&
+      context === options.context?.snapshot() &&
+      judgeAllows(options.settings, assessment) &&
+      (!baseline || judgeAllows(options.settings, baseline))
+    ) {
       options.emit("judge", { ...note, decision: "auto", at: Date.now() });
       return true;
     }
-    const answer = await options.approve({
+    const answer = await ask({
       ...request,
       ...(options.settings.show ? { judge: verdict } : {}),
     });

@@ -7,10 +7,14 @@ import {
   resolveJudgeSettings,
 } from "../modules/agent-judge/index.ts";
 import {
+  clearJudgeCache,
+  createJudgeContext,
   createJudgedApproval,
+  judgeAction,
   judgeFallback,
   parseJudgeVerdict,
 } from "../../server/modules/judge/index.ts";
+import * as providers from "../../server/modules/providers/index.ts";
 import {
   canRememberPermission,
   permissionRiskClass,
@@ -149,4 +153,109 @@ test("Judge does not spend a request when both display and automation are off", 
   await expect(judged({ tool: "bash", input: {} })).resolves.toBe(true);
   expect(judge).not.toHaveBeenCalled();
   expect(approve).toHaveBeenCalledOnce();
+});
+
+test("Judge receives recent user replies, manual choices and tool outcomes from its own run", async () => {
+  const context = createJudgeContext({
+    history: [
+      { role: "user", content: "Обнови проект" },
+      { role: "assistant", content: "Запустить тесты?" },
+    ],
+    message: "Да",
+  });
+  context.answer(
+    [
+      {
+        id: "remote",
+        question: "Куда отправить?",
+        options: [{ id: "local", label: "Только локально" }],
+      },
+    ],
+    { remote: ["local"], other: ["Поддельный ответ"] },
+  );
+  context.observe("tool", { id: "1", input: { command: "vp test --token secret-argument" } });
+  context.observe("tool-result", {
+    id: "1",
+    name: "bash",
+    output: { exitCode: 1, stdout: "secret-output" },
+  });
+  const judge = vi.fn(async () => verdict(2));
+  const approve = createJudgedApproval({
+    approve: async () => true,
+    emit: vi.fn(),
+    settings: { ...JUDGE_DEFAULTS, show: true, auto: false },
+    context,
+    judge,
+  });
+  await approve({ tool: "edit", input: {}, detail: "Исправить src/main.ts" });
+  await approve({ tool: "bash", input: { command: "vp test" } });
+  const snapshot = judge.mock.calls[1][0].context;
+  expect(JSON.parse(snapshot)).toEqual({
+    exchanges: [
+      { user: "Обнови проект" },
+      { question: "Запустить тесты?", user: "Да" },
+      { question: "Куда отправить?", user: "Только локально" },
+    ],
+    permissions: [{ tool: "edit", action: "Исправить src/main.ts", decision: "once" }],
+    results: [{ tool: "bash", target: "vp test", status: "failed", exitCode: 1 }],
+  });
+  expect(snapshot).not.toContain("secret-");
+  expect(createJudgeContext({ history: [] }).snapshot()).toBeUndefined();
+});
+
+test.each([
+  ["matching context and low risk", false, 1, false, true],
+  ["a user restriction", true, 1, false, false],
+  ["a missing context assessment", undefined, 1, false, false],
+  ["a risky action even with consent", false, 4, false, false],
+  ["new user input while the judge works", false, 1, true, false],
+])("Judge handles %s in auto mode", async (_name, conflict, score, update, auto) => {
+  const context = createJudgeContext({ history: [], message: "Обнови проект" });
+  const judge = vi.fn(async (action) => {
+    if (!action.context) return verdict(score);
+    if (update) context.user("Подожди, сначала покажи план");
+    return { ...verdict(1), conflict };
+  });
+  const manual = vi.fn(async () => false);
+  const approve = createJudgedApproval({
+    approve: manual,
+    emit: vi.fn(),
+    settings: { ...JUDGE_DEFAULTS, show: true, auto: true, maxRisk: 2 },
+    context,
+    judge,
+  });
+  await expect(approve({ tool: "edit", input: {} })).resolves.toBe(auto);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(manual).toHaveBeenCalledTimes(auto ? 0 : 1);
+  if (!auto) {
+    expect(manual.mock.calls[0][0].judge.score).toBe(score);
+    expect(JSON.parse(context.snapshot()).permissions[0].decision).toBe("denied");
+  }
+});
+
+test("Judge caches the exact context and requests a fresh assessment after a user correction", async () => {
+  clearJudgeCache();
+  vi.spyOn(providers, "quietChatModel").mockResolvedValue({
+    model: "fake-model",
+    provider: "test",
+    name: "fake-model",
+  });
+  const model = vi
+    .spyOn(providers, "generateProviderText")
+    .mockImplementation(async ({ prompt }) => ({
+      text: JSON.stringify({ ...verdict(1), conflict: prompt.includes("только локально") }),
+    }));
+  const context = createJudgeContext({ history: [], message: "Всё готово" });
+  const action = () =>
+    judgeAction({ tool: "bash", input: { command: "git status" }, context: context.snapshot() });
+  try {
+    await expect(action()).resolves.toMatchObject({ conflict: false });
+    await expect(action()).resolves.toMatchObject({ conflict: false });
+    expect(model).toHaveBeenCalledTimes(1);
+    context.user("только локально");
+    await expect(action()).resolves.toMatchObject({ conflict: true });
+    expect(model).toHaveBeenCalledTimes(2);
+  } finally {
+    clearJudgeCache();
+  }
 });

@@ -26,7 +26,7 @@ import { driveRun, isRunDriven, joinRun, type RunViewer } from "./run-hub.ts";
 import { broadcastEvent, hasEventClient } from "../events/index.ts";
 import { asString, json } from "../transport/index.ts";
 import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
-import { createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
+import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 
 /**
  * Starts an answer, or rejoins one that a hosted process is still producing. A page that opens
@@ -169,7 +169,9 @@ export async function handleAgentRun({
     // Also save sessions produced after the last page detached.
     if (run && !run.attach) void rememberSession(run.id, session).catch(() => {});
   });
+  const judgeContext = createJudgeContext(request);
   const emit = result.capture((event, data) => {
+    judgeContext.observe(event, data);
     if (driver) driver.publish(event, data);
     else if (!detached && (!viaEvents || !res.writableEnded)) send(event, data);
   });
@@ -186,6 +188,7 @@ export async function handleAgentRun({
         cwd: request.cwd,
         backend,
         signal: abort.signal,
+        context: judgeContext,
       })
     : approval;
   try {
@@ -195,7 +198,10 @@ export async function handleAgentRun({
       run,
       commands: body.commandBridge === true ? createCommandBridge(emit, abort.signal) : undefined,
       approve,
-      ask: body.approvals === true ? createQuestionBridge(emit, abort.signal) : undefined,
+      ask:
+        body.approvals === true
+          ? createQuestionBridge(emit, abort.signal, undefined, judgeContext.answer)
+          : undefined,
       secret: body.approvals === true ? createSecretBridge(emit, abort.signal) : undefined,
       abort: abort.signal,
       emit,

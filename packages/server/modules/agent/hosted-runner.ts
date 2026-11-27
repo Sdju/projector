@@ -20,7 +20,7 @@ import {
 } from "./command-bridge.ts";
 import { injectMessage } from "./injection.ts";
 import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
-import { createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
+import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 
 const REQUESTS = new Set([
   "permission-request",
@@ -33,7 +33,7 @@ const STOP_GRACE_MS = 2000;
 
 const write = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`);
 
-const emit: AgentEmitter = (event, data) => {
+const emitHosted: AgentEmitter = (event, data) => {
   const id = (data as { id?: unknown } | undefined)?.id;
   if (REQUESTS.has(event) && typeof id === "string") write({ id, method: event, params: data });
   else write({ event, data });
@@ -61,6 +61,11 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
   const dir = process.argv[2];
   if (!dir) throw new Error("Usage: <runner> <run directory>");
   const record = await requireRunRecord(dir);
+  const judgeContext = createJudgeContext(record);
+  const emit: AgentEmitter = (event, data) => {
+    judgeContext.observe(event, data);
+    emitHosted(event, data);
+  };
   const controller = new AbortController();
   const signal = controller.signal;
   // The host signals the group and then the runner itself: a second SIGTERM must not hit the
@@ -80,15 +85,15 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
       params?: { messageId?: string; text?: string; inputId?: string };
     };
     if (message.method === "inject") {
-      if (message.params?.messageId && typeof message.params.text === "string")
-        write({
-          id: message.id,
-          accepted: await injectMessage(
-            message.params.messageId,
-            message.params.text,
-            message.params.inputId,
-          ),
-        });
+      if (message.params?.messageId && typeof message.params.text === "string") {
+        const accepted = await injectMessage(
+          message.params.messageId,
+          message.params.text,
+          message.params.inputId,
+        );
+        if (accepted) judgeContext.user(message.params.text);
+        write({ id: message.id, accepted });
+      }
     } else if (typeof message.id === "string" && message.result) {
       completeCommandRequest(message.id, message.result);
     }
@@ -105,6 +110,7 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
         cwd: record.cwd,
         backend: record.backend,
         signal,
+        context: judgeContext,
       })
     : undefined;
   const options: AgentRunOptions = {
@@ -128,7 +134,7 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
     ...(record.approvals
       ? {
           approve,
-          ask: createQuestionBridge((event, data) => emit(event, data), signal),
+          ask: createQuestionBridge(emit, signal, undefined, judgeContext.answer),
           secret: createSecretBridge((event, data) => emit(event, data), signal),
         }
       : {}),

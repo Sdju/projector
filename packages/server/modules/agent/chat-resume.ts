@@ -27,7 +27,7 @@ import { driveRun } from "./run-hub.ts";
 import { listRecentRuns, setRecentRunResume } from "./recent-runs.ts";
 import type { RecentRun } from "./recent-runs.ts";
 import { preferences } from "../preferences/index.ts";
-import { createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
+import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 import { withRequestOrigin } from "../access/index.ts";
 
 /** The built-in agent replays the saved chat; external agents continue their own native session. */
@@ -136,11 +136,14 @@ async function startResume(entry: RecentRun): Promise<void> {
     if (!(await setRecentRunResume(chat, null))) return;
     activeResumes.set(chat, abort);
     // The built-in agent starts from the saved chat; an external one continues its native session.
-    const history = backend === PROJECTOR_BACKEND ? historyFrom(await readAgentHistory(chat)) : [];
+    const savedHistory = readAgentHistory(chat);
+    const history = historyFrom(
+      await (backend === PROJECTOR_BACKEND ? savedHistory : savedHistory.catch(() => [])),
+    );
     const record: AgentRunRecord = {
       backend,
       message: CONTINUE_MESSAGE,
-      history,
+      history: backend === PROJECTOR_BACKEND ? history : [],
       projectId: entry.projectId,
       chat,
       cwd,
@@ -157,7 +160,11 @@ async function startResume(entry: RecentRun): Promise<void> {
     runId = id;
     driver = driveRun(id, { emit() {}, close() {} });
     untrack = trackRun(id, () => abort.abort());
-    const emit = result.capture((event, data) => driver?.publish(event, data));
+    const judgeContext = createJudgeContext({ history });
+    const emit = result.capture((event, data) => {
+      judgeContext.observe(event, data);
+      driver?.publish(event, data);
+    });
     await runAgent({
       ...record,
       backend,
@@ -175,6 +182,7 @@ async function startResume(entry: RecentRun): Promise<void> {
           cwd,
           backend,
           signal: abort.signal,
+          context: judgeContext,
         });
         try {
           return await approve(request);
@@ -187,6 +195,7 @@ async function startResume(entry: RecentRun): Promise<void> {
           (name, data) => emit(name, data),
           abort.signal,
           ANSWER_TIMEOUT_MS,
+          judgeContext.answer,
         );
         try {
           return await bridge(request);

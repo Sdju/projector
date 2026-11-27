@@ -6,7 +6,8 @@ import type { AgentEventName } from "./backend.ts";
 import type { AgentHistoryTurn } from "../providers/index.ts";
 import { changedSince, snapshotGit } from "./jobs-files.ts";
 import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
-import { createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
+import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
+import { asString } from "../transport/index.ts";
 import { readChatJudge } from "./judge-store.ts";
 import {
   RESULT_LIMIT,
@@ -89,7 +90,11 @@ export async function drive(
     }
     untrack = trackRun(job.runId!, () => entry.abort.abort());
     change(entry, "running");
-    const emit = (event: AgentEventName, data: unknown) => onEvent(entry, event, data);
+    const judgeContext = createJudgeContext(run);
+    const emit = (event: AgentEventName, data: unknown) => {
+      judgeContext.observe(event, data);
+      onEvent(entry, event, data);
+    };
     await runAgent({
       ...run,
       backend: job.backend,
@@ -102,7 +107,7 @@ export async function drive(
         let id = "";
         const bridge = createApprovalBridge(
           (name, data) => {
-            id = String((data as { id?: unknown }).id ?? "");
+            id = asString((data as { id?: unknown }).id);
             emit(name, data);
           },
           entry.abort.signal,
@@ -118,6 +123,7 @@ export async function drive(
           cwd: job.cwd,
           backend: job.backend,
           signal: entry.abort.signal,
+          context: judgeContext,
         });
         try {
           return await approve(request);
@@ -132,11 +138,12 @@ export async function drive(
         let id = "";
         const bridge = createQuestionBridge(
           (name, data) => {
-            id = String((data as { id?: unknown }).id ?? "");
+            id = asString((data as { id?: unknown }).id);
             emit(name, data);
           },
           entry.abort.signal,
           ANSWER_TIMEOUT_MS,
+          judgeContext.answer,
         );
         try {
           return await bridge(request);
