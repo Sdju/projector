@@ -146,6 +146,7 @@ export function prepareKimiFollowUp(
       let started = false;
       let endedNotify = false;
       let idleSince: number | undefined;
+      let caughtUp = false;
       const toolTurns = new Map<string, string>();
 
       while (true) {
@@ -155,14 +156,32 @@ export function prepareKimiFollowUp(
         if (wirePath) {
           const { lines, nextOffset } = readAppendedLines(wirePath, offset);
           offset = nextOffset;
+          let records: Record<string, unknown>[] = [];
           for (const raw of lines) {
             if (!raw.trim()) continue;
-            let record: Record<string, unknown>;
             try {
-              record = JSON.parse(raw) as Record<string, unknown>;
+              records.push(JSON.parse(raw) as Record<string, unknown>);
             } catch {
               continue;
             }
+          }
+          if (!caughtUp) {
+            caughtUp = true;
+            // `prepareKimiFollowUp` captures the wire offset before `session/prompt`, so the
+            // first read includes this turn's own `trigger: "normal"` prompt (and any earlier
+            // stale `notify` turn). Skip up through our own turn so it is never treated as a
+            // later user prompt superseding the follow-up.
+            let ownPromptIndex = -1;
+            for (let index = records.length - 1; index >= 0; index -= 1) {
+              const record = records[index];
+              if (record?.type === "turn.prompt" && record.trigger !== "notify") {
+                ownPromptIndex = index;
+                break;
+              }
+            }
+            if (ownPromptIndex >= 0) records = records.slice(ownPromptIndex + 1);
+          }
+          for (const record of records) {
             const type = record.type;
             if (type === "turn.prompt") {
               if (record.trigger === "notify") {

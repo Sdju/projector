@@ -447,3 +447,185 @@ test("Kimi follow-up streams notify turn from wire.jsonl after WaitFor handoff a
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("Kimi follow-up ignores its own normal turn.prompt written after prepareKimiFollowUp", async () => {
+  const home = await mkdtemp(join(tmpdir(), "projector-kimi-followup-own-"));
+  try {
+    const agentDir = join(home, ".kimi-code/sessions/wd_test/session_k2/agents/main");
+    await mkdir(agentDir, { recursive: true });
+    const wire = join(agentDir, "wire.jsonl");
+    await writeFile(wire, `${JSON.stringify({ type: "turn.ended", turnId: 4 })}\n`);
+
+    const events = [];
+    const emit = (event, data) => events.push([event, data]);
+    const mapper = createAcpEventMapper(emit, "Kimi", createKimiDialect(), {
+      sessionId: () => "session_k2",
+    });
+    // Real ACP flow: prepareFollowUp runs before session/prompt writes this turn to wire.jsonl.
+    const followUp = prepareKimiFollowUp("session_k2", {
+      home,
+      intervalMs: 10,
+      startMs: 500,
+      quietMs: 30,
+      totalMs: 2000,
+    });
+
+    await appendFile(
+      wire,
+      [
+        JSON.stringify({ type: "turn.prompt", turnId: 5, trigger: "notify" }),
+        JSON.stringify({ type: "turn.ended", turnId: 5, reason: "completed" }),
+        JSON.stringify({ type: "turn.prompt", turnId: 6, trigger: "normal" }),
+        JSON.stringify({
+          type: "context.append_loop_event",
+          event: { type: "content.part", part: { type: "text", text: "Запускаю gate. " } },
+        }),
+      ].join("\n") + "\n",
+    );
+
+    mapper.handleUpdate("session_k2", {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "Запускаю gate. " },
+    });
+    mapper.handleUpdate("session_k2", {
+      sessionUpdate: "tool_call",
+      toolCallId: "6:b1",
+      title: "Bash",
+      kind: "execute",
+      status: "in_progress",
+      rawInput: { command: "vp run check", run_in_background: true, description: "Gate" },
+    });
+    mapper.handleUpdate("session_k2", {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "6:b1",
+      status: "completed",
+      content: [
+        {
+          type: "content",
+          content: {
+            type: "text",
+            text: "task_id: bash-1\npid: 10\ndescription: Gate\nstatus: running\nautomatic_notification: true\n",
+          },
+        },
+      ],
+    });
+    mapper.handleUpdate("session_k2", {
+      sessionUpdate: "tool_call",
+      toolCallId: "6:w1",
+      title: "WaitFor",
+      kind: "other",
+      status: "in_progress",
+      rawInput: { task_id: "bash-1", timeout: 90 },
+    });
+    mapper.handleUpdate("session_k2", {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "6:w1",
+      status: "completed",
+      content: [
+        {
+          type: "content",
+          content: {
+            type: "text",
+            text: "wait_status: completed\ntask_id: bash-1\nstatus: completed\nexit_code: 0\n",
+          },
+        },
+      ],
+    });
+
+    const settled = settleAcpAnswer({
+      answer: mapper,
+      program: { label: "Kimi", exclusiveSession: true, finishAfterBackground: true },
+      followUp,
+      onUpdate: (update) => mapper.handleUpdate("session_k2", update),
+      options: { emit },
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    await appendFile(
+      wire,
+      [
+        JSON.stringify({ type: "turn.prompt", turnId: 7, trigger: "notify" }),
+        JSON.stringify({
+          type: "context.append_loop_event",
+          event: { type: "content.part", part: { type: "text", text: "Gate зелёный." } },
+        }),
+        JSON.stringify({ type: "turn.ended", turnId: 7, reason: "completed" }),
+      ].join("\n") + "\n",
+    );
+
+    const keepProcess = await settled;
+    expect(keepProcess).toBe(false);
+    expect(events.filter(([event]) => event === "done")).toEqual([
+      ["done", { text: "Запускаю gate. Gate зелёный.", added: [] }],
+    ]);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("Kimi follow-up still stops as superseded when a later user prompt arrives during wait", async () => {
+  const home = await mkdtemp(join(tmpdir(), "projector-kimi-followup-superseded-"));
+  try {
+    const agentDir = join(home, ".kimi-code/sessions/wd_test/session_k3/agents/main");
+    await mkdir(agentDir, { recursive: true });
+    const wire = join(agentDir, "wire.jsonl");
+
+    const events = [];
+    const emit = (event, data) => events.push([event, data]);
+    const mapper = createAcpEventMapper(emit, "Kimi", createKimiDialect(), {
+      sessionId: () => "session_k3",
+    });
+    const followUp = prepareKimiFollowUp("session_k3", {
+      home,
+      intervalMs: 10,
+      startMs: 500,
+      quietMs: 30,
+      totalMs: 2000,
+    });
+
+    // Brand-new session: wire.jsonl is created during turn 0.
+    await writeFile(
+      wire,
+      `${JSON.stringify({ type: "turn.prompt", turnId: 0, trigger: "normal" })}\n`,
+    );
+
+    mapper.handleUpdate("session_k3", {
+      sessionUpdate: "tool_call",
+      toolCallId: "0:w1",
+      title: "WaitFor",
+      kind: "other",
+      status: "completed",
+      content: [
+        {
+          type: "content",
+          content: {
+            type: "text",
+            text: "wait_status: completed\ntask_id: bash-1\nstatus: completed\nexit_code: 0\n",
+          },
+        },
+      ],
+    });
+
+    const settled = settleAcpAnswer({
+      answer: mapper,
+      program: { label: "Kimi", exclusiveSession: true, finishAfterBackground: true },
+      followUp,
+      onUpdate: (update) => mapper.handleUpdate("session_k3", update),
+      options: { emit },
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    await appendFile(
+      wire,
+      `${JSON.stringify({ type: "turn.prompt", turnId: 1, trigger: "normal" })}\n`,
+    );
+
+    const keepProcess = await settled;
+    expect(keepProcess).toBe(false);
+    expect(events.filter(([event]) => event === "done")).toEqual([
+      ["done", { text: "", added: [], stopped: true }],
+    ]);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
