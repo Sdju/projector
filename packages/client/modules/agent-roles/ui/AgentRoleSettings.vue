@@ -7,9 +7,15 @@ import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
 import AgentChatRoleCard from "./AgentChatRoleCard.vue";
-import { onMounted, ref, watch } from "vue";
+import { onMounted, ref } from "vue";
 import { formatMediaPrice } from "@ai-projector/core/modules/media/index.ts";
-import { mediaModelSelection } from "@ai-projector/core/modules/agent-role/index.ts";
+import {
+  COMMIT_MESSAGE_ROLE,
+  DEFAULT_COMMIT_MESSAGE_PROMPT,
+  MEDIA_ROLE_CONTEXT_LIMIT,
+  ROLE_LIMITS,
+  mediaModelSelection,
+} from "@ai-projector/core/modules/agent-role/index.ts";
 import { useAgentRoleSettings } from "../model/roles.ts";
 import { roleResources } from "../model/resources.ts";
 
@@ -35,13 +41,15 @@ const {
 } = useAgentRoleSettings();
 const activate = () => commands.scope.activate();
 const drafts = ref<Record<string, string>>({});
-const contexts = ref<Record<string, string>>({});
+const prompts = ref<Record<string, string>>({});
 
 const providerOf = (role: { id: string; selection?: Record<string, string> }) =>
   drafts.value[role.id] ?? role.selection?.provider ?? "";
 
-const contextOf = (role: { id: string; prompt?: string }) =>
-  contexts.value[role.id] ?? role.prompt ?? "";
+const promptOf = (role: { id: string; prompt?: string }) =>
+  prompts.value[role.id] ??
+  role.prompt ??
+  (role.id === COMMIT_MESSAGE_ROLE ? DEFAULT_COMMIT_MESSAGE_PROMPT : "");
 
 function choose(role: { id: string }, event: Event) {
   drafts.value = {
@@ -50,9 +58,9 @@ function choose(role: { id: string }, event: Event) {
   };
 }
 
-function editContext(role: { id: string }, event: Event) {
-  contexts.value = {
-    ...contexts.value,
+function editPrompt(role: { id: string }, event: Event) {
+  prompts.value = {
+    ...prompts.value,
     [role.id]: (event.target as HTMLTextAreaElement).value,
   };
 }
@@ -101,8 +109,8 @@ function canReset(role: ServiceRole) {
   return (
     !!role.selection.provider ||
     !!role.prompt ||
-    !!drafts.value[role.id] ||
-    !!contexts.value[role.id]
+    drafts.value[role.id] !== undefined ||
+    prompts.value[role.id] !== undefined
   );
 }
 
@@ -124,26 +132,21 @@ function mediaSummary(role: ServiceRole): string {
   return [model.description, prices].filter(Boolean).join(" · ");
 }
 
+function clearServiceDraft(role: ServiceRole) {
+  delete drafts.value[role.id];
+  delete prompts.value[role.id];
+}
+
 async function saveServiceRole(role: ServiceRole) {
-  await setService(role.id, providerOf(role), role.media ? contextOf(role) : undefined).catch(
-    () => undefined,
-  );
-  const next = { ...drafts.value };
-  delete next[role.id];
-  drafts.value = next;
-  const nextContexts = { ...contexts.value };
-  delete nextContexts[role.id];
-  contexts.value = nextContexts;
+  await setService(role.id, providerOf(role), prompts.value[role.id])
+    .then(() => clearServiceDraft(role))
+    .catch(() => undefined);
 }
 
 async function resetServiceRole(role: ServiceRole) {
-  await resetService(role.id).catch(() => undefined);
-  const next = { ...drafts.value };
-  delete next[role.id];
-  drafts.value = next;
-  const nextContexts = { ...contexts.value };
-  delete nextContexts[role.id];
-  contexts.value = nextContexts;
+  await resetService(role.id)
+    .then(() => clearServiceDraft(role))
+    .catch(() => undefined);
 }
 
 async function addChatRole() {
@@ -158,16 +161,6 @@ async function removeChatRole(role: { id: string }) {
   await removeChat(role.id).catch(() => undefined);
 }
 
-watch(
-  serviceRoles,
-  (list) => {
-    const next = { ...drafts.value };
-    for (const role of list) if (!(role.id in next)) next[role.id] = role.selection.provider ?? "";
-    drafts.value = next;
-  },
-  { immediate: true },
-);
-
 onMounted(() => void load().catch(() => undefined));
 </script>
 
@@ -175,10 +168,7 @@ onMounted(() => void load().catch(() => undefined));
   <UiSettingsSection :activate="activate" :error="error">
     <div class="section-head">
       <h3>Служебные роли</h3>
-      <p>
-        Доктор, Lens и Судья выполняют один короткий запрос без инструментов, Listener распознаёт
-        речь выбранной медиа-моделью. Выбор действует только на эти вызовы.
-      </p>
+      <p>Настройки каждой роли действуют только на её запросы.</p>
     </div>
     <UiCard
       v-for="role in serviceRoles"
@@ -186,6 +176,7 @@ onMounted(() => void load().catch(() => undefined));
       as="section"
       appearance="frame"
       class="role"
+      :data-role-id="role.id"
     >
       <h4>{{ role.name }}</h4>
       <p class="summary">{{ role.description }}</p>
@@ -198,7 +189,11 @@ onMounted(() => void load().catch(() => undefined));
           @change="choose(role, $event)"
         >
           <option value="">
-            {{ role.media ? "Автоматически — первая доступная" : "Как в чате" }}
+            <template v-if="role.media">Автоматически — первая доступная</template>
+            <template v-else-if="role.id === COMMIT_MESSAGE_ROLE"
+              >Первая у активного провайдера</template
+            >
+            <template v-else>Как в чате</template>
           </option>
           <template v-if="role.media">
             <optgroup
@@ -218,18 +213,26 @@ onMounted(() => void load().catch(() => undefined));
           </template>
         </UiControl>
       </UiField>
-      <UiField v-if="role.media" v-slot="{ control }" label="контекст">
+      <UiField
+        v-if="role.media || role.id === COMMIT_MESSAGE_ROLE"
+        v-slot="{ control }"
+        :label="role.media ? 'контекст' : 'промпт'"
+      >
         <UiControl
           as="textarea"
           v-bind="control"
-          :value="contextOf(role)"
-          rows="3"
-          maxlength="1000"
+          :value="promptOf(role)"
+          :rows="role.media ? 3 : 8"
+          :maxlength="role.media ? MEDIA_ROLE_CONTEXT_LIMIT : ROLE_LIMITS.prompt"
           :disabled="busy === role.id"
-          placeholder="Имена, термины, названия проектов"
-          @input="editContext(role, $event)"
+          :placeholder="role.media ? 'Имена, термины, названия проектов' : undefined"
+          @input="editPrompt(role, $event)"
         />
       </UiField>
+      <UiHint v-if="role.id === COMMIT_MESSAGE_ROLE">
+        Пустой промпт возвращает стандартные инструкции. История коммитов и diff передаются модели
+        отдельно.
+      </UiHint>
       <UiInline>
         <UiButton
           appearance="solid"
@@ -244,10 +247,13 @@ onMounted(() => void load().catch(() => undefined));
           size="sm"
           :disabled="busy === role.id || !canReset(role)"
           @click="resetServiceRole(role)"
-          >{{ role.media ? "Автоматически" : "Как в чате" }}</UiButton
         >
+          <template v-if="role.media">Автоматически</template>
+          <template v-else-if="role.id === COMMIT_MESSAGE_ROLE">Сбросить модель и промпт</template>
+          <template v-else>Как в чате</template>
+        </UiButton>
       </UiInline>
-      <UiHint v-if="!providerOf(role)">
+      <UiHint v-if="!providerOf(role) && role.id !== COMMIT_MESSAGE_ROLE">
         <template v-if="role.media">
           Модель берётся автоматически: первая доступная модель распознавания речи.
         </template>

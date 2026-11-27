@@ -4,6 +4,11 @@ import type {
   GitCommitResult,
   GitOverview,
 } from "@ai-projector/core/modules/workspace/index.ts";
+import {
+  COMMIT_MESSAGE_ROLE,
+  DEFAULT_COMMIT_MESSAGE_PROMPT,
+} from "@ai-projector/core/modules/agent-role/index.ts";
+import { readAgentRole } from "../agent-roles/index.ts";
 import { HttpError } from "../http/index.ts";
 import { generateProviderText, quietChatModel } from "../providers/index.ts";
 import { recordTaskSpend } from "../spend/index.ts";
@@ -13,15 +18,6 @@ import { pathExcluded, validatePath } from "./paths.ts";
 const MAX_COMMIT_MESSAGE = 32_768;
 const MAX_DIFF_CHARS = 20_000;
 const COMMIT_TIMEOUT = 60_000;
-
-const COMMIT_PROMPT = `Ты пишешь краткое и точное сообщение коммита Git по предоставленному diff.
-
-Правила:
-- Верни только текст сообщения коммита, без markdown-блоков, кавычек и пояснений.
-- Первая строка — суть изменений (до 72 символов, без точки в конце).
-- Если изменений несколько и они существенны, добавь пустую строку и 2–4 коротких пункта с «- ».
-- Подстрой язык и стиль под примеры последних коммитов репозитория, если они переданы; иначе пиши на русском.
-- Описывай смысл изменений, а не перечисляй просто имена файлов.`;
 
 const hasConflict = (change: GitOverview["changes"][number]) =>
   change.index === "U" ||
@@ -162,10 +158,11 @@ export async function generateProjectCommitMessage(
     if (combinedDiff) sections.push(`Diff:\n${combinedDiff.slice(0, MAX_DIFF_CHARS)}`);
   }
 
-  const quiet = await quietChatModel(undefined, true);
+  const role = await readAgentRole(COMMIT_MESSAGE_ROLE);
+  const quiet = await quietChatModel(role?.selection, true);
   const result = await generateProviderText({
     model: quiet.model,
-    system: COMMIT_PROMPT,
+    system: role?.prompt ?? DEFAULT_COMMIT_MESSAGE_PROMPT,
     prompt: sections.join("\n\n"),
     maxRetries: 0,
     maxOutputTokens: 300,

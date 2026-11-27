@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   BUILTIN_SERVICE_ROLES,
+  COMMIT_MESSAGE_ROLE,
   MEDIA_ROLE_CONTEXT_LIMIT,
   SERVICE_ROLE_IDS,
   isServiceRoleId,
   normalizeAgentRole,
+  normalizeRolePrompt,
   normalizeRoleSelection,
   serviceRoleInheritsModel,
   serviceRoleMedia,
@@ -22,7 +24,7 @@ import { projectRoleState } from "./project.ts";
 /** The user's choices for the built-in service roles: `$XDG_DATA_HOME/projector/agent/roles.json`. */
 export const rolesFile = () => join(dataDir(), "agent", "roles.json");
 
-/** What the settings keep for a built-in role: its model and, for media roles, its context. */
+/** What the settings keep for a built-in role: its model and optional prompt override. */
 interface ServiceRoleOverride {
   selection: AgentRoleSelection;
   prompt?: string;
@@ -61,19 +63,17 @@ function stateOf(text: string): StoredRoles {
       const row = (data.builtins as Record<string, unknown>)[id];
       if (!row || typeof row !== "object" || Array.isArray(row)) continue;
       const selection = normalizeRoleSelection((row as { selection?: unknown }).selection);
-      const prompt = serviceRoleMedia(id) ? serviceRolePromptOf(row) : undefined;
+      const prompt = normalizeServicePrompt(id, (row as { prompt?: unknown }).prompt);
       if (Object.keys(selection).length || prompt)
         builtins[id] = { selection, ...(prompt ? { prompt } : {}) };
     }
   return { version: 1, roles, builtins };
 }
 
-/** The context a media role keeps: trimmed, single-line breaks preserved, bounded. */
-function serviceRolePromptOf(value: unknown): string | undefined {
-  const raw = typeof value === "string" ? value : (value as { prompt?: unknown })?.prompt;
-  if (typeof raw !== "string") return undefined;
-  const text = raw.trim();
-  return text ? text.slice(0, MEDIA_ROLE_CONTEXT_LIMIT) : undefined;
+function normalizeServicePrompt(id: ServiceRoleId, value: unknown): string | undefined {
+  if (id === COMMIT_MESSAGE_ROLE) return normalizeRolePrompt(value);
+  if (serviceRoleMedia(id)) return normalizeRolePrompt(value)?.slice(0, MEDIA_ROLE_CONTEXT_LIMIT);
+  return undefined;
 }
 
 async function readState(): Promise<StoredRoles> {
@@ -119,7 +119,7 @@ export async function roleSettings(): Promise<AgentRoleSettings> {
   };
 }
 
-/** One role by id, for opening a chat or capturing its snapshot. */
+/** One role by id, including resolved settings for built-in service roles. */
 export async function readAgentRole(
   id: string,
   projectId?: string,
@@ -140,9 +140,8 @@ export async function readAgentRole(
 }
 
 /**
- * Stores one service role's model; an empty selection returns it to the chat's model, and for a
- * media role — to the first available model of its capability. The context text is kept only for
- * media roles: chat-model service roles run with their own fixed prompts.
+ * Stores a service role's model and supported prompt override. An omitted commit prompt keeps the
+ * existing override so a model-only update does not reset the generator's instructions.
  */
 export async function saveServiceRole(
   id: string,
@@ -151,18 +150,21 @@ export async function saveServiceRole(
 ): Promise<AgentRoleSettings> {
   if (!isServiceRoleId(id)) throw new Error(`Неизвестная служебная роль: ${id}`);
   const selection = normalizeRoleSelection(value);
-  const context = serviceRoleMedia(id) ? serviceRolePromptOf(prompt) : undefined;
   return withFileLock(rolesFile(), async () => {
     const state = await readState();
-    if (Object.keys(selection).length || context)
-      state.builtins[id] = { selection, ...(context ? { prompt: context } : {}) };
+    const nextPrompt =
+      id === COMMIT_MESSAGE_ROLE && prompt === undefined
+        ? state.builtins[id]?.prompt
+        : normalizeServicePrompt(id, prompt);
+    if (Object.keys(selection).length || nextPrompt)
+      state.builtins[id] = { selection, ...(nextPrompt ? { prompt: nextPrompt } : {}) };
     else delete state.builtins[id];
     await writeState(state);
     return roleSettings();
   });
 }
 
-/** Removes the service role's own model: it follows the chat again. */
+/** Clears the service role's model and prompt overrides. */
 export async function resetServiceRole(id: string): Promise<AgentRoleSettings> {
   if (!isServiceRoleId(id)) throw new Error(`Неизвестная служебная роль: ${id}`);
   return withFileLock(rolesFile(), async () => {

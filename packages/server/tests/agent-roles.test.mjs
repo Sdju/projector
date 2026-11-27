@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import {
-  BUILTIN_SERVICE_ROLES,
   normalizeAgentRole,
   normalizeRoleSelection,
   resolveRoleSelection,
@@ -60,6 +59,7 @@ describe("agent roles", () => {
       "Lens",
       "Судья",
       "Listener",
+      "Сообщение коммита",
     ]);
     expect(
       settings.roles.every(
@@ -72,7 +72,6 @@ describe("agent roles", () => {
       ),
     ).toBe(true);
     expect(settings.file).toBe(rolesFile());
-    expect(BUILTIN_SERVICE_ROLES).toHaveLength(4);
   });
 
   it("stores one role's model and returns it to the chat when cleared", async () => {

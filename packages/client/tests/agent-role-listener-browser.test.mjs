@@ -62,6 +62,7 @@ const html = `<!doctype html>
       builtin: true,
     },
   ];
+  roles.push({ id: "commit-message", name: "Сообщение коммита", kind: "service", agent: "projector", selection: {}, inherited: true, builtin: true });
   const models = ${JSON.stringify(models)};
   let current = roles.map((item) => ({ ...item }));
 
@@ -69,6 +70,11 @@ const html = `<!doctype html>
     const href = String(url);
     if (href.startsWith("/api/agent/roles") && (init.method ?? "GET") === "GET")
       return { ok: true, json: async () => ({ roles: current, file: "/tmp/roles.json" }) };
+    if (href.startsWith("/api/agent/controls"))
+      return {
+        ok: true,
+        json: async () => ({ controls: [{ id: "provider", options: [{ value: "local:commit", name: "Commit model" }] }] }),
+      };
     if (href.startsWith("/api/media/models"))
       return { ok: true, json: async () => ({ models }) };
     if (href === "/api/agent/listener") {
@@ -86,24 +92,25 @@ const html = `<!doctype html>
         }),
       };
     }
-    if (href.startsWith("/api/agent/roles/listener") && init.method === "PUT") {
+    const roleId = href.split("/")[4];
+    if (roleId && init.method === "PUT") {
       const body = JSON.parse(init.body);
       fixture.saved.push(body);
       current = current.map((item) =>
-        item.id === "listener"
+        item.id === roleId
           ? {
               ...item,
               selection: body.selection ?? {},
               prompt: body.prompt,
-              inherited: false,
+              inherited: !body.selection?.provider,
             }
           : item,
       );
       return { ok: true, json: async () => ({ roles: current, file: "/tmp/roles.json" }) };
     }
-    if (href === "/api/agent/roles/listener/reset" && init.method === "POST") {
+    if (href.endsWith("/reset") && init.method === "POST") {
       current = current.map((item) =>
-        item.id === "listener" ? { ...item, selection: {}, prompt: undefined, inherited: true } : item,
+        item.id === roleId ? { ...item, selection: {}, prompt: undefined, inherited: true } : item,
       );
       return { ok: true, json: async () => ({ roles: current, file: "/tmp/roles.json" }) };
     }
@@ -156,7 +163,7 @@ test.concurrent(
       expect(await browser.evaluate(expression)).toBeTruthy();
     };
 
-    await wait('document.querySelectorAll(".role").length === 4');
+    await wait('document.querySelectorAll(".role").length === 5');
     // The card exists and its select holds only speech.transcribe models from the catalog.
     expect(
       await browser.evaluate(
@@ -222,5 +229,66 @@ test.concurrent(
         '[...document.querySelectorAll(".role")].find((card) => card.textContent.includes("Listener")).querySelector("textarea").value',
       ),
     ).toBe("");
+  },
+);
+
+test.concurrent(
+  "the commit role offers a model and an editable default prompt and can reset both",
+  { skip: !chromium, timeout: 90000 },
+  async ({ onTestFinished }) => {
+    const fixture = await createBrowserFixture({ pages: { "/roles": html } });
+    onTestFinished(() => fixture.close());
+    const browser = await createChromium(fixture.directory);
+    onTestFinished(() => browser.close());
+    await browser.open(fixture.url("/roles"));
+    await browser.viewport(850, 1400);
+
+    const card = '[data-role-id="commit-message"]';
+    const state = () =>
+      browser.evaluate(`(() => {
+        const card = document.querySelector(${JSON.stringify(card)});
+        if (!card) return null;
+        const select = card.querySelector("select");
+        return {
+          options: [...select.options].map((option) => option.textContent.trim()),
+          provider: select.value,
+          prompt: card.querySelector("textarea").value,
+        };
+      })()`);
+    await expect
+      .poll(async () => (await state())?.options)
+      .toEqual(["Первая у активного провайдера", "Commit model"]);
+    const initial = await state();
+    expect(initial.prompt).toContain("сообщение коммита Git");
+
+    await browser.evaluate(`document.querySelector(${JSON.stringify(card + " select")}).focus()`);
+    await browser.key("ArrowDown");
+    await browser.click(card + " textarea");
+    await browser.call("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      modifiers: 2,
+      key: "a",
+      code: "KeyA",
+      windowsVirtualKeyCode: 65,
+    });
+    await browser.call("Input.insertText", { text: "Use Conventional Commits." });
+    await browser.click(card + " button:first-of-type");
+    await expect
+      .poll(() => browser.evaluate("window.fixture.saved[0]"))
+      .toEqual({
+        selection: { provider: "local:commit" },
+        prompt: "Use Conventional Commits.",
+      });
+    expect(await state()).toMatchObject({
+      provider: "local:commit",
+      prompt: "Use Conventional Commits.",
+    });
+
+    const reset = card + " button:last-of-type";
+    await expect
+      .poll(() => browser.evaluate(`document.querySelector(${JSON.stringify(reset)}).disabled`))
+      .toBe(false);
+    await browser.click(reset);
+    await expect.poll(state).toEqual(initial);
   },
 );

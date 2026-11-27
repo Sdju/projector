@@ -35,7 +35,7 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
     palette: false,
     title: "Список ролей агентов",
     description:
-      "Возвращает служебные роли (Доктор, Lens, Судья, Listener) и chat-роли: id, название, агента, выбранные настройки и наследуется ли модель. У media-роли (Listener) поле media говорит, какие модели она берёт, а prompt — контекст распознавания. Служебные роли — внутренние вызовы без инструментов; chat-роль открывает обычный чат.",
+      "Возвращает служебные роли (Доктор, Lens, Судья, Listener, Сообщение коммита) и chat-роли: id, название, агента, выбранные настройки и наследуется ли модель. У media-роли (Listener) поле media говорит, какие модели она берёт, а prompt — контекст распознавания. Служебные роли — внутренние вызовы без инструментов; chat-роль открывает обычный чат.",
     run: async () => {
       const data = await options.loadRoles();
       if (data.roles.some((role) => role.media) && !listener.value)
@@ -63,19 +63,19 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
   commands.scope.registerCommand({
     id: "ide.agent.roles.set",
     palette: false,
-    title: "Выбрать модель служебной роли",
+    title: "Настроить служебную роль",
     description:
-      "Задаёт модель для служебной роли Projector. provider — значение из ide.agent.roles.list, например provider:model; пустая строка возвращает роль к модели чата, а Listener — к первой доступной модели распознавания. prompt задаёт контекст media-роли (имена и термины для Listener); у остальных служебных ролей он игнорируется, их промпты фиксированы. Смена модели не трогает промпты, отсутствие инструментов и лимиты.",
+      "Задаёт модель служебной роли Projector. provider — provider:model из настроек провайдеров. Пустая строка возвращает модель по умолчанию. prompt задаёт контекст распознавания у listener или системный промпт у commit-message. При смене модели без prompt текст сохраняется. Пустой prompt у commit-message возвращает стандартный промпт.",
     arguments: {
-      role: "string: id служебной роли: doctor, lens, judge или listener",
+      role: "string: id служебной роли из ide.agent.roles.list",
       provider: "string: provider:model из настроек провайдеров; пустая строка — автоматически",
-      prompt: "string: контекст распознавания для listener (необязательно)",
+      prompt: "string: контекст listener или системный промпт commit-message (необязательно)",
     },
     enabled: () => !busy.value,
     run: (value) => {
       const args = commandArgs(value);
       if (typeof args.role !== "string" || !args.role)
-        throw new Error("role: id служебной роли: doctor, lens, judge или listener");
+        throw new Error("role: id служебной роли из ide.agent.roles.list");
       if (typeof args.provider !== "string")
         throw new Error("provider: строка provider:model или пустая строка");
       const prompt = typeof args.prompt === "string" ? args.prompt : undefined;
@@ -85,15 +85,15 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
   commands.scope.registerCommand({
     id: "ide.agent.roles.reset",
     palette: false,
-    title: "Сбросить модель служебной роли",
+    title: "Сбросить настройки служебной роли",
     description:
-      "Удаляет выбранную модель и контекст роли. Доктор, Lens и Судья снова используют модель текущего чата или активного провайдера, Listener — первую доступную модель распознавания.",
-    arguments: { role: "string: id служебной роли: doctor, lens, judge или listener" },
+      "Возвращает модели и промпт роли к значениям по умолчанию. Для commit-message это первая модель активного провайдера и стандартный промпт.",
+    arguments: { role: "string: id служебной роли из ide.agent.roles.list" },
     enabled: () => !busy.value,
     run: (value) => {
       const args = commandArgs(value);
       if (typeof args.role !== "string" || !args.role)
-        throw new Error("role: id служебной роли: doctor, lens, judge или listener");
+        throw new Error("role: id служебной роли из ide.agent.roles.list");
       return options.resetService(args.role);
     },
   });

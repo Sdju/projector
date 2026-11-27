@@ -1,10 +1,15 @@
 /**
  * A named preset of an agent's model and settings. Service roles sit beside a chat and make one
- * small call with a fixed prompt; chat roles will describe a whole conversation. The contract is
+ * small call; chat roles will describe a whole conversation. The contract is
  * shared by the settings, the API and the server-side resolver, so the page and the server agree
  * on what a role means before anything is sent to an agent.
  */
 import type { MediaCapability } from "../media/index.ts";
+import { doctorRole } from "./roles/doctor.ts";
+import { lensRole } from "./roles/lens.ts";
+import { judgeRole } from "./roles/judge.ts";
+import { listenerRole } from "./roles/listener.ts";
+import { commitMessageRole } from "./roles/commit-message.ts";
 
 export type AgentRoleKind = "chat" | "service";
 
@@ -87,51 +92,22 @@ export interface AgentProjectRoleState {
 
 export const SERVICE_AGENT = "projector";
 
-export const SERVICE_ROLE_IDS = ["doctor", "lens", "judge", "listener"] as const;
+export { COMMIT_MESSAGE_ROLE, DEFAULT_COMMIT_MESSAGE_PROMPT } from "./roles/commit-message.ts";
 
-export type ServiceRoleId = (typeof SERVICE_ROLE_IDS)[number];
+const serviceRoles = [doctorRole, lensRole, judgeRole, listenerRole, commitMessageRole];
 
-/** The roles Projector runs without a chat: a fixed prompt, no tools and one model call. */
-export const BUILTIN_SERVICE_ROLES: readonly AgentRole[] = [
-  {
-    id: "doctor",
-    name: "Доктор",
-    description: "Чинит сломанную Vue-разметку форм и готовых ответов.",
-    kind: "service",
-    agent: SERVICE_AGENT,
-    selection: {},
-    builtin: true,
-  },
-  {
-    id: "lens",
-    name: "Lens",
-    description: "Пишет короткую подпись о том, чем занят агент сейчас.",
-    kind: "service",
-    agent: SERVICE_AGENT,
-    selection: {},
-    builtin: true,
-  },
-  {
-    id: "judge",
-    name: "Судья",
-    description: "Оценивает риск действия перед подтверждением.",
-    kind: "service",
-    agent: SERVICE_AGENT,
-    selection: {},
-    builtin: true,
-  },
-  {
-    id: "listener",
-    name: "Listener",
-    description:
-      "Слушает запись и превращает звук в текст. Контекст роли помогает с именами и терминами.",
-    kind: "service",
-    agent: SERVICE_AGENT,
-    selection: {},
-    media: { capability: "speech.transcribe" },
-    builtin: true,
-  },
-];
+export type ServiceRoleId = (typeof serviceRoles)[number]["id"];
+
+export const SERVICE_ROLE_IDS: readonly ServiceRoleId[] = serviceRoles.map((role) => role.id);
+
+/** The roles Projector runs with no tools and one model call. */
+export const BUILTIN_SERVICE_ROLES: readonly AgentRole[] = serviceRoles.map((role) => ({
+  ...role,
+  kind: "service",
+  agent: SERVICE_AGENT,
+  selection: {},
+  builtin: true,
+}));
 
 export function isServiceRoleId(value: unknown): value is ServiceRoleId {
   return typeof value === "string" && SERVICE_ROLE_IDS.includes(value as ServiceRoleId);

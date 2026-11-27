@@ -36,7 +36,13 @@ test("roles API reads, saves and resets a service role", async () => {
     expect(initial.status).toBe(200);
     expect(initial.headers.get("cache-control")).toBe("no-store");
     const first = await initial.json();
-    expect(first.roles.map((role) => role.id)).toEqual(["doctor", "lens", "judge", "listener"]);
+    expect(first.roles.map((role) => role.id)).toEqual([
+      "doctor",
+      "lens",
+      "judge",
+      "listener",
+      "commit-message",
+    ]);
     expect(first.roles.every((role) => role.inherited)).toBe(true);
     expect(first.roles.find((role) => role.id === "listener").media).toEqual({
       capability: "speech.transcribe",
