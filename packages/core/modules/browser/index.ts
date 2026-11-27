@@ -4,6 +4,7 @@
  * fetch и хранилище, а API Projector остаётся на другом origin.
  */
 export const PROXY_DOMAIN = "proxy.localhost";
+export const PROXY_API_PATH = "/api/browser/proxy";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
 const PRIVATE_HOST =
@@ -43,8 +44,8 @@ export function proxySuffix(nonce: string, port: string | number = ""): string {
   return `${nonce}.${PROXY_DOMAIN}${port ? `:${port}` : ""}`;
 }
 
-/** Адрес на origin прокси; `undefined` для не-http(s), IPv6 и слишком длинных имён. */
-export function proxyUrl(url: string | URL, suffix: string): string | undefined {
+/** Адрес на origin прокси или в device-scoped API Hub; `undefined` для не-http(s) и IPv6. */
+export function proxyUrl(url: string | URL, suffix: string, prefix = ""): string | undefined {
   let target: URL;
   try {
     target = new URL(url);
@@ -56,6 +57,7 @@ export function proxyUrl(url: string | URL, suffix: string): string | undefined 
   const tag = (target.protocol === "https:" ? "s" : "h") + target.port;
   const host = `${target.hostname}.${tag}.${suffix}`;
   if (host.length > 253) return;
+  if (prefix) return `${prefix}/${host}${target.pathname}${target.search}${target.hash}`;
   return `http://${host}${target.pathname}${target.search}${target.hash}`;
 }
 
@@ -86,13 +88,37 @@ export function parseProxyHost(host: string): ProxyHost | undefined {
   };
 }
 
-/** Адрес настоящего сайта по адресу на origin прокси. */
+/** Адрес настоящего сайта по адресу на origin прокси или в device-scoped API Hub. */
 export function fromProxyUrl(url: string): string | undefined {
   try {
     const parsed = new URL(url);
     const host = parseProxyHost(parsed.host);
+    if (host) return `${host.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    const match = parsed.pathname.match(
+      /\/api\/(?:devices\/[a-z0-9][a-z0-9-]{0,62}\/)?browser\/proxy\/([^/]+)(\/.*)?$/,
+    );
+    const apiHost = match ? parseProxyHost(decodeURIComponent(match[1]!)) : undefined;
+    if (apiHost) return `${apiHost.origin}${match![2] ?? "/"}${parsed.search}${parsed.hash}`;
+  } catch {
+    return;
+  }
+}
+
+/** Разбирает `/api/browser/proxy/<origin-key>/...` после прохождения доступа к API. */
+export function parseProxyApiPath(value: string): { host: ProxyHost; path: string } | undefined {
+  try {
+    const parsed = new URL(value, "http://localhost");
+    if (!parsed.pathname.startsWith(`${PROXY_API_PATH}/`)) return;
+    const rest = parsed.pathname.slice(PROXY_API_PATH.length + 1);
+    const separator = rest.indexOf("/");
+    const host = parseProxyHost(
+      decodeURIComponent(separator === -1 ? rest : rest.slice(0, separator)),
+    );
     if (!host) return;
-    return `${host.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    return {
+      host,
+      path: `${separator === -1 ? "/" : rest.slice(separator)}${parsed.search}`,
+    };
   } catch {
     return;
   }

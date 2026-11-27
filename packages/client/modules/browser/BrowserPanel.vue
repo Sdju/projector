@@ -15,6 +15,7 @@ import {
   proxyUrl,
 } from "@ai-projector/core/modules/browser/index.ts";
 import { browserProxyKey } from "./proxy-key.ts";
+import { deviceApiPrefix, deviceBase } from "../../common/utilities/device-url.ts";
 import { useProjects } from "../project/index.ts";
 
 const props = defineProps<{ projectId: string; url?: string }>();
@@ -36,11 +37,13 @@ const devUrl = computed(
   () => projects.value.find((item) => item.id === props.projectId)?.runtime?.url ?? "",
 );
 
+const remote = !!deviceBase();
+const proxyPrefix = remote ? `${deviceApiPrefix()}/browser/proxy` : "";
 const wantsProxy = computed(() =>
-  proxy.value === "auto" ? !isLocalBrowserTarget(current.value) : proxy.value === "on",
+  proxy.value === "auto" ? remote || !isLocalBrowserTarget(current.value) : proxy.value === "on",
 );
-// `*.localhost` указывает на этот компьютер только при открытии Projector на нём же.
-const proxyReady = proxyAvailableFor(location.hostname);
+// В Hub localhost и LAN разрешаются на выбранном устройстве, поэтому нужен его прокси.
+const proxyReady = remote || proxyAvailableFor(location.hostname);
 const viaProxy = computed(() => wantsProxy.value && proxyReady);
 const proxyKey = ref("");
 const proxyError = ref("");
@@ -55,15 +58,21 @@ const src = computed(() => {
   if (!current.value) return "about:blank";
   if (!viaProxy.value) return current.value;
   if (!proxyKey.value) return "about:blank";
-  return proxyUrl(current.value, proxySuffix(proxyKey.value, location.port)) ?? current.value;
+  return (
+    proxyUrl(
+      current.value,
+      proxySuffix(proxyKey.value, remote ? "" : location.port),
+      proxyPrefix,
+    ) ?? current.value
+  );
 });
 /**
- * Страница прокси живёт на своём origin (`*.proxy.localhost`), поэтому получает настоящий origin;
- * прямая страница тоже, кроме самого Projector: с его origin она дотянулась бы до API.
+ * Локальный прокси живёт на своём origin (`*.proxy.localhost`). Device-scoped прокси разделяет
+ * origin с Hub, поэтому остаётся в opaque sandbox и не получает доступ к его хранилищу и API.
  */
 const sandbox = computed(() => {
   const base = "allow-scripts allow-forms allow-popups allow-modals";
-  if (viaProxy.value) return `${base} allow-same-origin`;
+  if (viaProxy.value) return proxyPrefix ? base : `${base} allow-same-origin`;
   try {
     return new URL(current.value).origin === location.origin ? base : `${base} allow-same-origin`;
   } catch {

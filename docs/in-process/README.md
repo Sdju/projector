@@ -13,6 +13,7 @@
 ## Сейчас
 
 - [review-workflow.md](review-workflow.md) — цикл ревью изменений: замечания к diff, stage по хунку, commit и push, частичное принятие работы задания, удалённые комментарии и approve.
+- [hub-browser-compatibility.md](hub-browser-compatibility.md) — совместимость псевдобраузера Hub: хранилища opaque origin, WebSocket, динамические URL, аутентификация и живые проверки сайтов.
 - [workspace-ux.md](workspace-ux.md) — навигация и сохранность рабочего места: быстрое открытие, история и blame файла, поиск в терминале, внешний редактор, восстановление окна и локальная история.
 - [delivery.md](delivery.md) — npm как единственный канал: проверка registry, предложение обновиться, HTTPS/QR для LAN и телефон.
 - [cursor-acp.md](cursor-acp.md) — оставшиеся пункты ACP Cursor: форк и подпись модели; ограничения CLI (`--trust`, Team MCP) описаны в [usage](../usage.md).

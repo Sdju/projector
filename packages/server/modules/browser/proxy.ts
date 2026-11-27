@@ -2,15 +2,23 @@ import { request as httpRequest, type IncomingMessage, type ServerResponse } fro
 import { request as httpsRequest } from "node:https";
 import {
   fromProxyUrl,
+  isLocalBrowserTarget,
+  parseProxyApiPath,
   parseProxyHost,
   proxyUrl,
   type ProxyHost,
 } from "@ai-projector/core/modules/browser/index.ts";
-import { isLocalRequest } from "../access/index.ts";
+import { isHubRequest, isLocalRequest } from "../access/index.ts";
 import { INTERNAL_MESSAGE, guardedLookup, isInternalLiteral } from "./guard.ts";
 import { cookieHeader, siteOf, storeCookie } from "./cookies.ts";
 import { proxyKey } from "./key.ts";
 import { rewriteCss, rewriteHtml, type RewriteContext } from "./rewrite.ts";
+
+interface ProxyRequest {
+  host: ProxyHost;
+  prefix?: string;
+  localOnly: boolean;
+}
 
 const MAX_REWRITE = 20 * 1024 * 1024;
 const REQUEST_TIMEOUT = 30_000;
@@ -146,7 +154,7 @@ function upstreamHeaders(req: IncomingMessage, target: URL): Record<string, stri
 function responseHeaders(
   upstream: IncomingMessage,
   target: URL,
-  host: ProxyHost,
+  { host, prefix = "" }: ProxyRequest,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(upstream.headers)) {
@@ -154,7 +162,7 @@ function responseHeaders(
     if (name === "access-control-allow-origin") {
       let mapped = value as string;
       if (mapped !== "*" && mapped !== "null")
-        mapped = (proxyUrl(mapped, host.suffix) ?? mapped).replace(/\/$/, "");
+        mapped = (proxyUrl(mapped, host.suffix, prefix) ?? mapped).replace(/\/$/, "");
       out[name] = mapped;
       continue;
     }
@@ -164,7 +172,7 @@ function responseHeaders(
   if (location) {
     try {
       const next = new URL(location, target);
-      out.location = proxyUrl(next, host.suffix) ?? location;
+      out.location = proxyUrl(next, host.suffix, prefix) ?? location;
     } catch {
       out.location = location;
     }
@@ -173,26 +181,41 @@ function responseHeaders(
   return out;
 }
 
-async function serve(req: IncomingMessage, res: ServerResponse, host: ProxyHost): Promise<void> {
-  if (!isLocalRequest(req)) throw new ProxyError(403, "Прокси доступен только на этом компьютере");
+async function serve(
+  req: IncomingMessage,
+  res: ServerResponse,
+  request: ProxyRequest,
+  requestPath = req.url,
+): Promise<void> {
+  const { host, prefix = "" } = request;
+  if (request.localOnly && !isLocalRequest(req))
+    throw new ProxyError(403, "Прокси доступен только на этом компьютере");
   if (host.nonce !== proxyKey()) throw new ProxyError(404, "Не найдено");
   const method = req.method ?? "GET";
   if (!METHODS.has(method)) throw new ProxyError(405, "Метод не поддерживается");
-  if (!req.url?.startsWith("/") || req.url.startsWith("//"))
+  if (!requestPath?.startsWith("/") || requestPath.startsWith("//"))
     throw new ProxyError(400, "Некорректный адрес");
-  const target = new URL(req.url, host.origin);
+  const target = new URL(requestPath, host.origin);
   if (target.origin !== host.origin) throw new ProxyError(400, "Некорректный адрес");
-  if (isInternalLiteral(target.hostname)) throw new ProxyError(403, INTERNAL_MESSAGE);
+  const headers = upstreamHeaders(req, target);
+  const initiator = headers.origin ?? (headers.referer ? new URL(headers.referer).origin : "");
+  const internal = isLocalBrowserTarget(target.href);
+  if (
+    internal &&
+    ((initiator && initiator !== target.origin) || req.headers["sec-fetch-site"] === "cross-site")
+  )
+    throw new ProxyError(403, INTERNAL_MESSAGE);
+  if (!internal && isInternalLiteral(target.hostname)) throw new ProxyError(403, INTERNAL_MESSAGE);
 
-  const context: RewriteContext = { page: target, suffix: host.suffix };
+  const context: RewriteContext = { page: target, suffix: host.suffix, prefix };
   const send = target.protocol === "https:" ? httpsRequest : httpRequest;
   const upstream = await new Promise<IncomingMessage>((resolve, reject) => {
     const outgoing = send(
       target,
       {
         method,
-        headers: upstreamHeaders(req, target),
-        lookup: guardedLookup,
+        headers,
+        lookup: internal ? undefined : guardedLookup,
         timeout: REQUEST_TIMEOUT,
       },
       resolve,
@@ -216,7 +239,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, host: ProxyHost)
   });
 
   const status = upstream.statusCode ?? 502;
-  const headers = responseHeaders(upstream, target, host);
+  const response = responseHeaders(upstream, target, request);
   const type = (upstream.headers["content-type"] ?? "").toLowerCase();
   const rewrite =
     method !== "HEAD" &&
@@ -225,8 +248,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, host: ProxyHost)
     (type.startsWith("text/html") || type.startsWith("text/css"));
   if (!rewrite) {
     if (upstream.headers["content-length"])
-      headers["content-length"] = upstream.headers["content-length"];
-    res.writeHead(status, headers);
+      response["content-length"] = upstream.headers["content-length"];
+    res.writeHead(status, response);
     if (method === "HEAD") {
       upstream.resume();
       res.end();
@@ -240,12 +263,12 @@ async function serve(req: IncomingMessage, res: ServerResponse, host: ProxyHost)
   const text = new TextDecoder(charsetOf(type, raw)).decode(raw);
   const html = type.startsWith("text/html");
   const body = Buffer.from(html ? rewriteHtml(text, context) : rewriteCss(text, context), "utf8");
-  delete headers.etag;
-  delete headers["last-modified"];
-  headers["content-type"] = `${type.split(";")[0]}; charset=utf-8`;
-  headers["content-length"] = String(body.length);
-  headers["cache-control"] = "no-store";
-  res.writeHead(status, headers);
+  delete response.etag;
+  delete response["last-modified"];
+  response["content-type"] = `${type.split(";")[0]}; charset=utf-8`;
+  response["content-length"] = String(body.length);
+  response["cache-control"] = "no-store";
+  res.writeHead(status, response);
   res.end(body);
 }
 
@@ -258,12 +281,31 @@ export async function handleProxyHost(req: IncomingMessage, res: ServerResponse)
   const host = parseProxyHost(req.headers.host ?? "");
   if (!host) return false;
   try {
-    await serve(req, res, host);
+    await serve(req, res, { host, localOnly: true });
   } catch (error) {
     if (error instanceof ProxyError) fail(res, error.status, error.message);
     else fail(res, 500, "Ошибка прокси");
   }
   return true;
+}
+
+/** Device-scoped прокси: общий API проверяет клиента, Hub дополнительно полагается на nonce. */
+export async function handleProxyApi(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const parsed = parseProxyApiPath(req.url ?? "");
+  if (!parsed) throw new ProxyError(404, "Не найдено");
+  const forwarded = req.headers["x-projector-hub-browser-prefix"];
+  const prefix =
+    isHubRequest(req) &&
+    typeof forwarded === "string" &&
+    /^\/api\/devices\/[a-z0-9][a-z0-9-]{0,62}\/browser\/proxy$/.test(forwarded)
+      ? forwarded
+      : "/api/browser/proxy";
+  await serve(req, res, { host: parsed.host, prefix, localOnly: false }, parsed.path).catch(
+    (error) => {
+      if (error instanceof ProxyError) fail(res, error.status, error.message);
+      else fail(res, 500, "Ошибка прокси");
+    },
+  );
 }
 
 /** Запрос адресован origin прокси (по заголовку Host). */

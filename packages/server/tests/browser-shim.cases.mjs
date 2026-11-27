@@ -99,6 +99,23 @@ test("shim sends absolute fetch addresses to the proxy and keeps local ones", ()
   }
 });
 
+test("Hub shim keeps resources on the device route and reports the real URL", () => {
+  const prefix = "/api/devices/desk/browser/proxy";
+  const page = pageOf();
+  const source = scriptOf(
+    pageShim({ page: context.page, suffix: proxySuffix("0123456789abcdef"), prefix }),
+  );
+  new vm.Script(source).runInContext(page.global, { timeout: 1_000 });
+  page.global.fetch("https://other.org/a.png");
+  expect(page.calls.fetch.at(-1)[0]).toBe(
+    `${prefix}/other.org.s.0123456789abcdef.proxy.localhost/a.png`,
+  );
+  page.global.fetch(
+    "https://hub.example/api/devices/desk/browser/proxy/other.org.s.0123456789abcdef.proxy.localhost/a.png",
+  );
+  expect(page.calls.fetch.at(-1)[0]).toContain("/api/devices/desk/browser/proxy/");
+});
+
 test("shim rewrites a Request, XHR, sendBeacon and window.open", () => {
   const page = pageOf();
 

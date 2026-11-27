@@ -16,6 +16,7 @@ export function forward(
   path: string,
   origin: string,
   head?: Buffer,
+  browserPrefix = "",
 ): void {
   const agent = new Agent({ keepAlive: false });
   agent.createConnection = () => stream as Socket;
@@ -29,6 +30,7 @@ export function forward(
     )
       delete headers[key];
   }
+  if (browserPrefix) headers["x-projector-hub-browser-prefix"] = browserPrefix;
   const upstream = request({
     host: "hub-tunnel",
     port: 80,

@@ -91,7 +91,9 @@ export function createHub(options: HubOptions) {
       }
       const match = route(url.pathname);
       const relay = !!match && relayAllowed(req);
-      if (!relay && !access.allow(req, res)) {
+      // Субресурсы opaque iframe не отправляют Hub-cookie. Устройство проверяет nonce прокси.
+      const browserProxy = !!match && match[2].startsWith("/browser/proxy/");
+      if (!relay && !browserProxy && !access.allow(req, res)) {
         if (url.pathname.startsWith("/api/"))
           res
             .writeHead(401, {
@@ -136,11 +138,19 @@ export function createHub(options: HubOptions) {
           stream.destroy();
           return;
         }
-        if (!relay && !access.track(req, res)) {
+        if (!relay && !browserProxy && !access.track(req, res)) {
           stream.destroy();
           return;
         }
-        forward(req, res, stream, `/api${match[2]}${url.search}`, options.origin);
+        forward(
+          req,
+          res,
+          stream,
+          `/api${match[2]}${url.search}`,
+          options.origin,
+          undefined,
+          browserProxy ? `/api/devices/${match[1]}/browser/proxy` : "",
+        );
         return;
       }
       if (url.pathname === "/api/hub/devices") {

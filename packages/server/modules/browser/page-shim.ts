@@ -9,6 +9,8 @@ export interface PageContext {
   page: URL;
   /** `<nonce>.proxy.localhost:<порт>` */
   suffix: string;
+  /** Путь device-scoped прокси Hub; для локального origin прокси пуст. */
+  prefix?: string;
 }
 
 /**
@@ -36,6 +38,8 @@ const PAGE_SHIM = `
 (function () {
   var pageOrigin = __ORIGIN__;
   var proxySuffix = __SUFFIX__;
+  var proxyPrefix = __PREFIX__;
+  var proxyBase = __BASE__;
   // Переписываются только абсолютные (https://…) и протокол-относительные (//…) адреса.
   var absolute = /^(?:https?:)?\\/\\//i;
 
@@ -48,21 +52,15 @@ const PAGE_SHIM = `
       var text = typeof value === "string" ? value : value instanceof URL ? value.href : "";
       if (!absolute.test(text)) return value;
       var url = new URL(text, location.href);
-      if (url.hostname.indexOf(":") >= 0 || url.host.slice(-proxySuffix.length) === proxySuffix)
+      if (
+        url.hostname.indexOf(":") >= 0 ||
+        url.host.slice(-proxySuffix.length) === proxySuffix ||
+        (proxyPrefix && url.origin === location.origin && url.pathname.indexOf(proxyPrefix + "/") === 0)
+      )
         return value;
       var scheme = url.protocol === "https:" ? "s" : "h";
-      return (
-        "http://" +
-        url.hostname +
-        "." +
-        scheme +
-        url.port +
-        "." +
-        proxySuffix +
-        url.pathname +
-        url.search +
-        url.hash
-      );
+      var host = url.hostname + "." + scheme + url.port + "." + proxySuffix;
+      return (proxyPrefix ? proxyPrefix + "/" + host : "http://" + host) + url.pathname + url.search + url.hash;
     } catch (error) {
       return value;
     }
@@ -107,7 +105,10 @@ const PAGE_SHIM = `
   // Родителю нужен настоящий адрес страницы и заголовок: их показывает адресная строка Projector.
   var reported = "";
   function report() {
-    var url = pageOrigin + location.pathname + location.search + location.hash;
+    var pathname = location.pathname;
+    if (proxyBase && pathname.indexOf(proxyBase) === 0)
+      pathname = pathname.slice(proxyBase.length) || "/";
+    var url = pageOrigin + pathname + location.search + location.hash;
     var title = document.title;
     var current = url + "\\n" + title;
     if (current === reported) return;
@@ -126,9 +127,13 @@ const PAGE_SHIM = `
 
 /** Готовый к вставке `<script>`: `</script>` внутри кода не должен закрыть элемент раньше времени. */
 export function pageShim(context: PageContext): string {
+  const scheme = context.page.protocol === "https:" ? "s" : "h";
+  const host = `${context.page.hostname}.${scheme}${context.page.port}.${context.suffix}`;
   const source = fill(PAGE_SHIM, {
     ORIGIN: JSON.stringify(context.page.origin),
     SUFFIX: JSON.stringify(context.suffix),
+    PREFIX: JSON.stringify(context.prefix ?? ""),
+    BASE: JSON.stringify(context.prefix ? `${context.prefix}/${host}` : ""),
   });
   return `<script>${source.replace(/<\/script/gi, "<\\/script")}</script>`;
 }

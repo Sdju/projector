@@ -1,5 +1,5 @@
 import { HttpError } from "../../modules/http/index.ts";
-import { proxyKey } from "../../modules/browser/index.ts";
+import { handleProxyApi, proxyKey } from "../../modules/browser/index.ts";
 import { json, type RouteDefinition } from "../../modules/transport/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 
@@ -18,6 +18,11 @@ export const routes: RouteDefinition[] = [
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, { key: proxyKey() });
     },
+  },
+  {
+    method: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    path: "/api/browser/proxy/**",
+    handler: ({ req, res }) => handleProxyApi(req, res),
   },
   {
     method: "",

@@ -6,6 +6,8 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { WebSocketServer, WebSocket } from "ws";
 import { hubReturnPath } from "../../core/modules/hub/index.ts";
+import { proxySuffix, proxyUrl } from "../../core/modules/browser/index.ts";
+import { handleProxyApi, proxyKey } from "../../server/modules/browser/index.ts";
 import { HubAccess } from "../modules/access/index.ts";
 import { createHub } from "../modules/gateway/index.ts";
 import { connectHub } from "../../server/modules/hub/connector.ts";
@@ -101,7 +103,11 @@ async function setup({ connector = true } = {}) {
     ? connectHub(
         { url: origin, deviceId: "desk", token: "device-secret" },
         {
-          handle(req, res) {
+          async handle(req, res) {
+            if (req.url.startsWith("/api/browser/proxy/")) {
+              await handleProxyApi(req, res);
+              return;
+            }
             if (!accessAllowed(req, false)) {
               res.writeHead(403).end();
               return;
@@ -220,6 +226,46 @@ describe("Hub reverse connection", () => {
       (await fetch(`${origin}/api/devices/missing/projects`, { headers: { Cookie: cookie } }))
         .status,
     ).toBe(503);
+  });
+  test("pseudo-browser reaches the selected device LAN through its proxy nonce", async () => {
+    const { origin } = await setup();
+    const lan = createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end(
+        `<html><head></head><body>device LAN <img src="http://cdn.test/a.png"></body></html>`,
+      );
+    });
+    await new Promise((resolve) => lan.listen(0, "127.0.0.1", resolve));
+    cleanups.push(() => {
+      lan.closeAllConnections();
+      lan.close();
+    });
+    const target = `http://127.0.0.1:${lan.address().port}/dashboard`;
+    const path = proxyUrl(target, proxySuffix(proxyKey()), "/api/devices/desk/browser/proxy");
+    const response = await fetch(`${origin}${path}`, {
+      headers: { "Sec-Fetch-Mode": "navigate" },
+    });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("device LAN");
+    expect(html).toContain('src="/api/devices/desk/browser/proxy/cdn.test.h.');
+    const publicReferer = proxyUrl(
+      "https://public.example/",
+      proxySuffix(proxyKey()),
+      "/api/devices/desk/browser/proxy",
+    );
+    expect(
+      (
+        await fetch(`${origin}${path}`, {
+          headers: { Referer: `${origin}${publicReferer}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await fetch(`${origin}${path}`, { headers: { "Sec-Fetch-Site": "cross-site" } })).status,
+    ).toBe(403);
+    const wrongKey = path.replace(proxyKey(), "0000000000000000");
+    expect((await fetch(`${origin}${wrongKey}`)).status).toBe(404);
   });
   test("streams SSE before completion, transfers binary bodies and upgrades WebSocket", async () => {
     const { origin, cookie } = await setup();

@@ -3,6 +3,7 @@ import {
   fromProxyUrl,
   isLocalBrowserTarget,
   normalizeBrowserInput,
+  parseProxyApiPath,
   parseProxyHost,
   proxyAvailableFor,
   proxySuffix,
@@ -37,6 +38,25 @@ test("every site gets its own proxy origin and maps back", () => {
   expect(parseProxyHost("a.s.zz.proxy.localhost")).toBeUndefined();
   expect(proxyUrl("ftp://example.com/", suffix)).toBeUndefined();
   expect(proxyUrl("http://[2001:db8::1]/", suffix)).toBeUndefined();
+});
+
+test("Hub device paths preserve the target origin and relative resource path", () => {
+  const prefix = "/api/devices/desk/browser/proxy";
+  const mapped = proxyUrl(
+    "http://192.168.1.20:3000/a/b?x=1",
+    proxySuffix("0123456789abcdef"),
+    prefix,
+  );
+  expect(mapped).toBe(`${prefix}/192.168.1.20.h3000.0123456789abcdef.proxy.localhost/a/b?x=1`);
+  expect(fromProxyUrl(`https://hub.example${mapped}`)).toBe("http://192.168.1.20:3000/a/b?x=1");
+  expect(parseProxyApiPath(mapped.replace(prefix, "/api/browser/proxy"))).toEqual({
+    host: {
+      origin: "http://192.168.1.20:3000",
+      nonce: "0123456789abcdef",
+      suffix: "0123456789abcdef.proxy.localhost",
+    },
+    path: "/a/b?x=1",
+  });
 });
 
 test("local targets stay direct; the proxy needs Projector on this machine", () => {

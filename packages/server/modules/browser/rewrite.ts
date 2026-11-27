@@ -15,7 +15,7 @@ function remap(value: string, context: RewriteContext): string | undefined {
   const text = value.trim();
   if (!ABSOLUTE.test(text)) return;
   try {
-    return proxyUrl(new URL(text, context.page), context.suffix);
+    return proxyUrl(new URL(text, context.page), context.suffix, context.prefix);
   } catch {
     return;
   }
