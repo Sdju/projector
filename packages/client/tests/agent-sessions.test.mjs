@@ -61,9 +61,41 @@ test.concurrent(
     await eventually('document.activeElement.classList.contains("item")', true);
     await act(() => browser.key("Escape"));
     await browser.evaluate("window.fixture.many()");
+    await act(() => browser.viewport(1200));
     await act(() => browser.click('[aria-label="История"]'));
     await eventually('document.activeElement.getAttribute("aria-label")', "Найти чат");
     await act(() => browser.click("#outside"));
+    await act(() => browser.viewport(390));
+    await act(() => browser.click('[aria-label="История"]'));
+    await eventually('document.activeElement.classList.contains("item")', true);
+    expect(await browser.evaluate('Boolean(document.querySelector("[role=dialog]"))')).toBe(true);
+    expect(
+      await browser.evaluate(
+        "getComputedStyle(document.querySelector('input[type=search]')).order",
+      ),
+    ).toBe("1");
+    await act(() => browser.click('input[type="search"]'));
+    await eventually('document.activeElement.getAttribute("aria-label")', "Найти чат");
+    await browser.evaluate(
+      "document.documentElement.style.setProperty('--app-viewport-height', `${Math.round(innerHeight * 0.55)}px`)",
+    );
+    await act(() => browser.evaluate("window.dispatchEvent(new Event('resize'))"));
+    expect(await browser.evaluate('Boolean(document.querySelector("[role=dialog]"))')).toBe(true);
+    expect(
+      await browser.evaluate(
+        "document.querySelector('[role=dialog]').getBoundingClientRect().bottom <= parseFloat(document.documentElement.style.getPropertyValue('--app-viewport-height'))",
+      ),
+    ).toBe(true);
+    await browser.call("Input.insertText", { text: "Session 5" });
+    await settle();
+    expect(await browser.evaluate("document.querySelectorAll('.item').length")).toBe(1);
+    expect(await browser.evaluate("document.querySelector('.item').textContent.trim()")).toBe(
+      "Session 5",
+    );
+    await act(() => browser.click("#outside"));
+    await browser.evaluate(
+      "document.documentElement.style.removeProperty('--app-viewport-height')",
+    );
     expect(await browser.evaluate('Boolean(document.querySelector("[role=dialog]"))')).toBe(false);
     expect(await browser.evaluate("document.activeElement.id")).toBe("outside");
     expect(browser.errors).toEqual([]);

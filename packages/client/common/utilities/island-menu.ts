@@ -24,6 +24,7 @@ export function useIslandMenu(options: {
   const origin = ref<CSSProperties>({});
   const style = computed(() => (compact.value ? undefined : origin.value));
   let generation = 0;
+  let openWidth = 0;
   let disposed = false;
   const items = () => [
     ...(island.value?.querySelectorAll<HTMLElement>(options.items ?? "button") ?? []),
@@ -63,6 +64,7 @@ export function useIslandMenu(options: {
         : { top: `${top}px`, "--island-top": `${top}px` }),
     };
     active.value = 0;
+    openWidth = window.innerWidth;
     open.value = true;
     await nextTick();
     if (disposed || !open.value || current !== generation) return;
@@ -78,7 +80,12 @@ export function useIslandMenu(options: {
       typeof options.initialFocus === "string" ? [options.initialFocus] : options.initialFocus;
     const first = selectors
       .map((selector) => island.value?.querySelector<HTMLElement>(selector))
-      .find((item) => item && !item.matches(":disabled"));
+      .find(
+        (item) =>
+          item &&
+          !item.matches(":disabled") &&
+          (!compact.value || !item.matches("input, textarea, select, [contenteditable]")),
+      );
     (
       first ??
       available()[0] ??
@@ -115,7 +122,10 @@ export function useIslandMenu(options: {
     }
   }
   onClickOutside(island, () => close(false), { ignore: [trigger, ...(options.ignore ?? [])] });
-  useEventListener(window, "resize", () => close());
+  useEventListener(window, "resize", () => {
+    // Mobile keyboards resize the viewport vertically without changing the menu's layout.
+    if (window.innerWidth !== openWidth) close();
+  });
   useEventListener(window, "blur", () => close(false));
   onBeforeUnmount(() => {
     disposed = true;

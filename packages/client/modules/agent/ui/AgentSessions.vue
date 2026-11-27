@@ -204,7 +204,11 @@ watch(
     if (loading || !shown.value) return;
     await nextTick();
     if (shown.value && !menu.island.value?.contains(document.activeElement))
-      menu.island.value?.querySelector<HTMLElement>("input[type=search], button.item")?.focus();
+      menu.island.value
+        ?.querySelector<HTMLElement>(
+          menu.compact.value ? "button.item" : "input[type=search], button.item",
+        )
+        ?.focus();
   },
 );
 
@@ -404,6 +408,13 @@ function age(value?: string): string {
 }
 .rename {
   flex: 1;
+}
+@media (max-width: 700px), (max-width: 1050px) and (max-height: 500px) and (pointer: coarse) {
+  :global(.mobile-sheet[aria-label="История"] .search) {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+  }
 }
 .row .item {
   flex: 1;

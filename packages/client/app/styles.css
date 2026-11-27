@@ -461,9 +461,13 @@ select:focus-visible {
 body .mobile-sheet.mobile-sheet {
   position: fixed;
   inset: auto var(--island-gap) max(var(--island-gap), env(safe-area-inset-bottom));
+  bottom: calc(
+    100dvh - var(--app-viewport-height, 100dvh) +
+      max(var(--island-gap), env(safe-area-inset-bottom))
+  );
   width: auto;
   max-width: none;
-  max-height: min(72dvh, 560px);
+  max-height: min(72dvh, var(--app-viewport-height, 100dvh), 560px);
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: calc(var(--r-lg) + 4px);
