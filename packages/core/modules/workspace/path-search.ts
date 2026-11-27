@@ -1,6 +1,7 @@
 export interface ProjectPath {
   path: string;
   directory: boolean;
+  executable?: boolean;
 }
 
 /**
@@ -27,15 +28,35 @@ function score(path: string, query: string): number | undefined {
 }
 
 /** Files and folders whose path matches `query`, best first. An empty query is the top-level entries. */
-export function rankPaths(paths: readonly ProjectPath[], query: string, limit = 30): ProjectPath[] {
+export function rankPaths(
+  paths: readonly ProjectPath[],
+  query: string,
+  limit = 30,
+  options: { filesOnly?: boolean; recent?: readonly string[] } = {},
+): ProjectPath[] {
   const text = query.trim().toLowerCase();
-  if (!text)
-    return paths
-      .filter((item) => !item.path.replaceAll("\\", "/").includes("/"))
-      .sort((a, b) => Number(b.directory) - Number(a.directory) || a.path.localeCompare(b.path))
+  const candidates = options.filesOnly ? paths.filter((item) => !item.directory) : paths;
+  if (!text) {
+    if (options.recent?.length) {
+      const byPath = new Map(candidates.map((item) => [item.path, item]));
+      const recent = [...new Set(options.recent)].flatMap((path) => byPath.get(path) ?? []);
+      if (recent.length) return recent.slice(0, limit);
+    }
+    return (
+      options.filesOnly
+        ? candidates.slice()
+        : candidates.filter((item) => !item.path.replaceAll("\\", "/").includes("/"))
+    )
+      .sort(
+        (a, b) =>
+          Number(b.directory) - Number(a.directory) ||
+          Number(a.path.includes("/")) - Number(b.path.includes("/")) ||
+          a.path.localeCompare(b.path),
+      )
       .slice(0, limit);
+  }
   const ranked: { item: ProjectPath; value: number }[] = [];
-  for (const item of paths) {
+  for (const item of candidates) {
     const value = score(item.path, text);
     if (value !== undefined) ranked.push({ item, value });
   }
@@ -43,4 +64,21 @@ export function rankPaths(paths: readonly ProjectPath[], query: string, limit = 
     .sort((a, b) => a.value - b.value)
     .slice(0, limit)
     .map(({ item }) => item);
+}
+
+export function pathSearchOptions(params: { filesOnly?: string; recent?: string }) {
+  let recent: unknown;
+  if (params.recent) {
+    try {
+      recent = JSON.parse(params.recent);
+    } catch {
+      // Malformed history can be ignored without failing the search.
+    }
+  }
+  return {
+    filesOnly: params.filesOnly === "true",
+    recent: Array.isArray(recent)
+      ? recent.slice(0, 30).filter((path): path is string => typeof path === "string")
+      : undefined,
+  };
 }

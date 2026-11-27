@@ -43,10 +43,12 @@ export {
 export { createBrowseReader, WorkspaceRequestError, type BrowseReader } from "./transport.ts";
 export {
   connectionFilesProvider,
+  invalidateFilesExcludeCache,
   numberedReadProvider,
   readonlyFileContent,
   readonlyWorkspaceFeatures,
   snapshotGitProvider,
+  snapshotPathSearch,
   snapshotTreePage,
   WORKSPACE_ACTION_UNAVAILABLE,
 } from "./providers.ts";
@@ -74,12 +76,13 @@ export {
 } from "./pipeline-stages.ts";
 export {
   createSidebarRegistry,
+  extendSidebarRegistry,
+  groupSidebar,
   workspaceAside,
   workspaceUtility,
   type SidebarRegistry,
   type SidebarType,
 } from "./sidebar.ts";
-export { extendSidebarRegistry, groupSidebar } from "./sidebar.ts";
 export {
   ciTabParams,
   createTabRegistry,
@@ -124,10 +127,8 @@ export const workspaceSiteUrl = (projectId: string, path: string) =>
   workspaceProfile(projectId).providers.files.siteUrl?.(path) ?? "";
 export const refreshWorkspace = (projectId: string) =>
   workspaceProfile(projectId).providers.files.refresh?.();
-
 export const workspaceWatchable = (projectId: string) =>
   !!workspaceProfile(projectId).providers.files.watch;
-
 /** Shows an entry in the file manager of the server's desktop; unsupported sources have no reveal. */
 export function revealWorkspaceEntry(projectId: string, path: string) {
   const { files } = workspaceProfile(projectId).providers;
@@ -154,7 +155,6 @@ export function watchWorkspace(projectId: string, patch: WorkspaceWatchPatch, ke
 export function subscribeWorkspace(projectId: string, handlers: WorkspaceWatchHandlers) {
   return workspaceProfile(projectId).providers.files.watch?.subscribe(handlers) ?? (() => {});
 }
-
 const READONLY = "Проект открыт только для чтения";
 function fileWriter(projectId: string) {
   const write = workspaceProfile(projectId).providers.files.write;

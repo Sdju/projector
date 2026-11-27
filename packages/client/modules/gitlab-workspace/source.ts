@@ -9,6 +9,7 @@ import {
   readonlyWorkspaceFeatures,
   singletonTab,
   snapshotGitProvider,
+  snapshotPathSearch,
   snapshotTreePage,
   workspaceUtility,
   WORKSPACE_ACTION_UNAVAILABLE,
@@ -251,7 +252,21 @@ export function createGitlabWorkspaceProfile(
     snapshot: () => metadata,
     readGit: api.readGit ?? readGit,
   });
+  const searchPaths = snapshotPathSearch(async (commit) => {
+    const { entries, truncated } = await api.readTree(repository, commit, "", undefined, true);
+    return {
+      paths: entries
+        .filter((entry) => entry.type !== "commit")
+        .map((entry) => ({
+          path: entry.path,
+          directory: entry.type === "tree",
+          ...(entry.mode === "100755" && { executable: true }),
+        })),
+      truncated,
+    };
+  });
   const files: WorkspaceProfile["providers"]["files"] = {
+    currentRevision: () => metadata.commit,
     snapshots: true,
     compare: true,
     async refresh() {
@@ -291,6 +306,7 @@ export function createGitlabWorkspaceProfile(
       }
       if (action === "tree")
         return snapshotTreePage(await directory(commit, folder, signal), folder, params);
+      if (action === "paths") return searchPaths(commit, params, signal);
       if (action !== "file") throw new Error(WORKSPACE_ACTION_UNAVAILABLE);
       if (
         !folder ||

@@ -29,9 +29,6 @@ function closed() {
   closing = true;
   emit("close");
 }
-function backdrop(event: MouseEvent) {
-  if (event.target === dialog.value?.element) close();
-}
 function cancel(event: Event) {
   event.preventDefault();
   close();
@@ -47,9 +44,9 @@ onMounted(() => dialog.value?.open());
     width="1400px"
     fullscreen
     flush
+    dismiss-on-backdrop
     @cancel="cancel"
     @close="closed"
-    @click="backdrop"
   >
     <div class="frame">
       <header class="modal-head">

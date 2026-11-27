@@ -12,6 +12,7 @@ import {
 } from "../../workspace-api/index.ts";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import WorkbenchToolbar from "./WorkbenchToolbar.vue";
+import QuickOpenDialog from "./QuickOpenDialog.vue";
 import MobileSurfaces from "./MobileSurfaces.vue";
 import WorkspaceSidebar from "./WorkspaceSidebar.vue";
 import { useGitOverview, useGitHistory, useGitBranches } from "../modules/git/index.ts";
@@ -31,8 +32,12 @@ import DockWidgets from "./DockWidgets.vue";
 import DockElementsMenu, { type SidebarElementItem } from "./DockElementsMenu.vue";
 import { useDockWorkspace } from "../lib/dock-commands.ts";
 import type { DockTarget } from "../../dock/index.ts";
-import { type OpenFile } from "../open-file.ts";
-import { fileScopeKey, isLiveScope } from "@ai-projector/core/modules/workspace/index.ts";
+import { fileTabKey, type OpenFile } from "../open-file.ts";
+import {
+  fileScopeKey,
+  isLiveScope,
+  type FileScope,
+} from "@ai-projector/core/modules/workspace/index.ts";
 import { createPanelHosts } from "../panel-hosts.ts";
 import { TerminalCloseDialog } from "../../terminal/index.ts";
 import { useDocker } from "../../docker/index.ts";
@@ -283,7 +288,7 @@ const files = useOpenFiles({
   tabs,
   active: () => active.value,
   activeKey: () => activeKey.value,
-  reveal: (id) => revealPanel(id),
+  reveal: revealPanel,
   isDirty,
   saved: () => void loadGit(),
   pending,
@@ -446,6 +451,24 @@ registerMobileCommands({
   restoringSession,
 });
 const active = computed(() => tabs.value.find((file) => file.key === activeKey.value));
+async function openQuickFile(
+  path: string,
+  line: number | undefined,
+  column: number | undefined,
+  scope: FileScope | undefined,
+  beside: boolean,
+) {
+  const key = fileTabKey(path, { scope });
+  const file = fileOf(key);
+  if (line && file?.line === line && file?.column === column) {
+    file.line = undefined;
+    await nextTick();
+  }
+  await openFile(path, line, column, undefined, { scope, preview: !beside, beside });
+  if (activeKey.value !== key) return;
+  mobileSidebarOpen.value = false;
+  if (mobile.value) mobileSurface.value = "editor";
+}
 const gitSync = useGitChangeSync({
   projectId: () => props.projectId,
   tabs,
@@ -478,6 +501,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <QuickOpenDialog
+    :project-id="projectId"
+    :commands="editorCommands"
+    :active="active"
+    :restoring="restoringSession"
+    :focused-tree-scope="() => sidebar?.focusedFileScope() ?? asidePanel?.focusedFileScope()"
+    :mobile="mobile"
+    :open-file="openQuickFile"
+  />
   <WorkspaceFrame
     ref="frame"
     :sidebar-invisible="sidebarInvisible"

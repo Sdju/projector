@@ -264,9 +264,16 @@ export async function browseGitlabRepository(
   };
 }
 
-async function treePage(reader: GitlabReader, ref: string, path: string, page: number) {
+async function treePage(
+  reader: GitlabReader,
+  ref: string,
+  path: string,
+  page: number,
+  recursive: boolean,
+) {
   const params = new URLSearchParams({ path, per_page: "100", page: String(page) });
   if (ref) params.set("ref", ref);
+  if (recursive) params.set("recursive", "true");
   return reader.request<ApiTreeEntry[]>(
     `/projects/${projectId(reader.target.path)}/repository/tree?${params}`,
   );
@@ -276,6 +283,7 @@ export async function browseGitlabTree(
   repository: string,
   ref: string,
   path = "",
+  recursive = false,
 ): Promise<{ entries: GitlabEntry[]; truncated: boolean }> {
   const reader = await gitlabReader(repository);
   const entries: GitlabEntry[] = [];
@@ -284,7 +292,7 @@ export async function browseGitlabTree(
   let truncated = false;
   let page = 1;
   for (let fetched = 0; fetched < pages; fetched++) {
-    const response = await treePage(reader, ref, safe, page);
+    const response = await treePage(reader, ref, safe, page, recursive);
     const rows = Array.isArray(response.data) ? response.data : [];
     entries.push(...rows.map((row) => ({ ...row, mode: row.mode || "" })));
     const next = nextPage(response.headers, page, rows.length, 100);

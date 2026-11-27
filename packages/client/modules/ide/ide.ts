@@ -136,6 +136,29 @@ export function provideIdeCommands() {
     run: () => pageReload.switchNetwork("local"),
   });
   workbench.registerCommand({
+    id: "ide.workbench.file.quickOpen",
+    title: "Быстро открыть файл",
+    palette: false,
+    enabled: () => !!quickOpenScope(),
+    run: (args) => {
+      const scope = quickOpenScope();
+      if (scope) return sdk.executeCommand("ide.workbench.file.quickOpen", args, { scope });
+    },
+  });
+  function quickOpenScope() {
+    const scopes = sdk.getScopes();
+    const project = scopes.find((scope) => scope.id === sdk.getActiveScope())?.context.projectId;
+    const editors = scopes.filter(
+      (scope) =>
+        scope.context.surface === "editor" && (!project || scope.context.projectId === project),
+    );
+    if (
+      editors.length === 1 &&
+      sdk.describeCommand(editors[0]!.id, "ide.workbench.file.quickOpen")?.enabled
+    )
+      return editors[0]!.id;
+  }
+  workbench.registerCommand({
     id: "ide.workbench.commandPalette.open",
     title: "Открыть командный центр",
     enabled: () => !!palette.value || !document.querySelector("dialog[open]"),

@@ -32,10 +32,16 @@ export const readGitlab = createBrowseReader(
 
 export const readRepository = (repository: string, ref = "", signal?: AbortSignal) =>
   readGitlab<GitlabRepository>("repository", { repository, ref }, signal);
-export const readTree = (repository: string, sha: string, path = "", signal?: AbortSignal) =>
+export const readTree = (
+  repository: string,
+  sha: string,
+  path = "",
+  signal?: AbortSignal,
+  recursive = false,
+) =>
   readGitlab<{ entries: GitlabEntry[]; truncated: boolean }>(
     "tree",
-    { repository, sha, path },
+    { repository, sha, path, ...(recursive ? { recursive: "true" } : {}) },
     signal,
   );
 export const readFile = (repository: string, sha: string, path: string, signal?: AbortSignal) =>

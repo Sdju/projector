@@ -93,6 +93,7 @@ export async function browseGithubRepository(
 export async function browseGithubTree(
   repository: string,
   sha: string,
+  recursive = false,
 ): Promise<{ entries: GithubEntry[]; truncated: boolean }> {
   objectId(sha);
   const get = await githubReader(repository);
@@ -105,7 +106,7 @@ export async function browseGithubTree(
       size?: number;
     }>;
     truncated: boolean;
-  }>(`/git/trees/${sha}`);
+  }>(`/git/trees/${sha}${recursive ? "?recursive=1" : ""}`);
   return {
     entries: data.tree
       .map((entry) => ({

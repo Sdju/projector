@@ -201,6 +201,12 @@ defineExpose({
     (panels.get(id)?.reveal as (path: string) => void)?.(path),
   refreshSearch: () => panels.get("search")?.refresh?.(),
   search: () => (panels.get("search")?.search as () => void | Promise<void>)?.(),
+  focusedFileScope: (): FileScope | undefined => {
+    if (!panelTarget.value?.contains(document.activeElement)) return;
+    const id = section.value;
+    if (id === "files" || id === "search") return { kind: "live" };
+    return props.sections.get(id)?.params?.scope as FileScope | undefined;
+  },
 });
 </script>
 

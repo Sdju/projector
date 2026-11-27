@@ -60,6 +60,8 @@ export interface OpenFileOptions {
   quiet?: boolean;
   /** Last line of the range to reveal; only meaningful with `line`. */
   endLine?: number;
+  /** Open in another editor group, creating one when needed. */
+  beside?: boolean;
 }
 
 /** A file of the working copy; absent scope is the same as an explicit live one. */

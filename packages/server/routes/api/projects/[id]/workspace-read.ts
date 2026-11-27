@@ -1,4 +1,5 @@
 import { findProject } from "../../../../modules/projects/index.ts";
+import { pathSearchOptions } from "@ai-projector/core/modules/workspace/index.ts";
 import { HttpError } from "../../../../modules/http/index.ts";
 import {
   json,
@@ -192,6 +193,7 @@ export const routes: RouteDefinition[] = [
         text(url, "q"),
         Number.isInteger(limit) ? limit : 30,
         text(url, "rev") || undefined,
+        pathSearchOptions(params(url)),
       ),
     });
   }),

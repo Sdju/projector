@@ -30,7 +30,15 @@ const entries = computed(() => [
       <ProjectorIcon :name="entry.icon" aria-hidden="true" />
       <span>{{ entry.title }}</span>
     </button>
-    <span v-if="canFullscreen" class="pill-divider" aria-hidden="true"></span>
+    <span class="pill-divider" aria-hidden="true"></span>
+    <button
+      class="surface-tab action"
+      aria-label="Быстро открыть файл"
+      data-command="ide.workbench.file.quickOpen"
+      @click="$emit('command', 'ide.workbench.file.quickOpen')"
+    >
+      <ProjectorIcon name="search" aria-hidden="true" />
+    </button>
     <button
       v-if="canFullscreen"
       class="surface-tab action"

@@ -264,7 +264,18 @@ test("a remote profile reads a tree and its files at a pinned commit", async () 
       calls.push({ repository, ref });
       return ref === pinned.commit ? pinned : live;
     },
-    async readTree(repository, sha) {
+    async readTree(repository, sha, _signal, recursive = false) {
+      if (recursive) {
+        calls.push({ repository, sha, recursive });
+        return {
+          truncated: true,
+          entries: [
+            { name: "src/pinned.ts", type: "blob", size: 5 },
+            { name: "src/hidden.ts", type: "blob", size: 5 },
+            { name: "vendor", type: "commit" },
+          ],
+        };
+      }
       calls.push({ repository, sha });
       return {
         truncated: false,
@@ -295,6 +306,23 @@ test("a remote profile reads a tree and its files at a pinned commit", async () 
       path: "pinned.ts",
     });
     expect(file.content).toBe("555");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      expect(url).toBe("/api/ide/files-exclude");
+      return Response.json({ exclude: { "**/hidden.ts": true } });
+    });
+    const results = await workspaceScopeRequest("pinned-remote-test", scope, "paths", {
+      q: "",
+      filesOnly: "true",
+      recent: JSON.stringify(["src/hidden.ts", "vendor", "src/pinned.ts"]),
+    });
+    expect(results).toStrictEqual({
+      paths: [{ path: "src/pinned.ts", directory: false }],
+      truncated: true,
+    });
+    await workspaceScopeRequest("pinned-remote-test", scope, "paths", { q: "pinned" });
+    expect(calls.filter((call) => call.recursive)).toStrictEqual([
+      { repository: "octocat/repo", sha: pinned.tree, recursive: true },
+    ]);
     expect(calls.filter((call) => call.ref === pinned.commit).length).toBe(1);
     expect(calls.some((call) => call.sha === pinned.tree)).toBe(true);
     expect(workspaceCapabilities("pinned-remote-test").snapshots).toBe(true);

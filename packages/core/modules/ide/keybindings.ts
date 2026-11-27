@@ -1,6 +1,7 @@
 import type { Keybinding } from "./commands.ts";
 const tree = { surface: "fileTree" };
 export const defaultKeybindings: Keybinding[] = [
+  { key: "Mod+P", command: "ide.workbench.file.quickOpen", allowInput: true },
   { key: "Mod+Shift+P", command: "ide.workbench.commandPalette.open", allowInput: true },
   { key: "F1", command: "ide.workbench.commandPalette.open", allowInput: true },
   { key: "Mod+Shift+Z", command: "ide.workbench.zen.toggle", allowInput: true },

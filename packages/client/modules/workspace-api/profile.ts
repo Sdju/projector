@@ -53,6 +53,8 @@ export interface WorkspaceWatch {
 }
 export interface FilesProvider extends ReadProvider {
   assetUrl(path: string, external?: boolean): string;
+  /** Commit currently displayed by a remote workspace with no working copy. */
+  currentRevision?(): string;
   /** Address of an asset inside a snapshot; only providers that can serve it implement this. */
   scopeAssetUrl?(scope: FileScope, path: string): string;
   /** Address that serves the file as part of a site (relative links resolve); absent when it cannot. */

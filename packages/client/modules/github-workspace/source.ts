@@ -9,6 +9,7 @@ import {
   readonlyWorkspaceFeatures,
   singletonTab,
   snapshotGitProvider,
+  snapshotPathSearch,
   snapshotTreePage,
   workspaceUtility,
   WORKSPACE_ACTION_UNAVAILABLE,
@@ -174,6 +175,7 @@ export function createGithubWorkspaceProfile(
   const snapshots = new Map<string, Promise<GithubRepository>>();
   /** A commit is immutable, so its tree is resolved once and kept even when the live ref moves. */
   function snapshotAt(rev: string) {
+    if (rev === metadata.commit) return Promise.resolve(metadata);
     let pending = snapshots.get(rev);
     if (!pending) {
       pending = api.readRepository(repository, rev);
@@ -221,7 +223,24 @@ export function createGithubWorkspaceProfile(
     snapshot: () => metadata,
     readGit: api.readGit ?? readGit,
   });
+  const searchPaths = snapshotPathSearch(async (tree) => {
+    const { entries, truncated } = await api.readTree(repository, tree, undefined, true);
+    return {
+      paths: entries
+        .filter(
+          (entry) =>
+            entry.type === "tree" || (entry.type === "blob" && entry.size <= 5 * 1024 * 1024),
+        )
+        .map((entry) => ({
+          path: entry.name,
+          directory: entry.type === "tree",
+          ...(entry.mode === "100755" && { executable: true }),
+        })),
+      truncated,
+    };
+  });
   const files: WorkspaceProfile["providers"]["files"] = {
+    currentRevision: () => metadata.commit,
     snapshots: true,
     compare: true,
     async refresh() {
@@ -253,6 +272,7 @@ export function createGithubWorkspaceProfile(
       }
       if (action === "tree")
         return snapshotTreePage(await directory(snapshot, path, signal), path, params);
+      if (action === "paths") return searchPaths(snapshot.tree, params, signal);
       if (action !== "file") throw new Error(WORKSPACE_ACTION_UNAVAILABLE);
       if (
         !path ||

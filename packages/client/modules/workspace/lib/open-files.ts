@@ -35,7 +35,7 @@ export interface OpenFilesContext {
   active: () => OpenFile | undefined;
   activeKey: () => string;
   /** Показывает панель; вкладка может оказаться в другом блоке. */
-  reveal: (id: string) => void;
+  reveal: (id: string, beside?: boolean) => void;
   isDirty: (file: OpenFile) => boolean;
   /** Файл записан на диск: Git и маркеры строк устарели. */
   saved: () => void;
@@ -72,6 +72,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
       originalPath,
       quiet = false,
       endLine,
+      beside,
     }: OpenFileOptions = {},
   ) {
     if (external && !workspaceCapabilities(ctx.projectId()).externalFiles)
@@ -81,7 +82,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
     const asPreview = opensAsPreview(preview, existing);
     if (existing && (!reload || ctx.isDirty(existing) || existing.saving)) {
       existing.preview = asPreview;
-      selectTab(key);
+      selectTab(key, beside);
       existing.line = line;
       existing.endLine = endLine;
       existing.column = column;
@@ -132,7 +133,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
       const index = tabs.value.findIndex((tab) => tab.key === key);
       if (index === -1) tabs.value.push(file);
       else tabs.value[index] = file;
-      selectTab(key);
+      selectTab(key, beside);
       return fileGeneration;
     } catch (err) {
       if (generation === fileGeneration) {
@@ -144,7 +145,6 @@ export function useOpenFiles(ctx: OpenFilesContext) {
       if (generation === fileGeneration) loading.value = false;
     }
   }
-  /** Diff-вкладки коммита и merge request: читают две стороны и открывают обычный файл. */
   const { openCommitFile, openPullFile } = createDiffOpeners({
     projectId: ctx.projectId,
     tabs,
@@ -284,12 +284,12 @@ export function useOpenFiles(ctx: OpenFilesContext) {
     releasePreview(tab);
     tabs.value.splice(index, 1);
   }
-  function selectTab(key: string) {
+  function selectTab(key: string, beside?: boolean) {
     if (key !== ctx.activeKey()) void saveFile();
     ++fileGeneration;
     loading.value = false;
     fileError.value = "";
-    ctx.reveal(key);
+    ctx.reveal(key, beside);
   }
   const pendingSaves = new Map<OpenFile, Promise<boolean>>();
   function saveFile(file = ctx.active()): Promise<boolean> {

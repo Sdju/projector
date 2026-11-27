@@ -232,6 +232,7 @@ test("GitLab tree follows pages, sorts folders first and reports truncation", as
   vi.restoreAllMocks();
   mockFetch((address) => {
     const url = new URL(address);
+    expect(url.searchParams.get("recursive")).toBe("true");
     const page = Number(url.searchParams.get("page"));
     treePage = page;
     return Response.json(
@@ -244,7 +245,7 @@ test("GitLab tree follows pages, sorts folders first and reports truncation", as
       { headers: { "X-Next-Page": String(page + 1) } },
     );
   });
-  const truncated = await browseGitlabTree("gitlab.com/group/project", "abc1234");
+  const truncated = await browseGitlabTree("gitlab.com/group/project", "abc1234", "", true);
   expect(truncated.entries.length).toBe(1000);
   expect(truncated.truncated).toBe(true);
   expect(treePage).toBe(10);

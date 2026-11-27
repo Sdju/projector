@@ -102,6 +102,7 @@ export const routes: RouteDefinition[] = [
         await browseGithubTree(
           url.searchParams.get("repository") || "",
           url.searchParams.get("sha") || "",
+          url.searchParams.get("recursive") === "true",
         ),
       );
     },

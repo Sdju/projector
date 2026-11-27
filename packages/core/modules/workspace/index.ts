@@ -9,7 +9,7 @@ export type { FileContent } from "./contract.ts";
 export type { ArchiveContent, ArchiveEntry } from "./contract.ts";
 export { LARGE_FILE_BYTES, MAX_TEXT_BYTES, largeFileQuestion } from "./file-size.ts";
 export { searchMatches } from "./search.ts";
-export { rankPaths, type ProjectPath } from "./path-search.ts";
+export { pathSearchOptions, rankPaths, type ProjectPath } from "./path-search.ts";
 export { parentPath, moveDestination, relocatedPath, trimDriveSlash } from "./paths.ts";
 export {
   TRASH_DIR,

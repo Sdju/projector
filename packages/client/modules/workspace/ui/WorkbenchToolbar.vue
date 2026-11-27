@@ -89,6 +89,7 @@ const actions = computed(() => [
   ...(slots["project-run"] ? [{ id: "project-run", title: "Сценарии проекта" }] : []),
   ...(slots["project-repository"] ? [{ id: "project-repository", title: "Репозиторий" }] : []),
   ...(props.inbox ? [{ id: "inbox", title: "Входящие" }] : []),
+  ...(!props.mobile ? [{ id: "quick-open", title: "Быстро открыть файл" }] : []),
   { id: "media", title: "Генерация медиа" },
   { id: "analytics", title: "Аналитика расхода" },
   { id: "settings", title: "Настройки Projector" },
@@ -332,6 +333,17 @@ function openContext(event: MouseEvent, id: string) {
           :sidebar-hidden="sidebarHidden"
           @command="(id, args) => emit('command', id, args)"
         />
+        <UiButton
+          v-else-if="item.id === 'quick-open'"
+          shape="icon"
+          size="sm"
+          :title="item.title"
+          :aria-label="item.title"
+          data-command="ide.workbench.file.quickOpen"
+          @click="emit('command', 'ide.workbench.file.quickOpen')"
+        >
+          <ProjectorIcon name="search" aria-hidden="true" />
+        </UiButton>
         <UiButton
           v-else
           shape="icon"

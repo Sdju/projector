@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-defineProps<{
+const props = defineProps<{
   /** Подпись для скринридеров, если у диалога нет видимого заголовка. */
   label?: string;
   labelledby?: string;
@@ -12,9 +12,23 @@ defineProps<{
   fullscreen?: boolean;
   /** No inner padding: the owner draws edge-to-edge content. */
   flush?: boolean;
+  /** Emit `cancel` when the user clicks the dimmed backdrop outside the dialog box. */
+  dismissOnBackdrop?: boolean;
 }>();
 const emit = defineEmits<{ cancel: [Event]; close: [] }>();
 const dialog = ref<HTMLDialogElement>();
+
+function onClick(event: MouseEvent) {
+  if (!props.dismissOnBackdrop || event.target !== dialog.value) return;
+  const rect = dialog.value.getBoundingClientRect();
+  if (
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom
+  )
+    emit("cancel", event);
+}
 
 defineExpose({
   open: () => dialog.value?.showModal(),
@@ -33,8 +47,9 @@ defineExpose({
     :style="width ? { '--dialog-width': width } : undefined"
     :aria-label="label"
     :aria-labelledby="labelledby"
+    @click="onClick"
     @cancel="emit('cancel', $event)"
-    @close="emit('close')"
+    @close="!dialog?.open && emit('close')"
   >
     <slot />
   </dialog>

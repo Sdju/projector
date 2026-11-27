@@ -28,6 +28,7 @@ import type { TerminalProgram } from "@ai-projector/core/modules/terminal/index.
 import type { OpenFile } from "../open-file.ts";
 import { registerTabNavigation } from "./tab-navigation.ts";
 import { registerTabReader } from "./tab-reader.ts";
+import { editorTargetBeside } from "./editor-target.ts";
 
 export interface WorkbenchLayoutContext {
   projectId: () => string;
@@ -68,8 +69,7 @@ export function initialDockLayout(kind: WorkspaceProfile["layout"]): DockLayout 
 
 /** Раскладка блоков дока: файлы и терминалы как панели, их выбор, закрытие и команды раскладки. */
 export function useWorkbenchLayout(ctx: WorkbenchLayoutContext) {
-  const { tabs } = ctx;
-  const { capabilities } = ctx;
+  const { tabs, capabilities, pending } = ctx;
   const initialLayout = (): DockLayout => initialDockLayout(ctx.layout);
   const layout = ref<DockLayout>(initialLayout());
   const restoringSession = ref(false);
@@ -88,9 +88,9 @@ export function useWorkbenchLayout(ctx: WorkbenchLayoutContext) {
   );
   const roleOf = (id: string) => (id.startsWith("terminal:") ? "terminal" : "editor");
   function place(id: string, current: DockLayout): DockTarget | undefined {
-    if (ctx.pending.target) {
-      const target = ctx.pending.target;
-      ctx.pending.target = undefined;
+    if (pending.target) {
+      const target = pending.target;
+      pending.target = undefined;
       return target;
     }
     const role = roleOf(id);
@@ -148,16 +148,16 @@ export function useWorkbenchLayout(ctx: WorkbenchLayoutContext) {
       if (key) revealPanel(key);
     },
   });
-  function revealPanel(id: string) {
-    const target = ctx.pending.target;
+  function revealPanel(id: string, beside = false) {
+    const target = beside ? editorTargetBeside(layout.value, id, lastGroup.editor) : pending.target;
     const current = groupOfPanel(layout.value, id);
     if (current && target && (target.zone !== "center" || target.groupId !== current.id)) {
-      ctx.pending.target = undefined;
+      if (!beside) pending.target = undefined;
       layout.value = movePanel(layout.value, id, target);
     } else
       layout.value = current
         ? activatePanel(layout.value, id)
-        : addPanel(layout.value, id, place(id, layout.value));
+        : addPanel(layout.value, id, beside ? target : place(id, layout.value));
     const group = groupOfPanel(layout.value, id);
     if (group) lastGroup[roleOf(id)] = group.id;
     if (group?.panel) ctx.onRevealAside?.();

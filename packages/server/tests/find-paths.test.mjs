@@ -31,6 +31,27 @@ test("path search ranks a file name above a hit in the folders", async () => {
   });
 });
 
+test("quick open lists only available files and respects changed exclusions on a warm cache", async () => {
+  const root = await project();
+  const recent = ["src/deep/util.ts", "src/search.ts", "src"];
+  const options = { filesOnly: true, recent };
+  await withFilesExclude(defaultFilesExclude(), async () => {
+    expect(
+      (await findProjectPaths(root, "", 30, undefined, options)).map((item) => item.path),
+    ).toStrictEqual(recent.slice(0, 2));
+    await rm(join(root, recent[0]));
+    expect(
+      (await findProjectPaths(root, "", 30, undefined, options)).map((item) => item.path),
+    ).toStrictEqual(["src/search.ts"]);
+  });
+  await withFilesExclude({ ...defaultFilesExclude(), "**/search.ts": true }, async () => {
+    expect(
+      (await findProjectPaths(root, "", 30, undefined, options)).map((item) => item.path),
+    ).toStrictEqual(["README.md"]);
+    expect(await findProjectPaths(root, "search", 30, undefined, options)).toStrictEqual([]);
+  });
+});
+
 test("a committed tree ignores files added after the commit", async () => {
   await withFilesExclude(defaultFilesExclude(), async () => {
     const root = await project();
@@ -39,6 +60,7 @@ test("a committed tree ignores files added after the commit", async () => {
     run("config", "user.name", "Search Test");
     run("config", "user.email", "search@example.test");
     run("add", ".");
+    run("update-index", "--chmod=+x", "src/search.ts");
     run("commit", "-qm", "initial");
     const hash = run("rev-parse", "HEAD").trim();
     await writeFile(join(root, "src", "later.ts"), "export const later = 1;\n");
@@ -51,6 +73,9 @@ test("a committed tree ignores files added after the commit", async () => {
     expect(
       (await findProjectPaths(root, "search", 30, hash)).map((item) => item.path),
     ).toStrictEqual(["src/search.ts"]);
+    expect(await findProjectPaths(root, "search", 30, hash, { filesOnly: true })).toStrictEqual([
+      { path: "src/search.ts", directory: false, executable: true },
+    ]);
   });
 });
 

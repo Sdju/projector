@@ -82,17 +82,6 @@ function keydown(event: KeyboardEvent) {
     void execute();
   }
 }
-function backdrop(event: MouseEvent) {
-  if (event.target !== dialog.value) return;
-  const rect = dialog.value.getBoundingClientRect();
-  if (
-    event.clientX < rect.left ||
-    event.clientX > rect.right ||
-    event.clientY < rect.top ||
-    event.clientY > rect.bottom
-  )
-    close();
-}
 </script>
 
 <template>
@@ -102,10 +91,10 @@ function backdrop(event: MouseEvent) {
     align="top"
     width="660px"
     label="Командный центр"
+    dismiss-on-backdrop
     @keydown="keydown"
     @cancel.prevent="close()"
     @close="palette && close()"
-    @click="backdrop"
   >
     <UiInline class="search" :gap="3" justify="normal">
       <span aria-hidden="true">&gt;</span

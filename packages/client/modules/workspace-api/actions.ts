@@ -98,8 +98,8 @@ export interface WorkspaceReadActions {
     result: { hits: SearchHit[]; truncated: boolean };
   };
   paths: {
-    params: WorkspaceParams & { q: string; limit?: string; rev?: string };
-    result: { paths: ProjectPath[] };
+    params: WorkspaceScopeReadActions["paths"] & { rev?: string };
+    result: { paths: ProjectPath[]; truncated?: boolean };
   };
   git: { params: WorkspaceParams; result: GitOverview };
   branches: { params: WorkspaceParams; result: GitBranches };
@@ -200,7 +200,7 @@ export interface WorkspaceScopeReadActions {
   tree: WorkspaceParams & { path?: string; offset?: string; limit?: string; reveal?: string };
   file: WorkspaceParams & { path: string; ask?: string };
   search: WorkspaceParams & { q: string; case?: string; word?: string; regex?: string };
-  paths: WorkspaceParams & { q: string; limit?: string };
+  paths: WorkspaceParams & { q: string; limit?: string; filesOnly?: string; recent?: string };
   changes: WorkspaceParams;
   "compare-file": WorkspaceParams & { path: string; originalPath?: string };
 }

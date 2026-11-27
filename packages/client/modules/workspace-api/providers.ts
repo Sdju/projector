@@ -1,14 +1,94 @@
 import {
+  activeExcludePatterns,
+  isExcludedPath,
+  pathSearchOptions,
+  rankPaths,
   treePageRange,
   type FileContent,
   type FileEntry,
+  type FilesExcludeMap,
+  type ProjectPath,
   type TreePage,
 } from "@ai-projector/core/modules/workspace/index.ts";
+import { deviceUrl } from "../../common/utilities/device-url.ts";
 import type { FilesProvider, GitProvider, ReadProvider, WorkspaceFeatures } from "./profile.ts";
 import type { WorkspaceParams } from "./actions.ts";
 
 /** Отказ провайдера: действие не реализовано для этого источника workspace. */
 export const WORKSPACE_ACTION_UNAVAILABLE = "Действие недоступно для этого источника workspace";
+
+const EXCLUDE_CACHE_MS = 5000;
+const SNAPSHOT_LISTING_CACHE_LIMIT = 4;
+let filesExcludeGeneration = 0;
+
+/** Drop cached `files.exclude` maps after settings change in the client. */
+export function invalidateFilesExcludeCache() {
+  filesExcludeGeneration++;
+}
+
+/** Share the recursive listing across searches in one immutable remote tree. */
+export function snapshotPathSearch(
+  list: (key: string) => Promise<{ paths: ProjectPath[]; truncated: boolean }>,
+) {
+  const listings = new Map<string, ReturnType<typeof list>>();
+  let excludeCache:
+    | { at: number; generation: number; promise: Promise<FilesExcludeMap> }
+    | undefined;
+
+  function readExclude(signal?: AbortSignal): Promise<FilesExcludeMap> {
+    const now = Date.now();
+    if (
+      excludeCache &&
+      excludeCache.generation === filesExcludeGeneration &&
+      now - excludeCache.at < EXCLUDE_CACHE_MS
+    )
+      return excludeCache.promise;
+    const promise = fetch(deviceUrl("/api/ide/files-exclude"), { signal }).then(
+      async (response) => {
+        if (!response.ok) throw new Error("Не удалось загрузить исключения файлов");
+        return ((await response.json()) as { exclude: FilesExcludeMap }).exclude;
+      },
+    );
+    const entry = { at: now, generation: filesExcludeGeneration, promise };
+    excludeCache = entry;
+    void promise.catch(() => {
+      if (excludeCache === entry) excludeCache = undefined;
+    });
+    return promise;
+  }
+
+  return async (key: string, params: WorkspaceParams, signal?: AbortSignal) => {
+    const query = params.q ?? "";
+    if (query.trim().length > 200) throw new Error("Запрос длиннее 200 символов");
+    if (!key) return { paths: [] };
+    signal?.throwIfAborted();
+    let listing = listings.get(key);
+    if (!listing) {
+      if (listings.size >= SNAPSHOT_LISTING_CACHE_LIMIT) {
+        const oldest = listings.keys().next().value;
+        if (oldest !== undefined) listings.delete(oldest);
+      }
+      listing = list(key);
+      listings.set(key, listing);
+      void listing.catch(() => {
+        if (listings.get(key) === listing) listings.delete(key);
+      });
+    }
+    const [{ paths, truncated }, exclude] = await Promise.all([listing, readExclude(signal)]);
+    signal?.throwIfAborted();
+    const patterns = activeExcludePatterns(exclude);
+    const limit = Math.min(200, Math.max(1, Number.parseInt(params.limit, 10) || 30));
+    return {
+      paths: rankPaths(
+        paths.filter(({ path }) => !path.includes("\\") && !isExcludedPath(path, patterns)),
+        query,
+        limit,
+        pathSearchOptions(params),
+      ),
+      truncated,
+    };
+  };
+}
 
 /**
  * Провайдер нумерованного ресурса (issue, pull request, discussion): действие списка и действие

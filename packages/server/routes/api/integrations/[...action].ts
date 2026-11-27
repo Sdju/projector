@@ -193,7 +193,12 @@ export const routes: RouteDefinition[] = [
     json(
       res,
       200,
-      await browseGitlabTree(text(url, "repository"), text(url, "sha"), text(url, "path")),
+      await browseGitlabTree(
+        text(url, "repository"),
+        text(url, "sha"),
+        text(url, "path"),
+        text(url, "recursive") === "true",
+      ),
     );
   }),
   endpoint("GET", "/api/integrations/gitlab/browse/file", async ({ res, url }) => {

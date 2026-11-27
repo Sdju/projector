@@ -25,8 +25,17 @@ export const readGit = createBrowseReader(
 );
 export const readRepository = (repository: string, ref = "", signal?: AbortSignal) =>
   readGit<GithubRepository>("repository", { repository, ref }, signal);
-export const readTree = (repository: string, sha: string, signal?: AbortSignal) =>
-  readGit<{ entries: GithubEntry[]; truncated: boolean }>("tree", { repository, sha }, signal);
+export const readTree = (
+  repository: string,
+  sha: string,
+  signal?: AbortSignal,
+  recursive = false,
+) =>
+  readGit<{ entries: GithubEntry[]; truncated: boolean }>(
+    "tree",
+    { repository, sha, ...(recursive ? { recursive: "true" } : {}) },
+    signal,
+  );
 export const readFile = (repository: string, sha: string, path: string, signal?: AbortSignal) =>
   readGit<GithubFile>("file", { repository, sha, path }, signal);
 export const readIssues = (
