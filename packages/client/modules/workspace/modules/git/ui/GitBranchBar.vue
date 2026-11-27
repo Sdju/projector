@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
+import UiControl, { type UiControlHandle } from "../../../../../common/ui/UiControl.vue";
 import UiLoader from "../../../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { GitBranch } from "@ai-projector/core/modules/workspace/index.ts";
 import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
 import EntryDialog from "../../../../../common/ui/EntryDialog.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiSectionRefresh from "../../../../../common/ui/UiSectionRefresh.vue";
 import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
 import { type useCommandScope } from "../../../../../common/utilities/commands.ts";
 import { notify, toastErrors } from "../../../../../common/utilities/notice.ts";
@@ -34,6 +33,7 @@ const target = defineModel<string>("target", { default: "" });
 const { state, error, loading } = props.branches;
 toastErrors(() => error.value);
 const filter = ref("");
+const searchInput = ref<UiControlHandle>();
 const menu = ref<InstanceType<typeof ContextMenu>>();
 const dialog = ref<InstanceType<typeof EntryDialog>>();
 let submit: ((name: string) => Promise<void>) | undefined;
@@ -53,6 +53,19 @@ const visible = computed(() => {
     { label: "Удалённые", rows: rows.filter((branch) => branch.kind === "remote") },
   ].filter((group) => group.rows.length);
 });
+const createCandidate = computed(() => {
+  const name = filter.value.trim();
+  if (!name || /\s/.test(name)) return "";
+  if (state.value.branches.some((branch) => branch.kind === "local" && branch.name === name))
+    return "";
+  return name;
+});
+async function createFromFilter() {
+  const name = createCandidate.value;
+  if (!name) return;
+  await props.commands.run("ide.git.branch.create", { name });
+  open.value = false;
+}
 function ask(
   title: string,
   value: string,
@@ -107,6 +120,7 @@ const primary = computed(() => {
     return {
       action: "push" as const,
       icon: "cloud-upload",
+      count: 0,
       title: branch.gone
         ? "Upstream удалён: опубликовать ветку заново"
         : `Опубликовать ветку ${branch.name}`,
@@ -117,15 +131,21 @@ const primary = computed(() => {
     return {
       action: "pull" as const,
       icon: "arrow-down",
+      count: branch.behind,
       title: `Стянуть изменения: ↓${branch.behind}`,
     };
   if (branch.ahead > 0)
     return {
       action: "push" as const,
       icon: "arrow-up",
+      count: branch.ahead,
       title: `Отправить коммиты: ↑${branch.ahead}`,
     };
   return undefined;
+});
+const diverged = computed(() => {
+  const branch = current.value;
+  return canSync.value && !!branch && branch.ahead > 0 && branch.behind > 0;
 });
 const syncItems = computed<ContextMenuItem[]>(() => {
   const { item } = props.commands;
@@ -188,24 +208,30 @@ watch(
   { immediate: true },
 );
 watch(open, (value) => {
-  if (value) void props.branches.load();
-  else filter.value = "";
+  if (value) {
+    void props.branches.load();
+    void nextTick(() => searchInput.value?.focus());
+  } else filter.value = "";
 });
 </script>
 
 <template>
-  <section class="branch-bar" aria-label="Ветки Git">
+  <section class="branch-bar" aria-label="Ветки Git" @keydown.escape="open && (open = false)">
     <div class="bar">
       <button
         class="current"
         :aria-expanded="open"
-        :title="state.detached ? 'HEAD отсоединён от ветки' : 'Сменить ветку'"
+        :title="state.detached ? 'HEAD отсоединён от ветки' : `Ветка ${label} — переключить`"
         data-command="ide.git.branch.toggle"
         @click="commands.run('ide.git.branch.toggle')"
       >
         <ProjectorIcon name="git-branch" class="icon" aria-hidden="true" />
         <span class="name u-truncate">{{ label }}</span>
-        <span v-if="current && syncText(current)" class="sync" title="Относительно upstream">
+        <span
+          v-if="!canSync && current && syncText(current)"
+          class="sync"
+          title="Относительно upstream"
+        >
           {{ syncText(current) }}
         </span>
         <ProjectorIcon name="chevron-down" class="chevron" :class="{ open }" aria-hidden="true" />
@@ -217,23 +243,52 @@ watch(open, (value) => {
         role="group"
         aria-label="Синхронизация с удалённым репозиторием"
       >
+        <div v-if="primary" class="sync-pill">
+          <UiButton
+            size="sm"
+            appearance="quiet"
+            class="sync-primary"
+            :busy="syncing === primary.action"
+            :disabled="busy"
+            :title="primary.title"
+            :aria-label="primary.title"
+            :data-command="`ide.git.sync.${primary.action}`"
+            @click="runPrimary"
+          >
+            <ProjectorIcon :name="primary.icon" class="sync-icon" aria-hidden="true" />
+            <span v-if="primary.count" class="sync-count">{{ primary.count }}</span>
+          </UiButton>
+          <UiButton
+            size="sm"
+            appearance="quiet"
+            class="sync-caret"
+            :busy="!!syncing && syncing !== primary.action"
+            :disabled="busy && !syncing"
+            title="Fetch, pull и push"
+            aria-label="Действия с удалённым репозиторием"
+            @click="openSyncMenu"
+          >
+            <ProjectorIcon name="chevron-down" class="sync-caret-icon" aria-hidden="true" />
+          </UiButton>
+        </div>
         <UiButton
-          v-if="primary"
-          shape="icon"
+          v-else-if="diverged && current"
           size="sm"
-          :busy="syncing === primary.action"
-          :disabled="busy"
-          :title="primary.title"
-          :aria-label="primary.title"
-          :data-command="`ide.git.sync.${primary.action}`"
-          @click="runPrimary"
+          class="sync-diverged"
+          :busy="!!syncing"
+          :disabled="busy && !syncing"
+          title="Ветка разошлась с upstream — выбрать действие"
+          aria-label="Действия с удалённым репозиторием"
+          @click="openSyncMenu"
         >
-          <ProjectorIcon :name="primary.icon" aria-hidden="true" />
+          <span class="sync-count">{{ syncText(current) }}</span>
+          <ProjectorIcon name="chevron-down" class="sync-caret-icon" aria-hidden="true" />
         </UiButton>
         <UiButton
+          v-else
           shape="icon"
           size="sm"
-          :busy="!!syncing && syncing !== primary?.action"
+          :busy="!!syncing"
           :disabled="busy && !syncing"
           title="Fetch, pull и push"
           aria-label="Действия с удалённым репозиторием"
@@ -242,30 +297,49 @@ watch(open, (value) => {
           <ProjectorIcon name="ellipsis" aria-hidden="true" />
         </UiButton>
       </div>
-      <UiButton
-        shape="icon"
-        size="sm"
-        title="Новая ветка"
-        aria-label="Новая ветка"
-        :disabled="busy"
-        data-command="ide.git.branch.create"
-        @click="commands.run('ide.git.branch.create')"
-      >
-        <ProjectorIcon name="plus" aria-hidden="true" />
-      </UiButton>
-      <UiSectionRefresh />
     </div>
     <div v-if="open" class="picker">
-      <UiControl
-        appearance="inset"
-        v-model="filter"
-        type="search"
-        placeholder="Найти ветку"
-        aria-label="Найти ветку"
-        @keydown.stop
-      />
+      <div class="picker-head">
+        <UiControl
+          ref="searchInput"
+          grow
+          appearance="inset"
+          v-model="filter"
+          type="search"
+          placeholder="Найти или создать ветку"
+          aria-label="Найти ветку"
+          @keydown.stop
+          @keydown.escape="open = false"
+        />
+        <UiButton
+          shape="icon"
+          size="sm"
+          title="Новая ветка"
+          aria-label="Новая ветка"
+          :disabled="busy"
+          data-command="ide.git.branch.create"
+          @click="commands.run('ide.git.branch.create')"
+        >
+          <ProjectorIcon name="plus" aria-hidden="true" />
+        </UiButton>
+      </div>
+      <button
+        v-if="createCandidate"
+        class="row create-row"
+        :disabled="busy"
+        data-command="ide.git.branch.create"
+        @click="createFromFilter"
+      >
+        <ProjectorIcon name="plus" class="mark" aria-hidden="true" />
+        <span class="label u-truncate">Создать ветку «{{ createCandidate }}»</span>
+      </button>
       <UiLoader v-if="loading && !state.branches.length" class="note">загрузка…</UiLoader>
-      <UiMessage v-else-if="!visible.length && !error" class="note" tone="muted" size="xs" flush
+      <UiMessage
+        v-else-if="!visible.length && !createCandidate && !error"
+        class="note"
+        tone="muted"
+        size="xs"
+        flush
         >Веток нет.</UiMessage
       >
       <template v-for="group in visible" :key="group.label">
@@ -305,10 +379,15 @@ watch(open, (value) => {
 </template>
 
 <style scoped>
+.branch-bar {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
 .bar {
   display: flex;
   align-items: center;
-  padding-right: var(--sp-3);
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2) 2px 0;
 }
 .current {
   flex: 1;
@@ -316,7 +395,8 @@ watch(open, (value) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px var(--sp-3);
+  padding: 5px var(--sp-2) 5px var(--sp-3);
+  border-radius: var(--r-sm);
   text-align: left;
   font-size: var(--fs-xs);
   color: var(--text);
@@ -342,8 +422,45 @@ watch(open, (value) => {
 .remote-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
   flex-shrink: 0;
+}
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.sync-primary {
+  min-height: 24px;
+  padding: 0 6px;
+  gap: 3px;
+  border-radius: 0;
+  color: var(--warn);
+}
+.sync-caret {
+  min-height: 24px;
+  padding: 0 4px;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+.sync-diverged {
+  min-height: 24px;
+  padding: 0 6px;
+  gap: 4px;
+  color: var(--warn);
+}
+.sync-icon {
+  width: 13px;
+  height: 13px;
+}
+.sync-caret-icon {
+  width: 12px;
+  height: 12px;
+}
+.sync-count {
+  font: var(--fs-2xs) var(--mono);
 }
 .chevron {
   width: 12px;
@@ -357,13 +474,18 @@ watch(open, (value) => {
 }
 .picker {
   padding-bottom: var(--sp-2);
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   max-height: 320px;
   overflow: auto;
 }
-.picker input {
-  width: calc(100% - 2 * var(--sp-3));
-  margin: 2px var(--sp-3) 4px;
+.picker-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3);
+}
+.create-row {
+  color: var(--accent);
 }
 h4 {
   margin: 6px var(--sp-3) 2px;

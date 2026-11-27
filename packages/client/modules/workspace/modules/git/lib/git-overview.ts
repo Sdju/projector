@@ -32,6 +32,14 @@ export function useGitOverview(projectId: () => string) {
     git.value = await mutateWorkspaceGit(projectId(), action, paths);
     error.value = "";
   }
+  /** Применяет уже полученный снимок Git и уведомляет ветки, историю и редакторы. */
+  function apply(next: GitOverview) {
+    ++generation;
+    loading.value = false;
+    git.value = next;
+    error.value = "";
+    gutterRevision.value++;
+  }
   /** Сбрасывает обзор при смене проекта и отменяет запросы прежнего. */
   function reset() {
     ++generation;
@@ -40,6 +48,6 @@ export function useGitOverview(projectId: () => string) {
   function cancel() {
     ++generation;
   }
-  return { git, error, loading, gutterRevision, load, mutate, reset, cancel };
+  return { git, error, loading, gutterRevision, load, mutate, apply, reset, cancel };
 }
 export type GitOverviewState = ReturnType<typeof useGitOverview>;

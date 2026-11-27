@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import UiInline from "../../../../../common/ui/UiInline.vue";
 import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
+import UiToolbar from "../../../../../common/ui/UiToolbar.vue";
 import { computed, inject, ref } from "vue";
 import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
@@ -14,6 +16,7 @@ import type { GitHistoryState } from "../lib/git-history.ts";
 import { registerChangeCommands } from "../lib/change-commands.ts";
 import { workspaceProfile, workspaceCapabilities } from "../../../../workspace-api/index.ts";
 import GitBranchBar from "./GitBranchBar.vue";
+import GitCommitBox from "./GitCommitBox.vue";
 import GitSplitter from "./GitSplitter.vue";
 import GitChangesTree from "./GitChangesTree.vue";
 import GitHistory from "./GitHistory.vue";
@@ -171,6 +174,13 @@ function gitContext(event: MouseEvent | KeyboardEvent, path: string, staged: boo
   void gitMenu.value?.open(event);
 }
 
+const visibleGroups = computed(() =>
+  [
+    { label: "Staged", rows: stagedChanges.value, staged: true },
+    { label: "Changed", rows: workingChanges.value, staged: false },
+  ].filter((group) => group.rows.length > 0),
+);
+
 defineExpose({
   refresh: () => (gitBusy.value ? undefined : load()),
   refreshing: gitLoading,
@@ -183,6 +193,31 @@ defineExpose({
     @focusin="gitCommands.scope.activate()"
     @keydown="gitCommands.keydown($event)"
   >
+    <UiToolbar as="header" justify="between" text="xs" class="git-header">
+      <span class="git-title">
+        Git
+        <span v-if="git.available && git.changes.length" class="git-count">{{
+          git.changes.length
+        }}</span>
+      </span>
+      <UiInline :gap="1">
+        <UiButton
+          v-if="review && writable && git.available"
+          size="sm"
+          appearance="quiet"
+          class="review-trigger"
+          :class="{ 'has-comments': reviewCount > 0 }"
+          :title="reviewCount ? `Открыть вкладку ревью (${reviewLabel})` : 'Открыть вкладку ревью'"
+          data-command="ide.review.open"
+          @click="review.open()"
+        >
+          <ProjectorIcon name="message-square" class="review-trigger-icon" aria-hidden="true" />
+          <span>Ревью</span>
+          <span v-if="reviewCount" class="review-badge">{{ reviewCount }}</span>
+        </UiButton>
+        <UiSectionRefresh />
+      </UiInline>
+    </UiToolbar>
     <GitBranchBar
       v-if="git.available && writable"
       v-model:open="branchOpen"
@@ -194,9 +229,17 @@ defineExpose({
       :applied="applied"
       :reload="load"
     />
-    <div v-else class="git-refresh">
-      <UiSectionRefresh />
-    </div>
+    <GitCommitBox
+      v-if="git.available && writable && git.changes.length"
+      :project-id="projectId"
+      :overview="overview"
+      :branches="branches"
+      :commands="gitCommands"
+      :busy="gitBusy"
+      :prepare="prepare"
+      :invalidate="invalidate"
+      :applied="applied"
+    />
     <div v-if="review && writable && git.available && reviewCount" class="review-summary">
       <button
         type="button"
@@ -223,19 +266,11 @@ defineExpose({
     <p v-if="!gitLoading && !gitError && !git.available" class="notice">
       В этой папке нет Git-репозитория.
     </p>
-    <p v-else-if="writable && !gitLoading && !gitError && !git.changes.length" class="notice">
-      Нет изменений.
-    </p>
     <div v-if="git.available" ref="stack" class="git-stack">
       <div v-if="writable" class="changes-zone">
-        <template
-          v-for="group in [
-            { label: 'Staged', rows: stagedChanges, staged: true },
-            { label: 'Changed', rows: workingChanges, staged: false },
-          ]"
-          :key="group.label"
-        >
-          <div v-if="git.available" class="git-group">
+        <p v-if="!gitLoading && !gitError && !git.changes.length" class="notice">Нет изменений.</p>
+        <template v-for="group in visibleGroups" :key="group.label">
+          <div class="git-group">
             <button
               class="group-toggle"
               :aria-expanded="!collapsedGroups.has(group.staged ? 'staged' : 'changed')"
@@ -345,10 +380,40 @@ defineExpose({
   flex-direction: column;
   overflow: hidden;
 }
-.git-refresh {
-  display: flex;
-  justify-content: flex-end;
-  padding: 4px var(--sp-2) 0;
+.git-header {
+  flex-shrink: 0;
+  padding: 4px var(--sp-2) 4px var(--sp-3);
+}
+.git-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  font-weight: 500;
+  color: var(--muted);
+}
+.git-count {
+  font: var(--fs-2xs) var(--mono);
+  letter-spacing: 0;
+  color: var(--faint);
+}
+.review-trigger {
+  min-height: 24px;
+  padding: 0 7px;
+  gap: 5px;
+  color: var(--muted);
+}
+.review-trigger.has-comments {
+  color: var(--accent);
+}
+.review-trigger-icon {
+  width: 13px;
+  height: 13px;
+}
+.review-badge {
+  font: var(--fs-2xs) var(--mono);
 }
 .review-summary {
   display: flex;
@@ -434,7 +499,8 @@ defineExpose({
   transform: rotate(90deg);
 }
 .notice {
-  padding: 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  margin: 0;
   color: var(--muted);
   font-size: var(--fs-xs);
 }

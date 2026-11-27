@@ -24,6 +24,7 @@ import {
   type TrashList,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { verifyPullDiff } from "./pull-diff.ts";
+import { createGitWriters } from "./git-write.ts";
 import { createLocalWorkspaceProfile } from "./local.ts";
 export {
   READ_ACTION_DOMAINS,
@@ -158,11 +159,6 @@ export function subscribeWorkspace(projectId: string, handlers: WorkspaceWatchHa
 const READONLY = "Проект открыт только для чтения";
 function fileWriter(projectId: string) {
   const write = workspaceProfile(projectId).providers.files.write;
-  if (!write) throw new Error(READONLY);
-  return write;
-}
-function gitWriter(projectId: string) {
-  const write = workspaceProfile(projectId).providers.git?.write;
   if (!write) throw new Error(READONLY);
   return write;
 }
@@ -363,37 +359,10 @@ export async function mutateWorkspaceTrash(
   )) as import("@ai-projector/core/modules/workspace/index.ts").TrashMutation;
 }
 
-export async function mutateWorkspaceGit(
-  projectId: string,
-  action: string,
-  path: string | string[],
-) {
-  return (await gitWriter(projectId)(
-    "git",
-    { action, ...(Array.isArray(path) ? { paths: path } : { path }) },
-    "Не удалось выполнить действие Git",
-  )) as import("@ai-projector/core/modules/workspace/index.ts").GitOverview;
-}
-
-export async function mutateWorkspaceBranch(
-  projectId: string,
-  action: string,
-  input: { name?: string; newName?: string; from?: string; checkout?: boolean; force?: boolean },
-) {
-  return (await gitWriter(projectId)(
-    "branch",
-    { action, ...input },
-    "Не удалось выполнить действие с веткой",
-  )) as import("@ai-projector/core/modules/workspace/index.ts").GitBranches;
-}
-
-export async function mutateWorkspaceSync(
-  projectId: string,
-  action: import("@ai-projector/core/modules/workspace/index.ts").GitSyncAction,
-) {
-  return (await gitWriter(projectId)(
-    "sync",
-    { action },
-    "Не удалось синхронизировать репозиторий",
-  )) as import("@ai-projector/core/modules/workspace/index.ts").GitSync;
-}
+export const {
+  mutateWorkspaceGit,
+  mutateWorkspaceBranch,
+  mutateWorkspaceSync,
+  commitWorkspaceGit,
+  generateWorkspaceCommitMessage,
+} = createGitWriters(workspaceProfile);

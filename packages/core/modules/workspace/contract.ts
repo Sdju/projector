@@ -170,6 +170,20 @@ export interface GitSync {
   /** Short human explanation of what happened; safe to show in a notification. */
   message: string;
 }
+export interface GitCommitResult {
+  /** Short hash of the created or amended commit. */
+  hash: string;
+  /** First line of the commit message recorded by Git. */
+  subject: string;
+  /** Working tree overview after the commit. */
+  overview: GitOverview;
+}
+export interface GitCommitMessage {
+  /** Generated commit message draft ready for user review. */
+  message: string;
+  /** True when the draft was generated from staged changes only. */
+  staged: boolean;
+}
 
 /** Reaction names of the GitHub REST API (`laugh` is 😄, `hooray` is 🎉). */
 export type ReactionKind =

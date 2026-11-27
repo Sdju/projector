@@ -8,6 +8,8 @@ import {
 } from "../../../../modules/transport/index.ts";
 import { accessAllowed, isLocalRequest } from "../../../../modules/access/index.ts";
 import {
+  commitProjectGit,
+  generateProjectCommitMessage,
   mutateProjectBranch,
   mutateProjectGit,
   mutateProjectSync,
@@ -261,6 +263,46 @@ export const routes: RouteDefinition[] = [
         throw new HttpError(400, "Укажите действие синхронизации");
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, await mutateProjectSync(project.path, body.action));
+    },
+  ),
+  mutation(
+    "POST",
+    "/api/projects/:id/workspace/commit",
+    "Операции доступны только со страницы Projector",
+    async ({ req, res }, project) => {
+      const body = await readBody(req);
+      if (typeof body.message !== "string") throw new HttpError(400, "Введите сообщение коммита");
+      res.setHeader("Cache-Control", "no-store");
+      json(
+        res,
+        200,
+        await commitProjectGit(project.path, {
+          message: body.message,
+          stageAll: body.stageAll === true,
+          amend: body.amend === true,
+        }),
+      );
+    },
+  ),
+  mutation(
+    "POST",
+    "/api/projects/:id/workspace/commit-message",
+    "Операции доступны только со страницы Projector",
+    async ({ req, res }, project) => {
+      const body = await readBody(req);
+      const controller = new AbortController();
+      res.on("close", () => {
+        if (!res.writableEnded) controller.abort();
+      });
+      res.setHeader("Cache-Control", "no-store");
+      json(
+        res,
+        200,
+        await generateProjectCommitMessage(project.path, {
+          stageAll: body.stageAll === true,
+          signal: controller.signal,
+        }),
+      );
     },
   ),
   mutation(
