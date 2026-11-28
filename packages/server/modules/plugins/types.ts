@@ -8,6 +8,7 @@ import type {
   PluginPanelContribution,
   PluginTabContribution,
 } from "@ai-projector/core/modules/plugins/index.ts";
+import type { PluginInstallOrigin } from "./source.ts";
 
 export type PluginStatus = "enabled" | "disabled" | "error" | "missing";
 
@@ -43,6 +44,7 @@ export interface PluginInfo {
   path?: string;
   /** The folder the package was installed from, when it is known. */
   source?: string;
+  origin?: PluginInstallOrigin;
   dependencies?: Record<string, string>;
   diagnostics: PluginDiagnostic[];
   themes: AvailableTheme[];

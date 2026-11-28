@@ -206,6 +206,7 @@ async function readCatalog(): Promise<PluginCatalog> {
         description: loaded.manifest.description,
         path: selected[0].candidate.path,
         ...(source ? { source } : {}),
+        ...(saved?.origin ? { origin: saved.origin } : {}),
         status: diagnostics.length ? "error" : enabled ? "enabled" : "disabled",
         enabled,
         trusted,

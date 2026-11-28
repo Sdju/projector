@@ -10,6 +10,9 @@ export interface StoredPluginState {
   trustedHash?: string;
   /** The local folder the package was installed from, for rebuilding it in place. */
   source?: string;
+  origin?:
+    | { kind: "npm"; spec: string; integrity?: string }
+    | { kind: "git"; url: string; ref?: string; path?: string; commit: string };
 }
 
 export type PluginState = Record<string, StoredPluginState>;
@@ -22,6 +25,31 @@ async function readJson(path: string): Promise<unknown> {
   const content = await readFile(path, "utf8");
   if (content.length > 1_000_000) throw new Error("Файл состояния плагинов слишком большой");
   return JSON.parse(content);
+}
+
+function readOrigin(value: unknown): StoredPluginState["origin"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const origin = value as Record<string, unknown>;
+  if (origin.kind === "npm" && typeof origin.spec === "string")
+    return {
+      kind: "npm",
+      spec: origin.spec,
+      integrity: typeof origin.integrity === "string" ? origin.integrity : undefined,
+    };
+  if (
+    origin.kind === "git" &&
+    typeof origin.url === "string" &&
+    typeof origin.commit === "string" &&
+    /^[a-f0-9]{40}$/i.test(origin.commit)
+  )
+    return {
+      kind: "git",
+      url: origin.url,
+      commit: origin.commit,
+      ref: typeof origin.ref === "string" ? origin.ref : undefined,
+      path: typeof origin.path === "string" ? origin.path : undefined,
+    };
+  return undefined;
 }
 
 export async function readState(): Promise<PluginState> {
@@ -42,6 +70,7 @@ export async function readState(): Promise<PluginState> {
           version: typeof item.version === "string" ? item.version : undefined,
           trustedHash: typeof item.trustedHash === "string" ? item.trustedHash : undefined,
           source: typeof item.source === "string" && item.source.trim() ? item.source : undefined,
+          origin: readOrigin(item.origin),
         };
     }
     return state;

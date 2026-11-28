@@ -8,6 +8,7 @@ import {
   type PluginLanguageContribution,
   type PluginPanelContribution,
   type PluginTabContribution,
+  type PluginManifest,
 } from "@ai-projector/core/modules/plugins/index.ts";
 
 export type PluginStatus = "enabled" | "disabled" | "error" | "missing";
@@ -31,6 +32,9 @@ export interface PluginInfo {
   browser?: PluginBrowserEntry & { hash: string };
   path?: string;
   source?: string;
+  origin?:
+    | { kind: "npm"; spec: string; integrity?: string }
+    | { kind: "git"; url: string; ref?: string; path?: string; commit: string };
   diagnostics: { message: string }[];
   themes: AvailableTheme[];
   agents: PluginAgentContribution[];
@@ -40,6 +44,15 @@ export interface PluginInfo {
   panels: PluginPanelContribution[];
   tabs: PluginTabContribution[];
   dependencies?: Record<string, string>;
+}
+
+export interface PluginSearchResult {
+  name: string;
+  version: string;
+  description?: string;
+  official: boolean;
+  source: string;
+  build?: boolean;
 }
 
 export interface PluginCatalog {
@@ -88,9 +101,40 @@ export function fetchPlugins(): Promise<PluginCatalog> {
   return request<PluginCatalog>().then(normalizeCatalog);
 }
 
+export async function searchPlugins(query = ""): Promise<PluginSearchResult[]> {
+  const response = await fetch(deviceUrl(`/api/plugins/search?q=${encodeURIComponent(query)}`));
+  const data = (await response.json()) as { plugins?: PluginSearchResult[]; error?: string };
+  if (!response.ok) throw new Error(data.error || "Не удалось найти плагины в npm");
+  return Array.isArray(data.plugins) ? data.plugins : [];
+}
+
+export interface PluginSourcePreview {
+  manifest: PluginManifest;
+  readme: string | null;
+  origin: NonNullable<PluginInfo["origin"]>;
+  themes: AvailableTheme[];
+}
+
+export async function fetchPluginPreview(source: string): Promise<PluginSourcePreview> {
+  const response = await fetch(
+    deviceUrl(`/api/plugins/preview?source=${encodeURIComponent(source)}`),
+  );
+  const data = (await response.json()) as PluginSourcePreview & { error?: string };
+  if (!response.ok) throw new Error(data.error || "Не удалось загрузить описание плагина");
+  return data;
+}
+
 export function pluginAction(
-  action: "refresh" | "enable" | "disable" | "install" | "rebuild" | "trust" | "remove",
-  body: { id?: string; path?: string } = {},
+  action:
+    | "refresh"
+    | "enable"
+    | "disable"
+    | "install"
+    | "install-source"
+    | "rebuild"
+    | "trust"
+    | "remove",
+  body: { id?: string; path?: string; source?: string; build?: boolean } = {},
 ): Promise<PluginCatalog> {
   return request<PluginCatalog>({ method: "POST", body: JSON.stringify({ action, ...body }) }).then(
     normalizeCatalog,

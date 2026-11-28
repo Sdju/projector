@@ -14,6 +14,9 @@ import {
 import { refreshClientAgents } from "../agents-integration/catalog/index.ts";
 import { refreshPluginRuntime, runtimeIssues } from "../plugin-runtime/index.ts";
 import { fetchPlugins, pluginAction, saveAppearance, type PluginCatalog } from "./client.ts";
+import { usePluginMarketplace } from "./marketplace.ts";
+import { usePluginSourcePreview } from "./preview.ts";
+import { registerPluginSourceCommands } from "./source-commands.ts";
 import {
   defaultPluginPageTab,
   filterPlugins,
@@ -34,6 +37,8 @@ export function usePluginSettings() {
   const mode = ref<ThemeModeFilter>("all");
   const pageTab = ref<PluginPageTab>("features");
   const installPath = ref("");
+  const installSource = ref("");
+  const marketplace = usePluginMarketplace();
   const busy = ref(false);
   const error = ref("");
   const status = ref("");
@@ -63,6 +68,7 @@ export function usePluginSettings() {
     ready: !!catalog.value,
     busy: busy.value,
   }));
+  const preview = usePluginSourcePreview(commands.scope, marketplace);
 
   function accept(next: PluginCatalog) {
     if (disposed) return;
@@ -104,6 +110,7 @@ export function usePluginSettings() {
   }
 
   function load() {
+    void marketplace.search("").catch(() => {});
     return perform(fetchPlugins);
   }
 
@@ -179,6 +186,17 @@ export function usePluginSettings() {
       "Плагин установлен",
     );
     if (!disposed) installPath.value = "";
+    return next;
+  }
+
+  async function installFromSource(source: string, build = false) {
+    if (!source.trim()) throw new Error("Укажите npm-пакет или Git-репозиторий");
+    const next = await perform(
+      () => pluginAction("install-source", { source: source.trim(), build }),
+      build ? "Плагин собран, доверен и включён" : "Плагин установлен из источника",
+    );
+    if (!disposed) installSource.value = "";
+    if (!disposed) preview.current.value = undefined;
     return next;
   }
 
@@ -313,6 +331,13 @@ export function usePluginSettings() {
     enabled: () => !busy.value,
     run: (value) => install(optionalStringArg(commandArgs(value), "path") ?? installPath.value),
   });
+  registerPluginSourceCommands({
+    scope: commands.scope,
+    marketplace,
+    installSource,
+    busy,
+    install: installFromSource,
+  });
   commands.scope.registerCommand({
     id: "ide.plugins.rebuild",
     title: "Собрать и подключить плагин из папки",
@@ -341,12 +366,11 @@ export function usePluginSettings() {
   });
 
   onMounted(() => {
-    void load().catch(() => {
-      // The local error state leaves refresh available for retry.
-    });
+    void load().catch(() => {});
   });
   onBeforeUnmount(() => {
     disposed = true;
+    marketplace.dispose();
   });
   return {
     catalog,
@@ -360,6 +384,13 @@ export function usePluginSettings() {
     mode,
     pageTab,
     installPath,
+    installSource,
+    sourcePreview: preview.current,
+    sourcePreviewBusy: preview.loading,
+    marketplaceQuery: marketplace.query,
+    marketplaceResults: marketplace.results,
+    marketplaceBusy: marketplace.busy,
+    marketplaceError: marketplace.error,
     busy,
     error,
     status,

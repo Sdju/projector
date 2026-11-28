@@ -209,6 +209,7 @@ const plugin={
 window.fetch=async(input,options={})=>{
   const url=String(input);
   if(/\\/api\\/plugins\\/.+\\/readme/.test(url)) return new Response('',{status:404});
+  if(url.includes('/api/plugins/search')) return Response.json({plugins:[]});
   if(url.includes('/api/plugins')) return Response.json({directory:'/tmp/plugins',plugins:[plugin],availableThemes:[]});
   if(url.includes('/api/agent/backends')) return Response.json({backends:[]});
   return originalFetch(input,options);

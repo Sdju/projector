@@ -44,6 +44,20 @@ defineProps<{
         <p v-if="selected.source" class="source" :title="selected.source">
           Исходники: <code>{{ selected.source }}</code>
         </p>
+        <p
+          v-else-if="selected.origin?.kind === 'npm'"
+          class="source"
+          :title="selected.origin.integrity"
+        >
+          npm: <code>{{ selected.origin.spec }}</code>
+        </p>
+        <p v-else-if="selected.origin?.kind === 'git'" class="source" :title="selected.origin.url">
+          Git:
+          <code
+            >{{ selected.origin.url }}#{{ selected.origin.commit
+            }}<template v-if="selected.origin.path">:{{ selected.origin.path }}</template></code
+          >
+        </p>
         <UiInline wrap :gap="1">
           <UiBadge v-if="selected.version" mono>v{{ selected.version }}</UiBadge>
           <UiBadge v-if="selected.code" tone="warning">код</UiBadge>

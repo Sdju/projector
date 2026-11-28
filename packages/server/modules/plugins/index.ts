@@ -2,15 +2,18 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, realpath, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { validatePluginManifest } from "@ai-projector/core/modules/plugins/index.ts";
-import { buildPluginSource } from "./build.ts";
+import { buildPluginSource, installPluginBuildDependencies } from "./build.ts";
 import { ensurePluginDependencies } from "./deps.ts";
 import { packagesDirectory } from "./directory.ts";
 import { discoverPlugins } from "./discover.ts";
 import { copyPackage, destinationFor } from "./install.ts";
 import { loadPluginPackage, readJson } from "./load.ts";
+import { readPluginReadme } from "./readme.ts";
 import { deleteState, readState, statePath, updateState, type StoredPluginState } from "./state.ts";
 import { withFileLock } from "../atomic-files/index.ts";
 import { removePluginStorage } from "./storage.ts";
+import { downloadPluginSource, type PluginInstallOrigin } from "./source.ts";
+import { previewGitHubPlugin } from "./github-catalog.ts";
 import { hashPackage } from "./trust.ts";
 import type { PluginCatalog } from "./types.ts";
 import { installedProjectorVersion } from "./version.ts";
@@ -21,6 +24,7 @@ export { copyPackage } from "./install.ts";
 export { loadPluginPackage, readJson, type LoadedPluginPackage } from "./load.ts";
 export { hashPackage, isTrusted } from "./trust.ts";
 export { installedProjectorVersion } from "./version.ts";
+export { searchPlugins, type PluginSearchResult } from "./search.ts";
 export { openPluginAsset, type PluginAsset } from "./assets.ts";
 export { openPluginReadmeFile, pluginHasReadme, readPluginReadme } from "./readme.ts";
 export { packagesDirectory, pluginsDataDirectory, pluginsDirectory } from "./directory.ts";
@@ -121,6 +125,8 @@ export interface InstallPluginOptions {
   replace?: boolean;
   /** Trust the installed content and enable it without a separate confirmation. */
   trust?: boolean;
+  /** Remote identity retained for diagnostics and subsequent installs. */
+  origin?: PluginInstallOrigin;
 }
 
 export function installPlugin(
@@ -128,6 +134,98 @@ export function installPlugin(
   options: InstallPluginOptions = {},
 ): Promise<PluginCatalog> {
   return changePlugins(() => installManagedPlugin(sourcePath, options));
+}
+
+const previewCacheTtlMs = 5 * 60_000;
+const previewCacheMaxEntries = 32;
+type SourcePreviewResult = {
+  manifest: ReturnType<typeof validatePluginManifest>;
+  readme: string | null;
+  origin: PluginInstallOrigin;
+  themes: Awaited<ReturnType<typeof loadPluginPackage>>["themes"];
+};
+const previewCache = new Map<string, { expiresAt: number; value: SourcePreviewResult }>();
+
+function previewCacheKey(specifier: unknown): string | undefined {
+  if (typeof specifier !== "string" || !specifier.trim()) return undefined;
+  const registry = process.env.NPM_CONFIG_REGISTRY ?? process.env.npm_config_registry ?? "";
+  const github = process.env.PROJECTOR_GITHUB_API ?? "";
+  return `${registry}\0${github}\0${specifier.trim()}`;
+}
+
+function storePreviewCache(
+  key: string | undefined,
+  value: SourcePreviewResult,
+): SourcePreviewResult {
+  if (!key) return value;
+  if (previewCache.size >= previewCacheMaxEntries) {
+    const oldest = previewCache.keys().next().value;
+    if (oldest !== undefined) previewCache.delete(oldest);
+  }
+  previewCache.set(key, { expiresAt: Date.now() + previewCacheTtlMs, value });
+  return value;
+}
+
+export async function previewPluginFromSource(specifier: unknown): Promise<SourcePreviewResult> {
+  const key = previewCacheKey(specifier);
+  if (key) {
+    const hit = previewCache.get(key);
+    if (hit && hit.expiresAt > Date.now()) return hit.value;
+    if (hit) previewCache.delete(key);
+  }
+  if (typeof specifier === "string" && specifier.trim()) {
+    const fast = await previewGitHubPlugin(specifier.trim()).catch(() => undefined);
+    if (fast) return storePreviewCache(key, fast);
+  }
+  const downloaded = await downloadPluginSource(specifier);
+  try {
+    const manifest = validatePluginManifest(await readJson(join(downloaded.path, "package.json")), {
+      projectorVersion: installedProjectorVersion(),
+    });
+    const loaded = await loadPluginPackage(
+      { path: downloaded.path, source: "direct" },
+      installedProjectorVersion(),
+    );
+    const readme = await readPluginReadme({ path: downloaded.path });
+    return storePreviewCache(key, {
+      manifest,
+      readme,
+      origin: downloaded.origin,
+      themes: loaded.themes,
+    });
+  } finally {
+    await downloaded.cleanup();
+  }
+}
+
+export async function installPluginFromSource(
+  specifier: unknown,
+  options: { build?: boolean } = {},
+): Promise<PluginCatalog> {
+  const downloaded = await downloadPluginSource(specifier);
+  try {
+    if (options.build) {
+      const manifest = validatePluginManifest(
+        await readJson(join(downloaded.path, "package.json")),
+        {
+          projectorVersion: installedProjectorVersion(),
+        },
+      );
+      if (!manifest.projector.build) throw new Error("В манифесте нет projector.build");
+      await installPluginBuildDependencies(downloaded.path);
+      await buildPluginSource(downloaded.path);
+      await rm(join(downloaded.path, "node_modules"), { recursive: true, force: true });
+    }
+    return await changePlugins(() =>
+      installManagedPlugin(downloaded.path, {
+        origin: downloaded.origin,
+        replace: options.build,
+        trust: options.build,
+      }),
+    );
+  } finally {
+    await downloaded.cleanup();
+  }
 }
 
 async function installManagedPlugin(
@@ -185,7 +283,8 @@ async function installManagedPlugin(
   const state: StoredPluginState = {
     enabled: !requiresTrust,
     version: manifest.version,
-    source,
+    source: options.origin ? undefined : source,
+    origin: options.origin,
   };
   if (options.trust && requiresTrust) {
     if (manifest.projector.server) await ensurePluginDependencies(destination, manifest);

@@ -5,13 +5,16 @@ import {
   deletePluginStorageValue,
   discoverPlugins,
   installPlugin,
+  installPluginFromSource,
   openPluginAsset,
   openPluginReadmeFile,
   pluginPackageExists,
+  previewPluginFromSource,
   readPluginReadme,
   readPluginStorage,
   rebuildPlugin,
   removePlugin,
+  searchPlugins,
   setPluginEnabled,
   trustPlugin,
   writePluginStorageValue,
@@ -256,6 +259,26 @@ export const routes: RouteDefinition[] = [
   },
   {
     method: "GET",
+    path: "/api/plugins/preview",
+    handler: async ({ req, res, url }) => {
+      if (!accessAllowed(req, false))
+        throw new HttpError(403, "Плагины доступны только со страницы Projector");
+      res.setHeader("Cache-Control", "no-store");
+      json(res, 200, await previewPluginFromSource(url.searchParams.get("source")));
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/plugins/search",
+    handler: async ({ req, res, url }) => {
+      if (!accessAllowed(req, false))
+        throw new HttpError(403, "Плагины доступны только со страницы Projector");
+      res.setHeader("Cache-Control", "no-store");
+      json(res, 200, { plugins: await searchPlugins(url.searchParams.get("q")) });
+    },
+  },
+  {
+    method: "GET",
     path: "/api/plugins",
     handler: async ({ req, res, url }) => {
       if (!accessAllowed(req, false))
@@ -306,6 +329,8 @@ export const routes: RouteDefinition[] = [
       else if (action === "disable")
         json(res, 200, await setPluginEnabled(asString(body.id), false));
       else if (action === "install") json(res, 200, await installPlugin(body.path));
+      else if (action === "install-source")
+        json(res, 200, await installPluginFromSource(body.source, { build: body.build === true }));
       else if (action === "rebuild")
         json(res, 200, await rebuildPlugin({ id: asString(body.id), path: asString(body.path) }));
       else if (action === "trust") json(res, 200, await trustPlugin(asString(body.id)));

@@ -1,10 +1,4 @@
-import {
-  definePlugin,
-  LanguageRule,
-  Plugin,
-  PluginApi,
-  PluginViewContext,
-} from "@ai-projector/plugin-api";
+import type { LanguageRule, Plugin, PluginApi, PluginViewContext } from "@ai-projector/plugin-api";
 
 const rules: LanguageRule[] = [
   { pattern: "\\s+", token: undefined },
@@ -63,7 +57,7 @@ function mountTab(container: HTMLElement, context: PluginViewContext): () => voi
   };
 }
 
-const plugin = definePlugin({
+const plugin: Plugin = {
   apiVersion: 1,
   activate(api: PluginApi) {
     api.languages.register({ id: "fict", rules });
@@ -79,6 +73,6 @@ const plugin = definePlugin({
       // Placeholder for timers, observers or network subscriptions of a real plugin.
     });
   },
-});
+};
 
 export default plugin;

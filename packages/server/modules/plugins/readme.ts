@@ -41,7 +41,9 @@ export async function pluginHasReadme(packagePath: string): Promise<boolean> {
 }
 
 /** Markdown of the package README, or `null` when the file is missing or not a regular file. */
-export async function readPluginReadme(plugin: PluginInfo | undefined): Promise<string | null> {
+export async function readPluginReadme(
+  plugin: Pick<PluginInfo, "path"> | undefined,
+): Promise<string | null> {
   if (!plugin?.path) return null;
   const file = await findReadme(plugin.path);
   if (!file) return null;

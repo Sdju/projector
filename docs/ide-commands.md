@@ -108,6 +108,10 @@ The settings endpoint is `GET /api/ide/keybindings` and same-origin `PUT /api/id
 - `ide.plugin.remove` `{ id }` — удаляет управляемую установку и её состояние.
 - `ide.plugin.theme.apply` `{ id }` либо `{ pluginId, themeId }` — применяет и сохраняет тему включённого пакета; при ошибке сохранения возвращает прежнее оформление.
 - `ide.plugins.install` `{ path? }` — устанавливает проверенный пакет из локальной папки; без `path` использует поле экрана. Темы включаются сразу, агент ждёт доверия.
+- `ide.plugins.preview` `{ source }` — открывает README и заявленные возможности результата каталога до установки; `ide.plugins.preview.close` возвращает к поиску.
+- `ide.plugins.search` `{ query? }` — ищет в npm пользовательские пакеты по keyword `projector-plugin` и официальные в `@ai-projector`; без `query` использует поле каталога.
+- `ide.plugins.install.source` `{ source? }` — загружает готовый пакет из npm или Git по `pkg@version`, `github:owner/repo#ref:optional/path` либо HTTPS/SSH URL; без `source` использует отдельное поле экрана. Скрипты установки и сборки не выполняются.
+- `ide.plugins.install.source.build` `{ source? }` — ставит production/dev-зависимости без lifecycle-скриптов, выполняет `projector.build` и включает результат с доверием. Явно запускает код автора.
 - `ide.plugins.rebuild` `{ path? }` — запускает `projector.build` в папке, устанавливает результат с заменой версии, подтверждает доверие и включает плагин. Выполняет код сборки из папки.
 - `ide.plugin.rebuild` `{ id }` — то же для папки, сохранённой при установке; без `id` берёт открытую карточку.
 

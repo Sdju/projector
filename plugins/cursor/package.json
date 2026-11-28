@@ -4,6 +4,9 @@
   "private": true,
   "description": "Cursor через ACP для Projector",
   "type": "module",
+  "devDependencies": {
+    "vite-plus": "1.7.0"
+  },
   "engines": {
     "projector": ">=0.11.0"
   },

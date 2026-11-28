@@ -4,11 +4,15 @@
   "private": true,
   "description": "Example projector plugin: a language, a panel and a tab",
   "type": "module",
+  "devDependencies": {
+    "vite-plus": "1.7.0"
+  },
   "engines": {
     "projector": ">=0.12.0"
   },
   "projector": {
     "apiVersion": 1,
+    "build": "vp build",
     "browser": "dist/browser.js",
     "contributes": {
       "languages": [

@@ -1,9 +1,4 @@
-import {
-  definePlugin,
-  type AgentPlanItem,
-  type AgentUsageTone,
-  type PluginApi,
-} from "@ai-projector/plugin-api";
+import type { AgentPlanItem, AgentUsageTone, Plugin, PluginApi } from "@ai-projector/plugin-api";
 import { claudeToolMeta } from "./tools.ts";
 
 const PLAN_STATUS: Record<string, AgentPlanItem["status"]> = {
@@ -296,7 +291,7 @@ function mountUsage(
   };
 }
 
-const plugin = definePlugin({
+const plugin: Plugin = {
   apiVersion: 1,
   activate(api: PluginApi) {
     api.commands.register({
@@ -312,6 +307,6 @@ const plugin = definePlugin({
       mountUsage,
     });
   },
-});
+};
 
 export default plugin;

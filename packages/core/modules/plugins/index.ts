@@ -17,6 +17,7 @@ import {
 } from "./browser.ts";
 import type { PluginThemeContribution } from "./theme.ts";
 import { validateThemeSettings } from "./theme-settings.ts";
+import { validateDependencyMap, validatePluginKeywords } from "./metadata.ts";
 
 export type {
   PluginAgentContribution,
@@ -100,9 +101,11 @@ export interface PluginManifest {
   name: string;
   version: string;
   description?: string;
+  keywords?: string[];
   engines?: { projector?: string };
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
   projector: {
     apiVersion: typeof pluginApiVersion;
     /** A local build command for the settings rebuild action, run in the package folder. */
@@ -215,30 +218,8 @@ function satisfiesProjectorRange(version: string, range: string): boolean {
   });
 }
 
-function validateDependencyMap(value: unknown, label: string): void {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error(`${label} должен быть объектом`);
-  const forbidden = ["__proto__", "constructor", "prototype"].find((key) =>
-    Object.hasOwn(value, key),
-  );
-  if (forbidden) throw new Error(`${label}: недопустимое поле ${forbidden}`);
-  const entries = Object.entries(value);
-  if (entries.length > 200) throw new Error(`${label}: не более 200 записей`);
-  for (const [key, spec] of entries) {
-    if (!isPluginPackageName(key)) throw new Error(label + ": некорректное имя пакета " + key);
-    if (
-      typeof spec !== "string" ||
-      !spec ||
-      spec.length > 200 ||
-      spec.includes("\n") ||
-      spec.includes("\0")
-    )
-      throw new Error(
-        `${label}: версия ${key} должна быть непустой строкой до 200 символов без переводов строк и NUL`,
-      );
-    if (/^(workspace|catalog|file|link|portal):/.test(spec))
-      throw new Error(`${label}: недопустимый протокол у ${key}`);
-  }
+function validateDependencies(value: unknown, label: string): void {
+  if (value !== undefined) validateDependencyMap(value, label, isPluginPackageName);
 }
 
 export function validatePluginManifest(
@@ -252,11 +233,13 @@ export function validatePluginManifest(
       "name",
       "version",
       "description",
+      "keywords",
       "private",
       "type",
       "engines",
       "dependencies",
       "optionalDependencies",
+      "devDependencies",
       "projector",
     ],
     "Манифест плагина",
@@ -265,6 +248,7 @@ export function validatePluginManifest(
   assertText(value.version, "Версия плагина", 100);
   if (!semverPattern.test(value.version)) throw new Error("Версия плагина должна быть semver");
   if (value.description !== undefined) assertText(value.description, "Описание плагина", 1000);
+  validatePluginKeywords(value.keywords);
   if (value.private !== undefined && typeof value.private !== "boolean")
     throw new Error("private должен быть boolean");
   if (value.type !== undefined && value.type !== "module")
@@ -281,9 +265,9 @@ export function validatePluginManifest(
     )
       throw new Error("Плагин несовместим с этой версией Projector");
   }
-  if (value.dependencies !== undefined) validateDependencyMap(value.dependencies, "dependencies");
-  if (value.optionalDependencies !== undefined)
-    validateDependencyMap(value.optionalDependencies, "optionalDependencies");
+  validateDependencies(value.dependencies, "dependencies");
+  validateDependencies(value.optionalDependencies, "optionalDependencies");
+  validateDependencies(value.devDependencies, "devDependencies");
   assertRecord(value.projector, "projector");
   assertAllowedKeys(
     value.projector,
