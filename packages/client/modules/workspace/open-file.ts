@@ -34,8 +34,9 @@ export interface OpenFile extends FileContent {
   key: string;
   draft?: string;
   markdownMode?: "document" | "source";
+  csvMode?: "table" | "source";
   scroll?: Partial<
-    Record<"file" | "document" | "source", { index: number; top: number; left: number }[]>
+    Record<"file" | "document" | "table" | "source", { index: number; top: number; left: number }[]>
   >;
   /** Счётчик ручных перезагрузок страницы в iframe. */
   htmlReload?: number;
@@ -97,6 +98,24 @@ export const isMarkdown = (file: OpenFile) =>
   !file.image &&
   file.original === undefined &&
   /\.(?:md|markdown)$/i.test(file.path);
+export const isCsv = (file: OpenFile) =>
+  (!file.scope || file.scope.kind !== "compare") &&
+  !file.virtual &&
+  !file.binary &&
+  !file.image &&
+  file.original === undefined &&
+  /\.csv$/i.test(file.path);
+export function revealFileSource(file: OpenFile) {
+  if (isMarkdown(file)) file.markdownMode = "source";
+  if (isCsv(file)) file.csvMode = "source";
+}
+
+export function toggleFileSource(file: OpenFile | undefined) {
+  if (!file) return;
+  if (isMarkdown(file)) file.markdownMode = file.markdownMode === "source" ? "document" : "source";
+  if (isCsv(file)) file.csvMode = file.csvMode === "source" ? "table" : "source";
+}
+
 export const isHtml = (file: OpenFile) =>
   isLiveFile(file) &&
   !file.virtual &&

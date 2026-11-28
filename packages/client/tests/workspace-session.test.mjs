@@ -98,6 +98,7 @@ test("workspace snapshots validate tab kinds and reject invalid panel sizes", ()
   const value = {
     tabs: [
       { key: "README.md:file", path: "README.md", markdownMode: "source" },
+      { key: "data.csv:file", path: "data.csv", csvMode: "source" },
       { key: "x:working", path: "x", staged: false },
       {
         key: `x:rev:${"a".repeat(40)}`,

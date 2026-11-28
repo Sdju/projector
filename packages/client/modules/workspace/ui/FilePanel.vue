@@ -5,11 +5,12 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { workspaceSiteUrl } from "../../workspace-api/index.ts";
 import { shortRevision } from "@ai-projector/core/modules/workspace/index.ts";
 import { useTabHost, useWorkspaceTabs } from "../lib/tab-views.ts";
-import { isEditable, isHtml, isLiveFile, isMarkdown, type OpenFile } from "../open-file.ts";
+import { isCsv, isEditable, isHtml, isLiveFile, isMarkdown, type OpenFile } from "../open-file.ts";
 import TabReadoutScope from "../../../common/ui/TabReadoutScope.vue";
 import {
   ArchiveViewer,
   CodeViewer,
+  CsvViewer,
   EditorStatusLine,
   HtmlViewer,
   ImageViewport,
@@ -72,7 +73,11 @@ const hasStatusLine = computed(
     !props.file.archive,
 );
 const body = ref<HTMLElement>();
-const scrollKey = () => (isMarkdown(props.file) ? (props.file.markdownMode ?? "document") : "file");
+const scrollKey = () => {
+  if (isMarkdown(props.file)) return props.file.markdownMode ?? "document";
+  if (isCsv(props.file)) return props.file.csvMode ?? "table";
+  return "file";
+};
 function captureScroll() {
   if (!body.value) return;
   const elements = [body.value, ...body.value.querySelectorAll<HTMLElement>("*")];
@@ -108,7 +113,7 @@ onMounted(restoreScroll);
       <div :ref="setTopbarActions" class="topbar-actions" />
     </div>
     <p v-if="snapshotLimit" class="file-note">{{ snapshotLimit }}</p>
-    <p v-if="file.saveError && !isMarkdown(file)" class="file-error" role="alert">
+    <p v-if="file.saveError && !isMarkdown(file) && !isCsv(file)" class="file-error" role="alert">
       {{ file.saveError }}
     </p>
     <UiToolbar v-if="file.conflict" class="file-conflict" role="alert" wrap text="xs">
@@ -181,6 +186,22 @@ onMounted(restoreScroll);
         :content="file.draft ?? file.content"
         :path="file.path"
         :on-open-file="(path) => emit('open', path)"
+      />
+      <CsvViewer
+        v-else-if="isCsv(file)"
+        :project-id="projectId"
+        :editable="isEditable(file)"
+        :path="file.path"
+        :content="file.draft ?? file.content"
+        :mode="file.csvMode ?? 'table'"
+        :error="file.saveError"
+        :line="file.line"
+        :end-line="file.endLine"
+        :column="file.column"
+        @change="emit('change', $event)"
+        @command="(id, args) => host.run(id, args ?? { id: file.key })"
+        @save="emit('save')"
+        @ready="restoreScroll"
       />
       <MarkdownViewer
         :key="file.readonly ? revision : undefined"

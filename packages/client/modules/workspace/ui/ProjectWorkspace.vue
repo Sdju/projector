@@ -297,7 +297,7 @@ const files = useOpenFiles({
   pending,
   tabTypes,
 });
-const { loading, openFile, openTab, saveFile, toggleMarkdownSource } = files;
+const { loading, openFile, openTab, saveFile, toggleFileSource } = files;
 provideTabHost({
   projectId: props.projectId,
   openFile: (path, line) => void openFile(path, line),
@@ -342,7 +342,7 @@ const { tabActions, editorKeydown, editorFocus } = registerEditorCommands({
   openTab,
   selectTab: (key) => revealPanel(key),
   onOpenTab: () => (mobileSidebarOpen.value = false),
-  toggleMarkdownSource,
+  toggleFileSource,
   revealInTree: async (path, scope) => {
     const id = scope && !isLiveScope(scope) ? `tree:${fileScopeKey(scope)}` : "files";
     if (!sections.value.has(id)) return;

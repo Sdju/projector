@@ -7,7 +7,7 @@ import type { TabRegistry, WorkspaceCapability } from "../../workspace-api/index
 import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";
 import { openWorkspaceInEditor, workspaceSiteUrl } from "../../workspace-api/index.ts";
 import { normalizeBrowserInput } from "@ai-projector/core/modules/browser/index.ts";
-import { isEditable, isHtml, isMarkdown, type OpenFile } from "../open-file.ts";
+import { isCsv, isEditable, isHtml, isMarkdown, type OpenFile } from "../open-file.ts";
 import { registerSelectionCommands } from "./selection-commands.ts";
 import { createEditorSelection, provideEditorSelection } from "./editor-selection.ts";
 import { registerTrajectoryCommands } from "../../agent-trajectory/index.ts";
@@ -45,7 +45,7 @@ export interface EditorCommandContext {
   openTab: (id: string, params?: Record<string, unknown>, options?: { preview?: boolean }) => void;
   selectTab: (key: string) => void;
   onOpenTab?: () => void;
-  toggleMarkdownSource: () => void;
+  toggleFileSource: (file?: OpenFile) => void;
   /** Показывает файл в дереве: открывает сайдбар и раздел этого снимка. */
   revealInTree: (path: string, scope?: FileScope) => void | Promise<void>;
   tabTypes: TabRegistry;
@@ -54,7 +54,6 @@ export interface EditorCommandContext {
 /** Команды редактора: сохранение, показ в дереве, копирование пути, служебные вкладки и клавиши. */
 export function registerEditorCommands(ctx: EditorCommandContext) {
   const { editorCommands, register, tabs, active, activeKey, fileOf, saveFile, openTab } = ctx;
-  const { openFile, toggleMarkdownSource } = ctx;
   const selection = provideEditorSelection(
     createEditorSelection(() => editorCommands.run("ide.editor.selection.toChat")),
   );
@@ -214,15 +213,21 @@ export function registerEditorCommands(ctx: EditorCommandContext) {
     },
     (args) => !!commandFile(args),
   );
-  register(
-    "ide.editor.markdown.toggleSource",
-    "Переключить исходник Markdown",
-    () => toggleMarkdownSource(),
-    () => {
-      const file = active();
-      return !!file && isMarkdown(file);
-    },
-  );
+  for (const [kind, label, match, view] of [
+    ["markdown", "Markdown", isMarkdown, "документа"],
+    ["csv", "CSV", isCsv, "таблицы"],
+  ] as const)
+    register(
+      `ide.editor.${kind}.toggleSource`,
+      `Переключить исходник ${label}`,
+      (args) => ctx.toggleFileSource(commandFile(args)),
+      (args) => !!commandFile(args) && match(commandFile(args)!),
+      undefined,
+      {
+        description: `Переключает ${label}-файл между режимом ${view} и исходником.`,
+        arguments: { id: "Ключ вкладки; по умолчанию активная вкладка" },
+      },
+    );
   const htmlFile = (args?: unknown) => {
     const file = commandFile(args);
     return file && isHtml(file) && workspaceSiteUrl(ctx.projectId, file.path) ? file : undefined;
@@ -314,7 +319,7 @@ export function registerEditorCommands(ctx: EditorCommandContext) {
   register(
     "ide.editor.file.open",
     "Открыть файл",
-    (args) => openFile(commandFile(args)!.path),
+    (args) => ctx.openFile(commandFile(args)!.path),
     (args) => !!commandFile(args) && commandFile(args)!.original !== undefined,
   );
   function tabActions(id: string): ContextMenuItem[] {

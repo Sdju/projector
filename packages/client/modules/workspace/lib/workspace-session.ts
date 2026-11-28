@@ -11,7 +11,7 @@ import {
   isLiveScope,
   type FileScope,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import { isLiveFile, type OpenFile, type OpenFileOptions } from "../open-file.ts";
+import { isCsv, isLiveFile, type OpenFile, type OpenFileOptions } from "../open-file.ts";
 import { useSessionSnapshot } from "../../../common/utilities/session-snapshot.ts";
 import { workspaceSessionSchema, type WorkspaceSession } from "../session.ts";
 import type { MobileSurface } from "./mobile-surfaces.ts";
@@ -105,6 +105,7 @@ export function useWorkspaceSession(ctx: WorkspaceSessionContext) {
             external: tab.external,
             staged: tab.staged,
             markdownMode: tab.markdownMode,
+            csvMode: isCsv(tab) ? tab.csvMode : undefined,
           })),
         activeKey: ctx.activeKey.value,
         section: ctx.section.value,
@@ -156,7 +157,10 @@ export function useWorkspaceSession(ctx: WorkspaceSessionContext) {
         )
           return;
         const file = ctx.tabs.value.find((file) => file.key === tab.key);
-        if (file) file.markdownMode = tab.markdownMode;
+        if (file) {
+          file.markdownMode = tab.markdownMode;
+          file.csvMode = tab.csvMode;
+        }
       }
       // Sessions saved before layouts existed only know the active tab.
       if (

@@ -16,8 +16,10 @@ import { projectRelativePath, previewBrowserFile } from "../file-drop.ts";
 import { isLiveScope } from "@ai-projector/core/modules/workspace/index.ts";
 import {
   fileTabKey,
+  isCsv,
   isEditable,
-  isMarkdown,
+  revealFileSource,
+  toggleFileSource as toggleOpenFileSource,
   type OpenFile,
   type OpenFileOptions,
 } from "../open-file.ts";
@@ -86,7 +88,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
       existing.line = line;
       existing.endLine = endLine;
       existing.column = column;
-      if (line && isMarkdown(existing)) existing.markdownMode = "source";
+      if (line) revealFileSource(existing);
       return fileGeneration;
     }
     const generation = ++fileGeneration;
@@ -130,6 +132,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
         markdownMode: line ? "source" : (existing?.markdownMode ?? "document"),
         preview: asPreview,
       };
+      if (isCsv(file)) file.csvMode = line ? "source" : (existing?.csvMode ?? "table");
       const index = tabs.value.findIndex((tab) => tab.key === key);
       if (index === -1) tabs.value.push(file);
       else tabs.value[index] = file;
@@ -352,11 +355,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
     }
     return true;
   }
-  function toggleMarkdownSource() {
-    const file = ctx.active();
-    if (file && isMarkdown(file))
-      file.markdownMode = file.markdownMode === "source" ? "document" : "source";
-  }
+  const toggleFileSource = (file?: OpenFile) => toggleOpenFileSource(file ?? ctx.active());
   /** Сбрасывает всё при смене проекта. */
   function reset() {
     ++fileGeneration;
@@ -392,7 +391,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
     selectTab,
     saveFile,
     prepareEntryChange,
-    toggleMarkdownSource,
+    toggleFileSource,
     pinPreview,
     reloadFromDisk: sync.reloadFromDisk,
     keepMine: sync.keepMine,
