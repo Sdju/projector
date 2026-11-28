@@ -47,15 +47,17 @@ export function createJudgeContext(chat: { message?: string; history: ChatTurn[]
   const permissions: { tool: string; action?: string; decision: string }[] = [];
   const results: { tool: string; target?: string; status: string; exitCode?: number }[] = [];
   const targets = new Map<string, string>();
+  let intentRevision = 0;
 
   function user(text: string, question?: string): void {
     const message = clip(text, MESSAGE_LIMIT);
-    if (message)
-      append(
-        exchanges,
-        { ...(question ? { question: clip(question, QUESTION_LIMIT) } : {}), user: message },
-        RECENT_EXCHANGES,
-      );
+    if (!message) return;
+    append(
+      exchanges,
+      { ...(question ? { question: clip(question, QUESTION_LIMIT) } : {}), user: message },
+      RECENT_EXCHANGES,
+    );
+    intentRevision++;
   }
 
   const recent: number[] = [];
@@ -97,6 +99,7 @@ export function createJudgeContext(chat: { message?: string; history: ChatTurn[]
       }
     },
     permission(request: JudgeApprovalRequest, answer: JudgeAnswer): void {
+      if (answer === false) intentRevision++;
       const action = clip(actionText(request) || request.title || "", MESSAGE_LIMIT);
       append(
         permissions,
@@ -153,5 +156,6 @@ export function createJudgeContext(chat: { message?: string; history: ChatTurn[]
         return JSON.stringify({ exchanges, permissions, results });
       return undefined;
     },
+    intentRevision: () => intentRevision,
   };
 }

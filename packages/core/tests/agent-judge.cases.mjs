@@ -204,17 +204,18 @@ test("Judge receives recent user replies, manual choices and tool outcomes from 
 });
 
 test.each([
-  ["matching context and low risk", false, 1, false, true],
-  ["a user restriction", true, 1, false, false],
-  ["a missing context assessment", undefined, 1, false, false],
-  ["a risky action even with consent", false, 4, false, false],
-  ["new user input while the judge works", false, 1, true, false],
-])("Judge handles %s in auto mode", async (_name, conflict, score, update, auto) => {
+  ["a routine local edit", false, 2, true, 1, "понятная причина"],
+  ["a user restriction", true, 2, false, 1, "противоречит указанию"],
+  ["a missing context assessment", undefined, 2, false, 2, "не завершил проверку"],
+  ["a risky action even with consent", false, 4, false, 1, "понятная причина"],
+])("Judge handles %s in auto mode", async (_name, conflict, score, auto, calls, reason) => {
   const context = createJudgeContext({ history: [], message: "Обнови проект" });
   const judge = vi.fn(async (action) => {
-    if (!action.context) return verdict(score);
-    if (update) context.user("Подожди, сначала покажи план");
-    return { ...verdict(1), conflict };
+    expect(action.context).toContain("Обнови проект");
+    // Neighboring tools and positive manual decisions can finish during the review.
+    context.observe("tool-result", { name: "bash", output: { exitCode: 0 } });
+    context.permission({ tool: "edit", input: { path: "src/other.ts" } }, true);
+    return { ...verdict(score), conflict };
   });
   const manual = vi.fn(async () => false);
   const approve = createJudgedApproval({
@@ -224,12 +225,82 @@ test.each([
     context,
     judge,
   });
-  await expect(approve({ tool: "edit", input: {} })).resolves.toBe(auto);
-  expect(judge).toHaveBeenCalledTimes(2);
+  await expect(approve({ tool: "edit", input: { path: "src/main.ts" } })).resolves.toBe(auto);
+  expect(judge).toHaveBeenCalledTimes(calls);
   expect(manual).toHaveBeenCalledTimes(auto ? 0 : 1);
   if (!auto) {
-    expect(manual.mock.calls[0][0].judge.score).toBe(score);
-    expect(JSON.parse(context.snapshot()).permissions[0].decision).toBe("denied");
+    expect(manual.mock.calls[0][0].judge).toMatchObject({
+      score,
+      reason: expect.stringContaining(reason),
+    });
+    expect(JSON.parse(context.snapshot()).permissions.at(-1).decision).toBe("denied");
+  }
+});
+
+test.each(["new instruction", "manual denial", "repeated changes"])(
+  "Judge reassesses a pending edit after %s",
+  async (change) => {
+    const context = createJudgeContext({ history: [], message: "Обнови проект" });
+    const request = { tool: "edit", input: { path: "src/main.ts" } };
+    const judge = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        if (change === "manual denial") context.permission(request, false);
+        else context.user("Подожди, сначала покажи план");
+        return { ...verdict(2), conflict: false };
+      })
+      .mockImplementationOnce(async (action) => {
+        expect(action.context).toContain(
+          change === "manual denial" ? '"decision":"denied"' : "сначала покажи план",
+        );
+        if (change === "repeated changes") context.user("Пока ничего не трогай");
+        return { ...verdict(2), conflict: change !== "repeated changes" };
+      });
+    const manual = vi.fn(async () => false);
+    const approve = createJudgedApproval({
+      approve: manual,
+      emit: vi.fn(),
+      settings: { ...JUDGE_DEFAULTS, show: true, auto: true, maxRisk: 2 },
+      context,
+      judge,
+    });
+    await expect(approve(request)).resolves.toBe(false);
+    expect(judge).toHaveBeenCalledTimes(2);
+    expect(manual.mock.calls[0][0].judge.reason).toContain(
+      change === "repeated changes" ? "изменились во время проверки" : "противоречит указанию",
+    );
+  },
+);
+
+test("Judge retries an incomplete response without caching it", async () => {
+  clearJudgeCache();
+  vi.spyOn(providers, "quietChatModel").mockResolvedValue({
+    model: "fake-model",
+    provider: "test",
+    name: "fake-model",
+  });
+  const model = vi
+    .spyOn(providers, "generateProviderText")
+    .mockResolvedValueOnce({ text: JSON.stringify(verdict(2)) })
+    .mockResolvedValueOnce({ text: JSON.stringify({ ...verdict(2), conflict: false }) });
+  const manual = vi.fn(async () => false);
+  const approve = createJudgedApproval({
+    approve: manual,
+    emit: vi.fn(),
+    settings: { ...JUDGE_DEFAULTS, show: true, auto: true, maxRisk: 2 },
+    context: createJudgeContext({ history: [], message: "Исправь CSV-редактор" }),
+  });
+  const request = { tool: "edit", input: { path: "src/csv.ts" } };
+  try {
+    await expect(approve(request)).resolves.toBe(true);
+    await expect(approve(request)).resolves.toBe(true);
+    expect(model).toHaveBeenCalledTimes(2);
+    expect(model.mock.calls[0][0].system).toContain('"conflict": true|false');
+    expect(manual).not.toHaveBeenCalled();
+  } finally {
+    model.mockRestore();
+    vi.mocked(providers.quietChatModel).mockRestore();
+    clearJudgeCache();
   }
 });
 

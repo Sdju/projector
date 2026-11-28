@@ -28,6 +28,7 @@ export interface JudgedApprovalOptions {
   signal?: AbortSignal;
   context?: {
     snapshot(): string | undefined;
+    intentRevision(): number;
     permission(request: JudgeApprovalRequest, answer: JudgeAnswer): void;
   };
   /** Tests replace the model call; the real path uses `judgeAction`. */
@@ -54,7 +55,6 @@ export function createJudgedApproval(options: JudgedApprovalOptions) {
     };
     if (!options.settings.show && !options.settings.auto) return ask(request);
     const judge = options.judge ?? judgeAction;
-    const context = options.context?.snapshot();
     const action: JudgeAction = {
       tool: request.tool,
       title: request.title,
@@ -64,30 +64,48 @@ export function createJudgedApproval(options: JudgedApprovalOptions) {
       backend: options.backend,
       signal: options.signal,
     };
-    // Additional context may require a confirmation, but cannot relax the action-only review.
-    const [assessment, baseline] = await Promise.all([
-      judge(context ? { ...action, context } : action),
-      context && options.settings.auto ? judge(action) : undefined,
-    ]);
-    const { conflict: _conflict, ...verdict } =
-      baseline && baseline.score > assessment.score ? baseline : assessment;
+    const review = async () => {
+      const revision = options.context?.intentRevision();
+      const context = options.context?.snapshot();
+      const assessment = await judge(context ? { ...action, context } : action);
+      return { revision, context, assessment };
+    };
+    let { revision, context, assessment } = await review();
+    const intentChanged = () => revision !== options.context?.intentRevision();
+    if (
+      options.settings.auto &&
+      !options.signal?.aborted &&
+      (intentChanged() ||
+        (context && assessment.conflict === undefined && judgeAllows(options.settings, assessment)))
+    ) {
+      ({ revision, context, assessment } = await review());
+    }
+    if (options.signal?.aborted) return false;
+
+    const { conflict, ...verdict } = assessment;
+    const allows = judgeAllows(options.settings, verdict);
+    let contextReason: string | undefined;
+    if (context && conflict)
+      contextReason = "Действие противоречит указанию или отказу пользователя.";
+    if (allows) {
+      if (intentChanged()) contextReason = "Указания пользователя изменились во время проверки.";
+      else if (context && conflict === undefined)
+        contextReason = "Судья не завершил проверку указаний пользователя.";
+    }
     const note = {
       tool: request.tool,
       title: request.title,
-      verdict,
+      verdict: contextReason
+        ? { ...verdict, reason: `${contextReason} ${verdict.reason}` }
+        : verdict,
     };
-    if (
-      (!context || assessment.conflict === false) &&
-      context === options.context?.snapshot() &&
-      judgeAllows(options.settings, assessment) &&
-      (!baseline || judgeAllows(options.settings, baseline))
-    ) {
+    if (allows && !contextReason) {
       options.emit("judge", { ...note, decision: "auto", at: Date.now() });
       return true;
     }
     const answer = await ask({
       ...request,
-      ...(options.settings.show ? { judge: verdict } : {}),
+      ...(options.settings.show ? { judge: note.verdict } : {}),
     });
     options.emit("judge", { ...note, decision: manualDecision(answer), at: Date.now() });
     return answer;
