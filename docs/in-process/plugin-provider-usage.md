@@ -63,8 +63,9 @@ API (`languages/panels/tabs/commands/agents`), провайдеров в нём 
 4. **История.** `/api/providers/usage` не пишется в `agent/analytics.sqlite`; `recordProviderUsage` и таблицы
    нет (grep по `usage-analytics` пуст). Панель истории квот сегодня не на что опереть, а пакетного
    `/api/providers/usages` нет — выйдет N запросов.
-5. **Маршруты.** Плагин не может зарегистрировать HTTP-маршрут; браузерная панель читает только
-   `/api/providers` и `/api/providers/usage?id=`, а прямой запрос к Z.AI из браузера потребовал бы ключ на странице.
+5. **Маршруты.** HTTP-маршруты плагина (`contributes.http`) уже работают, но стандартная браузерная
+   панель провайдеров читает только `/api/providers` и `/api/providers/usage?id=`; отдельный маршрут
+   плагина не интегрируется в общую карточку провайдера.
 6. **Zen и Z.AI.** Не нашёл: встроенные виды — `custom/local/deepseek/openrouter/qwencloud`
    (`providers/kinds.ts:3-9`), упоминаний `z.ai`, `zai`, `zen` как вида провайдера нет; `dsh-usage-limits`
    в репозитории не найден. Для Z.AI нет ни эндпоинта, ни ключа, ни маппинга — только внешние источники.
