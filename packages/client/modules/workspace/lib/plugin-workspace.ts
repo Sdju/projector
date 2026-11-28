@@ -1,5 +1,12 @@
 import { computed, onBeforeUnmount, watchEffect } from "vue";
-import { defineTab, type SidebarType, type TabRegistry } from "../../workspace-api/index.ts";
+import {
+  agentChatTab,
+  defineTab,
+  type SidebarType,
+  type TabRegistry,
+} from "../../workspace-api/index.ts";
+import { clientAgents } from "../../agents-integration/catalog/index.ts";
+import { commandArgs } from "../../../common/utilities/commands.ts";
 import type { SidebarHost, SidebarViews } from "./sidebar-views.ts";
 import { registerProjectPluginCommands } from "../../project-plugins/index.ts";
 import {
@@ -70,13 +77,14 @@ export function usePluginWorkspaceViews(baseSidebarViews: SidebarViews | undefin
 }
 
 export interface PluginWorkspaceCommands {
+  agentEnabled: boolean;
   tabTypes: TabRegistry;
   registerEditor: (
     id: string,
     title: string,
     run: (args?: unknown) => unknown,
     enabled: (args?: unknown) => boolean,
-    requires?: undefined,
+    requires?: "agent",
     meta?: { description?: string; arguments?: Record<string, string> },
   ) => unknown;
   openTab(id: string, params?: Record<string, unknown>): void;
@@ -88,6 +96,45 @@ export function registerPluginWorkspaceCommands(host: PluginWorkspaceCommands): 
   registerProjectPluginCommands(host.registerEditor);
   const tabDisposers = new Map<string, () => void>();
   const commandDisposers = new Map<string, () => void>();
+  const agentDisposers = new Map<string, () => void>();
+  if (host.agentEnabled)
+    watchEffect(
+      () => {
+        const agents = clientAgents().filter((agent) => !agent.builtin);
+        for (const [id, dispose] of agentDisposers) {
+          if (agents.some((agent) => agent.backend === id)) continue;
+          dispose();
+          agentDisposers.delete(id);
+        }
+        for (const agent of agents) {
+          const type = agentChatTab(agent);
+          if (host.tabTypes.has(type.id) || !type.command) continue;
+          const command = type.command;
+          const removeTab = host.tabTypes.register(type);
+          const removeCommand = host.registerEditor(
+            command.id,
+            command.title,
+            (args) => {
+              const given = commandArgs(args);
+              const params = type.create?.() ?? {};
+              for (const name of Object.keys(command.optional ?? {})) {
+                const value = given[name];
+                if (typeof value === "string" && value) params[name] = value;
+              }
+              host.openTab(type.id, params);
+            },
+            () => true,
+            "agent",
+            { description: command.description, arguments: command.optional },
+          ) as () => void;
+          agentDisposers.set(agent.backend, () => {
+            removeCommand();
+            removeTab();
+          });
+        }
+      },
+      { flush: "sync" },
+    );
   const tabType = (contribution: (typeof runtimeTabs.value)[number]) => {
     const id = pluginTabKind(contribution.packageName, contribution.declaration.id);
     const title = contribution.declaration.title;
@@ -231,6 +278,7 @@ export function registerPluginWorkspaceCommands(host: PluginWorkspaceCommands): 
     { flush: "sync" },
   );
   onBeforeUnmount(() => {
+    for (const dispose of agentDisposers.values()) dispose();
     for (const dispose of tabDisposers.values()) dispose();
     tabDisposers.clear();
     for (const dispose of commandDisposers.values()) dispose();

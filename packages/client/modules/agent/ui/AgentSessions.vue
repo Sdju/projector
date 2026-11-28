@@ -20,6 +20,7 @@ const props = defineProps<{
   deletable?: boolean;
   /** Chats of the project kept on disk, including closed tabs. */
   recent: { items: AgentRecentChat[]; loading: boolean; error: string };
+  agentUnavailable?: (backend: string) => boolean;
 }>();
 const emit = defineEmits<{
   open: [];
@@ -59,7 +60,8 @@ const history = computed<HistoryEntry[]>(() => {
   /** Auto-names of sessions that a chat already continues: leftover natives with that title go. */
   const boundNativeTitles = new Set<string>();
   for (const chat of props.recent.items) {
-    if (chat.session) {
+    const unavailable = props.agentUnavailable?.(chat.backend);
+    if (chat.session && !unavailable) {
       const known = bySession.get(chat.session);
       // The same conversation: keep one row, openable as its tab.
       if (known) {
@@ -83,6 +85,7 @@ const history = computed<HistoryEntry[]>(() => {
       updatedAt: chat.updatedAt,
       chat: chat.chat,
       native: false,
+      ...(unavailable ? { agent: "Агент недоступен" } : {}),
     });
   }
   const boundTitles = new Set(

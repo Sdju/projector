@@ -1,6 +1,7 @@
 import {
   createChatRole,
   deleteChatRole,
+  readAgentRole,
   resetServiceRole,
   roleSettings,
   saveChatRole,
@@ -19,15 +20,18 @@ const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
 };
 
 /** A chat role from the request body; the id is part of the address, never of the payload. */
-function chatRoleFrom(body: Record<string, unknown>): Record<string, unknown> {
+function chatRoleFrom(body: Record<string, unknown>, savedAgent?: string): Record<string, unknown> {
   const role = body.role;
   if (!role || typeof role !== "object" || Array.isArray(role))
     throw new HttpError(400, "Укажите role");
   const value = role as Record<string, unknown>;
   if (value.kind !== undefined && value.kind !== "chat")
     throw new HttpError(400, "Пользовательская роль может быть только chat");
-  if (typeof value.agent !== "string" || !isAgentBackend(value.agent))
-    throw new HttpError(400, "Неизвестный агент роли");
+  if (
+    typeof value.agent !== "string" ||
+    (value.agent !== savedAgent && !isAgentBackend(value.agent))
+  )
+    throw new HttpError(400, "Агент недоступен");
   return value;
 }
 
@@ -72,7 +76,15 @@ export const routes: RouteDefinition[] = [
               : {};
           json(res, 200, await saveServiceRole(id, selection, body.prompt));
         } else {
-          json(res, 200, await saveChatRole(id, chatRoleFrom(body)));
+          const saved = await readAgentRole(id);
+          json(
+            res,
+            200,
+            await saveChatRole(
+              id,
+              chatRoleFrom(body, saved?.kind === "chat" ? saved.agent : undefined),
+            ),
+          );
         }
       } catch (error) {
         if (error instanceof HttpError) throw error;

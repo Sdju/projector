@@ -353,6 +353,7 @@ const { tabActions, editorKeydown, editorFocus } = registerEditorCommands({
   tabTypes,
 });
 registerPluginWorkspaceCommands({
+  agentEnabled: capabilities.agent,
   tabTypes,
   registerEditor,
   openTab,

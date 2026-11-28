@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { closeSync, openSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import net from "node:net";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,8 @@ import {
   type AgentProcess,
   type AgentProcessSpec,
 } from "@ai-projector/core/modules/os/index.ts";
-import { rememberHost, runDirectory } from "./agent-runs.ts";
+import { readRun, rememberHost, runDirectory, stopRun } from "./agent-runs.ts";
+import { assertAgentStarting, starting } from "./launch-state.ts";
 
 const HOST_SCRIPT = fileURLToPath(new URL("../../../cli/app/agent-host.ts", import.meta.url));
 /** How long a freshly started host gets to open its socket. */
@@ -44,7 +45,26 @@ function parse(line: string): Entry | undefined {
  * outside this server, which only holds a socket to it. The returned process behaves like a
  * spawned one for `createAcpConnection`.
  */
-export async function startHosted(runId: string, spec: AgentProcessSpec): Promise<AgentProcess> {
+export async function startHosted(
+  runId: string,
+  spec: AgentProcessSpec,
+  signal?: AbortSignal,
+): Promise<AgentProcess> {
+  const record = await readRun(runId);
+  if (!record) throw new Error("Ход агента не найден");
+  const { backend } = record;
+  signal?.throwIfAborted();
+  assertAgentStarting(backend);
+  const pending = spawnHosted(runId, spec);
+  starting.set(pending, backend);
+  try {
+    return await pending;
+  } finally {
+    starting.delete(pending);
+  }
+}
+
+async function spawnHosted(runId: string, spec: AgentProcessSpec): Promise<AgentProcess> {
   const dir = runDirectory(runId);
   await writeFile(
     join(dir, "spec.json"),
@@ -66,7 +86,12 @@ export async function startHosted(runId: string, spec: AgentProcessSpec): Promis
     closeSync(log);
   }
   if (!pid) throw new Error("Не удалось запустить процесс агента");
-  await rememberHost(runId, pid);
+  try {
+    await rememberHost(runId, pid);
+  } catch (error) {
+    await os.tools.killAgentTree(pid);
+    throw error;
+  }
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (true) {
     try {
@@ -241,11 +266,12 @@ async function openHosted(
       if (closed) return;
       const done = new Promise<void>((resolve) => child.once("close", () => resolve()));
       if (replaced) return finish();
-      const pid = await hostedPid(dir);
-      if (pid) os.tools.killAgentTree(pid);
-      else return finish();
-      await Promise.race([done, sleep(STOP_TIMEOUT_MS)]);
-      finish();
+      try {
+        await stopRun(basename(dir));
+        await Promise.race([done, sleep(STOP_TIMEOUT_MS)]);
+      } finally {
+        finish();
+      }
     },
     /** Lets go of the run without stopping it: the next server rejoins it. */
     detach: () => finish(),
@@ -285,13 +311,4 @@ async function openHosted(
     });
   }
   return child;
-}
-
-async function hostedPid(dir: string): Promise<number | undefined> {
-  try {
-    const { pid, identity } = JSON.parse(await readFile(join(dir, "process.json"), "utf8"));
-    return (await os.processes.identity(pid)) === identity ? pid : undefined;
-  } catch {
-    return undefined;
-  }
 }

@@ -148,6 +148,7 @@ export async function removeRun(id: string, options: { force?: boolean } = {}): 
 /** The host's process identity, so a pid reused by another program later is never signalled. */
 export async function rememberHost(id: string, pid: number): Promise<void> {
   const identity = await os.processes.identity(pid);
+  if (!identity) throw new Error(`Не удалось определить процесс хода ${id}`);
   await writeFile(join(runDirectory(id), "process.json"), JSON.stringify({ pid, identity }));
 }
 
@@ -165,11 +166,61 @@ async function liveHost(id: string): Promise<number | undefined> {
 }
 
 /** Stops a run's agent and everything it started, whichever server started it. */
-export async function stopRun(id: string): Promise<void> {
+async function stopHostedTree(id: string): Promise<void> {
   const pid = await liveHost(id);
   if (!pid) return;
-  os.tools.killAgentTree(pid);
+  await os.tools.killAgentTree(pid);
   await waitRunExit(id);
+  if ((await liveHost(id)) !== undefined)
+    throw new Error(`Не удалось остановить процесс хода ${id}`);
+}
+
+export function stopRun(id: string): Promise<void> {
+  const pending = stoppingRuns.get(id);
+  if (pending) return pending;
+  const stop = stopHostedTree(id).finally(() => stoppingRuns.delete(id));
+  stoppingRuns.set(id, stop);
+  return stop;
+}
+
+export async function stopBackendRuns(backends: ReadonlySet<AgentBackendId>): Promise<void> {
+  const ids = await readdir(runsRoot()).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const results = await Promise.allSettled(
+    ids
+      .filter((id) => RUN_ID.test(id))
+      .map(async (id) => {
+        const record = await readRun(id);
+        if (!record || !backends.has(record.backend)) return;
+        if ((await liveHost(id)) === undefined && !active.has(id) && !stoppingRuns.has(id)) return;
+        if (active.has(id)) {
+          active.get(id)?.();
+          await stopRun(id);
+        } else if (record.chat?.startsWith(JOB_CHAT)) {
+          await stopRun(id);
+        } else {
+          await cancelRun(id);
+        }
+      }),
+  );
+  for (const result of results) if (result.status === "rejected") throw result.reason;
+}
+
+export async function liveHostedBackends(): Promise<AgentBackendId[]> {
+  const ids = await readdir(runsRoot()).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const backends = await Promise.all(
+    ids
+      .filter((id) => RUN_ID.test(id))
+      .map(async (id) => {
+        if ((await liveHost(id)) !== undefined) return (await readRun(id))?.backend;
+      }),
+  );
+  return [...new Set(backends.filter((id) => id !== undefined))];
 }
 
 export async function waitRunExit(id: string): Promise<void> {
@@ -266,8 +317,10 @@ export function schedulePrune(): void {
 
 const host = globalThis as typeof globalThis & {
   projectorAgentRuns?: Map<string, () => void>;
+  projectorStoppingAgentRuns?: Map<string, Promise<void>>;
 };
 const active = (host.projectorAgentRuns ??= new Map<string, () => void>());
+const stoppingRuns = (host.projectorStoppingAgentRuns ??= new Map());
 
 /** Registers how to cancel a run this server is driving; the returned function forgets it. */
 export function trackRun(id: string, cancel: () => void): () => void {

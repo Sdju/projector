@@ -3,6 +3,7 @@ import { jobIds, loadJob, publicJob, saveJob, type AgentJob } from "./jobs-store
 import { readJob, startJob } from "./jobs.ts";
 import { loadProjects } from "../projects/index.ts";
 import { forkWorktree, mergeWorktree, removeWorktree } from "./worktrees.ts";
+import { assertAgentRunnable } from "./registry.ts";
 
 /** Copy mutations are exclusive across retry, fork, follow-up, merge and discard. */
 const host = globalThis as typeof globalThis & { projectorJobCopies?: Set<string> };
@@ -74,6 +75,7 @@ export async function forkJob(id: string, task?: string): Promise<AgentJob | nul
     await assertCopyFree(worktree.id, id);
     const project = (await loadProjects()).find((item) => item.id === job.projectId);
     if (!project) throw new Error("Проект не найден");
+    assertAgentRunnable(job.backend, job.projectId);
     const copy = await forkWorktree(project.id, project.path, job.cwd);
     return await startJob({
       backend: job.backend,
@@ -86,6 +88,9 @@ export async function forkJob(id: string, task?: string): Promise<AgentJob | nul
       selection: job.selection,
       permissionMode: job.permissionMode,
       unattended: job.unattended,
+    }).catch(async (error: unknown) => {
+      await removeWorktree(project.id, copy.id, project.path);
+      throw error;
     });
   } finally {
     release();

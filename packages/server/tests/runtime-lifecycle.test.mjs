@@ -24,11 +24,16 @@ vi.mock("../modules/agent/index.ts", () => ({
   reconcileStaleRuns: vi.fn().mockResolvedValue(0),
   pruneRuns: vi.fn().mockResolvedValue(undefined),
   bindAgentEventStreams: () => () => {},
+  startChatResume: vi.fn(),
+  stopUnavailableHostedAgents: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../modules/environments/index.ts", () => ({
   reconcileOnStartup: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../app/agents.ts", () => ({ registerBuiltinAgents: vi.fn() }));
+vi.mock("../app/agents.ts", () => ({
+  registerBuiltinAgents: vi.fn(),
+  ensureAgentsReady: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../app/widgets.ts", () => ({ registerBuiltinWidgetDefinitions: vi.fn() }));
 vi.mock("../app/features.ts", () => ({ registerBuiltinAgentFeatures: vi.fn() }));
 vi.mock("../modules/access/index.ts", () => ({}));

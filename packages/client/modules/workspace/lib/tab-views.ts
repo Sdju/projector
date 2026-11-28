@@ -197,6 +197,7 @@ export function baseTabViews(): TabViews {
       keepAlive: true,
       props: (tab, host) => ({
         projectId: host.projectId,
+        backend: tab.params?.backend,
         chatId: tab.params?.chatId,
         role: roleFromParam(tab.params?.role),
         ...chatTitle(tab),
@@ -315,6 +316,15 @@ interface WorkspaceTabs {
   types: TabRegistry;
   views: TabViews;
 }
+
+export function workspaceTabView(views: TabViews, tab: OpenFile): TabView | undefined {
+  if (!tab.virtual) return;
+  const view = views[tab.virtual];
+  if (view) return view;
+  const backend = tab.params?.backend;
+  if (tab.virtual !== "agent" && typeof backend === "string") return agentChat(backend);
+  return undefined;
+}
 const workspaceTabsKey: InjectionKey<WorkspaceTabs> = Symbol.for("projector.workspace-tabs");
 /**
  * Composes the tab kinds of a workspace: base kinds, kinds of the profile, views of the
@@ -326,11 +336,14 @@ export function useWorkspaceTabTypes(
   behaviors: Record<string, TabBehavior> = {},
 ) {
   const types = createTabRegistry(baseTabTypes, profile.tabs);
+  const knownAgentViews: TabViews = {};
   const tabs = shallowReactive<WorkspaceTabs>({ types, views: {} });
   // A plugin can add an agent, a chat tab or a browser contribution after the workspace is mounted.
   watchEffect(
     () => {
-      tabs.views = { ...baseTabViews(), ...views, ...pluginTabViews() };
+      for (const agent of clientAgents())
+        if (!agent.builtin) knownAgentViews[agent.program] = agentChat(agent.backend);
+      tabs.views = { ...knownAgentViews, ...baseTabViews(), ...views, ...pluginTabViews() };
     },
     { flush: "sync" },
   );

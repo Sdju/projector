@@ -79,7 +79,7 @@ export const routes: RouteDefinition[] = [
       if (!project) return;
       stopProject(context.params.id);
       closeProjectTerminals(context.params.id);
-      clearProjectPluginCode(context.params.id);
+      await clearProjectPluginCode(context.params.id);
       await updateProjects((current) => {
         const currentIndex = current.findIndex((item) => item.id === context.params.id);
         if (currentIndex !== -1) current.splice(currentIndex, 1);
@@ -121,7 +121,7 @@ export const routes: RouteDefinition[] = [
         if (duplicate) throw new HttpError(409, `Путь уже занят проектом «${duplicate.name}»`);
         stopProject(params.id);
         closeProjectTerminals(params.id);
-        clearProjectPluginCode(params.id);
+        await clearProjectPluginCode(params.id);
         await updateProjects((current) => {
           const item = current.find((entry) => entry.id === params.id);
           if (!item) throw new HttpError(404, "Проект не найден");

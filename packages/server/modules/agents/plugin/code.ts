@@ -185,7 +185,10 @@ export interface PluginCodeLoadOptions {
 
 const requirePlugin = createRequire(import.meta.url);
 const loaded = new Map<string, Promise<Record<string, unknown>>>();
-const balanceDisposers = new Map<string, Set<() => void>>();
+const host = globalThis as typeof globalThis & {
+  projectorPluginBalanceDisposers?: Map<string, Set<() => void>>;
+};
+const balanceDisposers = (host.projectorPluginBalanceDisposers ??= new Map());
 
 /** The generic process that loads a plugin and runs one of its answers without hosting again. */
 const RUNNER = fileURLToPath(new URL("../../../app/plugin-runner.ts", import.meta.url));

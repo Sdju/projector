@@ -21,8 +21,11 @@ import {
   recoverJobs,
   bindAgentEventStreams,
   startChatResume,
+  stopUnavailableHostedAgents,
 } from "../modules/agent/index.ts";
-import { registerBuiltinAgents } from "./agents.ts";
+import { ensureAgentsReady, registerBuiltinAgents } from "./agents.ts";
+import { parseProjectPluginId } from "@ai-projector/core/modules/plugins/index.ts";
+import { discoverProjectPlugins } from "../modules/project-plugins/index.ts";
 import { registerBuiltinProviderDrivers } from "./providers.ts";
 import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
@@ -132,9 +135,26 @@ export function bindRuntime(
     process.env.PROJECTOR_URL = url;
     void writeInstance(port).catch((error) => console.error("Запись экземпляра Projector:", error));
     bindHooks();
-    // Jobs first: they rejoin the runs that the cleanup keeps for them.
-    void recoverJobs()
-      .catch((error) => console.error("Фоновые агенты:", error.message))
+    const scopes = new Map<string, Promise<unknown>>();
+    const prepareAgent = async (backend: string) => {
+      const owner = parseProjectPluginId(backend);
+      if (!owner) return;
+      const scan = scopes.get(owner.projectId) ?? discoverProjectPlugins(owner.projectId);
+      scopes.set(owner.projectId, scan);
+      await scan;
+    };
+    void ensureAgentsReady()
+      .then(async () => {
+        await stopUnavailableHostedAgents(prepareAgent).catch((error) =>
+          console.error(
+            "Остановка недоступных агентов:",
+            error instanceof Error ? error.message : error,
+          ),
+        );
+        await recoverJobs(prepareAgent).catch((error) =>
+          console.error("Фоновые агенты:", error instanceof Error ? error.message : error),
+        );
+      })
       .then(async () => {
         await reconcileStaleRuns().catch((error) =>
           console.error("Проверка зависших ходов:", error instanceof Error ? error.message : error),

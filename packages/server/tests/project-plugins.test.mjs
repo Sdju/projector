@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, onTestFinished, test, expect } from "vite-plus/test";
+import { afterAll, beforeAll, onTestFinished, test, expect, vi } from "vite-plus/test";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { projectPluginId } from "../../core/modules/plugins/index.ts";
 import { listAgentBackends } from "../modules/agent/index.ts";
@@ -86,8 +86,8 @@ async function projectFixture() {
       ],
     }),
   );
-  onTestFinished(() => {
-    clearProjectPluginCode(projectId);
+  onTestFinished(async () => {
+    await clearProjectPluginCode(projectId);
     return Promise.all([
       rm(directory, { recursive: true, force: true }),
       rm(projectPluginCacheDirectory(), { recursive: true, force: true }),
@@ -149,6 +149,15 @@ test("a project plugin stays inert until its exact content is trusted", async ()
   await writeFile(
     join(packageRoot, "dist", "browser.mjs"),
     "export default { apiVersion: 1, activate() { throw new Error('changed'); } };\n",
+  );
+  await vi.waitFor(
+    () => {
+      expect(listAgentBackends(projectId).some((agent) => agent.projectId === projectId)).toBe(
+        false,
+      );
+      expect(registeredPluginRouteIds(scoped).size).toBe(0);
+    },
+    { timeout: 5000 },
   );
   const changed = await discoverProjectPlugins(projectId);
   expect(changed.plugins[0].trusted).toBe(false);

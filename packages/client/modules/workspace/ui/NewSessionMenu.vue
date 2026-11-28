@@ -55,8 +55,15 @@ const roleRows = computed(() =>
   chatRoles.value.flatMap((role) => {
     if (role.kind !== "chat") return [];
     const agent = clientAgentByBackend(role.agent);
-    if (!agent || !isEnabled(agent.program)) return [];
-    return [{ role, agent, title: role.name, caption: `${agent.title} · роль` }];
+    if (agent && !isEnabled(agent.program)) return [];
+    return [
+      {
+        role,
+        agent,
+        title: role.name,
+        caption: agent ? `${agent.title} · роль` : "Агент недоступен",
+      },
+    ];
   }),
 );
 async function loadRoles() {
@@ -169,13 +176,13 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
           <UiActionRow
             class="row"
             role="menuitem"
-            :disabled="busy"
+            :disabled="busy || !row.agent"
             :tabindex="index === active ? 0 : -1"
             data-command="ide.agent.role.open"
             @mousemove="active = index"
             @click="pickRole(row.role.id)"
           >
-            <ProjectorIcon :name="row.agent.icon" class="row-icon" aria-hidden="true" />
+            <ProjectorIcon :name="row.agent?.icon ?? 'alert'" class="row-icon" aria-hidden="true" />
             <UiActionCopy :title="row.title" :description="row.caption" />
           </UiActionRow>
           <button

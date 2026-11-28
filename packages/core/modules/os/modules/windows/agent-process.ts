@@ -63,6 +63,6 @@ export function spawnAgentHost(spec: AgentHostSpec): number | undefined {
   return child.pid;
 }
 
-export function killAgentTree(pid: number): void {
-  void killTree(pid);
+export function killAgentTree(pid: number): Promise<void> {
+  return killTree(pid);
 }

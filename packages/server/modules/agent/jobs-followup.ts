@@ -5,6 +5,7 @@ import { change, live, persist, record } from "./jobs-live.ts";
 import { drive, isFinished, open, readJob } from "./jobs.ts";
 import { loadJob, publicJob, type AgentJob } from "./jobs-store.ts";
 import { holdJobWorktree } from "./jobs-worktree.ts";
+import { assertAgentRunnable } from "./registry.ts";
 
 /** A finished job is being reopened right now: a second follow-up must not race it. */
 const resuming = new Set<string>();
@@ -35,6 +36,7 @@ export async function followUpJob(id: string, text: string): Promise<AgentJob | 
       throw new Error("Папка задания не найдена");
     const previous = job.result;
     const stored = live.get(id)?.job ?? (await loadJob(id));
+    assertAgentRunnable(job.backend, job.projectId);
     const history: AgentHistoryTurn[] = stored?.history?.length
       ? structuredClone(stored.history)
       : [

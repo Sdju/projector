@@ -10,8 +10,10 @@ export {
   resolveAgentBackend,
   isHostedAgent,
   isAgentAvailable,
+  assertAgentRunnable,
   agentUsageProvider,
 } from "./registry.ts";
+export { stopPluginAgents, stopUnavailableHostedAgents } from "./plugin-lifecycle.ts";
 export type { AgentBackendSummary } from "./registry.ts";
 export {
   agentCapabilities,

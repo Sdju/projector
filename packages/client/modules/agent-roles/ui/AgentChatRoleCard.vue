@@ -7,7 +7,7 @@ import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
-import { onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { ClientAgent } from "../../agents-integration/catalog/index.ts";
 import { focusedRoleId, revealFocusedRole } from "../model/nav.ts";
 import type { RoleControl } from "../model/roles.ts";
@@ -51,6 +51,7 @@ const resources = ref<RoleResources>({ skills: [], mcp: [] });
 const loading = ref(false);
 const resourcesLoading = ref(false);
 const error = ref("");
+const agentAvailable = computed(() => props.agents.some((agent) => agent.backend === draft.agent));
 
 function modeOf(names: string[] | undefined): ResourceMode {
   if (names === undefined) return "all";
@@ -68,14 +69,14 @@ function adopt(role: AgentRoleView) {
   draft.skills = [...(role.skills ?? [])];
   draft.mcpMode = modeOf(role.mcp);
   draft.mcp = [...(role.mcp ?? [])];
-  void loadControls(role.agent);
 }
 
 async function loadControls(agent: string) {
   loading.value = true;
   error.value = "";
   try {
-    controls.value = await props.controlsFor(agent);
+    const choice = await props.controlsFor(agent);
+    if (draft.agent === agent && agentAvailable.value) controls.value = choice;
   } catch (cause) {
     controls.value = [];
     error.value = cause instanceof Error ? cause.message : "Не удалось получить настройки агента";
@@ -97,6 +98,16 @@ async function loadResources() {
 }
 
 watch(() => props.role, adopt, { immediate: true });
+watch(
+  [() => draft.agent, agentAvailable],
+  ([agent, available]) => {
+    controls.value = [];
+    error.value = "";
+    loading.value = false;
+    if (available) void loadControls(agent);
+  },
+  { immediate: true },
+);
 watch(focusedRoleId, (id) => {
   if (id === props.role.id) void revealFocusedRole(id);
 });
@@ -111,7 +122,6 @@ function chooseAgent(event: Event) {
   draft.agent = agent;
   // Settings of another agent usually have other ids: keep only what exists after loading.
   draft.selection = {};
-  void loadControls(agent);
 }
 
 function valueOf(control: RoleControl): string {
@@ -231,6 +241,9 @@ function remove() {
         :disabled="busy"
         @change="chooseAgent"
       >
+        <option v-if="!agentAvailable" :value="draft.agent">
+          Агент недоступен · {{ draft.agent }}
+        </option>
         <option v-for="agent in agents" :key="agent.backend" :value="agent.backend">
           {{ agent.title }}{{ agent.builtin ? " — встроенный" : "" }}
         </option>

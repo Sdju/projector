@@ -8,6 +8,7 @@ import type {
 } from "./backend.ts";
 import { preferences } from "../preferences/index.ts";
 import { removeChatsWithSession } from "./recent-chats.ts";
+import { assertAgentStarting, stopping } from "./launch-state.ts";
 
 export type { AgentEmitter, AgentEventName, AgentRunOptions } from "./backend.ts";
 export type {
@@ -28,10 +29,18 @@ export type {
 } from "./controls.ts";
 export { selectionFrom } from "./controls.ts";
 
-const backends = new Map<AgentBackendId, AgentBackend>();
-let defaultId: AgentBackendId | undefined;
-// Bumped by every successful catalog change, so readers can notice that the set of agents moved.
-let revision = 0;
+const host = globalThis as typeof globalThis & {
+  projectorAgentRegistry?: {
+    backends: Map<AgentBackendId, AgentBackend>;
+    defaultId?: AgentBackendId;
+    revision: number;
+  };
+};
+const registry: NonNullable<typeof host.projectorAgentRegistry> = (host.projectorAgentRegistry ??= {
+  backends: new Map(),
+  revision: 0,
+});
+const { backends } = registry;
 
 /**
  * Adds an agent to the chat under the id it declares; registering the same id again replaces it.
@@ -39,8 +48,8 @@ let revision = 0;
  */
 export function registerAgentBackend(backend: AgentBackend, options: { asDefault?: boolean } = {}) {
   backends.set(backend.id, backend);
-  if (options.asDefault || defaultId === undefined) defaultId = backend.id;
-  revision++;
+  if (options.asDefault ?? registry.defaultId === undefined) registry.defaultId = backend.id;
+  registry.revision++;
 }
 
 /**
@@ -50,15 +59,15 @@ export function registerAgentBackend(backend: AgentBackend, options: { asDefault
 export function unregisterAgentBackend(id: AgentBackendId): void {
   const backend = backends.get(id);
   if (!backend) throw new Error(`Неизвестный агент: ${id}`);
-  if (id === defaultId) throw new Error(`Агент по умолчанию нельзя удалить: ${id}`);
+  if (id === registry.defaultId) throw new Error(`Агент по умолчанию нельзя удалить: ${id}`);
   if (backend.builtin) throw new Error(`Встроенного агента нельзя удалить: ${id}`);
   backends.delete(id);
-  revision++;
+  registry.revision++;
 }
 
 /** The catalog revision: it grows on every registration, replacement and removal. */
 export function agentCatalogRevision(): number {
-  return revision;
+  return registry.revision;
 }
 
 /** A registered backend as the settings, the routes and the client see it. */
@@ -87,7 +96,10 @@ export interface AgentBackendSummary {
  */
 export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
   return [...backends.values()]
-    .filter((backend) => !backend.projectId || backend.projectId === projectId)
+    .filter(
+      (backend) =>
+        !stopping.has(backend.id) && (!backend.projectId || backend.projectId === projectId),
+    )
     .map(
       ({
         id,
@@ -143,14 +155,21 @@ export function resolveAgentBackend(id: unknown): AgentBackendId {
 }
 
 function defaultAgent(): AgentBackendId {
-  if (defaultId === undefined) throw new Error("Ни один агент не зарегистрирован");
-  return defaultId;
+  if (registry.defaultId === undefined) throw new Error("Ни один агент не зарегистрирован");
+  return registry.defaultId;
 }
 
 function backendFor(id: AgentBackendId | undefined): AgentBackend {
-  const backend = backends.get(id ?? defaultId ?? "");
-  if (!backend) throw new Error(`Неизвестный агент: ${id}`);
+  const backend = backends.get(id ?? registry.defaultId ?? "");
+  if (!backend) throw new Error(`Агент недоступен: ${id}`);
   return backend;
+}
+
+export function assertAgentRunnable(id: AgentBackendId, projectId?: string): void {
+  assertAgentStarting(id);
+  const backend = backendFor(id);
+  if (backend.projectId && backend.projectId !== projectId)
+    throw new Error("Агент доступен только в проекте, который его подключил");
 }
 
 /** Whether the agent's run lives in its own host process, so it survives a server restart. */
@@ -222,7 +241,7 @@ export async function deleteAgentSession(
 
 /** The plugin's limits provider, when it declared one; an unknown or removed agent has none. */
 export function agentUsageProvider(id: AgentBackendId | undefined) {
-  return backends.get(id ?? defaultId ?? "")?.usage;
+  return backends.get(id ?? registry.defaultId ?? "")?.usage;
 }
 
 export async function agentMcpServers(id: string | undefined, cwd: string) {
@@ -246,5 +265,7 @@ export async function runAgent(options: AgentRunOptions): Promise<void> {
     throw new Error("Агент доступен только в проекте, который его подключил");
   if ((await preferences()).disabledAgents.includes(backend.id))
     throw new Error("Этот агент отключён в настройках Projector");
+  if (options.abort?.aborted) return;
+  assertAgentRunnable(backend.id, options.projectId);
   await backend.run(options);
 }

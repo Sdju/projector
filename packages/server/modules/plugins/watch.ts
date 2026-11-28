@@ -1,14 +1,13 @@
 import { watch, type FSWatcher } from "node:fs";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
+import { basename, dirname } from "node:path";
 
 /** A burst of file writes is one discovery pass; hashing the packages is not free. */
 const DELAY_MS = 400;
 
-interface WatchHost {
-  stop?: () => void;
-}
-
-const host = globalThis as typeof globalThis & { projectorPluginWatch?: WatchHost };
+const host = globalThis as typeof globalThis & {
+  projectorPluginDirectoryWatches?: Map<string, () => void>;
+};
+const watches = (host.projectorPluginDirectoryWatches ??= new Map());
 
 /**
  * Watches the plugin root and re-reads the catalog after files change. Without it a changed
@@ -19,8 +18,9 @@ const host = globalThis as typeof globalThis & { projectorPluginWatch?: WatchHos
 export function watchPluginDirectory(
   directoryPath: () => string,
   discover: () => Promise<unknown>,
+  scope = "",
 ): () => void {
-  if (host.projectorPluginWatch?.stop) return () => undefined;
+  if (watches.has(scope)) return () => undefined;
 
   let directory: FSWatcher | undefined;
   let parent: FSWatcher | undefined;
@@ -64,10 +64,9 @@ export function watchPluginDirectory(
   const watchParent = (): void => {
     if (stopped || parent) return;
     try {
-      parent = watch(dataDir(), { persistent: false }, (_event, name) => {
-        if (name !== "plugins") return;
-        parent?.close();
-        parent = undefined;
+      const path = directoryPath();
+      parent = watch(dirname(path), { persistent: false }, (_event, name) => {
+        if (name !== basename(path)) return;
         attach();
         schedule();
       });
@@ -89,6 +88,7 @@ export function watchPluginDirectory(
         // Per-package storage lives under `data/`, project plugin copies under `projects/`:
         // a settings or trust write must not re-read and re-hash every installed package.
         if (
+          !scope &&
           typeof name === "string" &&
           ["data", "projects"].includes(name.split(/[\\/]/, 1)[0] ?? "")
         )
@@ -106,6 +106,7 @@ export function watchPluginDirectory(
   }
 
   attach();
+  watchParent();
   const stop = (): void => {
     stopped = true;
     if (timer) clearTimeout(timer);
@@ -114,8 +115,8 @@ export function watchPluginDirectory(
     parent?.close();
     directory = undefined;
     parent = undefined;
-    if (host.projectorPluginWatch?.stop === stop) delete host.projectorPluginWatch;
+    if (watches.get(scope) === stop) watches.delete(scope);
   };
-  host.projectorPluginWatch = { stop };
+  watches.set(scope, stop);
   return stop;
 }

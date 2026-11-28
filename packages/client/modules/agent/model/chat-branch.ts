@@ -1,5 +1,6 @@
 import { computed } from "vue";
 import { chatTabCommand } from "../../agent-core/index.ts";
+import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import type { ForkMode } from "../../agent-core/index.ts";
 import { forkChat } from "./chat-fork.ts";
 import type {
@@ -62,8 +63,8 @@ export function useChatBranch(chat: {
 
   /** A chat of the project opens in its tab; one already open gets the focus. */
   function openRecent(key: string, title?: string): void {
-    const role = chat.recent().find((item) => item.chat === key)?.role;
-    const tab = chatTabCommand(chat.projectId, key, title, role);
+    const saved = chat.recent().find((item) => item.chat === key);
+    const tab = chatTabCommand(chat.projectId, key, title, saved?.role, saved?.backend);
     if (!tab) return;
     void Promise.resolve(chat.api.executeCommand(tab.command, tab.args, { scope })).catch(
       (cause: unknown) => {
@@ -76,7 +77,11 @@ export function useChatBranch(chat: {
   const recentChats = computed(() =>
     chat
       .recent()
-      .filter((item) => item.chat !== chat.key && !!chatTabCommand(chat.projectId, item.chat)),
+      .filter(
+        (item) =>
+          item.chat !== chat.key &&
+          (item.backend === chat.backend || !clientAgentByBackend(item.backend)),
+      ),
   );
 
   return { fork, forkMessage, openRecent, recentChats };

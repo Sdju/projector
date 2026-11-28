@@ -103,7 +103,7 @@ test("the jobs API validates what a client sends and runs a job to its answer", 
     expect((await response.json()).error).toMatch(pattern);
   };
   await refused({ projectId: "p1", backend: "projector", task: "x" }, /внешнего агента/);
-  await refused({ projectId: "p1", backend: "nope", task: "x" }, /внешнего агента/);
+  await refused({ projectId: "p1", backend: "nope", task: "x" }, /Агент недоступен/);
   await refused({ projectId: "p1", backend: "fake-local", task: "x" }, /в фоне/);
   await refused({ projectId: "p1", backend: "fake-missing", task: "x" }, /не установлена/);
   await refused({ projectId: "p1", backend: "fake-api", task: "  " }, /Опишите/);

@@ -1,5 +1,5 @@
 import { loadProjects } from "../projects/index.ts";
-import { resolveAgentBackend } from "./registry.ts";
+import { assertAgentRunnable, resolveAgentBackend } from "./registry.ts";
 import { selectionFrom } from "./controls.ts";
 import { worktreeCwd, createWorktree } from "./worktrees.ts";
 import { asString } from "../transport/index.ts";
@@ -85,6 +85,9 @@ export async function requestFrom(body: Record<string, unknown>) {
   const message = asString(body.message);
   if (!message) throw new Error("Напишите сообщение агенту");
   const projectId = asString(body.projectId);
+  if (typeof body.backend === "string" && body.backend)
+    assertAgentRunnable(body.backend, projectId);
+  const backend = resolveAgentBackend(body.backend);
   const project = projectId
     ? (await loadProjects()).find((item) => item.id === projectId)
     : undefined;
@@ -113,7 +116,7 @@ export async function requestFrom(body: Record<string, unknown>) {
     message,
     parts: partsFrom(body.parts),
     history,
-    backend: resolveAgentBackend(body.backend),
+    backend,
     permissionMode: asString(body.permissionMode) || undefined,
     selection: selectionFrom(body.selection),
     role: normalizeRoleSnapshot(body.role),

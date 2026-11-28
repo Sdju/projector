@@ -27,7 +27,7 @@ export function registerBranchCommands(register: RegisterCommand, projectId: str
       fetchRecentChats(projectId).then((chats) =>
         chats.map((item) => ({
           ...item,
-          open: chatTabCommand(projectId, item.chat, item.title) ?? null,
+          open: chatTabCommand(projectId, item.chat, item.title, item.role, item.backend) ?? null,
         })),
       ),
     () => true,

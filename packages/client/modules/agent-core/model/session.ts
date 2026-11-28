@@ -2,6 +2,7 @@ import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index
 import { newId } from "../../../common/utilities/new-id.ts";
 import { computed, reactive } from "vue";
 import { useProjects } from "../../project/index.ts";
+import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import {
   answerPermission,
   answerQuestion,
@@ -190,6 +191,10 @@ export function useAgent(
   /** Sends the draft or text; a busy agent receives it at the next supported model boundary. */
   async function send(text?: string, chips?: MessagePart[], options?: SendOptions): Promise<void> {
     await ready;
+    if (backend !== "projector" && !clientAgentByBackend(backend)) {
+      state.error = "Агент недоступен";
+      return;
+    }
     const message = (text ?? state.draft).trim();
     if (!message) return;
     // The chips are the draft's own: a message passed in is plain text.

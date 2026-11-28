@@ -8,7 +8,8 @@ import { packagesDirectory } from "./directory.ts";
 import { discoverPlugins } from "./discover.ts";
 import { copyPackage, destinationFor } from "./install.ts";
 import { loadPluginPackage, readJson } from "./load.ts";
-import { deleteState, readState, updateState, type StoredPluginState } from "./state.ts";
+import { deleteState, readState, statePath, updateState, type StoredPluginState } from "./state.ts";
+import { withFileLock } from "../atomic-files/index.ts";
 import { removePluginStorage } from "./storage.ts";
 import { hashPackage } from "./trust.ts";
 import type { PluginCatalog } from "./types.ts";
@@ -23,7 +24,7 @@ export { installedProjectorVersion } from "./version.ts";
 export { openPluginAsset, type PluginAsset } from "./assets.ts";
 export { openPluginReadmeFile, pluginHasReadme, readPluginReadme } from "./readme.ts";
 export { packagesDirectory, pluginsDataDirectory, pluginsDirectory } from "./directory.ts";
-export { configurePluginCode, discoverPlugins } from "./discover.ts";
+export { configurePluginCode, discoverPlugins, publishPluginCatalog } from "./discover.ts";
 export {
   PluginStorageLimitError,
   PluginStoragePathError,
@@ -45,7 +46,14 @@ export type {
   PluginStatus,
 } from "./types.ts";
 
-export async function setPluginEnabled(id: string, enabled: boolean): Promise<PluginCatalog> {
+const changePlugins = <T>(action: () => Promise<T>): Promise<T> =>
+  withFileLock(`${statePath()}.lifecycle`, action);
+
+export function setPluginEnabled(id: string, enabled: boolean): Promise<PluginCatalog> {
+  return changePlugins(() => changeEnabled(id, enabled));
+}
+
+async function changeEnabled(id: string, enabled: boolean): Promise<PluginCatalog> {
   const catalog = await discoverPlugins();
   const plugin = catalog.plugins.find((item) => item.id === id);
   if (!plugin || plugin.status === "missing")
@@ -61,7 +69,11 @@ export async function setPluginEnabled(id: string, enabled: boolean): Promise<Pl
 }
 
 /** Confirms the exact content of a plugin that contributes code. */
-export async function trustPlugin(id: string): Promise<PluginCatalog> {
+export function trustPlugin(id: string): Promise<PluginCatalog> {
+  return changePlugins(() => trustInstalledPlugin(id));
+}
+
+async function trustInstalledPlugin(id: string): Promise<PluginCatalog> {
   const catalog = await discoverPlugins();
   const plugin = catalog.plugins.find((item) => item.id === id);
   if (!plugin || plugin.status === "missing" || !plugin.path)
@@ -86,13 +98,18 @@ export async function trustPlugin(id: string): Promise<PluginCatalog> {
 }
 
 /** Removes a managed installation and its data; a hand-placed folder stays where the user put it. */
-export async function removePlugin(id: string): Promise<PluginCatalog> {
+export function removePlugin(id: string): Promise<PluginCatalog> {
+  return changePlugins(() => removeInstalledPlugin(id));
+}
+
+async function removeInstalledPlugin(id: string): Promise<PluginCatalog> {
   const catalog = await discoverPlugins();
   const plugin = catalog.plugins.find((item) => item.id === id);
   if (!plugin || plugin.status === "missing" || !plugin.path)
     throw new Error("Плагин не найден на диске");
   if (!resolve(plugin.path).startsWith(`${resolve(packagesDirectory())}${sep}`))
     throw new Error("Плагин установлен вручную; удалите его папку");
+  if (plugin.enabled) await changeEnabled(id, false);
   await rm(plugin.path, { recursive: true, force: true });
   await deleteState(id);
   await removePluginStorage(id);
@@ -106,7 +123,14 @@ export interface InstallPluginOptions {
   trust?: boolean;
 }
 
-export async function installPlugin(
+export function installPlugin(
+  sourcePath: unknown,
+  options: InstallPluginOptions = {},
+): Promise<PluginCatalog> {
+  return changePlugins(() => installManagedPlugin(sourcePath, options));
+}
+
+async function installManagedPlugin(
   sourcePath: unknown,
   options: InstallPluginOptions = {},
 ): Promise<PluginCatalog> {
@@ -133,6 +157,8 @@ export async function installPlugin(
     const staging = `${destination}.staging-${randomUUID()}`;
     try {
       await copyPackage(source, staging);
+      const installed = (await discoverPlugins()).plugins.find((item) => item.id === manifest.name);
+      if (installed?.enabled) await changeEnabled(manifest.name, false);
       await rm(destination, { recursive: true, force: true });
       await rename(staging, destination);
     } catch (error) {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { completeCommandRequest } from "./command-bridge.ts";
 import { removeRun, stopRun } from "./agent-runs.ts";
 import type { AgentBackendId, AgentPermissionMode } from "./backend.ts";
@@ -21,6 +22,7 @@ import {
 } from "./jobs-store.ts";
 
 import { drive } from "./jobs-run.ts";
+import { assertAgentRunnable, isAgentBackend } from "./registry.ts";
 
 export { drive } from "./jobs-run.ts";
 export { isFinished } from "./jobs-live.ts";
@@ -59,6 +61,7 @@ export function open(job: AgentJob, journal: JournalEntry[]): Live {
 
 /** Creates a job and starts its agent without waiting for the answer. */
 export async function startJob(input: StartJobInput): Promise<AgentJob> {
+  assertAgentRunnable(input.backend, input.projectId);
   const job: AgentJob = {
     id: newJobId(),
     backend: input.backend,
@@ -89,14 +92,14 @@ export async function startJob(input: StartJobInput): Promise<AgentJob> {
 }
 
 /** Rejoins the jobs an earlier server left running; each one is taken over only once. */
-export function recoverJobs(): Promise<void> {
+export function recoverJobs(prepare?: (backend: AgentBackendId) => Promise<void>): Promise<void> {
   // Two calls at once share one pass: a job that already ended must not be read half-written.
-  recovery ??= collect().finally(() => (recovery = undefined));
+  recovery ??= collect(prepare).finally(() => (recovery = undefined));
   return recovery;
 }
 let recovery: Promise<void> | undefined;
 
-async function collect(): Promise<void> {
+async function collect(prepare?: (backend: AgentBackendId) => Promise<void>): Promise<void> {
   for (const id of await jobIds()) {
     if (live.has(id)) continue;
     const job = await loadJob(id);
@@ -105,6 +108,13 @@ async function collect(): Promise<void> {
       if (Date.now() - (job.endedAt ?? job.createdAt) > JOB_RETAIN_MS)
         await removeJobFiles(id).catch(() => {});
       continue;
+    }
+    if (prepare && !isAgentBackend(job.backend)) {
+      await prepare(job.backend);
+      if (!isAgentBackend(job.backend)) {
+        await stopJob(id);
+        continue;
+      }
     }
     job.pending = [];
     job.status = "queued";
@@ -173,7 +183,7 @@ export async function stopJob(id: string): Promise<AgentJob | null> {
       job.pending = [];
       job.endedAt = Date.now();
       if (job.runId) {
-        await stopRun(job.runId).catch(() => {});
+        await stopRun(job.runId);
         await removeRun(job.runId).catch(() => {});
       }
       await saveJob(job);
@@ -183,6 +193,23 @@ export async function stopJob(id: string): Promise<AgentJob | null> {
   entry.stopping = true;
   entry.abort.abort();
   return publicJob(entry.job);
+}
+
+export async function stopBackendJobs(backends: ReadonlySet<AgentBackendId>): Promise<void> {
+  const ids = new Set([...live.keys(), ...(await jobIds())]);
+  const results = await Promise.allSettled(
+    [...ids].map(async (id) => {
+      const job = live.get(id)?.job ?? (await loadJob(id));
+      if (!job || !backends.has(job.backend)) return;
+      if (!isFinished(job.status)) await stopJob(id);
+      const deadline = Date.now() + 10000;
+      while (live.has(id)) {
+        if (Date.now() >= deadline) throw new Error(`Не удалось остановить задание ${id}`);
+        await sleep(25);
+      }
+    }),
+  );
+  for (const result of results) if (result.status === "rejected") throw result.reason;
 }
 
 export interface JobAnswer {

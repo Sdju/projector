@@ -23,15 +23,18 @@ function projectIdOf(value: unknown): string {
   return id;
 }
 
-function roleFrom(body: Record<string, unknown>): Record<string, unknown> {
+function roleFrom(body: Record<string, unknown>, savedAgent?: string): Record<string, unknown> {
   const role = body.role;
   if (!role || typeof role !== "object" || Array.isArray(role))
     throw new HttpError(400, "Укажите role");
   const value = role as Record<string, unknown>;
   if (value.kind !== undefined && value.kind !== "chat")
     throw new HttpError(400, "Роль проекта может быть только chat");
-  if (typeof value.agent !== "string" || !isAgentBackend(value.agent))
-    throw new HttpError(400, "Неизвестный агент роли");
+  if (
+    typeof value.agent !== "string" ||
+    (value.agent !== savedAgent && !isAgentBackend(value.agent))
+  )
+    throw new HttpError(400, "Агент недоступен");
   return value;
 }
 
@@ -98,7 +101,8 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       const projectId = projectIdOf(body.projectId);
       try {
-        const state = await saveProjectRole(projectId, id, roleFrom(body));
+        const saved = (await projectRoleState(projectId)).roles.find((role) => role.id === id);
+        const state = await saveProjectRole(projectId, id, roleFrom(body, saved?.agent));
         void auditProjectTrust(projectId);
         json(res, 200, state);
       } catch (error) {

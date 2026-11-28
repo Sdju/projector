@@ -136,6 +136,14 @@ test.concurrent(
     expect(titles.some((title) => title.includes("Tab without a session"))).toBe(true);
     expect(titles.some((title) => title.includes("Other session"))).toBe(true);
 
+    await browser.evaluate("window.fixture.setUnavailable(true)");
+    await settle();
+    expect(await browser.evaluate("document.querySelector('.item').textContent")).toContain(
+      "Агент недоступен",
+    );
+    await browser.evaluate("window.fixture.setUnavailable(false)");
+    await settle();
+
     // The merged row opens its tab; a tab-only row does too; a session-only row continues the chat.
     await browser.evaluate("document.querySelectorAll('.item')[0].click()");
     await settle();

@@ -4,7 +4,7 @@ import UiToolbar from "../../../common/ui/UiToolbar.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { workspaceSiteUrl } from "../../workspace-api/index.ts";
 import { shortRevision } from "@ai-projector/core/modules/workspace/index.ts";
-import { useTabHost, useWorkspaceTabs } from "../lib/tab-views.ts";
+import { useTabHost, useWorkspaceTabs, workspaceTabView } from "../lib/tab-views.ts";
 import { isCsv, isEditable, isHtml, isLiveFile, isMarkdown, type OpenFile } from "../open-file.ts";
 import TabReadoutScope from "../../../common/ui/TabReadoutScope.vue";
 import {
@@ -51,7 +51,7 @@ const snapshotLimit = computed(() => {
     return "Архив из снимка не распаковывается: показано только содержимое файла";
   return "";
 });
-const view = computed(() => (props.file.virtual ? tabs.views[props.file.virtual] : undefined));
+const view = computed(() => workspaceTabView(tabs.views, props.file));
 const subtitle = computed(() =>
   props.file.virtual ? tabs.types.get(props.file.virtual)?.subtitle : undefined,
 );

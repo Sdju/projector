@@ -1,4 +1,6 @@
 import { computed, reactive } from "vue";
+import { parseProjectPluginId } from "@ai-projector/core/modules/plugins/index.ts";
+import { currentPluginProject } from "../../plugin-runtime/index.ts";
 import {
   clientAgentByBackend,
   clientAgentOf,
@@ -26,8 +28,13 @@ export const isBuiltinAgent = (backend: string | undefined): boolean =>
   clientAgentByBackend(backend ?? "")?.builtin === true;
 
 /** Chat header and welcome copy for a backend. */
-export function agentLabel(backend: string | undefined): string {
-  return clientAgentByBackend(backend ?? "projector")?.title ?? "Агент";
+export function agentLabel(backend: string | undefined, currentDevice = true): string {
+  const owner = backend ? parseProjectPluginId(backend) : null;
+  const inScope = !owner || currentPluginProject() === owner.projectId;
+  return (
+    clientAgentByBackend(backend ?? "projector")?.title ??
+    (currentDevice && inScope && backend && backend !== "projector" ? "Агент недоступен" : "Агент")
+  );
 }
 
 const state = reactive({

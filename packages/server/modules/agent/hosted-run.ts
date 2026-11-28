@@ -21,14 +21,18 @@ export async function runHostedAgent(
 ): Promise<void> {
   const proc = handle.attach
     ? await attachHosted(handle.id)
-    : await startHosted(handle.id, {
-        command: process.execPath,
-        args: [launch.runner, runDirectory(handle.id)],
-        cwd: launch.cwd,
-        env: launch.env,
-        // A Node script with an absolute path needs no cmd.exe; its args may contain spaces.
-        shell: false,
-      });
+    : await startHosted(
+        handle.id,
+        {
+          command: process.execPath,
+          args: [launch.runner, runDirectory(handle.id)],
+          cwd: launch.cwd,
+          env: launch.env,
+          // A Node script with an absolute path needs no cmd.exe; its args may contain spaces.
+          shell: false,
+        },
+        options.abort,
+      );
   const relayedIds: string[] = [];
   const injections = new Map<string, (accepted: boolean) => void>();
   // An answer that arrives after the run ended has nothing to reach: it is dropped.
@@ -74,7 +78,7 @@ export async function runHostedAgent(
         });
       })
     : undefined;
-  const stop = () => void proc.terminate();
+  const stop = () => void proc.terminate().catch(() => {});
   options.abort?.addEventListener("abort", stop, { once: true });
   if (options.abort?.aborted) stop();
   try {

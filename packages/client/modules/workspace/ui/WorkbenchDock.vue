@@ -13,7 +13,7 @@ import type { useOpenFiles } from "../lib/open-files.ts";
 import type { useWorkbenchLayout } from "../lib/workbench-layout.ts";
 import type { createPanelHosts } from "../panel-hosts.ts";
 import type { OpenFile } from "../open-file.ts";
-import { useTabHost, useWorkspaceTabs } from "../lib/tab-views.ts";
+import { useTabHost, useWorkspaceTabs, workspaceTabView } from "../lib/tab-views.ts";
 import FilePanel from "./FilePanel.vue";
 import NewSessionMenu from "./NewSessionMenu.vue";
 import SessionTiles from "./SessionTiles.vue";
@@ -42,7 +42,7 @@ const emit = defineEmits<{ command: [id: string, args?: unknown] }>();
 const { fileOf, terminals, terminalPanels } = props.workbench;
 const workspaceTabs = useWorkspaceTabs();
 const host = useTabHost();
-const viewOf = (tab: OpenFile) => (tab.virtual ? workspaceTabs.views[tab.virtual] : undefined);
+const viewOf = (tab: OpenFile) => workspaceTabView(workspaceTabs.views, tab);
 /** Вкладки с состоянием: их содержимое живёт вне дока и телепортируется в хост вкладки. */
 const kept = computed(() => props.tabs.filter((tab) => viewOf(tab)?.keepAlive));
 const isKept = (id: string) => kept.value.some((tab) => tab.key === id);

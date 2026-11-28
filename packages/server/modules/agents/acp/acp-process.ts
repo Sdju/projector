@@ -84,6 +84,7 @@ export async function startAcp(
   cwd: string | undefined,
   handlers: Omit<AcpConnectionHandlers, "label">,
   run?: AgentRunHandle,
+  signal?: AbortSignal,
 ): Promise<AcpConnection> {
   const program = acpProgram(id);
   if (!cwd) throw new Error(`${program.label} работает внутри проекта: откройте чат в проекте`);
@@ -91,7 +92,7 @@ export async function startAcp(
   const child = run?.attach
     ? await attachHosted(run.id)
     : run
-      ? await startHosted(run.id, await resolveLaunch(program, cwd))
+      ? await startHosted(run.id, await resolveLaunch(program, cwd), signal)
       : os.tools.spawnAgentProcess(await resolveLaunch(program, cwd));
   return createAcpConnection(child, { ...handlers, label: program.label });
 }

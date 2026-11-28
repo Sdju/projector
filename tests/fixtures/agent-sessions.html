@@ -12,6 +12,7 @@
   ]);
   const loading = ref(false);
   const recent = ref([]);
+  const unavailable = ref(false);
   let loadOnOpen = false;
   const changes = [],
     picks = [],
@@ -23,6 +24,7 @@
         h(AgentSessions, {
           native: { sessions: sessions.value, loading: loading.value, error: "" },
           recent: { items: recent.value, loading: false, error: "" },
+          agentUnavailable: (id) => unavailable.value && id === "opencode",
           onOpen: () => {
             if (loadOnOpen) loading.value = true;
           },
@@ -45,6 +47,9 @@
     changes,
     picks,
     opened,
+    setUnavailable: (value) => {
+      unavailable.value = value;
+    },
     removedRecent,
     empty: () => {
       sessions.value = [];

@@ -167,7 +167,11 @@ export function useExternalAgent(
     const wait = !recentLoaded;
     if (wait) state.recentLoading = true;
     try {
-      state.recent = await fetchRecentChats(projectId, backend);
+      const [own, project] = await Promise.all([
+        fetchRecentChats(projectId, backend),
+        fetchRecentChats(projectId),
+      ]);
+      state.recent = [...new Map([...project, ...own].map((chat) => [chat.chat, chat])).values()];
       state.recentError = "";
     } catch (err) {
       state.recentError = err instanceof Error ? err.message : "Не удалось получить историю";

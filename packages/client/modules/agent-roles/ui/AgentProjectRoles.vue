@@ -5,7 +5,7 @@ import UiInline from "../../../common/ui/UiInline.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
 import AgentChatRoleCard from "./AgentChatRoleCard.vue";
-import { watch } from "vue";
+import { computed, watch } from "vue";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
 import { roleControls } from "../model/roles.ts";
 import { roleResources } from "../model/resources.ts";
@@ -30,7 +30,7 @@ const {
   commands,
 } = useProjectRoleSettings(() => props.project.id);
 const activate = () => commands.scope.activate();
-const agents = clientAgents();
+const agents = computed(() => clientAgents());
 const projectResources = () => roleResources(props.project.id);
 
 watch(

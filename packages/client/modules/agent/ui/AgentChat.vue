@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { widgetReplyKey } from "../../widget-runtime/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { workspaceRequest } from "../../workspace-api/index.ts";
+import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import {
   activateChat,
   agentCommandHandler,
@@ -83,6 +84,8 @@ const props = withDefaults(
 /** External agents are plain coding agents: no Projector tools, their own approvals. */
 const plain = computed(() => !isBuiltinAgent(props.backend));
 const agentName = computed(() => agentLabel(props.backend));
+const unavailable = (backend: string) => backend !== "projector" && !clientAgentByBackend(backend);
+const agentUnavailable = computed(() => unavailable(props.backend));
 const { api } = useIdeCommands();
 const agent = useAgent(
   props.projectId,
@@ -170,6 +173,12 @@ const jobsState = useChatJobs({
   secrets,
 });
 onMounted(() => {
+  if (agentUnavailable.value) return;
+  void loadControls();
+  void loadCommands();
+});
+watch(agentUnavailable, (missing) => {
+  if (missing) return;
   void loadControls();
   void loadCommands();
 });
@@ -372,7 +381,7 @@ async function retryMessage(id: string) {
   await retry(id);
 }
 async function openHistory() {
-  await Promise.all([loadSessions(), loadRecent()]);
+  await Promise.all([agentUnavailable.value ? undefined : loadSessions(), loadRecent()]);
 }
 const autoCompactEnabled = computed(
   () => selectedProviderOption(controls.value)?.backgroundAllowed !== false,
@@ -481,12 +490,17 @@ onBeforeUnmount(() => release());
         >{{ roleSnapshot.name }}</UiBadge
       >
       <AgentSessions
-        :native="{ sessions, loading: sessionsLoading, error: sessionsError }"
+        :native="{
+          sessions: agentUnavailable ? [] : sessions,
+          loading: sessionsLoading,
+          error: sessionsError,
+        }"
         :disabled="busy"
         :active="turns.findLast((turn) => turn.role === 'assistant')?.session?.id"
         :editable="!plain || capabilities.editSessions"
         :deletable="!plain || capabilities.deleteSessions"
         :recent="{ items: recentChats, loading: recentLoading, error: recentError }"
+        :agent-unavailable="unavailable"
         @open="openHistory"
         @change="changeSession"
         @remove="(target) => void removeSession(target).catch(() => {})"
@@ -505,6 +519,9 @@ onBeforeUnmount(() => release());
         <ProjectorIcon name="square-pen" aria-hidden="true" />
       </UiButton>
     </AgentChatOptions>
+    <p v-if="agentUnavailable" class="compact-hint" role="status">
+      Агент недоступен. Сохранённая история доступна для чтения.
+    </p>
     <AgentChatHistory
       v-show="!viewed"
       ref="history"
@@ -656,7 +673,7 @@ onBeforeUnmount(() => release());
       />
     </div>
     <AgentComposer
-      v-show="!viewed && !zenMode"
+      v-show="!agentUnavailable && !viewed && !zenMode"
       ref="composer"
       v-model="draft"
       v-model:parts="draftParts"

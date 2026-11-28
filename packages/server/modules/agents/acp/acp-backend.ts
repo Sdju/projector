@@ -127,6 +127,7 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
         },
       },
       options.run,
+      options.abort,
     );
   const release = await reserveAcpSession(id, options.sessionId, options.run?.id);
   let releaseNew: (() => void) | undefined;

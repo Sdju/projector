@@ -4,7 +4,7 @@ import {
   createWorktree,
   injectMessage,
   isAgentAvailable,
-  isAgentBackend,
+  assertAgentRunnable,
   isFinished,
   isHostedAgent,
   jobDiff,
@@ -51,15 +51,16 @@ async function startFrom(body: Record<string, unknown>) {
   const backend = asString(body.backend).trim() || role?.agent || "";
   if (role && backend !== role.agent)
     throw new Error(`Роль «${role.name}» принадлежит агенту ${role.agent}`);
-  const catalog = listAgentBackends();
+  const catalog = listAgentBackends(projectId);
   const isBuiltin = catalog.some(({ id, builtin }) => id === backend && builtin);
-  if (!backend || isBuiltin || !isAgentBackend(backend)) {
+  if (!backend || isBuiltin) {
     const names = catalog
       .filter(({ builtin }) => !builtin)
       .map(({ label }) => label)
       .join(", ");
     throw new Error(`Укажите внешнего агента: ${names}`);
   }
+  assertAgentRunnable(backend, projectId);
   if (!isHostedAgent(backend)) throw new Error("Этот агент не умеет работать в фоне");
   if (!isAgentAvailable(backend)) throw new Error("Программа этого агента не установлена");
   const task = asString(body.task).trim();

@@ -1,7 +1,6 @@
 import { deviceUrl } from "../../common/utilities/device-url.ts";
 import { newId } from "../../common/utilities/new-id.ts";
 import type { ClientAgent } from "../agents-integration/catalog/index.ts";
-import { clientAgents } from "../agents-integration/catalog/index.ts";
 import type { FileWrite, GitWrite, WorkspaceProfile } from "./profile.ts";
 import { defineTab, inboxTab, singletonTab } from "./tabs.ts";
 import { localWorkspaceWatch } from "./local-watch.ts";
@@ -22,14 +21,14 @@ async function send(url: string, method: string, body: unknown, failure: string)
 }
 
 /** A plain coding agent behind a chat instead of the TUI; every opening is a new conversation. */
-function agentChatTab(agent: ClientAgent) {
+export function agentChatTab(agent: ClientAgent) {
   const { program, title: label } = agent;
-  return defineTab<{ chatId?: string; title?: string; role?: string }>({
+  return defineTab<{ backend?: string; chatId?: string; title?: string; role?: string }>({
     id: program,
     key: (params) => `${program}:${params.chatId ?? "main"}`,
     path: (params) => params.title ?? label,
     title: (params) => params.title ?? `${label} в графическом чате`,
-    create: () => ({ chatId: newId() }),
+    create: () => ({ backend: agent.backend, chatId: newId() }),
     command: {
       id: `ide.workbench.${program}.open`,
       title: `Новая сессия ${label} (GUI)`,
@@ -63,9 +62,14 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
     tabs: [
       inboxTab,
       // The Projector agent: the tab without a chat id is the project's original conversation.
-      defineTab<{ chatId?: string; title?: string; role?: string }>({
+      defineTab<{ backend?: string; chatId?: string; title?: string; role?: string }>({
         id: "agent",
-        key: (params) => (params.chatId ? `agent:chat:${params.chatId}` : "agent:chat"),
+        key: (params) =>
+          params.backend
+            ? `agent:history:${params.backend}:${params.chatId}`
+            : params.chatId
+              ? `agent:chat:${params.chatId}`
+              : "agent:chat",
         path: (params) => params.title ?? "Агент",
         title: (params) => params.title ?? "Чат с агентом Projector",
         create: () => ({ chatId: newId() }),
@@ -77,15 +81,12 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
           requires: "agent",
           optional: {
             chatId: "Идентификатор уже открытого чата: вкладка этого чата получает фокус",
+            backend: "Идентификатор агента сохранённого чата",
             title: "Заголовок вкладки; по умолчанию — «Агент»",
             role: "JSON-снимок роли: id, name и selection нового чата",
           },
         },
       }),
-      // Plain coding agents behind a chat instead of the TUI; every opening is a new conversation.
-      ...clientAgents()
-        .filter((agent) => !agent.builtin)
-        .map(agentChatTab),
       // A subagent or background command of a chat, followed in its own tab (read-only).
       defineTab<{ chat: string; task: string; title?: string }>({
         id: "agent-task",

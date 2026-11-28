@@ -68,7 +68,7 @@ export {
   type WorkspaceWatchPatch,
   type WorkspaceWatchHandlers,
 } from "./profile.ts";
-export { createLocalWorkspaceProfile } from "./local.ts";
+export { agentChatTab, createLocalWorkspaceProfile } from "./local.ts";
 export {
   groupPipelineStages,
   PIPELINE_PROBLEM_STATUSES,

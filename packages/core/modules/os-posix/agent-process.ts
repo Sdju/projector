@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentHostSpec, AgentLaunch, AgentProcess, AgentProcessSpec } from "./contract.ts";
 
 /** How long a tree gets to exit on SIGTERM before SIGKILL. */
@@ -103,17 +104,24 @@ export function spawnAgentHost(spec: AgentHostSpec): number | undefined {
 }
 
 /** Stops a hosted agent and everything it started: SIGTERM to the group, SIGKILL after a grace period. */
-export function killAgentTree(pid: number): void {
+export async function killAgentTree(pid: number): Promise<void> {
   try {
     process.kill(-pid, "SIGTERM");
   } catch {
     return;
   }
-  setTimeout(() => {
+  const deadline = Date.now() + TERM_GRACE_MS;
+  while (Date.now() < deadline) {
     try {
-      process.kill(-pid, "SIGKILL");
+      process.kill(-pid, 0);
     } catch {
-      /* The group is already gone. */
+      return;
     }
-  }, TERM_GRACE_MS).unref();
+    await sleep(50, undefined, { ref: false });
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    /* The group is already gone. */
+  }
 }

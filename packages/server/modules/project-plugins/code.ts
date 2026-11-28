@@ -4,7 +4,12 @@ import {
   projectPluginId,
   type PluginAgentContribution,
 } from "@ai-projector/core/modules/plugins/index.ts";
-import { registerAgentBackend, unregisterAgentBackend, type AgentBackend } from "../agent/index.ts";
+import {
+  registerAgentBackend,
+  stopPluginAgents,
+  unregisterAgentBackend,
+  type AgentBackend,
+} from "../agent/index.ts";
 import { unregisterAcpProgram } from "../agents/acp/index.ts";
 import { createPluginAgent, loadCodeAgents } from "../agents/plugin/index.ts";
 import { readPluginIcon, type PluginInfo } from "../plugins/index.ts";
@@ -13,6 +18,7 @@ import { beginPluginRoutes, dropPluginRoutes } from "../plugin-routes/index.ts";
 interface ProjectRuntime {
   signature: string;
   agents: string[];
+  agentHashes?: Map<string, string | undefined>;
   plugins: string[];
   diagnostics: Map<string, { message: string }[]>;
 }
@@ -28,25 +34,6 @@ function runtimes(): Map<string, ProjectRuntime> {
 
 function queues(): Map<string, Promise<void>> {
   return (host.projectorProjectPluginQueues ??= new Map());
-}
-
-function cleanup(runtime: ProjectRuntime): void {
-  for (const id of runtime.agents) {
-    unregisterAcpProgram(id);
-    try {
-      unregisterAgentBackend(id);
-    } catch {
-      // Already replaced by a newer load or removed with the project.
-    }
-  }
-  for (const plugin of runtime.plugins) dropPluginRoutes(plugin);
-}
-
-function disposeProjectRuntime(projectId: string): void {
-  const current = runtimes().get(projectId);
-  if (!current) return;
-  cleanup(current);
-  runtimes().delete(projectId);
 }
 
 /** Manifest presentation and limits fill what the code backend left out. */
@@ -113,18 +100,19 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
     applySavedDiagnostics(current, candidates);
     return;
   }
-  disposeProjectRuntime(projectId);
   const runtime: ProjectRuntime = {
     signature,
     agents: [],
     plugins: [],
     diagnostics: new Map(),
   };
+  const accepted = new Map<string, AgentBackend>();
+  const acceptedHashes = new Map<string, string | undefined>();
 
   for (const entry of candidates) {
     const plugin = entry.id;
     beginPluginRoutes(plugin);
-    const registered: string[] = [];
+    const registered: AgentBackend[] = [];
     const loadDiagnostics: { message: string }[] = [];
     try {
       if (entry.server) {
@@ -146,8 +134,7 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
             continue;
           }
           await applyDescriptor(backend, agent, entry, projectId);
-          registerAgentBackend(backend);
-          registered.push(backend.id);
+          registered.push(backend);
         }
         for (const agent of entry.agents)
           if (!returned.has(agent.id))
@@ -163,22 +150,16 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
             program: agent.program ?? agent.id,
           });
           await applyDescriptor(backend, agent, entry, projectId);
-          registerAgentBackend(backend);
-          registered.push(backend.id);
+          registered.push(backend);
         }
       }
       runtime.plugins.push(plugin);
-      runtime.agents.push(...registered);
+      for (const backend of registered) {
+        accepted.set(backend.id, backend);
+        acceptedHashes.set(backend.id, entry.hash);
+      }
     } catch (error) {
       dropPluginRoutes(plugin);
-      for (const id of registered) {
-        unregisterAcpProgram(id);
-        try {
-          unregisterAgentBackend(id);
-        } catch {
-          // Nothing was registered for this plugin yet.
-        }
-      }
       loadDiagnostics.push({
         message: error instanceof Error ? error.message : "Не удалось загрузить код плагина",
       });
@@ -189,7 +170,22 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
       entry.status = "error";
     }
   }
-  runtimes().set(projectId, runtime);
+  const removed =
+    current?.agents.filter(
+      (id) => !accepted.has(id) || current.agentHashes?.get(id) !== acceptedHashes.get(id),
+    ) ?? [];
+  await stopPluginAgents(removed, () => {
+    for (const id of removed) {
+      if (!accepted.has(id)) unregisterAcpProgram(id);
+      unregisterAgentBackend(id);
+    }
+    for (const id of current?.plugins ?? [])
+      if (!runtime.plugins.includes(id)) dropPluginRoutes(id);
+    for (const backend of accepted.values()) registerAgentBackend(backend, { asDefault: false });
+    runtime.agents = [...accepted.keys()];
+    runtime.agentHashes = acceptedHashes;
+    runtimes().set(projectId, runtime);
+  });
 }
 
 /**
@@ -213,9 +209,4 @@ export async function applyProjectPluginCode(
   } finally {
     if (map.get(projectId) === next) map.delete(projectId);
   }
-}
-
-/** Removes a project's agents and routes; called when trust is revoked or the project disappears. */
-export function clearProjectPluginCode(projectId: string): void {
-  disposeProjectRuntime(projectId);
 }

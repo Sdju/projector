@@ -1,12 +1,14 @@
 import {
   listAgentBackends,
   registerAgentBackend,
+  stopPluginAgents,
   unregisterAgentBackend,
   type AgentBackend,
 } from "../modules/agent/index.ts";
 import { configureAgentPreferences } from "../modules/preferences/index.ts";
 import { configureTerminalPrograms } from "../modules/terminal/index.ts";
 import { antigravityBackend } from "../modules/agents/antigravity/index.ts";
+import { unregisterAcpProgram } from "../modules/agents/acp/index.ts";
 import { codexBackend } from "../modules/agents/codex/index.ts";
 import { kimiBackend } from "../modules/agents/kimi/index.ts";
 import { opencodeBackend } from "../modules/agents/opencode/index.ts";
@@ -37,7 +39,14 @@ import {
 import { registerBuiltinAgentFeatures } from "./features.ts";
 
 /** Plugin agent id → package id. Built-ins are everything else in the registry. */
-const pluginAgents = new Map<string, string>();
+const host = globalThis as typeof globalThis & {
+  projectorPluginAgents?: Map<string, string>;
+  projectorPluginAgentHashes?: Map<string, string | undefined>;
+  projectorPluginAgentSnapshot?: { signature: string; diagnostics: PluginCodeDiagnostic[] };
+  projectorPluginBalances?: Set<string>;
+};
+const pluginAgents = (host.projectorPluginAgents ??= new Map());
+const pluginAgentHashes = (host.projectorPluginAgentHashes ??= new Map());
 let ready: Promise<void> | undefined;
 
 /** A backend that owns a native journal brings its analytics reader with it. */
@@ -107,10 +116,13 @@ async function applyDescriptor(
 }
 
 /** Plugins whose balance readers are currently registered; removed packages are cleaned up. */
-const pluginBalances = new Set<string>();
+const pluginBalances = (host.projectorPluginBalances ??= new Set());
 
 /** Reconciles the registry with the enabled, trusted plugin code. */
 async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<PluginCodeDiagnostic[]> {
+  const signature = JSON.stringify(candidates);
+  if (host.projectorPluginAgentSnapshot?.signature === signature)
+    return host.projectorPluginAgentSnapshot.diagnostics;
   const diagnostics: PluginCodeDiagnostic[] = [];
   const resolved: ResolvedAgent[] = [];
   for (const candidate of candidates) {
@@ -222,26 +234,29 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
     accepted.set(id, entry);
   }
 
-  for (const id of pluginAgents.keys()) {
-    if (accepted.has(id)) continue;
-    try {
+  const removed = [...pluginAgents.keys()].filter((id) => {
+    const next = accepted.get(id);
+    return (
+      !next ||
+      next.plugin !== pluginAgents.get(id) ||
+      next.candidate.hash !== pluginAgentHashes.get(id)
+    );
+  });
+  await stopPluginAgents(removed, () => {
+    for (const id of removed) {
       unregisterAgentBackend(id);
-    } catch (error) {
-      diagnostics.push({
-        plugin: pluginAgents.get(id) ?? "",
-        subject: id,
-        message: error instanceof Error ? error.message : "Не удалось убрать агента",
-      });
-    } finally {
+      if (!accepted.has(id)) unregisterAcpProgram(id);
       unregisterUsageLogReader(id);
+      pluginAgents.delete(id);
+      pluginAgentHashes.delete(id);
     }
-    pluginAgents.delete(id);
-  }
+  });
   for (const [id, entry] of accepted) {
     try {
-      registerAgentBackend(entry.backend);
+      registerAgentBackend(entry.backend, { asDefault: false });
       registerBackendUsageLog(entry.backend);
       pluginAgents.set(id, entry.plugin);
+      pluginAgentHashes.set(id, entry.candidate.hash);
     } catch (error) {
       diagnostics.push({
         plugin: entry.plugin,
@@ -251,6 +266,7 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
     }
   }
   registerBuiltinAgentFeatures();
+  host.projectorPluginAgentSnapshot = { signature, diagnostics };
   return diagnostics;
 }
 

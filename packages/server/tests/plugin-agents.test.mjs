@@ -4,9 +4,23 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeEach, expect, onTestFinished, test } from "vite-plus/test";
+import { beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
-import { listAgentBackends, resolveAgentBackend } from "../modules/agent/index.ts";
+import { os } from "../../core/modules/os/index.ts";
+import {
+  agentCatalogRevision,
+  createRun,
+  followUpJob,
+  listAgentBackends,
+  readAgentHistory,
+  readJob,
+  resolveAgentBackend,
+  runAgent,
+  runDirectory,
+  startJob,
+  stopRun,
+  writeAgentHistory,
+} from "../modules/agent/index.ts";
 import {
   discoverPlugins,
   installPlugin,
@@ -97,7 +111,9 @@ test("enabled plugin agents join the live registry and disappear on disable", as
   registerBuiltinAgents();
   // The composition starts discovery in the background; wait for it before asserting.
   await ensureAgentsReady();
+  const revision = agentCatalogRevision();
   await syncPluginAgents();
+  expect(agentCatalogRevision()).toBe(revision);
 
   expect(listAgentBackends().some((backend) => backend.id === agentId)).toBe(true);
   expect(resolveAgentBackend(agentId)).toBe(agentId);
@@ -106,6 +122,94 @@ test("enabled plugin agents join the live registry and disappear on disable", as
   expect(listAgentBackends().some((backend) => backend.id === agentId)).toBe(false);
   expect(() => resolveAgentBackend(agentId)).toThrow(/Неизвестный агент/);
 });
+
+test.each(["disable", "remove"])(
+  "%s drains hosted chats and jobs before returning",
+  {
+    skip: process.platform === "win32",
+    timeout: 30000,
+  },
+  async (action) => {
+    const source = await tempFixture((manifest) => {
+      manifest.projector.server = "server.cjs";
+    });
+    await writeFile(
+      join(source, "server.cjs"),
+      `
+    const fs = require("node:fs");
+    const path = require("node:path");
+    exports.createAgents = (api) => [{
+      id: ${JSON.stringify(agentId)}, label: "Fixture", capabilities: { hosted: true },
+      async run(options) {
+        if (options.run) return api.host.runHosted(options, options.run, ${JSON.stringify(agentId)});
+        options.emit("text", { text: "partial answer" });
+        const timer = setInterval(() => {}, 100);
+        fs.writeFileSync(path.join(options.cwd, options.message + ".pid"), String(process.pid));
+        await new Promise(resolve => options.abort.addEventListener("abort", resolve, { once: true }));
+        clearInterval(timer);
+        fs.writeFileSync(path.join(options.cwd, options.message + ".stopped"), "clean");
+      }
+    }];
+  `,
+    );
+    registerBuiltinAgents();
+    await ensureAgentsReady();
+    await installPlugin(source, { trust: true });
+    onTestFinished(() => removePlugin(pluginId).catch(() => undefined));
+    const projectId = "hosted-plugin-project";
+    const cwd = join(source, "..");
+    const chat = `${agentId}:${projectId}:saved`;
+    await writeAgentHistory(chat, [{ id: "u", role: "user", text: "saved", at: 1, tools: [] }], {
+      project: projectId,
+      backend: agentId,
+    });
+    const record = { backend: agentId, chat, projectId, cwd, message: "chat", history: [] };
+    const run = await createRun(record);
+    onTestFinished(() => stopRun(run));
+    const answer = runAgent({ ...record, run: { id: run, attach: false }, emit() {} });
+    const job = await startJob({ backend: agentId, task: "job", projectId, cwd });
+    const running = await vi.waitFor(
+      async () => {
+        const found = await readJob(job.id);
+        expect(found.job.status).toBe("running");
+        const files = [join(cwd, "chat.pid"), join(cwd, "job.pid")];
+        const runners = await Promise.all(
+          files.map(async (file) => Number(await readFile(file, "utf8"))),
+        );
+        const hosts = await Promise.all(
+          [run, found.job.runId].map(
+            async (id) =>
+              JSON.parse(await readFile(join(runDirectory(id), "process.json"), "utf8")).pid,
+          ),
+        );
+        return [...runners, ...hosts];
+      },
+      { timeout: 8000 },
+    );
+
+    if (action === "disable") await setPluginEnabled(pluginId, false);
+    else await removePlugin(pluginId);
+    await answer;
+
+    for (const pid of running) expect(await os.processes.identity(pid)).toBeNull();
+    for (const name of ["chat", "job"])
+      expect(await readFile(join(cwd, name + ".stopped"), "utf8")).toBe("clean");
+    const stopped = await readJob(job.id);
+    expect(stopped.job).toMatchObject({
+      backend: agentId,
+      status: "stopped",
+      result: "partial answer",
+    });
+    await expect(followUpJob(job.id, "follow up")).rejects.toThrow(/Агент недоступен/);
+    expect(await readJob(job.id)).toEqual(stopped);
+    expect(await readAgentHistory(chat)).toMatchObject([{ text: "saved" }]);
+
+    if (action === "disable") await setPluginEnabled(pluginId, true);
+    else await installPlugin(source, { trust: true });
+    expect(resolveAgentBackend(agentId)).toBe(agentId);
+    expect(await readAgentHistory(chat)).toMatchObject([{ text: "saved" }]);
+  },
+);
 
 test("changed agent plugin content invalidates trust and keeps the plugin from enabling", async () => {
   await installPlugin(await tempFixture());

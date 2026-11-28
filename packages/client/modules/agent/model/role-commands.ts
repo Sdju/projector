@@ -62,7 +62,7 @@ export function registerRoleCommands(
       const role = roles.find((item) => item.id === id);
       if (!role) throw new Error(`Неизвестная chat-роль: ${id}`);
       const agent = clientAgentByBackend(role.agent);
-      if (!agent) throw new Error(`Агент роли не найден: ${role.agent}`);
+      if (!agent) throw new Error(`Агент недоступен: ${role.agent}`);
       if (!api) throw new Error("Роли открываются только в рабочей области проекта");
       const tab = agent.builtin ? "agent" : agent.program;
       const chatId = newId();

@@ -9,12 +9,18 @@ import {
   type PluginPanelContribution,
   type PluginTabContribution,
 } from "@ai-projector/core/modules/plugins/index.ts";
-import { loadPluginPackage, pluginHasReadme } from "../plugins/index.ts";
+import {
+  loadPluginPackage,
+  pluginHasReadme,
+  publishPluginCatalog,
+  watchPluginDirectory,
+} from "../plugins/index.ts";
+import { withFileLock } from "../atomic-files/index.ts";
 import type { PluginInfo } from "../plugins/index.ts";
 import { projectRoot } from "../trusted-project-file/index.ts";
 import { applyProjectPluginCode } from "./code.ts";
 import { materializeProjectPlugin } from "./cache.ts";
-import { projectPluginsRelativeDirectory } from "./directory.ts";
+import { projectPluginsRelativeDirectory, projectPluginStateFile } from "./directory.ts";
 import { readProjectPluginIntent } from "./intent.ts";
 import { scanProjectPlugins, type ProjectPluginCandidate } from "./scan.ts";
 import { readProjectPluginState } from "./state.ts";
@@ -30,6 +36,32 @@ export interface ProjectPluginCatalog {
 export interface DiscoverProjectPluginsOptions {
   /** Asset and storage requests read one package without loading its server code again. */
   applyCode?: boolean;
+}
+
+const host = globalThis as typeof globalThis & {
+  projectorProjectPluginWatches?: Map<string, { root: string; stop: () => void }>;
+};
+const watches = (host.projectorProjectPluginWatches ??= new Map());
+
+function watchProjectPlugins(projectId: string, root?: string): void {
+  const current = watches.get(projectId);
+  if (current?.root === root) return;
+  current?.stop();
+  watches.delete(projectId);
+  if (!root) return;
+  const stop = watchPluginDirectory(
+    () => join(root, projectPluginsRelativeDirectory),
+    () => discoverProjectPlugins(projectId),
+    projectId,
+  );
+  watches.set(projectId, { root, stop });
+}
+
+/** Removes a project's registered contributions and its filesystem watcher. */
+export async function clearProjectPluginCode(projectId: string): Promise<void> {
+  await applyProjectPluginCode(projectId, []);
+  publishPluginCatalog([], projectId);
+  watchProjectPlugins(projectId);
 }
 
 function emptyCatalog(projectId: string): ProjectPluginCatalog {
@@ -126,14 +158,25 @@ function errorEntry(
  * The catalog of `.projector/plugins` for one project. Reading manifests and hashing files is
  * safe; only trusted and enabled packages are copied to the cache, loaded or registered.
  */
-export async function discoverProjectPlugins(
+export function discoverProjectPlugins(
   projectId: string,
   options: DiscoverProjectPluginsOptions = {},
+): Promise<ProjectPluginCatalog> {
+  if (options.applyCode === false) return readProjectPluginCatalog(projectId, false);
+  return withFileLock(`${projectPluginStateFile()}.${encodeURIComponent(projectId)}.catalog`, () =>
+    readProjectPluginCatalog(projectId, true),
+  );
+}
+
+async function readProjectPluginCatalog(
+  projectId: string,
+  applyCode: boolean,
 ): Promise<ProjectPluginCatalog> {
   let root: string;
   try {
     root = await projectRoot(projectId);
   } catch {
+    if (applyCode) await clearProjectPluginCode(projectId);
     return emptyCatalog(projectId);
   }
   const file = join(root, projectPluginsRelativeDirectory);
@@ -244,7 +287,14 @@ export async function discoverProjectPlugins(
     );
   }
 
-  if (options.applyCode !== false) await applyProjectPluginCode(projectId, plugins);
   plugins.sort((left, right) => left.id.localeCompare(right.id));
+  if (applyCode) {
+    await applyProjectPluginCode(projectId, plugins);
+    publishPluginCatalog(plugins, projectId);
+    watchProjectPlugins(
+      projectId,
+      plugins.some((plugin) => plugin.status === "enabled") ? root : undefined,
+    );
+  }
   return { projectId, root, file, plugins };
 }

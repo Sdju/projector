@@ -1,5 +1,6 @@
 import { fetchRecentChats } from "../../agent-core/index.ts";
 import { chatTabCommand } from "../../agent-core/index.ts";
+import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import { chatsOf, waitForChat } from "../../agent-core/index.ts";
 import type { ChatComposer, ChatRef, FileRange, MessageChip } from "../../agent-core/index.ts";
 
@@ -82,6 +83,7 @@ async function withChat(
 
   const recent = await fetchRecentChats(projectId).catch(() => []);
   for (const item of recent) {
+    if (!clientAgentByBackend(item.backend)) continue;
     const tab = chatTabCommand(projectId, item.chat, item.title);
     if (!tab) continue;
     await options.run(tab.command, tab.args);

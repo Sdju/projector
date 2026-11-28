@@ -6,12 +6,13 @@ import {
   type PluginManifest,
 } from "@ai-projector/core/modules/plugins/index.ts";
 import { syncPluginTrustNotices, type RevokedPlugin } from "../trust-notices/index.ts";
+import { broadcastEvent } from "../events/index.ts";
 import { packagesDirectory, pluginsDirectory } from "./directory.ts";
 import { loadPluginPackage, readJson } from "./load.ts";
 import { pluginHasReadme } from "./readme.ts";
 import { readState } from "./state.ts";
 import { hashPackage, isTrusted } from "./trust.ts";
-import type { PluginApply, PluginCatalog, PluginCodeDiagnostic, PluginInfo } from "./types.ts";
+import type { PluginApply, PluginCatalog, PluginInfo } from "./types.ts";
 import { installedProjectorVersion } from "./version.ts";
 
 interface Candidate {
@@ -72,7 +73,32 @@ async function directCandidates(): Promise<Candidate[]> {
   return result;
 }
 
-export async function discoverPlugins(): Promise<PluginCatalog> {
+export function discoverPlugins(): Promise<PluginCatalog> {
+  const next = (discovery.pending ?? Promise.resolve()).catch(() => {}).then(readCatalog);
+  discovery.pending = next;
+  const clear = () => {
+    if (discovery.pending === next) delete discovery.pending;
+  };
+  void next.then(clear, clear);
+  return next;
+}
+
+const host = globalThis as typeof globalThis & {
+  projectorPluginDiscovery?: { pending?: Promise<PluginCatalog>; signatures: Map<string, string> };
+};
+const discovery: NonNullable<typeof host.projectorPluginDiscovery> =
+  (host.projectorPluginDiscovery ??= { signatures: new Map() });
+
+export function publishPluginCatalog(plugins: PluginInfo[], projectId = ""): void {
+  const signature = JSON.stringify(
+    plugins.map(({ id, status, hash, version }) => [id, status, hash, version]),
+  );
+  if (discovery.signatures.get(projectId) === signature) return;
+  discovery.signatures.set(projectId, signature);
+  broadcastEvent("plugins-changed", projectId ? { projectId } : {});
+}
+
+async function readCatalog(): Promise<PluginCatalog> {
   const state = await readState();
   const candidates = [...(await managedCandidates()), ...(await directCandidates())];
   const grouped = new Map<string, { candidate: Candidate; manifest: PluginManifest }[]>();
@@ -254,6 +280,7 @@ export async function discoverPlugins(): Promise<PluginCatalog> {
   await applyPluginCatalog(plugins, availableThemes);
   plugins.sort((left, right) => left.id.localeCompare(right.id));
   availableThemes.sort((left, right) => left.id.localeCompare(right.id));
+  publishPluginCatalog(plugins);
   return { directory: pluginsDirectory(), plugins, availableThemes };
 }
 
@@ -276,21 +303,7 @@ async function applyPluginCatalog(
       balances: plugin.balances,
       http: plugin.http,
     }));
-  let diagnostics: PluginCodeDiagnostic[] = [];
-  try {
-    diagnostics = await applyPluginRegistry(candidates);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Не удалось применить плагины";
-    for (const candidate of candidates) {
-      const subject =
-        candidate.agents[0]?.id ?? candidate.balances[0]?.kind ?? candidate.http[0]?.id;
-      diagnostics.push({
-        plugin: candidate.plugin,
-        ...(subject ? { subject } : {}),
-        message,
-      });
-    }
-  }
+  const diagnostics = await applyPluginRegistry(candidates);
   for (const item of diagnostics) {
     const plugin = plugins.find((entry) => entry.id === item.plugin);
     if (!plugin) continue;

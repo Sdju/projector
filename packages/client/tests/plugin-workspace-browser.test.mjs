@@ -42,17 +42,29 @@ import {createApp,h} from 'vue';
 import {EditorView} from '@codemirror/view';
 import {provideIdeCommands} from '/packages/client/modules/ide/index.ts';
 import {registerWorkspaceProfile} from '/packages/client/modules/workspace-api/index.ts';
+import {createGithubEnabledLocalProfile} from '/packages/client/modules/github-workspace/index.ts';
+import {createGitlabEnabledLocalProfile} from '/packages/client/modules/gitlab-workspace/index.ts';
+import {registerClientAgent} from '/packages/client/modules/agents-integration/catalog/index.ts';
 import ProjectWorkspace from '/packages/client/modules/workspace/ui/ProjectWorkspace.vue';
 import {applyRuntimeCatalog,runtimeIssues,pluginPanelCommandId,pluginTabCommandId} from '/packages/client/modules/plugin-runtime/index.ts';
 let ide;
-registerWorkspaceProfile('plugin-fixture',{
+const fixtureProfile={
  id:'fixture',layout:'editor',features:{terminals:false,docker:false,agent:false,settings:false,persist:false,externalFiles:false},
  providers:{files:{assetUrl:path=>path,read:async(action)=>{
    if(action==='file')return {path:'probe.fict',content:'let count = 42;',kind:'text'};
    if(action==='root')return {root:'/tmp/plugin-fixture'};
    return {entries:[],items:[],children:[],total:0,truncated:false};
  },write:async()=>({})}}
-});
+};
+const profile = new URLSearchParams(location.search).get('profile');
+const projectId = 'plugin-fixture';
+const profiles = {
+  github: () => createGithubEnabledLocalProfile(projectId, 'fixture/repository'),
+  gitlab: () => createGitlabEnabledLocalProfile(projectId, 'https://gitlab.example', 'fixture/repository'),
+};
+registerWorkspaceProfile(projectId, profiles[profile]?.() ?? fixtureProfile);
+if (profile)
+  registerClientAgent({ backend:'codex', program:'codex', title:'Codex', caption:'', icon:'terminal' });
 const app=createApp({setup(){ide=provideIdeCommands(); return ()=>h(ProjectWorkspace,{projectId:'plugin-fixture'});}});
 const vueErrors=[];
 app.config.errorHandler=(error,instance,info)=>{
@@ -175,5 +187,39 @@ test(
     expect(browser.errors.filter((error) => error.exception)).toEqual([]);
     await browser.evaluate("window.fixture.app.unmount()");
     expect(await browser.evaluate("window.fixture.sdk.getScopes().length")).toBe(0);
+  },
+);
+
+test(
+  "local GitHub and GitLab workspaces register and open agent chats",
+  { skip: !chromium, timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const fixture = await createBrowserFixture({
+      pages: { "/__plugin_workspace": html },
+      responses: [
+        { startsWith: "/api/agent/history/", type: "application/json", body: '{"turns":[]}' },
+        { equals: "/api/agent/defaults", type: "application/json", body: '{"defaults":{}}' },
+        {
+          startsWith: "/api/agent/controls?",
+          type: "application/json",
+          body: '{"controls":[],"capabilities":{}}',
+        },
+        { startsWith: "/api/", type: "application/json", body: "{}" },
+      ],
+    });
+    onTestFinished(() => fixture.close());
+    const browser = await createChromium(fixture.directory);
+    onTestFinished(() => browser.close());
+    for (const profile of ["github", "gitlab"]) {
+      await browser.open(fixture.url(`/__plugin_workspace?profile=${profile}`));
+      await browser.evaluate(
+        "window.fixture.run('ide.workbench.codex.open', { chatId: 'saved-chat', title: 'Saved chat' })",
+      );
+      expect(
+        await browser.evaluate(
+          "[...document.querySelectorAll('[role=tab]')].some(tab => tab.textContent.includes('Saved chat'))",
+        ),
+      ).toBe(true);
+    }
   },
 );
