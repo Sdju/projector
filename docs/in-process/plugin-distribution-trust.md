@@ -32,6 +32,16 @@
    - Приватные npm-реестры и Git-репозитории работают только через локальный `.npmrc` / SSH / Git credentials; отдельного UI и хранения токенов в vault нет.
    - Theme-only пакеты из сети по-прежнему включаются сразу без подтверждения доверия.
 
+## Проектные плагины (`.projector/plugins`)
+
+Проектные плагины живут в отдельной подсистеме (`packages/server/modules/project-plugins`, `packages/client/modules/project-plugins`) с изоляцией ID (`project:<projectKey>:<packageName>`), отдельными маршрутами `/api/projects/<projectKey>/plugins/<packageKey>/` и материализацией доверенных копий в кэш `plugins/projects/<rootKey>/<packageKey>/<hash>/`. Оставшиеся недоработки:
+
+1. **Серверные зависимости не устанавливаются.** `setProjectPluginTrust` и `materializeProjectPlugin` не вызывают `ensurePluginDependencies` (в отличие от пользовательского `trustPlugin`), при этом `copyPackage` пропускает `node_modules` с симлинками — проектный `projector.server`-плагин с внешними `dependencies` не может разрешить их через `api.require`.
+2. **Кэш и `api.storage` не очищаются.** После каждой правки в `.projector/plugins` и повторного доверия в `plugins/projects/` остаётся старый каталог `<hash>`; кэш и `plugins/data/<key>/state.json` удалённых плагинов и проектов нигде не чистятся.
+3. **Нет сборки (`rebuild`) и установки в проект из каталога/npm/Git.** Для `projectId` действия `install`, `install-source` и `rebuild` отклоняются — исходники с `projector.build` в `.projector/plugins` приходится собирать вручную.
+4. **Урезанная карточка в `ProjectPlugins.vue`.** Не отображаются `README.md` (хотя `/api/plugins/<key>/readme` уже поддерживает проектные ID), подробные вклады (`PluginFeatures`: команды агента, URL маршрутов, зависимости) и доверенный хеш.
+5. **Пересчёт `hashPackage` на каждый скан.** `scanProjectPlugins` пересчитывает SHA-256 по всем файлам каждого проектного пакета на каждый `GET /api/plugins?projectId=...` и `auditProjectTrust`.
+
 ## Открытые вопросы
 
 1. Кто подписывает пакеты и каталог: достаточно npm provenance (OIDC) или нужен собственный ключ/minisign?

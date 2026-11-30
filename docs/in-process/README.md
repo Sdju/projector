@@ -26,7 +26,7 @@
 - [plugin-tool-guards.md](plugin-tool-guards.md) — перехват тул-вызовов: policy-engine в ядре, `api.agents.guards`, декларативные правила и предел для чужих ACP-агентов.
 - [plugin-ui-overlay.md](plugin-ui-overlay.md) — overlay и хуки чата для browser-плагинов: `shell.overlay`, стабильные `data-*` и подписка на сообщения вместо MutationObserver.
 - [plugin-storage-settings.md](plugin-storage-settings.md) — настройки и файлы плагина: декларативная схема в манифесте, автоформа в карточке и возможный `api.files` для изменяемых файлов; `api.storage` уже реализован.
-- [plugin-distribution-trust.md](plugin-distribution-trust.md) — поставка и доверие: публикация `plugin-api` и единый scope, обновления с откатом, кэш `hashPackage`, картинки в превью README, lock/integrity в `deps.ts`, подписи и отзыв.
+- [plugin-distribution-trust.md](plugin-distribution-trust.md) — поставка, доверие и проектные плагины: публикация `plugin-api` и единый scope, обновления с откатом, кэш `hashPackage`, картинки в превью README, lock/integrity в `deps.ts`, подписи/отзыв, а также зависимости, очистка кэша, сборка и карточка `.projector/plugins`.
 - [analytics-agent-logs.md](analytics-agent-logs.md) — расход по нативным журналам Codex, OpenCode, Kimi и Cursor: читатели журналов, нормализация, дедупликация, цена и покрытие.
 - [file-views.md](file-views.md) — что осталось у файловых снимков: произвольные папки, union-дерево, индекс, поиск по снимку и переименования.
 - [gitlab-client-roadmap.md](gitlab-client-roadmap.md) — что осталось у GitLab после паритета с GitHub: Snippets, Wiki, несколько инстансов и проверки.
