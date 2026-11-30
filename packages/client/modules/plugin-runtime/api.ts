@@ -31,6 +31,10 @@ function storageUrl(plugin: RuntimePluginInfo): string {
   return deviceUrl(`/api/plugins/${pluginPackageKey(plugin.id)}/storage`);
 }
 
+function settingsUrl(plugin: RuntimePluginInfo): string {
+  return deviceUrl(`/api/plugins/${pluginPackageKey(plugin.id)}/settings`);
+}
+
 async function storageError(response: Response): Promise<Error> {
   try {
     const body = (await response.json()) as { error?: unknown };
@@ -45,6 +49,7 @@ export function createApi(plugin: RuntimePluginInfo, scope: Scope): PluginApi {
   const assetUrl = assetUrlFactory(plugin.id, plugin.hash!);
   const commandPrefix = pluginCommandPrefix(plugin.id);
   const storagePath = storageUrl(plugin);
+  const settingsPath = settingsUrl(plugin);
   const scopedAgentId = (id: string) =>
     plugin.projectId ? projectPluginId(plugin.projectId, id) : id;
   const languages = new Set(plugin.languages.map((item) => item.id));
@@ -73,6 +78,22 @@ export function createApi(plugin: RuntimePluginInfo, scope: Scope): PluginApi {
     return data && typeof data === "object" && !Array.isArray(data)
       ? (data as Record<string, unknown>)
       : {};
+  };
+  const readSettings = async (): Promise<{
+    values: Record<string, string | number | boolean>;
+    secrets: Record<string, { configured: boolean; backend: "keyring" | "file" }>;
+  }> => {
+    const response = await storageRequest(settingsPath, {
+      headers: { Accept: "application/json" },
+    });
+    const body = (await response.json()) as {
+      values?: Record<string, string | number | boolean>;
+      secrets?: Record<string, { configured: boolean; backend: "keyring" | "file" }>;
+    };
+    return {
+      values: body?.values && typeof body.values === "object" ? body.values : {},
+      secrets: body?.secrets && typeof body.secrets === "object" ? body.secrets : {},
+    };
   };
   const assertStorageValue = (value: unknown): void => {
     const text = serializePluginStorageValue(value);
@@ -246,6 +267,33 @@ export function createApi(plugin: RuntimePluginInfo, scope: Scope): PluginApi {
       async keys() {
         assertActive();
         return Object.keys(await readStorage());
+      },
+    },
+    settings: {
+      async get(id) {
+        assertActive();
+        if (typeof id !== "string" || !id) throw new Error("Укажите идентификатор настройки");
+        const { values } = await readSettings();
+        return Object.hasOwn(values, id) ? values[id] : undefined;
+      },
+      async getAll() {
+        assertActive();
+        return (await readSettings()).values;
+      },
+      async set(id, value) {
+        assertActive();
+        if (typeof id !== "string" || !id) throw new Error("Укажите идентификатор настройки");
+        await storageRequest(settingsPath, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ values: { [id]: value } }),
+        });
+      },
+      async hasSecret(id) {
+        assertActive();
+        if (typeof id !== "string" || !id) throw new Error("Укажите идентификатор секрета");
+        const { secrets } = await readSettings();
+        return secrets[id]?.configured === true;
       },
     },
   } as PluginApi;

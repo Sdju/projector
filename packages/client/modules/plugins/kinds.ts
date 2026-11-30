@@ -10,12 +10,19 @@ import type { PluginInfo, PluginStatus } from "./client.ts";
 
 export type PluginKindFilter = "all" | "themes" | "agents" | "ui" | "code" | "issues";
 export type ThemeModeFilter = "all" | "dark" | "light";
-export type PluginPageTab = "readme" | "features";
+export type PluginPageTab = "readme" | "features" | "settings";
 
 export const pluginPageTabs: { id: PluginPageTab; title: string }[] = [
   { id: "readme", title: "Readme" },
   { id: "features", title: "Возможности" },
+  { id: "settings", title: "Настройки" },
 ];
+
+export function visiblePluginPageTabs(plugin: PluginInfo): { id: PluginPageTab; title: string }[] {
+  return plugin.settings.length
+    ? pluginPageTabs
+    : pluginPageTabs.filter((item) => item.id !== "settings");
+}
 
 export const pluginKindFilters: { id: PluginKindFilter; title: string }[] = [
   { id: "all", title: "Все" },

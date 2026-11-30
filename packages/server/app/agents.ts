@@ -16,6 +16,7 @@ import {
   clearPluginBalances,
   createPluginAgent,
   loadCodeAgents,
+  type PluginServerSettingsApi,
 } from "../modules/agents/plugin/index.ts";
 import { projectorBackend } from "../modules/agents/projector/index.ts";
 import {
@@ -27,6 +28,8 @@ import {
   configurePluginCode,
   discoverPlugins,
   readPluginIcon,
+  readPluginSecretValue,
+  readPluginSettings,
   type PluginCandidate,
   type PluginCodeDiagnostic,
 } from "../modules/plugins/index.ts";
@@ -153,10 +156,25 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
     }
     try {
       beginPluginRoutes(plugin);
+      const settingFields = candidate.settings ?? [];
+      const settingsApi: PluginServerSettingsApi = {
+        async get(id) {
+          const state = await readPluginSettings(plugin, settingFields);
+          return Object.hasOwn(state.values, id) ? state.values[id] : undefined;
+        },
+        async getAll() {
+          const state = await readPluginSettings(plugin, settingFields);
+          return state.values;
+        },
+        getSecret(id) {
+          return readPluginSecretValue(plugin, settingFields, id);
+        },
+      };
       const backends = await loadCodeAgents(candidate.server, candidate.hash, {
         plugin,
         balances: candidate.balances,
         http: candidate.http,
+        settings: settingsApi,
       });
       if (candidate.balances.length) pluginBalances.add(plugin);
       const declared = new Map(candidate.agents.map((agent) => [agent.id, agent]));

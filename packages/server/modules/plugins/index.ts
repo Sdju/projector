@@ -11,6 +11,7 @@ import { loadPluginPackage, readJson } from "./load.ts";
 import { readPluginReadme } from "./readme.ts";
 import { deleteState, readState, statePath, updateState, type StoredPluginState } from "./state.ts";
 import { withFileLock } from "../atomic-files/index.ts";
+import { removePluginSecrets } from "./settings.ts";
 import { removePluginStorage } from "./storage.ts";
 import { downloadPluginSource, type PluginInstallOrigin } from "./source.ts";
 import { previewGitHubPlugin } from "./github-catalog.ts";
@@ -29,6 +30,15 @@ export { openPluginAsset, type PluginAsset } from "./assets.ts";
 export { openPluginReadmeFile, pluginHasReadme, readPluginReadme } from "./readme.ts";
 export { packagesDirectory, pluginsDataDirectory, pluginsDirectory } from "./directory.ts";
 export { configurePluginCode, discoverPlugins, publishPluginCatalog } from "./discover.ts";
+export {
+  pluginSecretsFile,
+  pluginSettingsFile,
+  readPluginSecretValue,
+  readPluginSettings,
+  removePluginSecrets,
+  writePluginSettings,
+  type PluginSettingsPatch,
+} from "./settings.ts";
 export {
   PluginStorageLimitError,
   PluginStoragePathError,
@@ -116,6 +126,7 @@ async function removeInstalledPlugin(id: string): Promise<PluginCatalog> {
   if (plugin.enabled) await changeEnabled(id, false);
   await rm(plugin.path, { recursive: true, force: true });
   await deleteState(id);
+  await removePluginSecrets(id, plugin.settings);
   await removePluginStorage(id);
   return discoverPlugins();
 }

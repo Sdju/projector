@@ -19,6 +19,7 @@ type HttpContributions = NonNullable<Contributions["http"]>;
 type LanguageContributions = NonNullable<Contributions["languages"]>;
 type PanelContributions = NonNullable<Contributions["panels"]>;
 type TabContributions = NonNullable<Contributions["tabs"]>;
+type SettingContributions = NonNullable<Contributions["settings"]>;
 
 export async function readJson(path: string): Promise<unknown> {
   const content = await readFile(path, "utf8");
@@ -41,6 +42,7 @@ export interface LoadedPluginPackage {
   languages: LanguageContributions;
   panels: PanelContributions;
   tabs: TabContributions;
+  settings: SettingContributions;
   server?: string;
   browser?: PluginBrowserEntry;
 }
@@ -125,6 +127,7 @@ export async function loadPluginPackage(
     languages: manifest.projector.contributes.languages ?? [],
     panels: manifest.projector.contributes.panels ?? [],
     tabs: manifest.projector.contributes.tabs ?? [],
+    settings: manifest.projector.contributes.settings ?? [],
     server,
     browser,
   };

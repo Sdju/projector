@@ -23,6 +23,7 @@ export {
   type PluginNetworkApi,
   type PluginProviderApi,
   type PluginRoleApi,
+  type PluginServerSettingsApi,
   type PluginWidgetApi,
 } from "./code.ts";
 

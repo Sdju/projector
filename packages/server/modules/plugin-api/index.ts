@@ -30,6 +30,7 @@ export type {
   PluginNetworkApi,
   PluginProviderApi,
   PluginRoleApi,
+  PluginServerSettingsApi,
   PluginWidgetApi,
 } from "../agents/plugin/index.ts";
 export type {

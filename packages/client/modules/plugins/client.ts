@@ -1,4 +1,5 @@
 import {
+  pluginPackageKey,
   pluginReadmePath,
   type AvailableTheme,
   type PluginAgentContribution,
@@ -7,6 +8,8 @@ import {
   type PluginHttpContribution,
   type PluginLanguageContribution,
   type PluginPanelContribution,
+  type PluginSettingField,
+  type PluginSettingsState,
   type PluginTabContribution,
   type PluginManifest,
 } from "@ai-projector/core/modules/plugins/index.ts";
@@ -43,6 +46,7 @@ export interface PluginInfo {
   languages: PluginLanguageContribution[];
   panels: PluginPanelContribution[];
   tabs: PluginTabContribution[];
+  settings: PluginSettingField[];
   dependencies?: Record<string, string>;
 }
 
@@ -93,6 +97,7 @@ function normalizeCatalog(catalog: PluginCatalog): PluginCatalog {
       languages: Array.isArray(plugin.languages) ? plugin.languages : [],
       panels: Array.isArray(plugin.panels) ? plugin.panels : [],
       tabs: Array.isArray(plugin.tabs) ? plugin.tabs : [],
+      settings: Array.isArray(plugin.settings) ? plugin.settings : [],
     })),
   };
 }
@@ -146,6 +151,37 @@ export async function fetchPluginReadme(id: string): Promise<string | null> {
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Не удалось прочитать README плагина");
   return response.text();
+}
+
+export async function fetchPluginSettings(id: string): Promise<PluginSettingsState> {
+  const response = await fetch(deviceUrl(`/api/plugins/${pluginPackageKey(id)}/settings`), {
+    cache: "no-store",
+  });
+  const data = (await response.json()) as PluginSettingsState & { error?: string };
+  if (!response.ok) throw new Error(data.error || "Не удалось загрузить настройки плагина");
+  return {
+    values: data.values ?? {},
+    secrets: data.secrets ?? {},
+    diagnostics: Array.isArray(data.diagnostics) ? data.diagnostics : [],
+  };
+}
+
+export async function savePluginSettings(
+  id: string,
+  patch: { values?: Record<string, unknown>; secrets?: Record<string, string | null> },
+): Promise<PluginSettingsState> {
+  const response = await fetch(deviceUrl(`/api/plugins/${pluginPackageKey(id)}/settings`), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  const data = (await response.json()) as PluginSettingsState & { error?: string };
+  if (!response.ok) throw new Error(data.error || "Не удалось сохранить настройки плагина");
+  return {
+    values: data.values ?? {},
+    secrets: data.secrets ?? {},
+    diagnostics: Array.isArray(data.diagnostics) ? data.diagnostics : [],
+  };
 }
 
 export async function saveAppearance(choice: string): Promise<void> {

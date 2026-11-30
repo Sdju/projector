@@ -8,13 +8,14 @@ import type { PluginInfo } from "./client.ts";
 import {
   pluginKindHint,
   pluginNeedsTrust,
-  pluginPageTabs,
   pluginStatusLabels,
   pluginStatusTone,
+  visiblePluginPageTabs,
   type PluginPageTab,
 } from "./kinds.ts";
 import PluginFeatures from "./PluginFeatures.vue";
 import PluginReadme from "./PluginReadme.vue";
+import PluginSettingsForm from "./PluginSettingsForm.vue";
 
 defineProps<{
   selected: PluginInfo;
@@ -137,7 +138,7 @@ defineProps<{
 
     <div class="tabs" role="tablist" aria-label="Страница плагина">
       <button
-        v-for="item in pluginPageTabs"
+        v-for="item in visiblePluginPageTabs(selected)"
         :key="item.id"
         type="button"
         role="tab"
@@ -149,6 +150,11 @@ defineProps<{
       </button>
     </div>
     <PluginReadme v-if="pageTab === 'readme'" :plugin="selected" />
+    <PluginSettingsForm
+      v-else-if="pageTab === 'settings' && selected.settings.length"
+      :plugin="selected"
+      :commands="commands"
+    />
     <PluginFeatures
       v-else
       :selected="selected"

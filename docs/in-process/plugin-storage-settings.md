@@ -2,31 +2,10 @@
 
 Рабочий документ. Контракт плагинов — [plugins](../../plugins.md), текущие API — [plugins](../../plugins.md#api).
 
-Плоское хранилище (`api.storage`, `plugins/data/<package-key>/state.json`) уже реализовано и
-описано в [plugins.md](../../plugins.md#расположение-и-состояние); здесь остались декларативные
-настройки, автоформа и изменяемые файлы/медиа пакета.
-
-## Что осталось
-
-1. **Схема в манифесте.** `projector.settings` или `contributes.settings`: массив полей
-   `{ id, type, title, description?, default?, enum?, min?, max?, maxLength? }`. Валидатор —
-   `packages/core/modules/plugins/settings.ts`, allowlist как у `browser.ts`; неизвестные поля и
-   типы отклоняют пакет с диагностикой. Схема входит в хеш доверия: правка полей требует повторного
-   доверия, как любое изменение пакета.
-2. **Значения отдельно от схемы.** `plugins/data/<package-key>/settings.json` с `version: 1` и
-   миграцией по версии; не `plugins.json`, иначе правки настроек смешиваются с `enabled` и
-   `trustedHash`. Запись — тем же способом, что `state.json`: `withFileLock`, `writeFileAtomic`,
-   `setAsideBroken`, квота 1 МБ.
-3. **Автоформа в карточке.** Новая вкладка `PluginSettings.vue` рисует поля из схемы; ближайший
-   ограниченный набор типов — `fieldsOf` из `server/modules/agents/acp/acp-elicitation.ts`
-   (`string | number | integer | boolean | array`, `enum`/`oneOf`/`anyOf` до 50 опций). Произвольные
-   контролы и Vue-компоненты не выдаются.
-4. **Порядок значений.** Приоритет: явно сохранённое значение → `default` из схемы → встроенное
-   поведение плагина. Тип значения проверяется при записи и при чтении; несовпадение не затирает
-   файл, а даёт диагностику в карточке.
-5. **API для кода плагина.** Либо `api.settings.get/set` поверх того же файла, либо значения
-   доступны только через `api.storage` с ключом из схемы. Решение принять до реализации: два
-   источника значений на один пакет быстро расходятся.
+Плоское хранилище (`api.storage`, `plugins/data/<package-key>/state.json`) и декларативные
+настройки (`projector.contributes.settings`, `settings.json`, секреты `type: "secret"` через
+`vault`, автоформа `PluginSettingsForm.vue`, `api.settings` на сервере и в браузере) уже
+реализованы; здесь остались только изменяемые файлы/медиа пакета и открытые вопросы.
 
 ## Файлы и медиа
 

@@ -7,6 +7,7 @@ import {
   type PluginHttpContribution,
   type PluginLanguageContribution,
   type PluginPanelContribution,
+  type PluginSettingField,
   type PluginTabContribution,
 } from "@ai-projector/core/modules/plugins/index.ts";
 import {
@@ -86,6 +87,7 @@ interface EntryInput {
   languages: PluginLanguageContribution[];
   panels: PluginPanelContribution[];
   tabs: PluginTabContribution[];
+  settings: PluginSettingField[];
   dependencies?: Record<string, string>;
 }
 
@@ -120,6 +122,7 @@ function pluginInfo(input: EntryInput): PluginInfo {
     languages: input.languages,
     panels: input.panels,
     tabs: input.tabs,
+    settings: input.settings,
     ...(input.dependencies && Object.keys(input.dependencies).length
       ? { dependencies: input.dependencies }
       : {}),
@@ -151,6 +154,7 @@ function errorEntry(
     languages: [],
     panels: [],
     tabs: [],
+    settings: [],
   };
 }
 
@@ -280,6 +284,7 @@ async function readProjectPluginCatalog(
         languages: loaded.languages,
         panels: loaded.panels,
         tabs: loaded.tabs,
+        settings: loaded.settings,
         ...(manifest.dependencies && Object.keys(manifest.dependencies).length
           ? { dependencies: manifest.dependencies }
           : {}),

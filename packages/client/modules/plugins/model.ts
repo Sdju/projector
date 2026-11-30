@@ -16,6 +16,7 @@ import { refreshPluginRuntime, runtimeIssues } from "../plugin-runtime/index.ts"
 import { fetchPlugins, pluginAction, saveAppearance, type PluginCatalog } from "./client.ts";
 import { usePluginMarketplace } from "./marketplace.ts";
 import { usePluginSourcePreview } from "./preview.ts";
+import { registerPluginSettingsCommands } from "./settings-commands.ts";
 import { registerPluginSourceCommands } from "./source-commands.ts";
 import {
   defaultPluginPageTab,
@@ -364,10 +365,9 @@ export function usePluginSettings() {
     enabled: () => !busy.value,
     run: chooseFolder,
   });
+  registerPluginSettingsCommands(commands.scope, selectedId);
 
-  onMounted(() => {
-    void load().catch(() => {});
-  });
+  onMounted(() => void load().catch(() => {}));
   onBeforeUnmount(() => {
     disposed = true;
     marketplace.dispose();

@@ -215,6 +215,26 @@ export interface AgentClientApi {
   register(contribution: AgentClientRegistration): Disposable;
 }
 
+export type PluginSettingValue = string | number | boolean;
+
+export type PluginSettingsValues = Record<string, PluginSettingValue>;
+
+/**
+ * Declarative settings declared in `projector.contributes.settings`.
+ * Regular values live in `plugins/data/<package-key>/settings.json`; `secret` fields live in the
+ * host secret vault and are never returned to browser code (only `hasSecret` presence check).
+ */
+export interface PluginSettingsApi {
+  /** Resolved setting value (saved → schema default → `undefined`). */
+  get(id: string): Promise<PluginSettingValue | undefined>;
+  /** All resolved non-secret settings declared by this package. */
+  getAll(): Promise<Readonly<PluginSettingsValues>>;
+  /** Updates a declared non-secret setting; pass `null` to reset to schema default. */
+  set(id: string, value: PluginSettingValue | null): Promise<void>;
+  /** Returns whether a declared `secret` field is currently configured in the host vault. */
+  hasSecret(id: string): Promise<boolean>;
+}
+
 /**
  * Package-scoped key-value state kept on disk by the device that owns the package. Values are
  * plain JSON; all keys of one package share a 1 MB quota. Storage survives disabling and version
@@ -244,6 +264,7 @@ export interface PluginApi {
   readonly commands: CommandApi;
   readonly agents: AgentClientApi;
   readonly storage: PluginStorageApi;
+  readonly settings: PluginSettingsApi;
   /**
    * Device-aware URL under this package's `/api/plugins/<key>/` prefix. The server matches the
    * path against the declared routes; a missing route answers 404.

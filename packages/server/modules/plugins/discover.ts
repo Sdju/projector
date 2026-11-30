@@ -131,6 +131,7 @@ async function readCatalog(): Promise<PluginCatalog> {
         languages: [],
         panels: [],
         tabs: [],
+        settings: [],
       });
     }
   }
@@ -169,6 +170,7 @@ async function readCatalog(): Promise<PluginCatalog> {
         languages: [],
         panels: [],
         tabs: [],
+        settings: [],
       });
       continue;
     }
@@ -226,6 +228,7 @@ async function readCatalog(): Promise<PluginCatalog> {
         languages: loaded.languages,
         panels: loaded.panels,
         tabs: loaded.tabs,
+        settings: loaded.settings,
         ...(loaded.manifest.dependencies && Object.keys(loaded.manifest.dependencies).length
           ? { dependencies: loaded.manifest.dependencies }
           : {}),
@@ -252,6 +255,7 @@ async function readCatalog(): Promise<PluginCatalog> {
         languages: [],
         panels: [],
         tabs: [],
+        settings: [],
       });
     }
   }
@@ -275,6 +279,7 @@ async function readCatalog(): Promise<PluginCatalog> {
         languages: [],
         panels: [],
         tabs: [],
+        settings: [],
       });
   }
   await syncPluginTrustNotices(revoked);
@@ -303,6 +308,7 @@ async function applyPluginCatalog(
       agents: plugin.agents,
       balances: plugin.balances,
       http: plugin.http,
+      settings: plugin.settings,
     }));
   const diagnostics = await applyPluginRegistry(candidates);
   for (const item of diagnostics) {

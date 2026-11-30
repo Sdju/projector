@@ -6,6 +6,7 @@ import type {
   PluginHttpContribution,
   PluginLanguageContribution,
   PluginPanelContribution,
+  PluginSettingField,
   PluginTabContribution,
 } from "@ai-projector/core/modules/plugins/index.ts";
 import type { PluginInstallOrigin } from "./source.ts";
@@ -56,6 +57,7 @@ export interface PluginInfo {
   languages: PluginLanguageContribution[];
   panels: PluginPanelContribution[];
   tabs: PluginTabContribution[];
+  settings: PluginSettingField[];
 }
 
 export interface PluginCatalog {
@@ -76,6 +78,7 @@ export interface PluginCandidate {
   agents: PluginAgentContribution[];
   balances: PluginBalanceContribution[];
   http: PluginHttpContribution[];
+  settings?: PluginSettingField[];
 }
 
 /** A collision or an invalid contribution found while applying the catalog; shown on the card. */

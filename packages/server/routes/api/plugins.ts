@@ -11,12 +11,14 @@ import {
   pluginPackageExists,
   previewPluginFromSource,
   readPluginReadme,
+  readPluginSettings,
   readPluginStorage,
   rebuildPlugin,
   removePlugin,
   searchPlugins,
   setPluginEnabled,
   trustPlugin,
+  writePluginSettings,
   writePluginStorageValue,
 } from "../../modules/plugins/index.ts";
 import {
@@ -36,6 +38,7 @@ import { asString, json, readBody, type RouteDefinition } from "../../modules/tr
 
 const assetPath = "/api/plugins/assets/:key/:hash/**";
 const storagePath = "/api/plugins/:key/storage";
+const settingsPath = "/api/plugins/:key/settings";
 const readmePath = "/api/plugins/:key/readme";
 const readmeFilePath = "/api/plugins/:key/readme/**";
 /** The envelope around one value is small; the quota itself is checked after serialization. */
@@ -92,6 +95,19 @@ function storageFailure(error: unknown): never {
   throw error;
 }
 
+function methodNotAllowed(path: string, error = "Метод не поддерживается"): RouteDefinition {
+  return {
+    method: "",
+    path,
+    handler: ({ req, res }) => {
+      if (!accessAllowed(req, false))
+        throw new HttpError(403, "Плагины доступны только со страницы Projector");
+      res.setHeader("Cache-Control", "no-store");
+      json(res, 405, { error });
+    },
+  };
+}
+
 export const routes: RouteDefinition[] = [
   {
     method: ["GET", "HEAD"],
@@ -146,26 +162,8 @@ export const routes: RouteDefinition[] = [
       await pipeline(asset.stream, res).catch(() => res.destroy());
     },
   },
-  {
-    method: "",
-    path: readmePath,
-    handler: ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Допустим только GET" });
-    },
-  },
-  {
-    method: "",
-    path: readmeFilePath,
-    handler: ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Допустим только GET" });
-    },
-  },
+  methodNotAllowed(readmePath, "Допустим только GET"),
+  methodNotAllowed(readmeFilePath, "Допустим только GET"),
   {
     method: ["GET", "HEAD"],
     path: assetPath,
@@ -197,16 +195,7 @@ export const routes: RouteDefinition[] = [
       await pipeline(asset.stream, res).catch(() => res.destroy());
     },
   },
-  {
-    method: "",
-    path: assetPath,
-    handler: ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Допустим только GET" });
-    },
-  },
+  methodNotAllowed(assetPath, "Допустим только GET"),
   {
     method: "GET",
     path: storagePath,
@@ -247,16 +236,47 @@ export const routes: RouteDefinition[] = [
       json(res, 200, { ok: true });
     },
   },
+  methodNotAllowed(storagePath),
   {
-    method: "",
-    path: storagePath,
-    handler: ({ req, res }) => {
+    method: "GET",
+    path: settingsPath,
+    handler: async ({ req, res, params }) => {
       if (!accessAllowed(req, false))
         throw new HttpError(403, "Плагины доступны только со страницы Projector");
       res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Метод не поддерживается" });
+      const plugin = await catalogPlugin(params.key);
+      if (!plugin) throw new HttpError(404, "Плагин не найден");
+      const state = await readPluginSettings(plugin.id, plugin.settings).catch(storageFailure);
+      json(res, 200, state);
     },
   },
+  {
+    method: "PUT",
+    path: settingsPath,
+    handler: async ({ req, res, params }) => {
+      if (!accessAllowed(req, true))
+        throw new HttpError(403, "Плагины доступны только со страницы Projector");
+      res.setHeader("Cache-Control", "no-store");
+      const plugin = await catalogPlugin(params.key);
+      if (!plugin) throw new HttpError(404, "Плагин не найден");
+      const body = await readBody(req, storageBodyLimit);
+      try {
+        const state = await writePluginSettings(plugin.id, plugin.settings, {
+          values: body.values as Record<string, unknown> | undefined,
+          secrets: body.secrets as Record<string, unknown> | undefined,
+        });
+        json(res, 200, state);
+      } catch (error) {
+        if (error instanceof PluginStorageLimitError || error instanceof PluginStoragePathError)
+          storageFailure(error);
+        throw new HttpError(
+          400,
+          error instanceof Error ? error.message : "Не удалось сохранить настройки плагина",
+        );
+      }
+    },
+  },
+  methodNotAllowed(settingsPath),
   {
     method: "GET",
     path: "/api/plugins/preview",

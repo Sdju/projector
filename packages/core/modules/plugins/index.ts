@@ -17,6 +17,7 @@ import {
 } from "./browser.ts";
 import type { PluginThemeContribution } from "./theme.ts";
 import { validateThemeSettings } from "./theme-settings.ts";
+import { validatePluginSettings, type PluginSettingField } from "./settings.ts";
 import { validateDependencyMap, validatePluginKeywords } from "./metadata.ts";
 
 export type {
@@ -83,6 +84,7 @@ export {
   projectPluginId,
   type ProjectPluginRef,
 } from "./project.ts";
+export * from "./settings.ts";
 export {
   parsePluginStorage,
   pluginStorageBytes,
@@ -128,6 +130,7 @@ export interface PluginManifest {
       languages?: PluginLanguageContribution[];
       panels?: PluginPanelContribution[];
       tabs?: PluginTabContribution[];
+      settings?: PluginSettingField[];
     };
   };
 }
@@ -282,7 +285,7 @@ export function validatePluginManifest(
   const contributes = value.projector.contributes;
   assertAllowedKeys(
     contributes,
-    ["themes", "agents", "balances", "http", "languages", "panels", "tabs"],
+    ["themes", "agents", "balances", "http", "languages", "panels", "tabs", "settings"],
     "projector.contributes",
   );
   if (contributes.themes !== undefined && !Array.isArray(contributes.themes))
@@ -376,5 +379,6 @@ export function validatePluginManifest(
     for (const balance of balances) validateBalanceContribution(balance, kinds);
   }
   if (http) validateHttpContributions(http);
+  if (contributes.settings !== undefined) validatePluginSettings(contributes.settings);
   return value as unknown as PluginManifest;
 }

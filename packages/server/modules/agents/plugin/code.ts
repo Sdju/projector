@@ -131,6 +131,13 @@ export interface PluginHttpApi {
   register(route: PluginRouteRegistration): void;
 }
 
+/** Declarative settings and vault-backed secrets declared in `projector.contributes.settings`. */
+export interface PluginServerSettingsApi {
+  get(id: string): Promise<string | number | boolean | undefined>;
+  getAll(): Promise<Readonly<Record<string, string | number | boolean>>>;
+  getSecret(id: string): Promise<string | undefined>;
+}
+
 /** Network checks owned by the server, so a plugin never probes the region itself. */
 export interface PluginNetworkApi {
   /**
@@ -163,6 +170,7 @@ export interface PluginCodeApi {
   network: PluginNetworkApi;
   providers: PluginProviderApi;
   http: PluginHttpApi;
+  settings: PluginServerSettingsApi;
 }
 
 /** A balance kind declared by the package; the runtime checks registrations against it. */
@@ -181,6 +189,8 @@ export interface PluginCodeLoadOptions {
   balances?: readonly PluginBalanceDeclaration[];
   /** `contributes.http` of the package; routes are served only in the server process. */
   http?: readonly PluginHttpContribution[];
+  /** Declarative settings/secrets reader bound to this package in the server process. */
+  settings?: PluginServerSettingsApi;
 }
 
 const requirePlugin = createRequire(import.meta.url);
@@ -345,6 +355,11 @@ export async function loadCodeAgents(
     },
     providers: { registerBalance },
     http: { register: registerRoute },
+    settings: options.settings ?? {
+      get: async () => undefined,
+      getAll: async () => ({}),
+      getSecret: async () => undefined,
+    },
   };
   const result = (await factory(api)) as unknown;
   const moduleResult =

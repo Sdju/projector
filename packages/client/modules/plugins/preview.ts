@@ -61,6 +61,7 @@ export function usePluginSourcePreview(
           languages: contributions.languages ?? [],
           panels: contributions.panels ?? [],
           tabs: contributions.tabs ?? [],
+          settings: contributions.settings ?? [],
           dependencies: manifest.dependencies,
         },
       };
