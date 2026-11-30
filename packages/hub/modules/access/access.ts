@@ -28,6 +28,7 @@ const json = (res: ServerResponse, status: number, value: object) =>
     .end(JSON.stringify(value));
 export class HubAccess {
   private sessions = new Map<string, Session>();
+  private proxyConnections = new Set<Connection>();
   private attempts = new Map<string, { count: number; until: number }>();
   private tickets = new Map<string, Ticket>();
   private bound = new WeakMap<IncomingMessage, string>();
@@ -67,6 +68,19 @@ export class HubAccess {
     this.issue(req, res, rotated);
     return true;
   }
+  hasActiveSessions(): boolean {
+    for (const [id, session] of this.sessions) if (session.expires <= Date.now()) this.revoke(id);
+    return this.sessions.size > 0;
+  }
+  trackProxy(connection: Connection): boolean {
+    if (!this.hasActiveSessions()) {
+      connection.destroy();
+      return false;
+    }
+    this.proxyConnections.add(connection);
+    connection.once("close", () => this.proxyConnections.delete(connection));
+    return true;
+  }
   track(req: IncomingMessage, connection: Connection): boolean {
     const session = this.sessions.get(this.sessionId(req));
     if (!session || session.expires <= Date.now()) {
@@ -83,6 +97,10 @@ export class HubAccess {
     clearTimeout(session.timer);
     this.sessions.delete(id);
     for (const connection of session.connections) connection.destroy();
+    if (this.sessions.size === 0) {
+      for (const connection of this.proxyConnections) connection.destroy();
+      this.proxyConnections.clear();
+    }
   }
   private cookie(name: string, value: string, maxAge: number): string {
     return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.origin.startsWith("https:") ? "; Secure" : ""}`;
@@ -209,6 +227,8 @@ export class HubAccess {
   }
   close(): void {
     for (const id of this.sessions.keys()) this.revoke(id);
+    for (const connection of this.proxyConnections) connection.destroy();
+    this.proxyConnections.clear();
     for (const id of this.tickets.keys()) this.dropTicket(id);
   }
 }

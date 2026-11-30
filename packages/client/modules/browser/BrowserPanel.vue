@@ -145,6 +145,12 @@ function reload() {
   loads.value++;
 }
 watch(proxy, () => (frameAddress.value = current.value));
+watch(current, (value) => {
+  if (!props.standalone) return;
+  const hash = value ? `#${new URLSearchParams({ url: value })}` : "";
+  if (location.hash !== hash)
+    history.replaceState(history.state, "", `${location.pathname}${location.search}${hash}`);
+});
 
 // Страница из прокси сообщает свой настоящий адрес и заголовок: переходы по ссылкам попадают в историю.
 useEventListener(window, "message", (event: MessageEvent) => {

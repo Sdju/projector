@@ -10,6 +10,7 @@ import {
   proxyUrl,
 } from "../../core/modules/browser/index.ts";
 import { rewriteCss, rewriteHtml } from "../modules/browser/rewrite.ts";
+import { handleProxyApi } from "../modules/browser/proxy.ts";
 import { clearCookies, cookieHeader, siteOf, storeCookie } from "../modules/browser/cookies.ts";
 import { isInternalAddress, isInternalLiteral } from "../modules/browser/guard.ts";
 
@@ -36,8 +37,29 @@ test("every site gets its own proxy origin and maps back", () => {
   });
   expect(parseProxyHost("localhost:4177")).toBeUndefined();
   expect(parseProxyHost("a.s.zz.proxy.localhost")).toBeUndefined();
+  expect(parseProxyHost("evil.com@127.0.0.1.h.0123456789abcdef.proxy.localhost")).toBeUndefined();
+  expect(parseProxyHost("bad host.h.0123456789abcdef.proxy.localhost")).toBeUndefined();
+  expect(parseProxyHost(".example.com.h.0123456789abcdef.proxy.localhost")).toBeUndefined();
   expect(proxyUrl("ftp://example.com/", suffix)).toBeUndefined();
   expect(proxyUrl("http://[2001:db8::1]/", suffix)).toBeUndefined();
+});
+
+test("handleProxyApi responds with 404 for malformed proxy paths", async () => {
+  let status = 0;
+  let body = "";
+  const res = {
+    headersSent: false,
+    writeHead(code) {
+      status = code;
+      this.headersSent = true;
+    },
+    end(chunk = "") {
+      body = String(chunk);
+    },
+  };
+  await handleProxyApi({ url: "/api/browser/proxy/invalid-host/path", headers: {} }, res);
+  expect(status).toBe(404);
+  expect(body).toContain("Не найдено");
 });
 
 test("Hub device paths preserve the target origin and relative resource path", () => {

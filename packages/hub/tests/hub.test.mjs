@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer, get } from "node:http";
+import { createServer, get, request } from "node:http";
 import { once } from "node:events";
 import { WebSocketServer, WebSocket } from "ws";
 import { hubReturnPath } from "../../core/modules/hub/index.ts";
@@ -242,6 +242,10 @@ describe("Hub reverse connection", () => {
         res.writeHead(302, { Location: "/spa" }).end();
         return;
       }
+      if (req.url === "/cross-lan") {
+        res.writeHead(302, { Location: `http://localhost:${lan.address().port}/spa` }).end();
+        return;
+      }
       if (req.url === "/assets/site.css") {
         res.writeHead(200, { "Content-Type": "text/css" });
         res.end('body { color: rgb(17, 34, 51); background-image: url("/assets/background.png") }');
@@ -342,6 +346,13 @@ describe("Hub reverse connection", () => {
     ).toBe(403);
     expect((await fetch(`${origin}${scopedPath}`, { method: "POST" })).status).toBe(403);
     expect(
+      (await fetch(`${origin}${scopedPath}`, { method: "POST", headers: { Origin: "null" } }))
+        .status,
+    ).toBe(403);
+    expect((await fetch(`${origin}/api/devices/desk/browser/proxy/invalid-host/path`)).status).toBe(
+      404,
+    );
+    expect(
       (await fetch(`${origin}${scopedPath}`, { headers: { Referer: `${origin}${publicReferer}` } }))
         .status,
     ).toBe(403);
@@ -416,7 +427,42 @@ describe("Hub reverse connection", () => {
           })
         ).status,
       ).toBe(403);
+      const relayReq = (urlPath, headers, method = "GET") =>
+        new Promise((resolve, reject) => {
+          const req = request(`http://127.0.0.1:${port}${urlPath}`, { method, headers }, (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          });
+          req.on("error", reject);
+          req.end();
+        });
+      // Cross-origin redirect to another LAN host is blocked in isolated mode.
+      expect(
+        await relayReq("/cross-lan", {
+          Host: isolatedHost,
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Site": "none",
+        }),
+      ).toBe(403);
+      // Relay rejects foreign device Origin and mutating requests without same-device Origin.
+      const otherDeviceOrigin = `http://${new URL(proxyUrl(target, proxySuffix(proxyKey(), port, "laptop"))).host}`;
+      expect(await relayReq("/spa", { Host: isolatedHost, Origin: otherDeviceOrigin })).toBe(403);
+      expect(await relayReq("/submit", { Host: isolatedHost }, "POST")).toBe(403);
+      // Invalid browser context JSON on device API returns 400.
+      expect(
+        (
+          await fetch(`${origin}/api/devices/desk/browser/proxy/${isolatedHost}/spa`, {
+            headers: {
+              "x-projector-hub-relay": "device-secret",
+              [DEVICE_BROWSER_CONTEXT]: "not-json",
+            },
+          })
+        ).status,
+      ).toBe(400);
     }
+    // Logout revokes unauthenticated browser proxy access on Hub.
+    await fetch(`${origin}/api/hub/session`, { method: "DELETE", headers: { Cookie: cookie } });
+    expect((await fetch(`${origin}${scopedPath}`)).status).toBe(401);
   });
   test("streams SSE before completion, transfers binary bodies and upgrades WebSocket", async () => {
     const { origin, cookie } = await setup();

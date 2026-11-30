@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import {
   DEVICE_BROWSER_CONTEXT,
   isOpaqueDeviceProxyRead,
+  parseProxyHost,
 } from "@ai-projector/core/modules/browser/index.ts";
 import { HubAccess } from "../access/index.ts";
 import { serveStatic } from "../static/index.ts";
@@ -96,12 +97,17 @@ export function createHub(options: HubOptions) {
       }
       const match = route(url.pathname);
       const relay = !!match && relayAllowed(req);
-      // Субресурсы opaque iframe не отправляют Hub-cookie. Устройство проверяет nonce прокси.
+      // Субресурсы opaque iframe не отправляют Hub-cookie, но прокси доступен только при активной сессии Hub.
       const browserProxy = !!match && match[2].startsWith("/browser/proxy/");
       let browserContext: string | string[] | undefined;
       if (relay && browserProxy) browserContext = req.headers[DEVICE_BROWSER_CONTEXT];
       if (relay && match[2] === "/browser/session") browserContext = "supported";
-      if (!relay && !browserProxy && !access.allow(req, res)) {
+      const authorized =
+        relay ||
+        (browserProxy
+          ? access.allow(req, res) || access.hasActiveSessions()
+          : access.allow(req, res));
+      if (!authorized) {
         if (url.pathname.startsWith("/api/"))
           res
             .writeHead(401, {
@@ -135,6 +141,20 @@ export function createHub(options: HubOptions) {
         return;
       }
       if (match) {
+        if (browserProxy) {
+          const rest = match[2].slice("/browser/proxy/".length);
+          const sep = rest.indexOf("/");
+          let proxyHost: ReturnType<typeof parseProxyHost>;
+          try {
+            proxyHost = parseProxyHost(decodeURIComponent(sep === -1 ? rest : rest.slice(0, sep)));
+          } catch {
+            proxyHost = undefined;
+          }
+          if (!proxyHost) {
+            res.writeHead(404).end();
+            return;
+          }
+        }
         if (!tunnels.devices.has(match[1])) {
           res
             .writeHead(503, { "Content-Type": "application/json" })
@@ -146,7 +166,7 @@ export function createHub(options: HubOptions) {
           stream.destroy();
           return;
         }
-        if (!relay && !browserProxy && !access.track(req, res)) {
+        if (!relay && (browserProxy ? !access.trackProxy(res) : !access.track(req, res))) {
           stream.destroy();
           return;
         }

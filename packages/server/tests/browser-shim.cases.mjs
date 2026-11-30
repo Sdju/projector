@@ -18,7 +18,7 @@ function scriptOf(shim) {
 }
 
 /** Поддельная страница: запоминает, что именно получили fetch, XHR, sendBeacon и window.open. */
-function pageOf() {
+function pageOf(shimContext = context, locationOverrides = {}) {
   const calls = { fetch: [], xhr: [], beacon: [], open: [] };
   const notices = [];
   const events = new Set();
@@ -26,10 +26,12 @@ function pageOf() {
     URL,
     Request,
     location: {
+      origin: "https://example.com",
       href: "https://example.com/page/index.html",
       pathname: "/page/index.html",
       search: "",
       hash: "",
+      ...locationOverrides,
     },
     document: { title: "Example" },
     parent: { postMessage: (message) => notices.push(message) },
@@ -57,9 +59,12 @@ function pageOf() {
   };
   const global = vm.createContext(sandbox);
   global.window = global;
-  new vm.Script(scriptOf(pageShim(context)), { filename: "page-shim.js" }).runInContext(global, {
-    timeout: 1_000,
-  });
+  new vm.Script(scriptOf(pageShim(shimContext)), { filename: "page-shim.js" }).runInContext(
+    global,
+    {
+      timeout: 1_000,
+    },
+  );
   return { global, calls, notices, events };
 }
 
@@ -101,37 +106,37 @@ test("shim sends absolute fetch addresses to the proxy and keeps local ones", ()
 
 test("Hub shim keeps resources on the device route and reports the real URL", () => {
   const prefix = "/api/devices/desk/browser/proxy";
-  const page = pageOf();
-  const source = scriptOf(
-    pageShim({ page: context.page, suffix: proxySuffix("0123456789abcdef"), prefix }),
+  const page = pageOf(
+    { page: context.page, suffix: proxySuffix("0123456789abcdef"), prefix },
+    { origin: "null" },
   );
-  new vm.Script(source).runInContext(page.global, { timeout: 1_000 });
   page.global.fetch("https://other.org/a.png");
   expect(page.calls.fetch.at(-1)[0]).toBe(
     `${prefix}/other.org.s.0123456789abcdef.proxy.localhost/a.png`,
   );
-  page.global.fetch(
-    "https://hub.example/api/devices/desk/browser/proxy/other.org.s.0123456789abcdef.proxy.localhost/a.png",
-  );
-  expect(page.calls.fetch.at(-1)[0]).toContain("/api/devices/desk/browser/proxy/");
+  const alreadyProxied =
+    "https://hub.example/api/devices/desk/browser/proxy/other.org.s.0123456789abcdef.proxy.localhost/a.png";
+  page.global.fetch(alreadyProxied);
+  expect(page.calls.fetch.at(-1)[0]).toBe(alreadyProxied);
 });
 
 test("Hub shim preserves the site key for root requests and uses the shared key for other sites", () => {
   const prefix = "/api/devices/desk/browser/proxy";
   const scoped = proxySuffix("0123456789abcdef0123456789abcdef");
   const shared = proxySuffix("0123456789abcdef");
-  const page = pageOf();
   const base = `${prefix}/example.com.s.${scoped}`;
-  page.global.location.pathname = `${base}/page/index.html`;
-  const source = scriptOf(
-    pageShim({ ...context, suffix: scoped, crossOriginSuffix: shared, prefix }),
+  const page = pageOf(
+    { ...context, suffix: scoped, crossOriginSuffix: shared, prefix },
+    { origin: "null", pathname: `${base}/page/index.html` },
   );
-  new vm.Script(source).runInContext(page.global, { timeout: 1_000 });
   expect(page.notices.at(-1).url).toBe(context.page.href);
   page.global.fetch("/assets/module.js");
   expect(page.calls.fetch.at(-1)[0]).toBe(`${base}/assets/module.js`);
   page.global.fetch(`${base}/assets/module.js`);
   expect(page.calls.fetch.at(-1)[0]).toBe(`${base}/assets/module.js`);
+  const absoluteScoped = `https://hub.example${base}/assets/module.js`;
+  page.global.fetch(absoluteScoped);
+  expect(page.calls.fetch.at(-1)[0]).toBe(absoluteScoped);
   page.global.fetch("//cdn.test/module.js");
   expect(page.calls.fetch.at(-1)[0]).toBe(`${prefix}/cdn.test.s.${shared}/module.js`);
 });

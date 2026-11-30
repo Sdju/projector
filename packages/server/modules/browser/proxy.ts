@@ -342,7 +342,10 @@ export async function handleProxyHost(req: IncomingMessage, res: ServerResponse)
 /** Device-scoped прокси: общий API проверяет клиента, Hub дополнительно полагается на nonce. */
 export async function handleProxyApi(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const parsed = parseProxyApiPath(req.url ?? "");
-  if (!parsed) throw new ProxyError(404, "Не найдено");
+  if (!parsed) {
+    fail(res, 404, "Не найдено");
+    return;
+  }
   const forwarded = req.headers["x-projector-hub-browser-prefix"];
   const prefix =
     isHubRequest(req) &&

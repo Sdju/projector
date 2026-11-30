@@ -57,12 +57,19 @@ const PAGE_SHIM = `
       if (proxyPrefix && text.indexOf(proxyPrefix + "/") === 0) return value;
       var url = new URL(text, pageOrigin);
       var suffix = url.origin === pageOrigin ? proxySuffix : crossOriginSuffix;
-      if (
-        url.hostname.indexOf(":") >= 0 ||
-        url.host.slice(-suffix.length) === suffix ||
-        (proxyPrefix && url.origin === location.origin && url.pathname.indexOf(proxyPrefix + "/") === 0)
-      )
-        return value;
+      var sameHostSuffix =
+        url.host.slice(-proxySuffix.length) === proxySuffix ||
+        url.host.slice(-crossOriginSuffix.length) === crossOriginSuffix;
+      var proxySegment =
+        proxyPrefix && url.pathname.indexOf(proxyPrefix + "/") === 0
+          ? url.pathname.slice(proxyPrefix.length + 1).split("/")[0]
+          : "";
+      var proxiedPath =
+        !!proxySegment &&
+        (url.origin === location.origin ||
+          proxySegment.slice(-proxySuffix.length - 1) === "." + proxySuffix ||
+          proxySegment.slice(-crossOriginSuffix.length - 1) === "." + crossOriginSuffix);
+      if (url.hostname.indexOf(":") >= 0 || sameHostSuffix || proxiedPath) return value;
       var scheme = url.protocol === "https:" ? "s" : "h";
       var host = url.hostname + "." + scheme + url.port + "." + suffix;
       return (proxyPrefix ? proxyPrefix + "/" + host : "http://" + host) + url.pathname + url.search + url.hash;

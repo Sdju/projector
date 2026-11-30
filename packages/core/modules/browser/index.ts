@@ -20,7 +20,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
 const PRIVATE_HOST =
   /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)|\.(?:localhost|local)$/;
 const PROXY_HOST =
-  /^(.+)\.([sh])(\d{0,5})\.([0-9a-f]{16}(?:[0-9a-f]{16})?)(?:\.([a-z0-9][a-z0-9-]{0,62})\.d)?\.proxy\.localhost(?::(\d{1,5}))?$/i;
+  /^([a-z0-9-]+(?:\.[a-z0-9-]+)*)\.([sh])(\d{0,5})\.([0-9a-f]{16}(?:[0-9a-f]{16})?)(?:\.([a-z0-9][a-z0-9-]{0,62})\.d)?\.proxy\.localhost(?::(\d{1,5}))?$/i;
 
 export const DEVICE_BROWSER_CONTEXT = "x-projector-hub-browser-context";
 
