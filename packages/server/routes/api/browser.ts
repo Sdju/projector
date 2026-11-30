@@ -1,7 +1,8 @@
 import { HttpError } from "../../modules/http/index.ts";
+import { DEVICE_BROWSER_CONTEXT } from "@ai-projector/core/modules/browser/index.ts";
 import { handleProxyApi, proxyKey } from "../../modules/browser/index.ts";
 import { json, type RouteDefinition } from "../../modules/transport/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { accessAllowed, isHubRequest } from "../../modules/access/index.ts";
 
 /**
  * Ключ origin прокси псевдобраузера. Его получает только страница Projector (проверка Origin):
@@ -16,7 +17,9 @@ export const routes: RouteDefinition[] = [
       if (!accessAllowed(req, false))
         throw new HttpError(403, "Ключ доступен только странице Projector");
       res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { key: proxyKey() });
+      const isolatedOrigin =
+        isHubRequest(req) && req.headers[DEVICE_BROWSER_CONTEXT] === "supported";
+      json(res, 200, { key: proxyKey(), isolatedOrigin });
     },
   },
   {

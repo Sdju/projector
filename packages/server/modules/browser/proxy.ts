@@ -2,14 +2,17 @@ import { request as httpRequest, type IncomingMessage, type ServerResponse } fro
 import { request as httpsRequest } from "node:https";
 import {
   fromProxyUrl,
+  DEVICE_BROWSER_CONTEXT,
   isLocalBrowserTarget,
   parseProxyApiPath,
   parseProxyHost,
   proxyUrl,
   proxySuffix,
   type ProxyHost,
+  type DeviceBrowserContext,
 } from "@ai-projector/core/modules/browser/index.ts";
 import { isHubRequest, isLocalRequest } from "../access/index.ts";
+import { relayBrowserHost } from "../hub/index.ts";
 import { INTERNAL_MESSAGE, guardedLookup, isInternalLiteral } from "./guard.ts";
 import { cookieHeader, siteOf, storeCookie } from "./cookies.ts";
 import { proxyKey, proxyScopeKey } from "./key.ts";
@@ -19,6 +22,7 @@ interface ProxyRequest {
   host: ProxyHost;
   prefix?: string;
   localOnly: boolean;
+  browser?: DeviceBrowserContext;
 }
 
 const MAX_REWRITE = 20 * 1024 * 1024;
@@ -133,16 +137,20 @@ function readLimited(response: IncomingMessage): Promise<Buffer> {
 }
 
 /** Заголовки запроса к сайту: Origin и Referer возвращаются к настоящим адресам, cookies берутся из jar. */
-function upstreamHeaders(req: IncomingMessage, target: URL): Record<string, string> {
+function upstreamHeaders(
+  req: IncomingMessage,
+  target: URL,
+  browser?: DeviceBrowserContext,
+): Record<string, string> {
   const headers: Record<string, string> = { "accept-encoding": "identity" };
   for (const name of FORWARDED) {
     const value = req.headers[name];
     if (typeof value === "string") headers[name] = value;
   }
-  const origin = realOrigin(req.headers.origin);
+  const origin = realOrigin(browser ? browser.origin : req.headers.origin);
   if (origin) headers.origin = origin;
-  const referer =
-    typeof req.headers.referer === "string" ? fromProxyUrl(req.headers.referer) : undefined;
+  const rawReferer = browser ? browser.referer : req.headers.referer;
+  const referer = rawReferer ? fromProxyUrl(rawReferer) : undefined;
   if (referer) headers.referer = referer;
   const initiator = origin ?? (referer ? new URL(referer).origin : undefined);
   const sameSite = !initiator || siteOf(new URL(initiator).hostname) === siteOf(target.hostname);
@@ -156,6 +164,7 @@ function responseHeaders(
   upstream: IncomingMessage,
   context: RewriteContext,
   scoped: boolean,
+  isolated: boolean,
 ): Record<string, string> {
   const target = context.page;
   const out: Record<string, string> = {};
@@ -172,18 +181,23 @@ function responseHeaders(
   }
   const location = upstream.headers.location;
   if (location) {
+    let next: URL | undefined;
     try {
-      const next = new URL(location, target);
-      out.location = rewriteProxyUrl(next, context) ?? location;
+      next = new URL(location, target);
     } catch {
-      out.location = location;
+      // Preserve an upstream Location that the URL parser cannot resolve.
     }
+    // A cross-origin redirect cannot carry the Projector entry navigation into another LAN site.
+    if (isolated && next && next.origin !== target.origin && isLocalBrowserTarget(next.href))
+      throw new ProxyError(403, INTERNAL_MESSAGE);
+    out.location = (next && rewriteProxyUrl(next, context)) ?? location;
   }
   if (scoped) {
     out["referrer-policy"] = "no-referrer";
     out["access-control-allow-origin"] = "null";
     delete out["access-control-allow-credentials"];
   }
+  if (isolated) out["referrer-policy"] = "same-origin";
   for (const header of upstream.headers["set-cookie"] ?? []) storeCookie(header, target);
   return out;
 }
@@ -194,12 +208,12 @@ async function serve(
   request: ProxyRequest,
   requestPath = req.url,
 ): Promise<void> {
-  const { host, prefix = "" } = request;
+  const { host, prefix = "", browser } = request;
   if (request.localOnly && !isLocalRequest(req))
     throw new ProxyError(403, "Прокси доступен только на этом компьютере");
   const internal = isLocalBrowserTarget(host.origin);
   const scope =
-    internal && isHubRequest(req) && prefix.startsWith("/api/devices/")
+    !browser && internal && isHubRequest(req) && prefix.startsWith("/api/devices/")
       ? proxyScopeKey(prefix, new URL(host.origin).origin)
       : undefined;
   const scoped = scope !== undefined && host.nonce === scope;
@@ -212,14 +226,15 @@ async function serve(
     throw new ProxyError(400, "Некорректный адрес");
   const target = new URL(requestPath, host.origin);
   if (target.origin !== host.origin) throw new ProxyError(400, "Некорректный адрес");
-  const headers = upstreamHeaders(req, target);
+  const headers = upstreamHeaders(req, target, browser);
   const initiator = headers.origin ?? (headers.referer ? new URL(headers.referer).origin : "");
-  if (
-    internal &&
-    ((initiator && initiator !== target.origin) ||
-      (!scoped && req.headers["sec-fetch-site"] === "cross-site"))
-  )
-    throw new ProxyError(403, INTERNAL_MESSAGE);
+  if (internal) {
+    const site = req.headers["sec-fetch-site"];
+    const allowed = browser
+      ? initiator === target.origin || (!initiator && (browser.entry || site === "same-origin"))
+      : (!initiator || initiator === target.origin) && (scoped || site !== "cross-site");
+    if (!allowed) throw new ProxyError(403, INTERNAL_MESSAGE);
+  }
   if (!internal && isInternalLiteral(target.hostname)) throw new ProxyError(403, INTERNAL_MESSAGE);
 
   // Сам документ получает адрес с ключом своего origin: обычные относительные ссылки наследуют его.
@@ -268,7 +283,7 @@ async function serve(
   });
 
   const status = upstream.statusCode ?? 502;
-  const response = responseHeaders(upstream, context, scoped);
+  const response = responseHeaders(upstream, context, scoped, !!browser);
   const type = (upstream.headers["content-type"] ?? "").toLowerCase();
   const rewrite =
     method !== "HEAD" &&
@@ -310,7 +325,8 @@ export async function handleProxyHost(req: IncomingMessage, res: ServerResponse)
   const host = parseProxyHost(req.headers.host ?? "");
   if (!host) return false;
   try {
-    await serve(req, res, { host, localOnly: true });
+    if (host.device) relayBrowserHost(req, res, host);
+    else await serve(req, res, { host, localOnly: true });
   } catch (error) {
     if (error instanceof ProxyError) fail(res, error.status, error.message);
     else fail(res, 500, "Ошибка прокси");
@@ -329,12 +345,38 @@ export async function handleProxyApi(req: IncomingMessage, res: ServerResponse):
     /^\/api\/devices\/[a-z0-9][a-z0-9-]{0,62}\/browser\/proxy$/.test(forwarded)
       ? forwarded
       : "/api/browser/proxy";
-  await serve(req, res, { host: parsed.host, prefix, localOnly: false }, parsed.path).catch(
-    (error) => {
-      if (error instanceof ProxyError) fail(res, error.status, error.message);
-      else fail(res, 500, "Ошибка прокси");
-    },
-  );
+  let browser: DeviceBrowserContext | undefined;
+  if (parsed.host.device) {
+    const context = req.headers[DEVICE_BROWSER_CONTEXT];
+    if (
+      prefix !== `/api/devices/${parsed.host.device}/browser/proxy` ||
+      typeof context !== "string"
+    ) {
+      fail(res, 403, "Изолированный прокси доступен через локальный relay");
+      return;
+    }
+    try {
+      const value = JSON.parse(context);
+      if (typeof value?.entry !== "boolean") throw new Error("Invalid browser context");
+      browser = {
+        entry: value.entry,
+        origin: typeof value.origin === "string" ? value.origin : undefined,
+        referer: typeof value.referer === "string" ? value.referer : undefined,
+      };
+    } catch {
+      fail(res, 400, "Некорректный контекст прокси");
+      return;
+    }
+  }
+  await serve(
+    req,
+    res,
+    { host: parsed.host, prefix: browser ? "" : prefix, localOnly: false, browser },
+    parsed.path,
+  ).catch((error) => {
+    if (error instanceof ProxyError) fail(res, error.status, error.message);
+    else fail(res, 500, "Ошибка прокси");
+  });
 }
 
 /** Запрос адресован origin прокси (по заголовку Host). */

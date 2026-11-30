@@ -6,8 +6,10 @@ import { createServer, get } from "node:http";
 import { once } from "node:events";
 import { WebSocketServer, WebSocket } from "ws";
 import { hubReturnPath } from "../../core/modules/hub/index.ts";
-import { proxySuffix, proxyUrl } from "../../core/modules/browser/index.ts";
-import { handleProxyApi, proxyKey } from "../../server/modules/browser/index.ts";
+import { DEVICE_BROWSER_CONTEXT, proxySuffix, proxyUrl } from "../../core/modules/browser/index.ts";
+import { handleProxyHost, proxyKey } from "../../server/modules/browser/index.ts";
+import { createRouteDispatcher } from "../../server/modules/transport/index.ts";
+import { routes as browserRoutes } from "../../server/routes/api/browser.ts";
 import { HubAccess } from "../modules/access/index.ts";
 import { createHub } from "../modules/gateway/index.ts";
 import { connectHub } from "../../server/modules/hub/connector.ts";
@@ -100,14 +102,16 @@ async function setup({ connector = true } = {}) {
   await new Promise((resolve) => active.server.listen(port, "127.0.0.1", resolve));
   cleanups.push(() => active.close());
   let sequence = 0;
+  const dispatchBrowser = createRouteDispatcher(browserRoutes);
   const stop = connector
     ? connectHub(
         { url: origin, deviceId: "desk", token: "device-secret" },
         {
           async handle(req, res) {
-            if (req.url.startsWith("/api/browser/proxy/")) {
-              await handleProxyApi(req, res);
-              return;
+            if (req.url.startsWith("/api/browser/")) {
+              const url = new URL(req.url, origin);
+              if (await dispatchBrowser({ req, res, path: url.pathname, url, method: req.method }))
+                return;
             }
             if (!accessAllowed(req, false)) {
               res.writeHead(403).end();
@@ -229,7 +233,10 @@ describe("Hub reverse connection", () => {
     ).toBe(503);
   });
   test("pseudo-browser reaches the selected device LAN through its proxy nonce", async () => {
-    const { origin, root } = await setup();
+    const { origin, root, cookie } = await setup();
+    const sessionPath = "/api/devices/desk/browser/session";
+    const directSession = await fetch(origin + sessionPath, { headers: { Cookie: cookie } });
+    expect((await directSession.json()).isolatedOrigin).toBe(false);
     const lan = createServer((req, res) => {
       if (req.url === "/assets/site.css") {
         res.writeHead(200, { "Content-Type": "text/css" });
@@ -239,6 +246,35 @@ describe("Hub reverse connection", () => {
       if (req.url === "/assets/page.js") {
         res.writeHead(200, { "Content-Type": "text/javascript" });
         res.end('parent.postMessage(getComputedStyle(document.body).color, "*")');
+        return;
+      }
+      if (req.url === "/spa") {
+        res.writeHead(200, { "Content-Type": "text/html" });
+        res.end('<title>SPA</title><script type="module" src="/assets/spa.js"></script>');
+        return;
+      }
+      if (req.url === "/assets/spa.js") {
+        res.writeHead(200, { "Content-Type": "text/javascript" });
+        res.end(`const initialPath = location.pathname;
+          localStorage.setItem("nav", initialPath);
+          history.pushState({}, "", "/spa/next");
+          const req = await fetch("/submit", { method: "POST", headers: { Authorization: "Bearer fixture" } });
+          let isolated = false;
+          try { void parent.document; } catch { isolated = true; }
+          parent.postMessage(JSON.stringify({ initialPath, path: location.pathname,
+            saved: localStorage.getItem("nav"), post: req.status, isolated }), "*");`);
+        return;
+      }
+      if (req.url === "/submit") {
+        res
+          .writeHead(
+            req.method === "POST" &&
+              req.headers.authorization === "Bearer fixture" &&
+              req.headers.origin === `http://127.0.0.1:${lan.address().port}`
+              ? 204
+              : 403,
+          )
+          .end();
         return;
       }
       res.writeHead(200, { "Content-Type": "text/html" });
@@ -319,14 +355,21 @@ describe("Hub reverse connection", () => {
         configureHub(null);
       });
       await until(() => hubStatus().relay);
-      const local = createServer((req, res) => {
+      const local = createServer(async (req, res) => {
+        if (await handleProxyHost(req, res)) return;
         if (!authorizeHttp(req, res) || handleHubRelay(req, res, req.url)) return;
+        const isolated = req.url === "/isolated";
+        const source = isolated
+          ? proxyUrl(target + "/spa", proxySuffix(proxyKey(), local.address().port, "desk"))
+          : path;
+        const sandbox = "allow-scripts allow-forms allow-popups allow-modals";
         res.writeHead(200, { "Content-Type": "text/html" });
         res.end(`<p id="result">WAITING</p><script>
           addEventListener("message", (event) => {
             if (typeof event.data === "string") document.querySelector("#result").textContent = event.data;
           });
-        </script><iframe sandbox="allow-scripts allow-forms allow-popups allow-modals" src="${path}"></iframe>`);
+        </script><iframe sandbox="${isolated ? sandbox + " allow-same-origin" : sandbox}"
+          referrerpolicy="${isolated ? "origin" : "no-referrer"}" src="${source}"></iframe>`);
       });
       await new Promise((resolve) => local.listen(0, "127.0.0.1", resolve));
       cleanups.push(() => {
@@ -338,6 +381,37 @@ describe("Hub reverse connection", () => {
       expect(await browser.result(`http://127.0.0.1:${local.address().port}/`)).toBe(
         "rgb(17, 34, 51)",
       );
+      const port = local.address().port;
+      const relaySession = await fetch(`http://127.0.0.1:${port}${sessionPath}`);
+      expect((await relaySession.json()).isolatedOrigin).toBe(true);
+      expect(JSON.parse(await browser.result(`http://127.0.0.1:${port}/isolated`))).toEqual({
+        initialPath: "/spa",
+        path: "/spa/next",
+        saved: "/spa",
+        post: 204,
+        isolated: true,
+      });
+      const isolatedHost = new URL(proxyUrl(target, proxySuffix(proxyKey(), port, "desk"))).host;
+      const denied = await new Promise((resolve, reject) => {
+        get(
+          `http://127.0.0.1:${port}/spa`,
+          {
+            headers: { Host: isolatedHost, "Sec-Fetch-Site": "cross-site" },
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          },
+        ).on("error", reject);
+      });
+      expect(denied).toBe(403);
+      expect(
+        (
+          await fetch(`${origin}/api/devices/desk/browser/proxy/${isolatedHost}/spa`, {
+            headers: { [DEVICE_BROWSER_CONTEXT]: '{"entry":true}' },
+          })
+        ).status,
+      ).toBe(403);
     }
   });
   test("streams SSE before completion, transfers binary bodies and upgrades WebSocket", async () => {

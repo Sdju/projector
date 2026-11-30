@@ -1,5 +1,8 @@
 import { createServer } from "node:http";
-import { isOpaqueDeviceProxyRead } from "@ai-projector/core/modules/browser/index.ts";
+import {
+  DEVICE_BROWSER_CONTEXT,
+  isOpaqueDeviceProxyRead,
+} from "@ai-projector/core/modules/browser/index.ts";
 import { HubAccess } from "../access/index.ts";
 import { serveStatic } from "../static/index.ts";
 import { Tunnels } from "./tunnels.ts";
@@ -95,6 +98,9 @@ export function createHub(options: HubOptions) {
       const relay = !!match && relayAllowed(req);
       // Субресурсы opaque iframe не отправляют Hub-cookie. Устройство проверяет nonce прокси.
       const browserProxy = !!match && match[2].startsWith("/browser/proxy/");
+      let browserContext: string | string[] | undefined;
+      if (relay && browserProxy) browserContext = req.headers[DEVICE_BROWSER_CONTEXT];
+      if (relay && match[2] === "/browser/session") browserContext = "supported";
       if (!relay && !browserProxy && !access.allow(req, res)) {
         if (url.pathname.startsWith("/api/"))
           res
@@ -152,6 +158,7 @@ export function createHub(options: HubOptions) {
           options.origin,
           undefined,
           browserProxy ? `/api/devices/${match[1]}/browser/proxy` : "",
+          typeof browserContext === "string" ? browserContext : undefined,
         );
         return;
       }

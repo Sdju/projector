@@ -8,6 +8,13 @@ import {
 import { request as httpsRequest } from "node:https";
 import type { Duplex } from "node:stream";
 import type { HttpServer } from "vite-plus";
+import {
+  DEVICE_BROWSER_CONTEXT,
+  parseProxyHost,
+  proxyAvailableFor,
+  type DeviceBrowserContext,
+  type ProxyHost,
+} from "@ai-projector/core/modules/browser/index.ts";
 import { accessAllowed, isLocalRequest } from "../access/index.ts";
 import { hubRelayConnection } from "./hub.ts";
 
@@ -24,7 +31,12 @@ const HOP_BY_HOP_HEADERS = new Set([
   "upgrade",
 ]);
 
-function relay(req: IncomingMessage, target: ServerResponse | Duplex, head?: Buffer): void {
+function relay(
+  req: IncomingMessage,
+  target: ServerResponse | Duplex,
+  head?: Buffer,
+  browser?: { path: string; context: DeviceBrowserContext },
+): void {
   const response = "writeHead" in target ? target : undefined;
   const fail = (status: number, message: string) => {
     if (target.destroyed) return;
@@ -39,7 +51,7 @@ function relay(req: IncomingMessage, target: ServerResponse | Duplex, head?: Buf
     }
   };
   const requireOrigin = !response || !["GET", "HEAD"].includes(req.method ?? "");
-  if (!isLocalRequest(req) || !accessAllowed(req, requireOrigin)) {
+  if (!isLocalRequest(req) || (!browser && !accessAllowed(req, requireOrigin))) {
     fail(403, "Forbidden");
     return;
   }
@@ -49,7 +61,7 @@ function relay(req: IncomingMessage, target: ServerResponse | Duplex, head?: Buf
     return;
   }
   const { config, signal } = connection;
-  const path = new URL(req.url ?? "/", "http://localhost");
+  const path = new URL(browser?.path ?? req.url ?? "/", "http://localhost");
   const url = new URL(config.url);
   url.pathname = path.pathname;
   url.search = path.search;
@@ -65,6 +77,10 @@ function relay(req: IncomingMessage, target: ServerResponse | Duplex, head?: Buf
   }
   if (headers.origin) headers.origin = config.url;
   headers["x-projector-hub-relay"] = config.token;
+  if (browser) {
+    headers[DEVICE_BROWSER_CONTEXT] = JSON.stringify(browser.context);
+    if (req.headers.authorization) headers.authorization = req.headers.authorization;
+  }
   const request = url.protocol === "https:" ? httpsRequest : httpRequest;
   // Disable keep-alive pooling so a stale socket closed by an upstream proxy cannot ECONNRESET a POST.
   const upstream = request(url, { method: req.method, headers, agent: false });
@@ -124,6 +140,52 @@ function relay(req: IncomingMessage, target: ServerResponse | Duplex, head?: Buf
   req.once("aborted", () => upstream.destroy());
   if (head) upstream.end();
   else req.pipe(upstream);
+}
+
+/** Relay browser hosts can only address the proxy API on the device encoded in their hostname. */
+export function relayBrowserHost(req: IncomingMessage, res: ServerResponse, host: ProxyHost): void {
+  const rawPath = req.url ?? "/";
+  if (!rawPath.startsWith("/") || rawPath.startsWith("//")) {
+    res.writeHead(400).end();
+    return;
+  }
+  const localHost = new URL(`http://${req.headers.host}`);
+  const path = new URL(rawPath, localHost);
+  if (path.origin !== localHost.origin) {
+    res.writeHead(400).end();
+    return;
+  }
+  const origin = URL.parse(req.headers.origin ?? "");
+  const referer = URL.parse(req.headers.referer ?? "");
+  const sameDevice = (source: URL | null) =>
+    source?.protocol === "http:" &&
+    source.port === localHost.port &&
+    parseProxyHost(source.host)?.device === host.device;
+  if (
+    (req.headers.origin && (!sameDevice(origin) || origin?.origin !== req.headers.origin)) ||
+    (!["GET", "HEAD"].includes(req.method ?? "") &&
+      !sameDevice(origin) &&
+      referer?.origin !== localHost.origin)
+  ) {
+    res.writeHead(403).end();
+    return;
+  }
+  const entry =
+    req.method === "GET" &&
+    req.headers["sec-fetch-mode"] === "navigate" &&
+    (req.headers["sec-fetch-site"] === "none" ||
+      (!!referer &&
+        referer.protocol === "http:" &&
+        referer.port === localHost.port &&
+        proxyAvailableFor(referer.hostname)));
+  relay(req, res, undefined, {
+    path: `/api/devices/${host.device}/browser/proxy/${localHost.host}${path.pathname}${path.search}`,
+    context: {
+      entry,
+      origin: sameDevice(origin) ? origin?.origin : undefined,
+      referer: sameDevice(referer) ? referer?.href : undefined,
+    },
+  });
 }
 
 export function handleHubRelay(req: IncomingMessage, res: ServerResponse, path: string): boolean {

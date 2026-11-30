@@ -3,10 +3,12 @@ import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
 import UiControl from "../../common/ui/UiControl.vue";
 import UiPanel from "../../common/ui/UiPanel.vue";
 import UiToolbar from "../../common/ui/UiToolbar.vue";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, useId, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
 import UiButton from "../../common/ui/UiButton.vue";
 import { readoutLines, useTabReadout } from "../../common/utilities/tab-readout.ts";
+import { useCommandScope } from "../../common/utilities/commands.ts";
+import { openExternalLink } from "../../common/utilities/open-external-link.ts";
 import {
   isLocalBrowserTarget,
   normalizeBrowserInput,
@@ -14,20 +16,31 @@ import {
   proxySuffix,
   proxyUrl,
 } from "@ai-projector/core/modules/browser/index.ts";
-import { browserProxyKey } from "./proxy-key.ts";
+import { browserProxySession } from "./proxy-key.ts";
 import { deviceApiPrefix, deviceBase } from "../../common/utilities/device-url.ts";
 import { useProjects } from "../project/index.ts";
 
-const props = defineProps<{ projectId: string; url?: string }>();
+const props = defineProps<{ projectId?: string; url?: string; standalone?: boolean }>();
 const emit = defineEmits<{ navigate: [url: string, title: string] }>();
 
+function httpUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch {
+    return;
+  }
+}
+
 type ProxyMode = "auto" | "on" | "off";
-const history = ref<string[]>(props.url ? [props.url] : []);
-const index = ref(props.url ? 0 : -1);
+const initialUrl = httpUrl(props.url ?? "");
+const history = ref<string[]>(initialUrl ? [initialUrl] : []);
+const index = ref(initialUrl ? 0 : -1);
 const current = computed(() => history.value[index.value] ?? "");
 const address = ref(current.value);
+const frameAddress = ref(current.value);
 const title = ref("");
-const proxy = ref<ProxyMode>("auto");
+const proxy = ref<ProxyMode>(props.standalone ? "on" : "auto");
 const loads = ref(0);
 const frame = ref<HTMLIFrameElement>();
 const problem = ref("");
@@ -37,33 +50,47 @@ const devUrl = computed(
   () => projects.value.find((item) => item.id === props.projectId)?.runtime?.url ?? "",
 );
 
-const remote = !!deviceBase();
-const proxyPrefix = remote ? `${deviceApiPrefix()}/browser/proxy` : "";
+const device = deviceBase().split("/").at(-1);
+const remote = !!device;
+const proxySession = ref<Awaited<ReturnType<typeof browserProxySession>>>();
+const isolatedDevice = computed(
+  () =>
+    remote &&
+    location.protocol === "http:" &&
+    proxyAvailableFor(location.hostname) &&
+    proxySession.value?.isolatedOrigin === true,
+);
+const proxyPrefix = computed(() =>
+  remote && !isolatedDevice.value ? `${deviceApiPrefix()}/browser/proxy` : "",
+);
 const wantsProxy = computed(() =>
   proxy.value === "auto" ? remote || !isLocalBrowserTarget(current.value) : proxy.value === "on",
 );
 // В Hub localhost и LAN разрешаются на выбранном устройстве, поэтому нужен его прокси.
 const proxyReady = remote || proxyAvailableFor(location.hostname);
 const viaProxy = computed(() => wantsProxy.value && proxyReady);
-const proxyKey = ref("");
 const proxyError = ref("");
 onMounted(() => {
   if (proxyReady)
-    browserProxyKey().then(
-      (value) => (proxyKey.value = value),
+    browserProxySession().then(
+      (value) => (proxySession.value = value),
       (error: Error) => (proxyError.value = error.message),
     );
 });
 const src = computed(() => {
-  if (!current.value) return "about:blank";
-  if (!viaProxy.value) return current.value;
-  if (!proxyKey.value) return "about:blank";
+  if (!frameAddress.value) return "about:blank";
+  if (!viaProxy.value) return frameAddress.value;
+  if (!proxySession.value) return "about:blank";
   return (
     proxyUrl(
-      current.value,
-      proxySuffix(proxyKey.value, remote ? "" : location.port),
-      proxyPrefix,
-    ) ?? current.value
+      frameAddress.value,
+      proxySuffix(
+        proxySession.value.key,
+        proxyPrefix.value ? "" : location.port,
+        isolatedDevice.value ? device : undefined,
+      ),
+      proxyPrefix.value,
+    ) ?? "about:blank"
   );
 });
 /**
@@ -72,7 +99,7 @@ const src = computed(() => {
  */
 const sandbox = computed(() => {
   const base = "allow-scripts allow-forms allow-popups allow-modals";
-  if (viaProxy.value) return proxyPrefix ? base : `${base} allow-same-origin`;
+  if (viaProxy.value) return proxyPrefix.value ? base : `${base} allow-same-origin`;
   try {
     return new URL(current.value).origin === location.origin ? base : `${base} allow-same-origin`;
   } catch {
@@ -91,7 +118,7 @@ function go(raw: string, replace = false) {
   }
   if (!target) return;
   if (target === current.value) {
-    loads.value++;
+    reload();
     return;
   }
   if (replace && index.value >= 0) history.value[index.value] = target;
@@ -100,6 +127,7 @@ function go(raw: string, replace = false) {
     index.value = history.value.length - 1;
   }
   address.value = target;
+  frameAddress.value = target;
   title.value = "";
   emit("navigate", target, "");
 }
@@ -108,24 +136,32 @@ function step(delta: number) {
   if (next < 0 || next >= history.value.length) return;
   index.value = next;
   address.value = current.value;
+  frameAddress.value = current.value;
   title.value = "";
   emit("navigate", current.value, "");
 }
+function reload() {
+  frameAddress.value = current.value;
+  loads.value++;
+}
+watch(proxy, () => (frameAddress.value = current.value));
 
 // Страница из прокси сообщает свой настоящий адрес и заголовок: переходы по ссылкам попадают в историю.
 useEventListener(window, "message", (event: MessageEvent) => {
   if (event.source !== frame.value?.contentWindow) return;
   const data = event.data as { projectorBrowser?: boolean; url?: unknown; title?: unknown };
   if (!data?.projectorBrowser || typeof data.url !== "string") return;
-  if (data.url !== current.value) {
-    history.value = [...history.value.slice(0, index.value + 1), data.url];
+  const url = httpUrl(data.url);
+  if (!url) return;
+  if (url !== current.value) {
+    history.value = [...history.value.slice(0, index.value + 1), url];
     index.value = history.value.length - 1;
-    address.value = data.url;
+    address.value = url;
   }
   const next = typeof data.title === "string" ? data.title.slice(0, 200) : "";
   if (next !== title.value) {
     title.value = next;
-    emit("navigate", data.url, next);
+    emit("navigate", url, next);
   }
 });
 
@@ -136,8 +172,28 @@ watch(
     if (value && value !== current.value) go(value);
   },
 );
-function openOutside() {
-  if (current.value) window.open(current.value, "_blank", "noopener");
+const openExternalCommand = "ide.workbench.browser.openExternal";
+const openExternalTitle = "Открыть в отдельной вкладке браузера";
+const browserCommands = useCommandScope(`browser:${useId()}`, () => ({
+  surface: "browser",
+  projectId: props.projectId ?? null,
+}));
+if (!props.standalone) {
+  browserCommands.scope.registerCommand({
+    id: openExternalCommand,
+    title: openExternalTitle,
+    description: "Открывает текущий адрес в новой вкладке браузера с сохранением режима прокси.",
+    enabled: () => !!current.value,
+    run: () => {
+      if (viaProxy.value) {
+        // Сам сайт остаётся в sandbox-iframe, когда его прокси делит origin с Projector.
+        const fragment = new URLSearchParams({ url: current.value });
+        openExternalLink(`${deviceBase()}/browser#${fragment}`);
+      } else {
+        openExternalLink(current.value);
+      }
+    },
+  });
 }
 
 useTabReadout(() => ({
@@ -191,7 +247,7 @@ const hostname = computed(() => {
         aria-label="Перезагрузить страницу"
         title="Перезагрузить страницу"
         :disabled="!current"
-        @click="loads++"
+        @click="reload"
       >
         <ProjectorIcon name="refresh-cw" aria-hidden="true" />
       </UiButton>
@@ -225,19 +281,27 @@ const hostname = computed(() => {
         <option value="off">Напрямую</option>
       </UiControl>
       <UiButton
+        v-if="!standalone"
         shape="icon"
         size="sm"
         type="button"
-        aria-label="Открыть во внешнем браузере"
-        title="Открыть во внешнем браузере"
+        :aria-label="openExternalTitle"
+        :title="openExternalTitle"
         :disabled="!current"
-        @click="openOutside"
+        @click="browserCommands.run(openExternalCommand)"
       >
         <ProjectorIcon name="external-link" aria-hidden="true" />
       </UiButton>
     </UiToolbar>
     <p v-if="problem" class="note error" role="alert">{{ problem }}</p>
     <p v-else-if="proxyError" class="note error" role="alert">{{ proxyError }}</p>
+    <p
+      v-else-if="current && viaProxy && proxySession && src === 'about:blank'"
+      class="note error"
+      role="alert"
+    >
+      Этот адрес не поддерживается прокси.
+    </p>
     <p v-else-if="current && wantsProxy && !proxyReady" class="note">
       Прокси работает, только когда Projector открыт на этом компьютере (localhost). Страница
       загружается напрямую и откроется, если сайт разрешает встраивание.
@@ -254,7 +318,7 @@ const hostname = computed(() => {
         :src="src"
         :title="title || hostname"
         :sandbox="sandbox"
-        referrerpolicy="no-referrer"
+        :referrerpolicy="viaProxy && isolatedDevice ? 'origin' : 'no-referrer'"
       ></iframe>
       <div v-else class="start">
         <p>Введите адрес сайта или dev-сервера проекта.</p>

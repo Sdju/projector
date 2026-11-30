@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
+import { DEVICE_BROWSER_CONTEXT } from "@ai-projector/core/modules/browser/index.ts";
 
 /** One bounded tunnel stream per upstream connection; bodies and upgrades remain streams. */
 export function forward(
@@ -17,6 +18,7 @@ export function forward(
   origin: string,
   head?: Buffer,
   browserPrefix = "",
+  browserContext?: string,
 ): void {
   const agent = new Agent({ keepAlive: false });
   agent.createConnection = () => stream as Socket;
@@ -32,6 +34,7 @@ export function forward(
   }
   if (browserPrefix) headers["x-projector-hub-browser-prefix"] = browserPrefix;
   if (browserPrefix && headers.origin === "null") delete headers.origin;
+  if (browserContext) headers[DEVICE_BROWSER_CONTEXT] = browserContext;
   const upstream = request({
     host: "hub-tunnel",
     port: 80,

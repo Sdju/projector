@@ -92,7 +92,9 @@ watchEffect(() => {
           : route.name === "settings"
             ? "настройки"
             : "проект";
-  document.title = project ? `${project.name} — Projector` : `Projector — ${page}`;
+  document.title = project
+    ? `${project.name} — Projector`
+    : `Projector — ${route.name === "browser" ? "браузер" : page}`;
   const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (favicon) {
     if (project) {
@@ -151,7 +153,7 @@ onUnmounted(() => {
   >
     {{ commandError }}<button aria-label="Закрыть сообщение" @click="commandError = ''">×</button>
   </UiMessage>
-  <router-view v-if="route.name === 'launcher'" />
+  <router-view v-if="route.name === 'launcher' || route.name === 'browser'" />
   <AppShell v-else :current-project="currentProject">
     <router-view />
   </AppShell>

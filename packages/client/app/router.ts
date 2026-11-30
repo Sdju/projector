@@ -5,6 +5,7 @@ import GitlabProjectPage from "../pages/gl/projects/[...gitlabPath].vue";
 import ProjectPage from "../pages/projects/[...projectPath].vue";
 import SettingsPage from "../pages/settings.vue";
 import LauncherPage from "../pages/index.vue";
+import BrowserPage from "../pages/browser.vue";
 
 export const router = createRouter({
   history: createWebHistory(deviceBase() || "/"),
@@ -15,5 +16,6 @@ export const router = createRouter({
     { path: "/gh/projects/:githubPath(.*)+", name: "github-project", component: GithubProjectPage },
     { path: "/gl/projects/:gitlabPath(.*)+", name: "gitlab-project", component: GitlabProjectPage },
     { path: "/settings", name: "settings", component: SettingsPage },
+    { path: "/browser", name: "browser", component: BrowserPage },
   ],
 });

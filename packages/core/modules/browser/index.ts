@@ -20,7 +20,15 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
 const PRIVATE_HOST =
   /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)|\.(?:localhost|local)$/;
 const PROXY_HOST =
-  /^(.+)\.([sh])(\d{0,5})\.([0-9a-f]{16}(?:[0-9a-f]{16})?)\.proxy\.localhost(?::(\d{1,5}))?$/i;
+  /^(.+)\.([sh])(\d{0,5})\.([0-9a-f]{16}(?:[0-9a-f]{16})?)(?:\.([a-z0-9][a-z0-9-]{0,62})\.d)?\.proxy\.localhost(?::(\d{1,5}))?$/i;
+
+export const DEVICE_BROWSER_CONTEXT = "x-projector-hub-browser-context";
+
+export interface DeviceBrowserContext {
+  entry: boolean;
+  origin?: string;
+  referer?: string;
+}
 
 /** Доводит ввод адресной строки до URL: без схемы это localhost-порт, домен или поисковый запрос. */
 export function normalizeBrowserInput(input: string): string {
@@ -51,8 +59,8 @@ export function proxyAvailableFor(hostname: string): boolean {
 }
 
 /** Окончание хоста прокси: `<nonce>.proxy.localhost[:порт]`. */
-export function proxySuffix(nonce: string, port: string | number = ""): string {
-  return `${nonce}.${PROXY_DOMAIN}${port ? `:${port}` : ""}`;
+export function proxySuffix(nonce: string, port: string | number = "", device?: string): string {
+  return `${nonce}.${device ? `${device}.d.` : ""}${PROXY_DOMAIN}${port ? `:${port}` : ""}`;
 }
 
 /** Адрес на origin прокси или в device-scoped API Hub; `undefined` для не-http(s) и IPv6. */
@@ -76,6 +84,7 @@ export interface ProxyHost {
   /** Origin настоящего сайта: `https://example.com`. */
   origin: string;
   nonce: string;
+  device?: string;
   /** Окончание хоста прокси с портом: им же собираются адреса других сайтов. */
   suffix: string;
 }
@@ -84,18 +93,20 @@ export interface ProxyHost {
 export function parseProxyHost(host: string): ProxyHost | undefined {
   const match = host.toLowerCase().match(PROXY_HOST);
   if (!match) return;
-  const [, hostname, scheme, targetPort, nonce, port] = match as unknown as [
+  const [, hostname, scheme, targetPort, nonce, device, port] = match as unknown as [
     string,
     string,
     string,
     string,
     string,
     string | undefined,
+    string | undefined,
   ];
   return {
     origin: `${scheme === "s" ? "https" : "http"}://${hostname}${targetPort ? `:${targetPort}` : ""}`,
     nonce,
-    suffix: proxySuffix(nonce, port),
+    suffix: proxySuffix(nonce, port, device),
+    ...(device ? { device } : {}),
   };
 }
 
