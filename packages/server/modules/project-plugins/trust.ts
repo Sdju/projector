@@ -7,7 +7,7 @@ import {
   type ProjectTrustState,
   type TrustStore,
 } from "../trusted-project-file/index.ts";
-import { materializeProjectPlugin } from "./cache.ts";
+import { materializeProjectPlugin, pruneProjectPluginCache } from "./cache.ts";
 import { projectPluginStateFile } from "./directory.ts";
 import {
   scanProjectPlugins,
@@ -113,7 +113,14 @@ export async function setProjectPluginTrust(
   const scan = await scanProjectPlugins(root);
   const candidate = uniqueCandidate(scan.packages, name);
   if (trusted && projectPluginRequiresTrust(candidate.manifest))
-    await materializeProjectPlugin(candidate.source, root, name, candidate.hash);
+    await materializeProjectPlugin(
+      candidate.source,
+      root,
+      name,
+      candidate.hash,
+      candidate.manifest,
+    );
+  if (!trusted) await pruneProjectPluginCache(root, name);
   await updateProjectPluginState(root, name, (current) => {
     if (!trusted) return { ...current, enabled: false, trustedHash: undefined };
     return { ...current, enabled: true, trustedHash: candidate.hash };

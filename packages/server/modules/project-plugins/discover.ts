@@ -230,7 +230,13 @@ async function readProjectPluginCatalog(
     let selectedPath = candidate.source;
     if (trusted && enabled && requiresTrust) {
       try {
-        selectedPath = await materializeProjectPlugin(candidate.source, root, name, candidate.hash);
+        selectedPath = await materializeProjectPlugin(
+          candidate.source,
+          root,
+          name,
+          candidate.hash,
+          manifest,
+        );
       } catch (error) {
         diagnostics.push({
           message:

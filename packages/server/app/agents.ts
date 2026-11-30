@@ -176,7 +176,7 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
         http: candidate.http,
         settings: settingsApi,
       });
-      if (candidate.balances.length) pluginBalances.add(plugin);
+      if (candidate.balances.length || candidate.server) pluginBalances.add(plugin);
       const declared = new Map(candidate.agents.map((agent) => [agent.id, agent]));
       for (const backend of backends) {
         const agent = declared.get(backend.id);

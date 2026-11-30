@@ -11,8 +11,18 @@ import {
   type AgentBackend,
 } from "../agent/index.ts";
 import { unregisterAcpProgram } from "../agents/acp/index.ts";
-import { createPluginAgent, loadCodeAgents } from "../agents/plugin/index.ts";
-import { readPluginIcon, type PluginInfo } from "../plugins/index.ts";
+import {
+  createPluginAgent,
+  disposePluginScope,
+  loadCodeAgents,
+  type PluginServerSettingsApi,
+} from "../agents/plugin/index.ts";
+import {
+  readPluginIcon,
+  readPluginSecretValue,
+  readPluginSettings,
+  type PluginInfo,
+} from "../plugins/index.ts";
 import { beginPluginRoutes, dropPluginRoutes } from "../plugin-routes/index.ts";
 
 interface ProjectRuntime {
@@ -116,10 +126,25 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
     const loadDiagnostics: { message: string }[] = [];
     try {
       if (entry.server) {
+        const settingFields = entry.settings ?? [];
+        const settingsApi: PluginServerSettingsApi = {
+          async get(id) {
+            const state = await readPluginSettings(plugin, settingFields);
+            return Object.hasOwn(state.values, id) ? state.values[id] : undefined;
+          },
+          async getAll() {
+            const state = await readPluginSettings(plugin, settingFields);
+            return state.values;
+          },
+          getSecret(id) {
+            return readPluginSecretValue(plugin, settingFields, id);
+          },
+        };
         const backends = await loadCodeAgents(entry.server, entry.hash, {
           plugin,
           http: entry.http,
           balances: [],
+          settings: settingsApi,
         });
         const declared = new Map(entry.agents.map((agent) => [agent.id, agent]));
         const returned = new Set<string>();
@@ -159,6 +184,7 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
         acceptedHashes.set(backend.id, entry.hash);
       }
     } catch (error) {
+      disposePluginScope(plugin);
       dropPluginRoutes(plugin);
       loadDiagnostics.push({
         message: error instanceof Error ? error.message : "Не удалось загрузить код плагина",
@@ -180,7 +206,10 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
       unregisterAgentBackend(id);
     }
     for (const id of current?.plugins ?? [])
-      if (!runtime.plugins.includes(id)) dropPluginRoutes(id);
+      if (!runtime.plugins.includes(id)) {
+        disposePluginScope(id);
+        dropPluginRoutes(id);
+      }
     for (const backend of accepted.values()) registerAgentBackend(backend, { asDefault: false });
     runtime.agents = [...accepted.keys()];
     runtime.agentHashes = acceptedHashes;

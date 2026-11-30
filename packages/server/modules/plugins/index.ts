@@ -20,6 +20,7 @@ import type { PluginCatalog } from "./types.ts";
 import { installedProjectorVersion } from "./version.ts";
 
 export { readPluginIcon } from "./icon.ts";
+export { ensurePluginDependencies } from "./deps.ts";
 export { watchPluginDirectory } from "./watch.ts";
 export { copyPackage } from "./install.ts";
 export { loadPluginPackage, readJson, type LoadedPluginPackage } from "./load.ts";

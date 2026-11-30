@@ -11,6 +11,12 @@ import { createAcpBackend, usageReportOf, type AcpProgram } from "../acp/index.t
  * is added — dialects, forms, extensions and usage reporting stay off.
  */
 export {
+  createServerScope,
+  disposePluginScope,
+  replacePluginScope,
+  type ServerPluginScope,
+} from "./scope.ts";
+export {
   clearPluginBalances,
   loadCodeAgents,
   type PluginBalanceDeclaration,

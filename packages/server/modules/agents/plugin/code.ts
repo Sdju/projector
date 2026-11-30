@@ -31,6 +31,7 @@ import {
 import { renderWidgetGuide } from "@ai-projector/core/modules/widget-catalog/index.ts";
 import { clearSessionEnv } from "@ai-projector/core/modules/os/index.ts";
 import { ideMcpServer } from "../ide-mcp/index.ts";
+import { createServerScope, disposePluginScope, replacePluginScope } from "./scope.ts";
 import {
   registerBalanceResolver,
   type ProviderBalanceContext,
@@ -171,6 +172,10 @@ export interface PluginCodeApi {
   providers: PluginProviderApi;
   http: PluginHttpApi;
   settings: PluginServerSettingsApi;
+  /** Registers cleanup called in LIFO order when the plugin is disabled, removed or reloaded. */
+  onDispose(dispose: () => void): void;
+  /** Aborted when the plugin's server scope is torn down. */
+  readonly signal: AbortSignal;
 }
 
 /** A balance kind declared by the package; the runtime checks registrations against it. */
@@ -195,20 +200,13 @@ export interface PluginCodeLoadOptions {
 
 const requirePlugin = createRequire(import.meta.url);
 const loaded = new Map<string, Promise<Record<string, unknown>>>();
-const host = globalThis as typeof globalThis & {
-  projectorPluginBalanceDisposers?: Map<string, Set<() => void>>;
-};
-const balanceDisposers = (host.projectorPluginBalanceDisposers ??= new Map());
 
 /** The generic process that loads a plugin and runs one of its answers without hosting again. */
 const RUNNER = fileURLToPath(new URL("../../../app/plugin-runner.ts", import.meta.url));
 
-/** Removes the balance readers a disabled or reloaded package registered. */
+/** Disposes the plugin's server scope, removing balance readers and `onDispose` hooks. */
 export function clearPluginBalances(plugin: string): void {
-  const disposers = balanceDisposers.get(plugin);
-  if (!disposers) return;
-  for (const dispose of disposers) dispose();
-  balanceDisposers.delete(plugin);
+  disposePluginScope(plugin);
 }
 
 /**
@@ -222,7 +220,7 @@ export async function loadCodeAgents(
   hash?: string,
   options: PluginCodeLoadOptions = {},
 ): Promise<AgentBackend[]> {
-  if (options.plugin) clearPluginBalances(options.plugin);
+  const scope = options.plugin ? replacePluginScope(options.plugin) : createServerScope(entry);
   const key = `${entry}\n${hash ?? ""}`;
   let pending = loaded.get(key);
   if (!pending) {
@@ -274,11 +272,7 @@ export async function loadCodeAgents(
       ...(declaration?.model ? { model: declaration.model } : {}),
       ...(options.plugin ? { plugin: options.plugin } : {}),
     });
-    if (options.plugin) {
-      const set = balanceDisposers.get(options.plugin) ?? new Set<() => void>();
-      set.add(dispose);
-      balanceDisposers.set(options.plugin, set);
-    }
+    scope.add(dispose);
   };
   const requireEntry = createRequire(entry);
   const project = options.plugin ? parseProjectPluginId(options.plugin) : null;
@@ -360,6 +354,8 @@ export async function loadCodeAgents(
       getAll: async () => ({}),
       getSecret: async () => undefined,
     },
+    onDispose: (dispose) => scope.add(dispose),
+    signal: scope.signal,
   };
   const result = (await factory(api)) as unknown;
   const moduleResult =
