@@ -238,6 +238,10 @@ describe("Hub reverse connection", () => {
     const directSession = await fetch(origin + sessionPath, { headers: { Cookie: cookie } });
     expect((await directSession.json()).isolatedOrigin).toBe(false);
     const lan = createServer((req, res) => {
+      if (req.url === "/spa-entry") {
+        res.writeHead(302, { Location: "/spa" }).end();
+        return;
+      }
       if (req.url === "/assets/site.css") {
         res.writeHead(200, { "Content-Type": "text/css" });
         res.end('body { color: rgb(17, 34, 51); background-image: url("/assets/background.png") }');
@@ -360,7 +364,7 @@ describe("Hub reverse connection", () => {
         if (!authorizeHttp(req, res) || handleHubRelay(req, res, req.url)) return;
         const isolated = req.url === "/isolated";
         const source = isolated
-          ? proxyUrl(target + "/spa", proxySuffix(proxyKey(), local.address().port, "desk"))
+          ? proxyUrl(target + "/spa-entry", proxySuffix(proxyKey(), local.address().port, "desk"))
           : path;
         const sandbox = "allow-scripts allow-forms allow-popups allow-modals";
         res.writeHead(200, { "Content-Type": "text/html" });

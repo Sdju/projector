@@ -179,6 +179,7 @@ function responseHeaders(
     }
     out[name] = Array.isArray(value) ? value.join(", ") : value;
   }
+  if (isolated) out["referrer-policy"] = "same-origin";
   const location = upstream.headers.location;
   if (location) {
     let next: URL | undefined;
@@ -190,14 +191,18 @@ function responseHeaders(
     // A cross-origin redirect cannot carry the Projector entry navigation into another LAN site.
     if (isolated && next && next.origin !== target.origin && isLocalBrowserTarget(next.href))
       throw new ProxyError(403, INTERNAL_MESSAGE);
-    out.location = (next && rewriteProxyUrl(next, context)) ?? location;
+    const mapped = next && rewriteProxyUrl(next, context);
+    out.location = mapped ?? location;
+    const status = upstream.statusCode ?? 0;
+    // Keep the Projector iframe's entry referrer across redirects within the proxied site.
+    if (isolated && mapped && next?.origin === target.origin && status >= 300 && status < 400)
+      out["referrer-policy"] = "strict-origin-when-cross-origin";
   }
   if (scoped) {
     out["referrer-policy"] = "no-referrer";
     out["access-control-allow-origin"] = "null";
     delete out["access-control-allow-credentials"];
   }
-  if (isolated) out["referrer-policy"] = "same-origin";
   for (const header of upstream.headers["set-cookie"] ?? []) storeCookie(header, target);
   return out;
 }
