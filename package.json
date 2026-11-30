@@ -38,7 +38,7 @@
     "prepare": "node scripts/ensure-vite-plus-core.mjs && node packages/cli/app/fix-node-pty.ts && node packages/native/scripts/build.mjs && vp hooks enable",
     "test:gtk": "node --import @zede/vio/register packages/native/tests/native-palette.gtk.mjs",
     "bench:chat": "node scripts/bench-chat/run.mjs",
-    "build:distribution": "vp run build && node packages/ide/scripts/build.mjs && node packages/native/scripts/build.mjs && node packages/hub/scripts/build.mjs && node scripts/distribution/verify.mjs",
+    "build:distribution": "vp run build && node packages/ide/scripts/build.mjs && node packages/native/scripts/build.mjs && node packages/hub/scripts/build.mjs && node packages/plugin-api/scripts/build.mjs && node scripts/distribution/verify.mjs",
     "hub": "node packages/hub/app/main.ts"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 {
-  "name": "@projector/example-ui",
+  "name": "@ai-projector/example-ui",
   "version": "1.0.0",
   "private": true,
   "description": "Example projector plugin: a language, a panel and a tab",

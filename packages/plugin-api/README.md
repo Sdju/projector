@@ -4,40 +4,26 @@
 `PluginViewContext`, `LanguageRegistration`, `PanelRegistration`, `TabRegistration` и helper
 `definePlugin`. Пакет не импортирует client/server, Vue или CodeMirror.
 
-Пакет **private** и не публикуется в npm. Его не нужно устанавливать из реестра; для внешнего
-плагина используйте локальную копию или архив этого каталога.
+## Установка
 
-## Локальная копия
+Внешние плагины устанавливают SDK как `devDependency` из npm (типы стираются при сборке; `definePlugin` — минимальный identity helper):
 
-В checkout Projector пакет уже связан pnpm workspace, поэтому пример импортирует его по имени:
+```bash
+npm install -D @ai-projector/plugin-api
+```
+
+В checkout Projector пакет уже связан через pnpm workspace, поэтому примеры импортируют его напрямую по имени:
 
 ```ts
 import { definePlugin, type PluginApi } from "@ai-projector/plugin-api";
 ```
 
-Для плагина вне репозитория скопируйте `packages/plugin-api` и объявите локальную зависимость:
-
-```json
-{
-  "devDependencies": {
-    "@ai-projector/plugin-api": "file:../projector/packages/plugin-api"
-  }
-}
-```
-
-Либо соберите архив из каталога SDK и поставьте его файлом:
+До публикации новой версии можно использовать локальный tarball из `packages/plugin-api`:
 
 ```bash
-cd packages/plugin-api
-pnpm pack
-mkdir -p /tmp/my-plugin/node_modules/@ai-projector
-tar -xzf ai-projector-plugin-api-0.15.0.tgz \
-  -C /tmp/my-plugin/node_modules/@ai-projector
-mv /tmp/my-plugin/node_modules/@ai-projector/package /tmp/my-plugin/node_modules/@ai-projector/plugin-api
+node packages/plugin-api/scripts/build.mjs
+pnpm -C packages/plugin-api pack
 ```
-
-Ссылка на локальный каталог или tarball — единственный поддерживаемый способ. Имя и версия
-манифеста не означают, что пакет опубликован.
 
 ## Использование
 

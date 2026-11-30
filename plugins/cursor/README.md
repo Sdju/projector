@@ -1,4 +1,4 @@
-# @projector/cursor-agent
+# @ai-projector/cursor-agent
 
 Плагин Projector, который добавляет агента Cursor через ACP (`agent acp`). Манифест объявляет
 агента и SVG-иконку кнопки «+» (`icons/cursor.svg`), а `dist/server.cjs` — доверенный серверный

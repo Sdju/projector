@@ -14,7 +14,7 @@ import {
 import { registerBuiltinAgents, syncPluginAgents } from "../../../packages/server/app/agents.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
-const pluginId = "@projector/cursor-agent";
+const pluginId = "@ai-projector/cursor-agent";
 
 test("real cursor acp handshake", { skip: process.env.PROJECTOR_TEST_CURSOR !== "1" }, async () => {
   execFileSync("vp", ["build", "--config", "plugins/cursor/vite.config.ts"], {

@@ -1,14 +1,15 @@
 # IDE, нативная палитра и Hub
 
-Исходники остаются в одном pnpm workspace. Для установки на другую машину собираются три публичных npm-пакета:
+Исходники остаются в одном pnpm workspace. Для установки на другую машину собираются четыре публичных npm-пакета:
 
-| Пакет                  | Содержимое                                             | Требования                                                                     |
-| ---------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `@ai-projector/ide`    | Сервер, готовый веб-интерфейс, CLI, терминалы и агенты | Node.js 24.11–24.x; Python, make и C++ compiler для сборки `node-pty` на Linux |
-| `@ai-projector/native` | GTK-палитра и каталог приложений GIO                   | IDE той же версии, GTK4, GObject Introspection и зависимости сборки `node-gtk` |
-| `@ai-projector/hub`    | Общий веб-origin Hub и туннели к устройствам с IDE     | Node.js 24.11–24.x; не требует GTK или сборочного окружения                    |
+| Пакет                      | Содержимое                                             | Требования                                                                     |
+| -------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `@ai-projector/ide`        | Сервер, готовый веб-интерфейс, CLI, терминалы и агенты | Node.js 24.11–24.x; Python, make и C++ compiler для сборки `node-pty` на Linux |
+| `@ai-projector/native`     | GTK-палитра и каталог приложений GIO                   | IDE той же версии, GTK4, GObject Introspection и зависимости сборки `node-gtk` |
+| `@ai-projector/hub`        | Общий веб-origin Hub и туннели к устройствам с IDE     | Node.js 24.11–24.x; не требует GTK или сборочного окружения                    |
+| `@ai-projector/plugin-api` | Типы и helper `definePlugin` для авторов плагинов      | Node.js 24.11–24.x; только `dist/` (JS + `.d.ts`), без зависимостей            |
 
-Публикуемые пакеты лежат в workspace: `packages/ide`, `packages/native` и `packages/hub`. Их манифесты, README и `bin`/`exports` статические, а собранное печатается рядом и целиком игнорируется git: `dist/`, `packages/`, `resources/`, `bin/`, `LICENSE`. Сборка каждого пакета живёт в `packages/<name>/scripts/build.mjs`, а `vp run build:distribution` запускает их по порядку после `vp run build`. Внутренние `@ai-projector/client`, `server`, `core` и `cli` остаются `private` и копируются внутрь IDE при сборке.
+Публикуемые пакеты лежат в workspace: `packages/ide`, `packages/native`, `packages/hub` и `packages/plugin-api`. Их манифесты, README и `bin`/`exports` статические, а собранное печатается рядом и целиком игнорируется git: `dist/`, `packages/`, `resources/`, `bin/`, `LICENSE`. Сборка каждого пакета живёт в `packages/<name>/scripts/build.mjs`, а `vp run build:distribution` запускает их по порядку после `vp run build`. Внутренние `@ai-projector/client`, `server`, `core` и `cli` остаются `private` и копируются внутрь IDE при сборке.
 
 ## Установка из npm
 
@@ -79,6 +80,7 @@ vp run build:distribution
 pnpm -C packages/ide publish --access public
 pnpm -C packages/native publish --access public
 pnpm -C packages/hub publish --access public
+pnpm -C packages/plugin-api publish --access public
 ```
 
 После этого на npmjs.com для каждого пакета откройте **Settings → Trusted publishing → GitHub Actions** и укажите:
@@ -95,6 +97,7 @@ pnpm -C packages/hub publish --access public
 npm trust github @ai-projector/ide --file publish.yml --repo Sdju/projector --allow-publish
 npm trust github @ai-projector/native --file publish.yml --repo Sdju/projector --allow-publish
 npm trust github @ai-projector/hub --file publish.yml --repo Sdju/projector --allow-publish
+npm trust github @ai-projector/plugin-api --file publish.yml --repo Sdju/projector --allow-publish
 ```
 
 Конфигурация должна подтвердиться первым успешным publish в течение двух дней. После проверки OIDC можно включить **Settings → Publishing access → Require two-factor authentication and disallow tokens**.

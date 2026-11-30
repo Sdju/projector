@@ -1,5 +1,5 @@
 {
-  "name": "@projector/claude-code-agent",
+  "name": "@ai-projector/claude-code-agent",
   "version": "1.0.0",
   "private": true,
   "description": "Claude Code через Anthropic Agent SDK для Projector",

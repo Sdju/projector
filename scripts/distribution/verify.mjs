@@ -26,11 +26,13 @@ const packages = {
   ide: await readJson(join(root, "packages/ide/package.json")),
   native: await readJson(join(root, "packages/native/package.json")),
   hub: await readJson(join(root, "packages/hub/package.json")),
+  "plugin-api": await readJson(join(root, "packages/plugin-api/package.json")),
 };
 const names = {
   ide: "@ai-projector/ide",
   native: "@ai-projector/native",
   hub: "@ai-projector/hub",
+  "plugin-api": "@ai-projector/plugin-api",
 };
 
 for (const [key, manifest] of Object.entries(packages)) {
@@ -108,6 +110,10 @@ const required = [
   "packages/hub/packages/core/modules/hub/index.js",
   "packages/hub/LICENSE",
   "packages/hub/README.md",
+  "packages/plugin-api/dist/index.js",
+  "packages/plugin-api/dist/index.d.ts",
+  "packages/plugin-api/LICENSE",
+  "packages/plugin-api/README.md",
 ];
 for (const file of required) {
   try {
@@ -144,6 +150,7 @@ const generated = [
   "packages/native/dist",
   "packages/hub/packages",
   "packages/hub/dist",
+  "packages/plugin-api/dist",
 ];
 for (const directory of generated) {
   for (const file of await walk(join(root, directory))) {
@@ -275,7 +282,21 @@ try {
         `${label} script ${name} points to a missing file: ${target}`,
       );
     }
-    const stray = [...entries.keys()].filter((name) => name.endsWith(".ts"));
+    if (key === "plugin-api") {
+      check(
+        published.exports?.["."]?.import === "./dist/index.js",
+        `${label} tarball exports["."].import must point to ./dist/index.js`,
+      );
+      check(
+        published.exports?.["."]?.types === "./dist/index.d.ts",
+        `${label} tarball exports["."].types must point to ./dist/index.d.ts`,
+      );
+      check(entries.has("package/dist/index.js"), `${label} tarball is missing dist/index.js`);
+      check(entries.has("package/dist/index.d.ts"), `${label} tarball is missing dist/index.d.ts`);
+    }
+    const stray = [...entries.keys()].filter(
+      (name) => name.endsWith(".ts") && !name.endsWith(".d.ts"),
+    );
     check(
       stray.length === 0,
       `${label} tarball ships TypeScript sources: ${stray.slice(0, 5).join(", ")}`,
@@ -292,5 +313,5 @@ if (failures.length) {
 }
 
 console.log(
-  `Distribution OK: ${names.ide}@${rootManifest.version}, ${names.native}@${rootManifest.version}, ${names.hub}@${rootManifest.version}`,
+  `Distribution OK: ${names.ide}@${rootManifest.version}, ${names.native}@${rootManifest.version}, ${names.hub}@${rootManifest.version}, ${names["plugin-api"]}@${rootManifest.version}`,
 );

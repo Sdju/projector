@@ -12,7 +12,7 @@ dist
 dist-ssr
 /artifacts/
 
-# Build output of the published packages (@ai-projector/ide|native|hub).
+# Build output of the published packages (@ai-projector/ide|native|hub|plugin-api).
 # The package directory is the installation root, so generated files sit next to the manifest.
 /packages/ide/dist/
 /packages/ide/packages/
@@ -24,6 +24,8 @@ dist-ssr
 /packages/hub/dist/
 /packages/hub/packages/
 /packages/hub/LICENSE
+/packages/plugin-api/dist/
+/packages/plugin-api/LICENSE
 __pycache__/
 *.pyc
 *.local

@@ -1,4 +1,4 @@
-# @projector/claude-code-agent
+# @ai-projector/claude-code-agent
 
 Плагин Projector, который добавляет агента Claude Code через Anthropic Agent SDK. Раньше бэкенд,
 лимиты и клиентский индикатор жили в основном продукте; теперь всё это в пакете, а в ядре остаются

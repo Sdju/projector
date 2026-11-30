@@ -1,5 +1,5 @@
 {
-  "name": "@projector/cursor-agent",
+  "name": "@ai-projector/cursor-agent",
   "version": "1.0.0",
   "private": true,
   "description": "Cursor через ACP для Projector",

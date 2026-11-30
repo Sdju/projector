@@ -24,7 +24,7 @@ import { resetUsageNetworkContext } from "../../../packages/server/modules/netwo
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const source = join(root, "plugins/cursor");
-const pluginId = "@projector/cursor-agent";
+const pluginId = "@ai-projector/cursor-agent";
 
 beforeEach(async () => {
   resetUsageNetworkContext();

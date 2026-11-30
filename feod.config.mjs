@@ -77,6 +77,7 @@ export default {
       "packages/native/dist/**",
       "packages/hub/packages/**",
       "packages/hub/dist/**",
+      "packages/plugin-api/dist/**",
       "**/*.config.*",
       "feod.config.mjs",
     ],

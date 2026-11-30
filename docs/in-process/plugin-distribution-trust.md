@@ -6,9 +6,9 @@
 
 ## Что осталось
 
-1. **Публикация SDK и единый scope официальных плагинов.**
-   - `@ai-projector/plugin-api` остаётся `private: true` (`packages/plugin-api/package.json`) — внешним авторам неоткуда устанавливать типы контракта из npm.
-   - Официальные плагины в репозитории (`plugins/*/package.json`) используют scope `@projector/*` и `private: true`, тогда как официальный npm-scope в поиске — `@ai-projector/*`. При публикации в npm дедупликация по имени между GitHub и npm не сработает, пока имена не согласованы.
+1. **Первый выпуск SDK и публикация официальных плагинов в npm.**
+   - `@ai-projector/plugin-api` подготовлен к публикации (`packages/plugin-api/scripts/build.mjs`, `publishConfig.exports` на `dist/index.js` + `dist/index.d.ts`, `verify.mjs` и `.github/workflows/publish.yml`); остался первый ручной `pnpm -C packages/plugin-api publish --access public` и настройка OIDC trusted publisher (см. [distribution.md](../distribution.md#первый-выпуск)).
+   - Официальные плагины в `plugins/*` переведены на единый scope `@ai-projector/*` (`claude-code-agent`, `cursor-agent`, `example-ui`), но пока остаются `private: true` до решения о публикации их в npm.
    - В `packages/ide/package.json` папки `plugins/` нет; пользователь npm-пакета IDE ставит официальные плагины через каталог (со сборкой из GitHub), либо после их публикации — готовыми из npm.
 
 2. **Обновление версий, очистка и откат.**

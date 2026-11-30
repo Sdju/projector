@@ -92,3 +92,4 @@ jobs:
           publish_if_missing packages/ide "@ai-projector/ide"
           publish_if_missing packages/native "@ai-projector/native"
           publish_if_missing packages/hub "@ai-projector/hub"
+          publish_if_missing packages/plugin-api "@ai-projector/plugin-api"

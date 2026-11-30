@@ -22,7 +22,7 @@ import { createClaudeEventMapper } from "../src/claude-code-events.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const pluginRoot = join(root, "plugins/claude-code");
-const pluginId = "@projector/claude-code-agent";
+const pluginId = "@ai-projector/claude-code-agent";
 const sdkName = "@anthropic-ai/claude-agent-sdk";
 
 beforeEach(async () => {

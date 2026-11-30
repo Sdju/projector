@@ -501,7 +501,7 @@ Git-репозиторий должен содержать готовый `packa
 ```bash
 curl -X POST http://localhost:4177/api/plugins \
   -H 'Content-Type: application/json' \
-  --data '{"action":"install-source","source":"@projector/example@1.2.3"}'
+  --data '{"action":"install-source","source":"@ai-projector/example@1.2.3"}'
 ```
 
 ## Установка из папки
@@ -543,7 +543,7 @@ curl -X POST http://localhost:4177/api/plugins \
 # По уже сохранённой папке установленного пакета.
 curl -X POST http://localhost:4177/api/plugins \
   -H 'Content-Type: application/json' \
-  --data '{"action":"rebuild","id":"@projector/cursor-agent"}'
+  --data '{"action":"rebuild","id":"@ai-projector/cursor-agent"}'
 ```
 
 Действия также доступны через [IDE-команды](ide-commands.md#локальные-плагины). Контракты и валидация находятся в `packages/core/modules/plugins`, публичный API автора — в `packages/plugin-api`, обнаружение, доверие, установка и ассеты — в `packages/server/modules/plugins`, браузерный runtime и виды вкладов — в `packages/client/modules/plugin-runtime`, настройки и команды — в `packages/client/modules/plugins`.

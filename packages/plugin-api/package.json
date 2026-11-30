@@ -1,10 +1,43 @@
 {
   "name": "@ai-projector/plugin-api",
   "version": "0.15.0",
-  "private": true,
   "description": "Public author API for Projector browser plugins",
+  "keywords": [
+    "plugin-api",
+    "projector",
+    "projector-plugin",
+    "sdk"
+  ],
+  "homepage": "https://github.com/Sdju/projector#readme",
+  "bugs": {
+    "url": "https://github.com/Sdju/projector/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sdju/projector.git"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
   "type": "module",
   "exports": {
     ".": "./modules/api/index.ts"
+  },
+  "publishConfig": {
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    },
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "node": ">=24.11.0 <25"
   }
 }
