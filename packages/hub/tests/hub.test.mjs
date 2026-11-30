@@ -230,9 +230,15 @@ describe("Hub reverse connection", () => {
   test("pseudo-browser reaches the selected device LAN through its proxy nonce", async () => {
     const { origin } = await setup();
     const lan = createServer((req, res) => {
+      if (req.url === "/assets/site.css") {
+        res.writeHead(200, { "Content-Type": "text/css" });
+        res.end('body { background-image: url("/assets/background.png") }');
+        return;
+      }
       res.writeHead(200, { "Content-Type": "text/html" });
       res.end(
-        `<html><head></head><body>device LAN <img src="http://cdn.test/a.png"></body></html>`,
+        `<html><head><link rel="stylesheet" href="/assets/site.css"></head>
+        <body>device LAN <img src="http://cdn.test/a.png"></body></html>`,
       );
     });
     await new Promise((resolve) => lan.listen(0, "127.0.0.1", resolve));
@@ -240,8 +246,10 @@ describe("Hub reverse connection", () => {
       lan.closeAllConnections();
       lan.close();
     });
-    const target = `http://127.0.0.1:${lan.address().port}/dashboard`;
-    const path = proxyUrl(target, proxySuffix(proxyKey()), "/api/devices/desk/browser/proxy");
+    const target = `http://127.0.0.1:${lan.address().port}`;
+    const proxied = (path) =>
+      proxyUrl(target + path, proxySuffix(proxyKey()), "/api/devices/desk/browser/proxy");
+    const path = proxied("/dashboard");
     const response = await fetch(`${origin}${path}`, {
       headers: { "Sec-Fetch-Mode": "navigate" },
     });
@@ -249,6 +257,12 @@ describe("Hub reverse connection", () => {
     const html = await response.text();
     expect(html).toContain("device LAN");
     expect(html).toContain('src="/api/devices/desk/browser/proxy/cdn.test.h.');
+    expect(html).toContain(`href="${proxied("/assets/site.css")}"`);
+    const css = await fetch(`${origin}${proxied("/assets/site.css")}`, {
+      headers: { Referer: `${origin}${path}` },
+    });
+    expect(css.status).toBe(200);
+    expect(await css.text()).toContain(`url("${proxied("/assets/background.png")}")`);
     const publicReferer = proxyUrl(
       "https://public.example/",
       proxySuffix(proxyKey()),

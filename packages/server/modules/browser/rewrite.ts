@@ -7,13 +7,10 @@ export { pageShim };
 
 const ABSOLUTE = /^(?:https?:)?\/\//i;
 
-/**
- * Относительные ссылки (`/a.png`, `b.css`) работают сами: документ и так на origin сайта.
- * Переписываются только абсолютные ссылки на другие хосты.
- */
+/** В Hub ссылки от корня должны сохранять префикс устройства и сайта. */
 function remap(value: string, context: RewriteContext): string | undefined {
   const text = value.trim();
-  if (!ABSOLUTE.test(text)) return;
+  if (!ABSOLUTE.test(text) && !(context.prefix && text.startsWith("/"))) return;
   try {
     return proxyUrl(new URL(text, context.page), context.suffix, context.prefix);
   } catch {
@@ -21,7 +18,7 @@ function remap(value: string, context: RewriteContext): string | undefined {
   }
 }
 
-/** Переписывает абсолютные `url()` и `@import`; экранирование и скобки внутри `url()` не разбираются. */
+/** Переписывает адреса в `url()` и `@import`; экранирование и скобки внутри `url()` не разбираются. */
 export function rewriteCss(css: string, context: RewriteContext): string {
   return css
     .replace(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi, (whole, quote: string, value: string) => {
@@ -54,7 +51,7 @@ function quoted(
 }
 
 /**
- * Переписывает абсолютные ссылки HTML на origin прокси и добавляет скрипт страницы.
+ * Переписывает ссылки HTML на прокси и добавляет скрипт страницы.
  *
  * Разметка разбирается регулярными выражениями, а не парсером, поэтому есть осознанные
  * ограничения. Переписываются только значения в кавычках (двойных или одинарных): атрибуты без
