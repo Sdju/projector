@@ -116,6 +116,26 @@ test("Hub shim keeps resources on the device route and reports the real URL", ()
   expect(page.calls.fetch.at(-1)[0]).toContain("/api/devices/desk/browser/proxy/");
 });
 
+test("Hub shim preserves the site key for root requests and uses the shared key for other sites", () => {
+  const prefix = "/api/devices/desk/browser/proxy";
+  const scoped = proxySuffix("0123456789abcdef0123456789abcdef");
+  const shared = proxySuffix("0123456789abcdef");
+  const page = pageOf();
+  const base = `${prefix}/example.com.s.${scoped}`;
+  page.global.location.pathname = `${base}/page/index.html`;
+  const source = scriptOf(
+    pageShim({ ...context, suffix: scoped, crossOriginSuffix: shared, prefix }),
+  );
+  new vm.Script(source).runInContext(page.global, { timeout: 1_000 });
+  expect(page.notices.at(-1).url).toBe(context.page.href);
+  page.global.fetch("/assets/module.js");
+  expect(page.calls.fetch.at(-1)[0]).toBe(`${base}/assets/module.js`);
+  page.global.fetch(`${base}/assets/module.js`);
+  expect(page.calls.fetch.at(-1)[0]).toBe(`${base}/assets/module.js`);
+  page.global.fetch("//cdn.test/module.js");
+  expect(page.calls.fetch.at(-1)[0]).toBe(`${prefix}/cdn.test.s.${shared}/module.js`);
+});
+
 test("shim rewrites a Request, XHR, sendBeacon and window.open", () => {
   const page = pageOf();
 

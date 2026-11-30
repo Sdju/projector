@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "node:http";
+import { createServer, get } from "node:http";
 import { once } from "node:events";
 import { WebSocketServer, WebSocket } from "ws";
 import { hubReturnPath } from "../../core/modules/hub/index.ts";
@@ -22,8 +22,9 @@ import {
 } from "../../server/modules/hub/index.ts";
 import { resetHubPresence } from "../../server/modules/hub/presence.ts";
 import { attachSse } from "../../server/modules/events/index.ts";
-import { accessAllowed, isLocalRequest } from "../../server/modules/access/index.ts";
+import { accessAllowed, authorizeHttp, isLocalRequest } from "../../server/modules/access/index.ts";
 import { deviceUrl, deviceBase } from "../../client/common/utilities/device-url.ts";
+import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const cleanups = [];
 const until = async (check, timeoutMs = 8000) => {
@@ -228,17 +229,23 @@ describe("Hub reverse connection", () => {
     ).toBe(503);
   });
   test("pseudo-browser reaches the selected device LAN through its proxy nonce", async () => {
-    const { origin } = await setup();
+    const { origin, root } = await setup();
     const lan = createServer((req, res) => {
       if (req.url === "/assets/site.css") {
         res.writeHead(200, { "Content-Type": "text/css" });
-        res.end('body { background-image: url("/assets/background.png") }');
+        res.end('body { color: rgb(17, 34, 51); background-image: url("/assets/background.png") }');
+        return;
+      }
+      if (req.url === "/assets/page.js") {
+        res.writeHead(200, { "Content-Type": "text/javascript" });
+        res.end('parent.postMessage(getComputedStyle(document.body).color, "*")');
         return;
       }
       res.writeHead(200, { "Content-Type": "text/html" });
       res.end(
         `<html><head><link rel="stylesheet" href="/assets/site.css"></head>
-        <body>device LAN <img src="http://cdn.test/a.png"></body></html>`,
+        <body>device LAN <a href="http://cdn.test/a.png">external</a>
+        <script type="module" src="assets/page.js"></script></body></html>`,
       );
     });
     await new Promise((resolve) => lan.listen(0, "127.0.0.1", resolve));
@@ -250,19 +257,34 @@ describe("Hub reverse connection", () => {
     const proxied = (path) =>
       proxyUrl(target + path, proxySuffix(proxyKey()), "/api/devices/desk/browser/proxy");
     const path = proxied("/dashboard");
-    const response = await fetch(`${origin}${path}`, {
-      headers: { "Sec-Fetch-Mode": "navigate" },
+    const navigation = await new Promise((resolve, reject) => {
+      get(`${origin}${path}`, { headers: { "Sec-Fetch-Mode": "navigate" } }, (res) => {
+        res.resume();
+        resolve(res);
+      }).on("error", reject);
     });
+    expect(navigation.statusCode).toBe(307);
+    const scopedPath = navigation.headers.location;
+    const response = await fetch(`${origin}${scopedPath}`);
     expect(response.status).toBe(200);
+    expect(scopedPath).not.toBe(path);
+    const assetPath = "/assets/site.css";
+    const scopedBase = scopedPath.slice(0, -"/dashboard".length);
     const html = await response.text();
     expect(html).toContain("device LAN");
-    expect(html).toContain('src="/api/devices/desk/browser/proxy/cdn.test.h.');
-    expect(html).toContain(`href="${proxied("/assets/site.css")}"`);
-    const css = await fetch(`${origin}${proxied("/assets/site.css")}`, {
-      headers: { Referer: `${origin}${path}` },
+    expect(html).toContain(
+      `href="/api/devices/desk/browser/proxy/cdn.test.h.${proxySuffix(proxyKey())}/a.png"`,
+    );
+    expect(html).toContain(`href="${scopedBase}${assetPath}"`);
+    const css = await fetch(`${origin}${scopedBase}${assetPath}`, {
+      headers: { Origin: "null", "Sec-Fetch-Site": "cross-site" },
     });
     expect(css.status).toBe(200);
-    expect(await css.text()).toContain(`url("${proxied("/assets/background.png")}")`);
+    expect(css.headers.get("Access-Control-Allow-Origin")).toBe("null");
+    expect(await css.text()).toContain(`url("${scopedBase}/assets/background.png")`);
+    expect(
+      (await fetch(`${origin}${proxied(assetPath)}`, { headers: { Origin: "null" } })).status,
+    ).toBe(403);
     const publicReferer = proxyUrl(
       "https://public.example/",
       proxySuffix(proxyKey()),
@@ -278,8 +300,45 @@ describe("Hub reverse connection", () => {
     expect(
       (await fetch(`${origin}${path}`, { headers: { "Sec-Fetch-Site": "cross-site" } })).status,
     ).toBe(403);
+    expect((await fetch(`${origin}${scopedPath}`, { method: "POST" })).status).toBe(403);
+    expect(
+      (await fetch(`${origin}${scopedPath}`, { headers: { Referer: `${origin}${publicReferer}` } }))
+        .status,
+    ).toBe(403);
+    expect((await fetch(`${origin}${scopedPath.replace("127.0.0.1.", "localhost.")}`)).status).toBe(
+      404,
+    );
     const wrongKey = path.replace(proxyKey(), "0000000000000000");
     expect((await fetch(`${origin}${wrongKey}`)).status).toBe(404);
+
+    if (chromium) {
+      configureHub({ url: origin, deviceId: "laptop", token: "device-secret" });
+      const stop = bindHub({ handle: (_req, res) => res.end(), attach: () => () => {} });
+      cleanups.push(() => {
+        stop();
+        configureHub(null);
+      });
+      await until(() => hubStatus().relay);
+      const local = createServer((req, res) => {
+        if (!authorizeHttp(req, res) || handleHubRelay(req, res, req.url)) return;
+        res.writeHead(200, { "Content-Type": "text/html" });
+        res.end(`<p id="result">WAITING</p><script>
+          addEventListener("message", (event) => {
+            if (typeof event.data === "string") document.querySelector("#result").textContent = event.data;
+          });
+        </script><iframe sandbox="allow-scripts allow-forms allow-popups allow-modals" src="${path}"></iframe>`);
+      });
+      await new Promise((resolve) => local.listen(0, "127.0.0.1", resolve));
+      cleanups.push(() => {
+        local.closeAllConnections();
+        local.close();
+      });
+      const browser = await createChromium(root);
+      cleanups.push(browser.close);
+      expect(await browser.result(`http://127.0.0.1:${local.address().port}/`)).toBe(
+        "rgb(17, 34, 51)",
+      );
+    }
   });
   test("streams SSE before completion, transfers binary bodies and upgrades WebSocket", async () => {
     const { origin, cookie } = await setup();

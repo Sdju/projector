@@ -2,6 +2,7 @@ import { isHubRequest, hubAccessAllowed } from "./hub.ts";
 import type { IncomingMessage } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { readNetworkMode } from "@ai-projector/core/modules/app-paths/index.ts";
+import { isOpaqueDeviceProxyRead } from "@ai-projector/core/modules/browser/index.ts";
 import { hasLanPassword, verifyLanPassword } from "./password.ts";
 import { validLanSession } from "./session.ts";
 
@@ -106,7 +107,13 @@ export function accessAllowed(
   if (readNetworkMode() === "local" && (!local || !LOOPBACK.includes(host))) return false;
 
   const origin = req.headers.origin;
-  if (origin && origin !== `${scheme(req)}//${req.headers.host}` && !isGatewayOriginAllowed(req))
+  const opaqueProxy = local && isOpaqueDeviceProxyRead(req.url ?? "", req.method, origin);
+  if (
+    origin &&
+    origin !== `${scheme(req)}//${req.headers.host}` &&
+    !opaqueProxy &&
+    !isGatewayOriginAllowed(req)
+  )
     return false;
   if (!origin && requireOrigin) return false;
 

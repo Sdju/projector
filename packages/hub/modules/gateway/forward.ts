@@ -31,6 +31,7 @@ export function forward(
       delete headers[key];
   }
   if (browserPrefix) headers["x-projector-hub-browser-prefix"] = browserPrefix;
+  if (browserPrefix && headers.origin === "null") delete headers.origin;
   const upstream = request({
     host: "hub-tunnel",
     port: 80,

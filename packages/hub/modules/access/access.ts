@@ -39,10 +39,10 @@ export class HubAccess {
     this.password = digest(password);
     this.store = new RefreshStore(join(dataDir, "refresh.json"), this.password.toString("hex"));
   }
-  trusted(req: IncomingMessage): boolean {
+  trusted(req: IncomingMessage, opaqueProxyRead = false): boolean {
     return (
       req.headers.host === new URL(this.origin).host &&
-      (!req.headers.origin || req.headers.origin === this.origin)
+      (!req.headers.origin || req.headers.origin === this.origin || opaqueProxyRead)
     );
   }
   private sessionId(req: IncomingMessage): string {

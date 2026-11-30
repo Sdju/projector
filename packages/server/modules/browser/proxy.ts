@@ -6,13 +6,14 @@ import {
   parseProxyApiPath,
   parseProxyHost,
   proxyUrl,
+  proxySuffix,
   type ProxyHost,
 } from "@ai-projector/core/modules/browser/index.ts";
 import { isHubRequest, isLocalRequest } from "../access/index.ts";
 import { INTERNAL_MESSAGE, guardedLookup, isInternalLiteral } from "./guard.ts";
 import { cookieHeader, siteOf, storeCookie } from "./cookies.ts";
-import { proxyKey } from "./key.ts";
-import { rewriteCss, rewriteHtml, type RewriteContext } from "./rewrite.ts";
+import { proxyKey, proxyScopeKey } from "./key.ts";
+import { rewriteCss, rewriteHtml, rewriteProxyUrl, type RewriteContext } from "./rewrite.ts";
 
 interface ProxyRequest {
   host: ProxyHost;
@@ -153,16 +154,17 @@ function upstreamHeaders(req: IncomingMessage, target: URL): Record<string, stri
 
 function responseHeaders(
   upstream: IncomingMessage,
-  target: URL,
-  { host, prefix = "" }: ProxyRequest,
+  context: RewriteContext,
+  scoped: boolean,
 ): Record<string, string> {
+  const target = context.page;
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(upstream.headers)) {
     if (DROPPED.has(name) || value === undefined) continue;
     if (name === "access-control-allow-origin") {
       let mapped = value as string;
       if (mapped !== "*" && mapped !== "null")
-        mapped = (proxyUrl(mapped, host.suffix, prefix) ?? mapped).replace(/\/$/, "");
+        mapped = (proxyUrl(mapped, context.suffix, context.prefix) ?? mapped).replace(/\/$/, "");
       out[name] = mapped;
       continue;
     }
@@ -172,10 +174,15 @@ function responseHeaders(
   if (location) {
     try {
       const next = new URL(location, target);
-      out.location = proxyUrl(next, host.suffix, prefix) ?? location;
+      out.location = rewriteProxyUrl(next, context) ?? location;
     } catch {
       out.location = location;
     }
+  }
+  if (scoped) {
+    out["referrer-policy"] = "no-referrer";
+    out["access-control-allow-origin"] = "null";
+    delete out["access-control-allow-credentials"];
   }
   for (const header of upstream.headers["set-cookie"] ?? []) storeCookie(header, target);
   return out;
@@ -190,24 +197,46 @@ async function serve(
   const { host, prefix = "" } = request;
   if (request.localOnly && !isLocalRequest(req))
     throw new ProxyError(403, "Прокси доступен только на этом компьютере");
-  if (host.nonce !== proxyKey()) throw new ProxyError(404, "Не найдено");
+  const internal = isLocalBrowserTarget(host.origin);
+  const scope =
+    internal && isHubRequest(req) && prefix.startsWith("/api/devices/")
+      ? proxyScopeKey(prefix, new URL(host.origin).origin)
+      : undefined;
+  const scoped = scope !== undefined && host.nonce === scope;
+  const key = proxyKey();
+  if (!scoped && host.nonce !== key) throw new ProxyError(404, "Не найдено");
   const method = req.method ?? "GET";
   if (!METHODS.has(method)) throw new ProxyError(405, "Метод не поддерживается");
+  if (scoped && method !== "GET" && method !== "HEAD") throw new ProxyError(403, INTERNAL_MESSAGE);
   if (!requestPath?.startsWith("/") || requestPath.startsWith("//"))
     throw new ProxyError(400, "Некорректный адрес");
   const target = new URL(requestPath, host.origin);
   if (target.origin !== host.origin) throw new ProxyError(400, "Некорректный адрес");
   const headers = upstreamHeaders(req, target);
   const initiator = headers.origin ?? (headers.referer ? new URL(headers.referer).origin : "");
-  const internal = isLocalBrowserTarget(target.href);
   if (
     internal &&
-    ((initiator && initiator !== target.origin) || req.headers["sec-fetch-site"] === "cross-site")
+    ((initiator && initiator !== target.origin) ||
+      (!scoped && req.headers["sec-fetch-site"] === "cross-site"))
   )
     throw new ProxyError(403, INTERNAL_MESSAGE);
   if (!internal && isInternalLiteral(target.hostname)) throw new ProxyError(403, INTERNAL_MESSAGE);
 
-  const context: RewriteContext = { page: target, suffix: host.suffix, prefix };
+  // Сам документ получает адрес с ключом своего origin: обычные относительные ссылки наследуют его.
+  if (scope && !scoped && method === "GET" && req.headers["sec-fetch-mode"] === "navigate") {
+    const location = proxyUrl(target, proxySuffix(scope), prefix);
+    if (location) {
+      res.writeHead(307, { Location: location, "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
+  }
+  const context: RewriteContext = {
+    page: target,
+    suffix: host.suffix,
+    prefix,
+    crossOriginSuffix: scoped ? proxySuffix(key) : undefined,
+  };
   const send = target.protocol === "https:" ? httpsRequest : httpRequest;
   const upstream = await new Promise<IncomingMessage>((resolve, reject) => {
     const outgoing = send(
@@ -239,7 +268,7 @@ async function serve(
   });
 
   const status = upstream.statusCode ?? 502;
-  const response = responseHeaders(upstream, target, request);
+  const response = responseHeaders(upstream, context, scoped);
   const type = (upstream.headers["content-type"] ?? "").toLowerCase();
   const rewrite =
     method !== "HEAD" &&

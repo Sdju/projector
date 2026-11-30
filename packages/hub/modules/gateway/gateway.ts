@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { isOpaqueDeviceProxyRead } from "@ai-projector/core/modules/browser/index.ts";
 import { HubAccess } from "../access/index.ts";
 import { serveStatic } from "../static/index.ts";
 import { Tunnels } from "./tunnels.ts";
@@ -30,7 +31,8 @@ export function createHub(options: HubOptions) {
   const server = createServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? "/", options.origin);
-      if (!access.trusted(req)) {
+      const opaqueProxyRead = isOpaqueDeviceProxyRead(url.pathname, req.method, req.headers.origin);
+      if (!access.trusted(req, opaqueProxyRead)) {
         res.writeHead(403).end();
         return;
       }

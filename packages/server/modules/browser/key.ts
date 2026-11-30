@@ -1,9 +1,23 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 
-const store = globalThis as typeof globalThis & { projectorBrowserKey?: string };
+const store = globalThis as typeof globalThis & {
+  projectorBrowserKey?: string;
+  projectorBrowserScopeKey?: Buffer;
+};
+
+/** Ключ страницы Hub даёт доступ только к одному origin на одном устройстве. */
+export function proxyScopeKey(prefix: string, origin: string): string {
+  const secret = (store.projectorBrowserScopeKey ??= randomBytes(32));
+  return createHmac("sha256", secret)
+    .update(prefix)
+    .update("\0")
+    .update(origin)
+    .digest("hex")
+    .slice(0, 32);
+}
 
 /**
  * Секрет в имени хоста прокси. Его знает только интерфейс Projector (он получает ключ через

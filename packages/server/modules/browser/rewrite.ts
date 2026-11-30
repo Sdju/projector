@@ -7,12 +7,20 @@ export { pageShim };
 
 const ABSOLUTE = /^(?:https?:)?\/\//i;
 
+export function rewriteProxyUrl(target: URL, context: RewriteContext): string | undefined {
+  const suffix =
+    target.origin === context.page.origin
+      ? context.suffix
+      : (context.crossOriginSuffix ?? context.suffix);
+  return proxyUrl(target, suffix, context.prefix);
+}
+
 /** В Hub ссылки от корня должны сохранять префикс устройства и сайта. */
 function remap(value: string, context: RewriteContext): string | undefined {
   const text = value.trim();
   if (!ABSOLUTE.test(text) && !(context.prefix && text.startsWith("/"))) return;
   try {
-    return proxyUrl(new URL(text, context.page), context.suffix, context.prefix);
+    return rewriteProxyUrl(new URL(text, context.page), context);
   } catch {
     return;
   }

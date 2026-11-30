@@ -6,10 +6,21 @@
 export const PROXY_DOMAIN = "proxy.localhost";
 export const PROXY_API_PATH = "/api/browser/proxy";
 
+export function isOpaqueDeviceProxyRead(path: string, method?: string, origin?: string): boolean {
+  return (
+    origin === "null" &&
+    (method === "GET" || method === "HEAD") &&
+    /^\/api\/devices\/[a-z0-9][a-z0-9-]{0,62}\/browser\/proxy\/[^/?]+\.[0-9a-f]{32}\.proxy\.localhost(?:[/?]|$)/.test(
+      path,
+    )
+  );
+}
+
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
 const PRIVATE_HOST =
   /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)|\.(?:localhost|local)$/;
-const PROXY_HOST = /^(.+)\.([sh])(\d{0,5})\.([0-9a-f]{16})\.proxy\.localhost(?::(\d{1,5}))?$/i;
+const PROXY_HOST =
+  /^(.+)\.([sh])(\d{0,5})\.([0-9a-f]{16}(?:[0-9a-f]{16})?)\.proxy\.localhost(?::(\d{1,5}))?$/i;
 
 /** Доводит ввод адресной строки до URL: без схемы это localhost-порт, домен или поисковый запрос. */
 export function normalizeBrowserInput(input: string): string {

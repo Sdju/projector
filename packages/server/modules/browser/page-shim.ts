@@ -11,6 +11,8 @@ export interface PageContext {
   suffix: string;
   /** Путь device-scoped прокси Hub; для локального origin прокси пуст. */
   prefix?: string;
+  /** Общий суффикс для ссылок с изолированной страницы на другие origin. */
+  crossOriginSuffix?: string;
 }
 
 /**
@@ -38,28 +40,31 @@ const PAGE_SHIM = `
 (function () {
   var pageOrigin = __ORIGIN__;
   var proxySuffix = __SUFFIX__;
+  var crossOriginSuffix = __CROSSORIGINSUFFIX__;
   var proxyPrefix = __PREFIX__;
   var proxyBase = __BASE__;
-  // Переписываются только абсолютные (https://…) и протокол-относительные (//…) адреса.
+  // В Hub также переписываются адреса от корня сайта.
   var absolute = /^(?:https?:)?\\/\\//i;
 
   /**
-   * Адрес на origin прокси. Исходное значение остаётся, если адрес локальный или относительный,
+   * Адрес на origin прокси. Исходное значение остаётся, если адрес относительно текущего пути,
    * уже ведёт в прокси, передан не строкой или это IPv6-хост (у него нет поддомена).
    */
   function mapUrl(value) {
     try {
       var text = typeof value === "string" ? value : value instanceof URL ? value.href : "";
-      if (!absolute.test(text)) return value;
-      var url = new URL(text, location.href);
+      if (!absolute.test(text) && !(proxyPrefix && text.charAt(0) === "/")) return value;
+      if (proxyPrefix && text.indexOf(proxyPrefix + "/") === 0) return value;
+      var url = new URL(text, pageOrigin);
+      var suffix = url.origin === pageOrigin ? proxySuffix : crossOriginSuffix;
       if (
         url.hostname.indexOf(":") >= 0 ||
-        url.host.slice(-proxySuffix.length) === proxySuffix ||
+        url.host.slice(-suffix.length) === suffix ||
         (proxyPrefix && url.origin === location.origin && url.pathname.indexOf(proxyPrefix + "/") === 0)
       )
         return value;
       var scheme = url.protocol === "https:" ? "s" : "h";
-      var host = url.hostname + "." + scheme + url.port + "." + proxySuffix;
+      var host = url.hostname + "." + scheme + url.port + "." + suffix;
       return (proxyPrefix ? proxyPrefix + "/" + host : "http://" + host) + url.pathname + url.search + url.hash;
     } catch (error) {
       return value;
@@ -132,6 +137,7 @@ export function pageShim(context: PageContext): string {
   const source = fill(PAGE_SHIM, {
     ORIGIN: JSON.stringify(context.page.origin),
     SUFFIX: JSON.stringify(context.suffix),
+    CROSSORIGINSUFFIX: JSON.stringify(context.crossOriginSuffix ?? context.suffix),
     PREFIX: JSON.stringify(context.prefix ?? ""),
     BASE: JSON.stringify(context.prefix ? `${context.prefix}/${host}` : ""),
   });
