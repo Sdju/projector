@@ -264,7 +264,7 @@ function keydown(event: KeyboardEvent) {
           <component
             :is="row.item.route ? 'a' : 'button'"
             :id="`${listId}-${row.index}`"
-            :href="row.item.route"
+            :href="row.item.route ? router.resolve(row.item.route).href : undefined"
             class="row"
             :class="{ active: row.index === selected }"
             role="option"
