@@ -5,7 +5,7 @@ import { computed } from "vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiEmpty from "../../../common/ui/UiEmpty.vue";
 import IconFinishFlag from "../../../common/ui/IconFinishFlag.vue";
-import { DockView, dockGroups } from "../../dock/index.ts";
+import { DockView } from "../../dock/index.ts";
 import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
 import { TerminalView } from "../../terminal/index.ts";
 import { ActivityIsland, AgentInboxBell } from "../../agent/index.ts";
@@ -43,21 +43,14 @@ const { fileOf, terminals, terminalPanels } = props.workbench;
 const workspaceTabs = useWorkspaceTabs();
 const host = useTabHost();
 const viewOf = (tab: OpenFile) => workspaceTabView(workspaceTabs.views, tab);
-/** Вкладки с состоянием: их содержимое живёт вне дока и телепортируется в хост вкладки. */
+/** Вкладки с состоянием: их содержимое живёт вне дока и переносится в хост видимой вкладки. */
 const kept = computed(() => props.tabs.filter((tab) => viewOf(tab)?.keepAlive));
-const isKept = (id: string) => kept.value.some((tab) => tab.key === id);
-const hostOf = (key: string) => props.panelHosts.hosts[key] ?? null;
-/** The rail group is painted from another tree; a membership change rebuilds the dock so the
- * teleported group takes the current tab list instead of keeping a stale one. */
-const asideKey = computed(() => {
-  const group = dockGroups(props.workbench.layout.value).find((item) => item.panel);
-  return group ? `${group.id}:${group.panels.join(",")}` : "none";
-});
+const keptIds = computed(() => new Set(kept.value.map((tab) => tab.key)));
+const isKept = (id: string) => keptIds.value.has(id);
 </script>
 
 <template>
   <DockView
-    :key="asideKey"
     v-model:layout="workbench.layout.value"
     :mobile="mobile"
     :mobile-surface="mobileSurface"
@@ -188,12 +181,12 @@ const asideKey = computed(() => {
       <UiEmpty v-else>Перетащите сюда вкладку</UiEmpty>
     </template>
   </DockView>
-  <div class="keep-alive" hidden>
+  <div class="keep-alive" inert>
     <KeptPanel
       v-for="tab in kept"
       :id="tab.key"
       :key="tab.key"
-      :to="hostOf(tab.key)"
+      :registry="panelHosts"
       :component="viewOf(tab)!.component"
       :view-props="viewOf(tab)!.props?.(tab, host)"
       :scroll="viewOf(tab)?.scroll"
@@ -203,6 +196,13 @@ const asideKey = computed(() => {
 </template>
 
 <style scoped>
+.keep-alive {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  visibility: hidden;
+  pointer-events: none;
+}
 .diff-tab-icon {
   width: 14px;
   height: 14px;

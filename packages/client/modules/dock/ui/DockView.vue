@@ -95,11 +95,7 @@ useEventListener(window, "drop", () => (tabDrag.value = undefined));
     <template v-else>
       <DockTree v-if="visible" :node="layout.root" />
       <p v-else class="dock-none">Все блоки скрыты. Включите нужный блок на панели выше.</p>
-      <div
-        v-if="asideGroup && asideTarget"
-        :key="`${asideGroup.id}:${asideGroup.panels.join(',')}:${asideGroup.active}`"
-        class="dock-aside-slot"
-      >
+      <div v-if="asideGroup && asideTarget" :key="asideGroup.id" class="dock-aside-slot">
         <Teleport :to="asideTarget">
           <DockGroupView :group="asideGroup" embedded />
         </Teleport>
