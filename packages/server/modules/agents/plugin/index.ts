@@ -19,6 +19,8 @@ export {
 export {
   clearPluginBalances,
   loadCodeAgents,
+  type PluginAgentGuardsApi,
+  type PluginAgentsApi,
   type PluginBalanceDeclaration,
   type PluginBalanceProvider,
   type PluginCodeApi,

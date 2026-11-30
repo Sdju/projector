@@ -21,6 +21,8 @@ export type {
   RewindResult,
 } from "../agent/index.ts";
 export type {
+  PluginAgentGuardsApi,
+  PluginAgentsApi,
   PluginBalanceProvider,
   PluginCodeApi,
   PluginCodeLoadOptions,
@@ -38,6 +40,13 @@ export type {
   ProviderBalanceReading,
   ProviderBalanceResolver,
 } from "../providers/index.ts";
+export type {
+  AgentGuardCall,
+  AgentGuardOnError,
+  AgentGuardOutcome,
+  AgentGuardRegistration,
+  AgentGuardVerdict,
+} from "../agent-guards/index.ts";
 export type { McpServerConfig, McpSource } from "../agent-mcp/index.ts";
 export type {
   AcpCompaction,

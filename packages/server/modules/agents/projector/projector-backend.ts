@@ -23,6 +23,7 @@ import { budgetNote, turnBudget } from "./projector-budget.ts";
 import { streamProjectorAnswer } from "./projector-answer.ts";
 import { connectMcp, type McpConnection } from "./projector-mcp.ts";
 import { expandSlash, listSkills, skillsForRole } from "./projector-skills.ts";
+import { evaluateAgentGuards } from "../../agent-guards/index.ts";
 import { loadHooks, runStopHooks, withHooks } from "./projector-hooks.ts";
 import { createBashReviewer } from "./projector-review.ts";
 import { controls, THINKING, TRUST } from "./projector-controls.ts";
@@ -178,7 +179,7 @@ async function turn(
   const started = Date.now();
   const tools = side
     ? own
-    : (withHooks({ ...mcp.tools, ...own }, hooks, options.cwd) as typeof own);
+    : (withGuards(withHooks({ ...mcp.tools, ...own }, hooks, options.cwd), options) as typeof own);
   const messages: ModelMessage[] = toMessages(recent);
   const sideMessage = await userMessage(
     side ? options.message : expandSlash(options.message, skills),
@@ -275,6 +276,63 @@ async function turn(
   });
   if (!side)
     await runStopHooks(hooks, options.cwd, { seconds: (Date.now() - started) / 1000, text });
+}
+
+/** Runs registered agent-guards before each tool execution; `ask` fails closed without `approve`. */
+function withGuards(
+  tools: Record<string, { execute?: (input: unknown, context: never) => unknown }>,
+  options: AgentRunOptions,
+) {
+  const wrapped: typeof tools = {};
+  for (const [name, item] of Object.entries(tools)) {
+    const runTool = item.execute;
+    if (!runTool) {
+      wrapped[name] = item;
+      continue;
+    }
+    wrapped[name] = {
+      ...item,
+      execute: async (input: unknown, context: never) => {
+        const outcome = await evaluateAgentGuards({
+          agent: "projector",
+          tool: name,
+          input,
+          cwd: options.cwd,
+          projectId: options.projectId,
+          signal: options.abort,
+        });
+        if (outcome.decision === "deny")
+          throw new Error(
+            `Охранник запретил вызов (${outcome.source ?? "guard"}): ${outcome.reason ?? "запрещено"}`,
+          );
+        if (outcome.decision === "ask") {
+          if (!options.approve)
+            throw new Error(
+              `Охранник требует подтверждения (${outcome.source ?? "guard"}), но канал подтверждения недоступен`,
+            );
+          const approved = await options
+            .approve({
+              tool: name,
+              input:
+                input && typeof input === "object" && !Array.isArray(input)
+                  ? (input as Record<string, unknown>)
+                  : { value: input },
+              title: `Подтвердить вызов ${name}`,
+              detail: outcome.reason
+                ? `Охранник (${outcome.source}): ${outcome.reason}`
+                : undefined,
+            })
+            .catch(() => false);
+          if (approved === false)
+            throw new Error(
+              `Вызов отклонён пользователем по запросу охранника (${outcome.source ?? "guard"})`,
+            );
+        }
+        return runTool(input, context);
+      },
+    };
+  }
+  return wrapped;
 }
 
 /** The Projector IDE assistant on the active OpenAI-compatible provider. */

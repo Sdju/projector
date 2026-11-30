@@ -10,33 +10,20 @@ import {
   registerInjector,
   runHostedAgent,
   SESSION_LIST_LIMIT,
-  type AgentRunHandle,
-  type AgentRunOptions,
 } from "../../agent/index.ts";
 import { featureEnabled, featurePrompt } from "../../agent-features/index.ts";
 import { roleContext } from "../../agent-roles/index.ts";
-import {
-  mcpConfigsForNames,
-  mcpServerConfigs,
-  type McpServerConfig,
-} from "../../agent-mcp/index.ts";
+import { mcpConfigsForNames, mcpServerConfigs } from "../../agent-mcp/index.ts";
 import { trustedProjectWidgets } from "../../project-widgets/index.ts";
 import { addPluginRoute, type PluginRouteRegistration } from "../../plugin-routes/index.ts";
+import { registerAgentGuard } from "../../agent-guards/index.ts";
 import { assertUsageNetworkContext } from "../../network/index.ts";
-import {
-  parseProjectPluginId,
-  projectPluginId,
-  type PluginHttpContribution,
-} from "@ai-projector/core/modules/plugins/index.ts";
+import { parseProjectPluginId, projectPluginId } from "@ai-projector/core/modules/plugins/index.ts";
 import { renderWidgetGuide } from "@ai-projector/core/modules/widget-catalog/index.ts";
 import { clearSessionEnv } from "@ai-projector/core/modules/os/index.ts";
 import { ideMcpServer } from "../ide-mcp/index.ts";
 import { createServerScope, disposePluginScope, replacePluginScope } from "./scope.ts";
-import {
-  registerBalanceResolver,
-  type ProviderBalanceContext,
-  type ProviderBalanceReading,
-} from "../../providers/index.ts";
+import { registerBalanceResolver } from "../../providers/index.ts";
 import {
   createAcpBackend,
   createPlainDialect,
@@ -47,156 +34,25 @@ import {
   shorten,
   uuidV7Time,
 } from "../acp/index.ts";
+import type { PluginBalanceProvider, PluginCodeApi, PluginCodeLoadOptions } from "./types.ts";
 
-/** The answer's history type, as `AgentRunOptions` spells it. */
-type AgentHistory = NonNullable<AgentRunOptions["history"]>;
-
-/** Host services a trusted agent plugin may call; the plugin stays a module of its own. */
-export interface PluginHostApi {
-  /** The environment of an external coding agent, without Projector's own secrets. */
-  env(): Record<string, string | undefined>;
-  /** Removes session-bound variables a parent agent exported, as the server does at startup. */
-  clearEnv(names: readonly string[]): string[];
-  /** Refuses isolating environments: tools run on the user's machine. */
-  assertProject(cwd: string, label: string): Promise<void>;
-  /** Bytes of the images the user attached to the message. */
-  attachedImages(
-    parts: AgentRunOptions["parts"],
-  ): Promise<{ name: string; mime: string; data: string }[]>;
-  /** The earlier chat as text, so an agent without a native session still knows it. */
-  promptWithHistory(message: string, history: AgentHistory, context?: string): string;
-  /** A follow-up the user writes during the answer; returns how to stop listening. */
-  registerInjector(
-    messageId: string,
-    deliver: (text: string, inputId?: string) => boolean | Promise<boolean>,
-  ): (() => void) | undefined;
-  /** The chat shape of a stored transcript, filled by the plugin's parser. */
-  createReplay(agent: string, sessionId: string): ReturnType<typeof createReplay>;
-  readonly sessionListLimit: number;
-  /**
-   * Runs this answer in its own process, so a server restart or a HMR reload leaves it going.
-   * The plugin backend calls it when the route supplied a run handle.
-   */
-  runHosted(
-    options: AgentRunOptions,
-    handle: AgentRunHandle,
-    agentId: string,
-    injectable?: string,
-  ): Promise<void>;
-}
-
-/** The abilities the chat switched on for an agent, with the catalog's own texts. */
-export interface PluginFeatureApi {
-  enabled(agentId: string, featureId: string, features?: string[]): Promise<boolean>;
-  prompt(agentId: string, features?: string[], extra?: string): Promise<string>;
-}
-
-/** The chat role: its instructions and the files of its skills. */
-export interface PluginRoleApi {
-  context(role: AgentRunOptions["role"], cwd?: string): Promise<string>;
-}
-
-/** Project widgets: only the user's trusted definitions reach an agent. */
-export interface PluginWidgetApi {
-  trustedProject(projectId?: string): Promise<unknown[]>;
-  /** The instructions a model reads to write those widgets in markdown. */
-  guide(widgets: readonly unknown[]): string;
-}
-
-/** MCP servers of the user, the project and Projector itself. */
-export interface PluginMcpApi {
-  configs(cwd?: string): Promise<McpServerConfig[]>;
-  byNames(configs: readonly McpServerConfig[], names?: readonly string[]): McpServerConfig[];
-  /** The stdio server of the IDE command registry. */
-  ide(projectId: string): {
-    name: string;
-    command: string;
-    args: string[];
-    env: Record<string, string>;
-  };
-}
-
-/** One provider kind a plugin brings a money-balance reader for. */
-export interface PluginBalanceProvider {
-  kind: string;
-  read(context: ProviderBalanceContext): Promise<ProviderBalanceReading> | ProviderBalanceReading;
-}
-
-/** Provider services a trusted plugin may register; the kind must be in the manifest. */
-export interface PluginProviderApi {
-  registerBalance(provider: PluginBalanceProvider): void;
-}
-
-/** HTTP routes a trusted plugin serves under its own `/api/plugins/<key>/` prefix. */
-export interface PluginHttpApi {
-  register(route: PluginRouteRegistration): void;
-}
-
-/** Declarative settings and vault-backed secrets declared in `projector.contributes.settings`. */
-export interface PluginServerSettingsApi {
-  get(id: string): Promise<string | number | boolean | undefined>;
-  getAll(): Promise<Readonly<Record<string, string | number | boolean>>>;
-  getSecret(id: string): Promise<string | undefined>;
-}
-
-/** Network checks owned by the server, so a plugin never probes the region itself. */
-export interface PluginNetworkApi {
-  /**
-   * Resolves when usage requests are allowed from the current region (EU or USA) and rejects
-   * otherwise. The probe and its policy stay in Projector; a plugin only waits for the answer.
-   */
-  assertUsageRegion(timeoutMs?: number): Promise<void>;
-}
-
-/** The narrow runtime a trusted server-side plugin receives; types are its own business. */
-export interface PluginCodeApi {
-  version: 1;
-  /** Loads a package from the plugin's own `node_modules`, not from the IDE's. */
-  require(specifier: string): unknown;
-  createAcpBackend: typeof createAcpBackend;
-  acp: {
-    createPlainDialect: typeof createPlainDialect;
-    extendPlainDialect: typeof extendPlainDialect;
-    inputOf: typeof inputOf;
-    isOver: typeof isOver;
-    readCompaction: typeof readCompaction;
-    shorten: typeof shorten;
-    uuidV7Time: typeof uuidV7Time;
-  };
-  host: PluginHostApi;
-  features: PluginFeatureApi;
-  roles: PluginRoleApi;
-  widgets: PluginWidgetApi;
-  mcp: PluginMcpApi;
-  network: PluginNetworkApi;
-  providers: PluginProviderApi;
-  http: PluginHttpApi;
-  settings: PluginServerSettingsApi;
-  /** Registers cleanup called in LIFO order when the plugin is disabled, removed or reloaded. */
-  onDispose(dispose: () => void): void;
-  /** Aborted when the plugin's server scope is torn down. */
-  readonly signal: AbortSignal;
-}
-
-/** A balance kind declared by the package; the runtime checks registrations against it. */
-export interface PluginBalanceDeclaration {
-  kind: string;
-  title?: string;
-  description?: string;
-  url?: string;
-  model?: string;
-}
-
-export interface PluginCodeLoadOptions {
-  /** Package id; absent in the isolated runner, where balance registration is not used. */
-  plugin?: string;
-  /** `contributes.balances` of the package. */
-  balances?: readonly PluginBalanceDeclaration[];
-  /** `contributes.http` of the package; routes are served only in the server process. */
-  http?: readonly PluginHttpContribution[];
-  /** Declarative settings/secrets reader bound to this package in the server process. */
-  settings?: PluginServerSettingsApi;
-}
+export type {
+  PluginAgentGuardsApi,
+  PluginAgentsApi,
+  PluginBalanceDeclaration,
+  PluginBalanceProvider,
+  PluginCodeApi,
+  PluginCodeLoadOptions,
+  PluginFeatureApi,
+  PluginHostApi,
+  PluginHttpApi,
+  PluginMcpApi,
+  PluginNetworkApi,
+  PluginProviderApi,
+  PluginRoleApi,
+  PluginServerSettingsApi,
+  PluginWidgetApi,
+} from "./types.ts";
 
 const requirePlugin = createRequire(import.meta.url);
 const loaded = new Map<string, Promise<Record<string, unknown>>>();
@@ -349,6 +205,15 @@ export async function loadCodeAgents(
     },
     providers: { registerBalance },
     http: { register: registerRoute },
+    agents: {
+      guards: {
+        register(guard) {
+          const dispose = registerAgentGuard(options.plugin ?? entry, guard);
+          scope.add(dispose);
+          return dispose;
+        },
+      },
+    },
     settings: options.settings ?? {
       get: async () => undefined,
       getAll: async () => ({}),

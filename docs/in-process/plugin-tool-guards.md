@@ -2,6 +2,8 @@
 
 Рабочий документ. Контракт плагинов — [plugins](../plugins.md), устройство агентов — [architecture](../architecture.md), роли — [agent-roles](../agent-roles.md), незакрытые пункты плагинов — [plugin-agents](plugin-agents.md).
 
+> **Реализовано:** базовый реестр и пайплайн `packages/server/modules/agent-guards/` (`registerAgentGuard`, `evaluateAgentGuards`, `api.agents.guards.register`) с приоритетами, `matcher`, `onError: "pass" | "deny"` (fail-closed для охранников), монотонными guard'ами (`monotonic: true`, только `deny | pass`), автоматической очисткой через `PluginScope` и интеграцией в `projector-backend.ts` и ACP `decidePermission`. Ниже — оставшиеся направления (декларативные правила `contributes.policy`, миграция встроенных `guard*` и hosted-процессы).
+
 ## Сейчас
 
 ### Хуки

@@ -1,4 +1,5 @@
 import type { AgentRunOptions } from "../../agent/index.ts";
+import { evaluateAgentGuards } from "../../agent-guards/index.ts";
 import { contentText } from "./acp-content.ts";
 
 interface PermissionOption {
@@ -70,6 +71,7 @@ export async function decidePermission(
   params: Record<string, unknown>,
   /** Agent-specific command source; absent reads `rawInput.command`. */
   shellCommand?: (toolCall: Record<string, unknown>) => string,
+  agentId = "acp",
 ): Promise<unknown> {
   const toolCall = (params.toolCall ?? {}) as Record<string, unknown>;
   const list = Array.isArray(params.options) ? (params.options as PermissionOption[]) : [];
@@ -101,12 +103,34 @@ export async function decidePermission(
       : [preview ?? (command ? commandLine : undefined), warning];
   const detail = detailParts.filter(Boolean).join("\n\n").slice(0, DETAIL_LIMIT) || undefined;
   const title = kind === "execute" ? "Выполнить команду в оболочке" : rawTitle || undefined;
+  const effectiveInput = command && input.command !== command ? { ...input, command } : input;
+  const guardOutcome = await evaluateAgentGuards({
+    agent: agentId,
+    tool,
+    input: effectiveInput,
+    cwd: options.cwd,
+    projectId: options.projectId,
+    signal: options.abort,
+  });
+  if (guardOutcome.decision === "deny") {
+    const reject =
+      list.find((item) => item.kind === "reject_once") ??
+      list.find((item) => item.kind === "reject_always");
+    if (!reject?.optionId) return { outcome: { outcome: "cancelled" } };
+    return { outcome: { outcome: "selected", optionId: reject.optionId } };
+  }
+  const guardNote =
+    guardOutcome.decision === "ask" && guardOutcome.reason
+      ? `Охранник (${guardOutcome.source}): ${guardOutcome.reason}`
+      : undefined;
+  const fullDetail =
+    [detail, guardNote].filter(Boolean).join("\n\n").slice(0, DETAIL_LIMIT) || undefined;
   const answer = await options
     .approve({
       tool,
-      input: command && input.command !== command ? { ...input, command } : input,
+      input: effectiveInput,
       ...(title ? { title } : {}),
-      detail,
+      detail: fullDetail,
       persistent: !!allowAlways,
     })
     .catch(() => false);
