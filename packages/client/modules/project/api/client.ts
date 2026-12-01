@@ -31,7 +31,7 @@ export function restoreProjectDirectory(
 }
 
 export function fetchProject(id: string): Promise<{ project: Project }> {
-  return request(`/api/projects/${id}`);
+  return request(`/api/projects/${encodeURIComponent(id)}`, { cache: "no-store" });
 }
 
 /** `origin` of the local repository as `owner/repository`, or null when it is not GitHub. */

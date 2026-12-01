@@ -4,8 +4,8 @@
 <pre id="result">WAITING</pre>
 <script type="module">
   import "/packages/client/app/styles.css";
-  import { createApp, h, ref, nextTick } from "vue";
-  import RunMenu from "/packages/client/modules/runner/ui/RunMenu.vue";
+  import { createApp, defineComponent, h, ref, nextTick } from "vue";
+  import { RunMenu, useProjectRunCommands } from "/packages/client/modules/runner/index.ts";
   import LayoutMenu from "/packages/client/modules/workspace/ui/LayoutMenu.vue";
   import NewSessionMenu from "/packages/client/modules/workspace/ui/NewSessionMenu.vue";
   import { provideIdeCommands } from "/packages/client/modules/ide/index.ts";
@@ -56,17 +56,9 @@
     { id: "terminal", role: "terminal", label: "Терминалы", hidden: false },
   ]);
   let api;
-  const app = createApp({
+  const Content = defineComponent({
     setup() {
-      provideIdeCommands();
-      api = window.projector.ide;
-      api
-        .createScope("editor:fixture", () => ({ surface: "editor" }))
-        .registerCommand({
-          id: "ide.workbench.project.settings.open",
-          title: "Settings fixture",
-          run: () => actions.push(["settings"]),
-        });
+      const runCommands = useProjectRunCommands(() => project.value);
       const command = (id, args) => actions.push([id, args]);
       return () =>
         h("div", [
@@ -94,7 +86,7 @@
                     onCommand: command,
                   })
                 : null,
-              mounted.value ? h(RunMenu, { project: project.value }) : null,
+              mounted.value ? h(RunMenu, { project: project.value, run: runCommands.run }) : null,
             ],
           ),
           h(
@@ -108,6 +100,20 @@
             "Переключить mount",
           ),
         ]);
+    },
+  });
+  const app = createApp({
+    setup() {
+      provideIdeCommands();
+      api = window.projector.ide;
+      api
+        .createScope("editor:fixture", () => ({ surface: "editor" }))
+        .registerCommand({
+          id: "ide.workbench.project.settings.open",
+          title: "Settings fixture",
+          run: () => actions.push(["settings"]),
+        });
+      return () => h(Content);
     },
   });
   app.mount("#fixture");

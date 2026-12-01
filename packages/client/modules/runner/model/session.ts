@@ -1,22 +1,19 @@
-import { computed, reactive } from "vue";
-import { useProjects, type ProcessSnapshot } from "../../project/index.ts";
+import { fetchProject, useProjects, type ProcessSnapshot } from "../../project/index.ts";
 import { pageClientId } from "../../../common/utilities/page-client.ts";
 import { connectEvents } from "../lib/events.ts";
 import { openProject, startProject, stopProject } from "../api/client.ts";
-
-const state = reactive({
-  error: "",
-});
 
 let connected = false;
 
 export function useRunner() {
   const catalog = useProjects();
-  const error = computed(() => state.error);
 
   function applyStatus(snapshot: ProcessSnapshot): void {
     catalog.applyRuntime(snapshot);
   }
+
+  const currentRuntime = (id: string) =>
+    catalog.projects.value.find((project) => project.id === id)?.runtime;
 
   function connect(): void {
     if (connected) return;
@@ -29,34 +26,31 @@ export function useRunner() {
     });
   }
 
-  async function start(id: string, commandId?: string, mode?: "server" | "window"): Promise<void> {
-    state.error = "";
-    try {
-      const data = await startProject(id, commandId, mode);
-      applyStatus(data.runtime);
-    } catch (err) {
-      state.error = err instanceof Error ? err.message : "Не удалось запустить";
-    }
+  async function start(id: string, commandId?: string, mode?: "server" | "window") {
+    const before = currentRuntime(id);
+    const { runtime } = await startProject(id, commandId, mode);
+    // An SSE update can report the command's exit before the start response arrives.
+    if (currentRuntime(id) === before) applyStatus(runtime);
+    return runtime;
   }
 
-  async function stop(id: string): Promise<void> {
-    state.error = "";
-    try {
-      const data = await stopProject(id);
-      applyStatus(data.runtime);
-    } catch (err) {
-      state.error = err instanceof Error ? err.message : "Не удалось остановить";
-    }
+  async function stop(id: string) {
+    const before = currentRuntime(id);
+    const { runtime } = await stopProject(id);
+    if (currentRuntime(id) === before) applyStatus(runtime);
+    return runtime;
   }
 
-  async function open(id: string, mode: "server" | "window"): Promise<void> {
-    state.error = "";
-    try {
-      await openProject(id, mode);
-    } catch (err) {
-      state.error = err instanceof Error ? err.message : "Не удалось открыть";
-    }
+  async function status(id: string) {
+    const before = currentRuntime(id);
+    const { project } = await fetchProject(id);
+    if (project.runtime && currentRuntime(id) === before) applyStatus(project.runtime);
+    return {
+      runtime: project.runtime,
+      defaultCommandId: project.defaultCommandId,
+      commands: project.commands.map(({ id, name }) => ({ id, name })),
+    };
   }
 
-  return { error, connect, start, stop, open };
+  return { connect, start, stop, status, open: openProject };
 }

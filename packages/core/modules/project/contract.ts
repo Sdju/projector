@@ -34,6 +34,7 @@ export interface ProcessSnapshot {
   projectId: string;
   commandId: string | null;
   commandName: string | null;
+  terminalId: string | null;
   status: ProcessStatus;
   pid: number | null;
   url: string | null;

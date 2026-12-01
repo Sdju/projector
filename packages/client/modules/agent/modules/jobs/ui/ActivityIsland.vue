@@ -8,7 +8,11 @@ import UiInline from "../../../../../common/ui/UiInline.vue";
 import UiIsland from "../../../../../common/ui/UiIsland.vue";
 import UiIslandLabel from "../../../../../common/ui/UiIslandLabel.vue";
 import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
-import { useCommandScope } from "../../../../../common/utilities/commands.ts";
+import {
+  commandArgs,
+  optionalStringArg,
+  useCommandScope,
+} from "../../../../../common/utilities/commands.ts";
 import { useIslandMenu } from "../../../../../common/utilities/island-menu.ts";
 import { useAgentActivity, type AgentActivityItem } from "../model/activity.ts";
 import { requestChatTab, requestJobTab } from "../../../../agent-core/index.ts";
@@ -57,6 +61,19 @@ commands.scope.registerCommand({
   description:
     "Открывает или закрывает остров активности: запущенные проекты (с остановкой) и агенты, которые сейчас работают.",
   run: () => menu.toggle(),
+});
+commands.scope.registerCommand({
+  id: "ide.activity.project.stop",
+  title: "Остановить сценарий из списка активности",
+  description: "Останавливает выбранный запуск проекта в острове активности.",
+  arguments: { projectId: "string" },
+  palette: false,
+  run: (value) => {
+    const projectId = optionalStringArg(commandArgs(value), "projectId");
+    const project = running.value.find(({ id }) => id === projectId);
+    if (!project) throw new Error("Запущенный проект не найден");
+    return runner.stop(project.id);
+  },
 });
 
 function openProject(path: string) {
@@ -110,7 +127,7 @@ function openAgent(agent: AgentActivityItem) {
           size="sm"
           title="Остановить проект"
           aria-label="Остановить проект"
-          @click="runner.stop(project.id)"
+          @click="commands.run('ide.activity.project.stop', { projectId: project.id })"
         >
           <ProjectorIcon name="square" aria-hidden="true" />
         </UiButton>

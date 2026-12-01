@@ -15,18 +15,18 @@ export function startProject(
   commandId?: string,
   mode?: LaunchMode,
 ): Promise<{ runtime: ProcessSnapshot }> {
-  return request(`/api/projects/${id}/start`, {
+  return request(`/api/projects/${encodeURIComponent(id)}/start`, {
     method: "POST",
     body: JSON.stringify({ commandId, mode }),
   });
 }
 
 export function stopProject(id: string): Promise<{ runtime: ProcessSnapshot }> {
-  return request(`/api/projects/${id}/stop`, { method: "POST" });
+  return request(`/api/projects/${encodeURIComponent(id)}/stop`, { method: "POST" });
 }
 
 export function openProject(id: string, mode: LaunchMode): Promise<{ url: string }> {
-  return request(`/api/projects/${id}/open`, {
+  return request(`/api/projects/${encodeURIComponent(id)}/open`, {
     method: "POST",
     body: JSON.stringify({ mode }),
   });

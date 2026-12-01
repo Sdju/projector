@@ -16,6 +16,7 @@ export {
 export {
   fetchDirectories,
   fetchPathSuggestions,
+  fetchProject,
   fetchProjectGithub,
   fetchProjectGitlab,
   inspectCommands,

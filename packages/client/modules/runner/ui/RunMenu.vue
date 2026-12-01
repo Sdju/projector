@@ -10,18 +10,19 @@ import UiIsland from "../../../common/ui/UiIsland.vue";
 import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
 import { computed, useId } from "vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { projectSettingsSection } from "../../catalog/index.ts";
 import type { Project } from "../../project/index.ts";
-import { useRunner } from "../model/session.ts";
 
 /**
  * Запуск проекта в духе WebStorm: кнопка выполняет сценарий по умолчанию (или останавливает работающий),
  * а стрелка открывает остров со всеми сценариями. Рамка острова охватывает кнопку, как у других островов.
  */
-const props = defineProps<{ project: Project }>();
-const runner = useRunner();
+const props = defineProps<{
+  project: Project;
+  run: (id: string, args?: unknown) => void;
+}>();
 const { api } = useIdeCommands();
 const menu = useIslandMenu({
   anchor: "right",
@@ -55,39 +56,6 @@ const commands = useCommandScope(`project-run:${useId()}`, () => ({
   status: status.value,
 }));
 commands.scope.registerCommand({
-  id: "ide.project.run.start",
-  title: "Запустить сценарий проекта",
-  description:
-    "Запускает сценарий проекта (по умолчанию — основной) в сервере или в окне. Одновременно работает один сценарий.",
-  arguments: { command: "string?: id сценария", mode: "server | window (по умолчанию server)" },
-  enabled: () => !busy.value && !transitional.value && !!defaultCommand.value,
-  run: async (value) => {
-    const { command, mode } = commandArgs(value);
-    await start(
-      typeof command === "string" ? command : undefined,
-      mode === "window" ? "window" : "server",
-    );
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.project.run.stop",
-  title: "Остановить проект",
-  description: "Останавливает запущенный сценарий проекта.",
-  enabled: () => busy.value,
-  run: () => runner.stop(props.project.id),
-});
-commands.scope.registerCommand({
-  id: "ide.project.run.open",
-  title: "Открыть запущенный проект",
-  description: "Открывает работающий проект в браузере (server) или отдельном окне (window).",
-  arguments: { mode: "server | window" },
-  enabled: () => busy.value,
-  run: (value) => {
-    const { mode } = commandArgs(value);
-    return runner.open(props.project.id, mode === "window" ? "window" : "server");
-  },
-});
-commands.scope.registerCommand({
   id: "ide.project.run.scenarios.edit",
   title: "Редактировать сценарии запуска",
   description:
@@ -101,9 +69,6 @@ commands.scope.registerCommand({
   run: () => toggle(),
 });
 
-function start(commandId?: string, mode: "server" | "window" = "server") {
-  return runner.start(props.project.id, commandId ?? props.project.defaultCommandId, mode);
-}
 /** Действие острова закрывает его: пользователь видит результат в кнопке запуска. */
 async function act(run: () => unknown) {
   close();
@@ -127,7 +92,7 @@ async function editScenarios() {
       :disabled="!defaultCommand || transitional"
       :title="defaultCommand ? `Запустить: ${defaultCommand.cmd}` : 'Нет сценариев запуска'"
       data-command="ide.project.run.start"
-      @click="commands.run('ide.project.run.start')"
+      @click="run('ide.project.run.start')"
     >
       <ProjectorIcon name="play" class="play" aria-hidden="true" />{{ label }}
     </UiButton>
@@ -138,7 +103,7 @@ async function editScenarios() {
       :disabled="status === 'stopping'"
       :title="`Остановить: ${runningName}`"
       data-command="ide.project.run.stop"
-      @click="commands.run('ide.project.run.stop')"
+      @click="run('ide.project.run.stop')"
     >
       <UiStatusDot
         class="dot"
@@ -191,15 +156,12 @@ async function editScenarios() {
       <UiActionRow
         v-if="project.runtime?.url"
         class="item"
-        @click="act(() => commands.run('ide.project.run.open', { mode: 'server' }))"
+        @click="act(() => run('ide.project.run.open', { mode: 'server' }))"
       >
         <ProjectorIcon name="external-link" aria-hidden="true" />
         <UiActionCopy title="Открыть в браузере" :description="project.runtime.url" />
       </UiActionRow>
-      <UiActionRow
-        class="item"
-        @click="act(() => commands.run('ide.project.run.open', { mode: 'window' }))"
-      >
+      <UiActionRow class="item" @click="act(() => run('ide.project.run.open', { mode: 'window' }))">
         <ProjectorIcon name="panels-top-left" aria-hidden="true" />
         <UiActionCopy title="Открыть в окне" />
       </UiActionRow>
@@ -207,7 +169,7 @@ async function editScenarios() {
         class="item"
         tone="danger"
         :disabled="status === 'stopping'"
-        @click="act(() => commands.run('ide.project.run.stop'))"
+        @click="act(() => run('ide.project.run.stop'))"
       >
         <ProjectorIcon name="square" aria-hidden="true" />
         <UiActionCopy title="Остановить" />
@@ -219,7 +181,7 @@ async function editScenarios() {
           class="item main"
           :disabled="busy || transitional"
           :data-command="'ide.project.run.start'"
-          @click="act(() => commands.run('ide.project.run.start', { command: command.id }))"
+          @click="act(() => run('ide.project.run.start', { command: command.id }))"
         >
           <ProjectorIcon name="play" class="play" aria-hidden="true" />
           <UiActionCopy :title="command.name" :description="command.cmd" mono />
@@ -231,11 +193,7 @@ async function editScenarios() {
           :disabled="busy || transitional"
           :title="`${command.name} в окне`"
           :aria-label="`Запустить ${command.name} в окне`"
-          @click="
-            act(() =>
-              commands.run('ide.project.run.start', { command: command.id, mode: 'window' }),
-            )
-          "
+          @click="act(() => run('ide.project.run.start', { command: command.id, mode: 'window' }))"
         >
           <ProjectorIcon name="panels-top-left" aria-hidden="true" />
         </UiButton>

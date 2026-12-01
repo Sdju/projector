@@ -103,6 +103,14 @@ test("opening a path reuses saved settings and resolves arbitrary directories on
     expect(saved.id).toBe("saved-id");
     expect(saved.name).toBe("Custom name");
     expect(saved.commands[0].cmd).toBe("custom-command");
+    const staleStart = await fetch(`${base}/api/projects/${saved.id}/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commandId: "removed" }),
+    });
+    expect(staleStart.status).toBe(404);
+    const afterStaleStart = await (await fetch(`${base}/api/projects/${saved.id}`)).json();
+    expect(afterStaleStart.project.runtime).toMatchObject({ status: "idle", terminalId: null });
     const responses = await Promise.all([resolve(newPath), resolve(newPath)]);
     expect(responses.every((res) => res.status === 200)).toBeTruthy();
     const [first, second] = await Promise.all(responses.map((res) => res.json()));

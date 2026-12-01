@@ -18,7 +18,7 @@ import {
   projectSettingsSection,
   useProjectCommands,
 } from "../../modules/catalog/index.ts";
-import { RunMenu, useRunner } from "../../modules/runner/index.ts";
+import { RunMenu, useProjectRunCommands } from "../../modules/runner/index.ts";
 import { DevcontainerTrust } from "../../modules/devcontainer/index.ts";
 import {
   ProjectWorkspace,
@@ -45,7 +45,6 @@ import { refreshClientAgents } from "../../modules/agents-integration/catalog/in
 const route = useRoute();
 const router = useRouter();
 const { projects, openPath } = useProjects();
-const { error } = useRunner();
 
 const settings = ref<InstanceType<typeof ProjectSettings>>();
 const settingsDirty = ref(false);
@@ -169,6 +168,7 @@ const missing = ref(false);
 const opening = ref(false);
 const openError = ref("");
 const project = computed(() => projects.value.find((item) => item.id === projectId.value));
+const runCommands = useProjectRunCommands(() => (missing.value ? undefined : project.value));
 useProjectCommands(
   () => project.value,
   () => settingsDirty.value,
@@ -263,7 +263,7 @@ watch(
       :tab-views="tabViews"
     >
       <template #project-run>
-        <RunMenu :project="project" />
+        <RunMenu :project="project" :run="runCommands.run" />
       </template>
       <template v-if="gitlabRepository || githubRepository" #project-repository>
         <UiButton
@@ -288,18 +288,6 @@ watch(
         >
           <ProjectorIcon name="simple-icons:github" aria-hidden="true" />
         </UiButton>
-      </template>
-      <template #terminal-status>
-        <UiMessage
-          size="xs"
-          variant="padded"
-          tone="danger"
-          flush
-          v-if="error"
-          class="msg"
-          role="alert"
-          >{{ error }}</UiMessage
-        >
       </template>
     </ProjectWorkspace>
   </section>

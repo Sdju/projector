@@ -138,11 +138,10 @@ export const routes: RouteDefinition[] = [
       const project = await requireProject(context);
       if (!project) return;
       const body = await readBody(context.req);
-      const runtime = startProject(
-        project,
-        asString(body.commandId) || undefined,
-        parseMode(body.mode),
-      );
+      const commandId = asString(body.commandId) || undefined;
+      if (commandId && !project.commands.some((command) => command.id === commandId))
+        throw new HttpError(404, "Сценарий запуска не найден");
+      const runtime = startProject(project, commandId, parseMode(body.mode));
       json(context.res, 200, { runtime });
     },
   },

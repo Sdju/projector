@@ -37,6 +37,9 @@ export function registerBuiltinAgentFeatures(): void {
     summary: "Агент открывает файлы и вкладки, работает с Git и настройками командами Projector.",
     // Off until the user asks for it: the server can change files, Git and Projector itself.
     defaults: [],
-    instruction: () => `Команды IDE. ${IDE_INTRO}`,
+    instruction: () =>
+      `Команды IDE. ${IDE_INTRO}
+
+Если dev-сервер или watcher должен продолжить работу после ответа, запускай зарегистрированный сценарий через раннер Projector. Найди \`ide.project.runtime.status\` для списка сценариев и состояния, затем \`ide.project.run.start\` для запуска. Проверь доступность приложения, прежде чем сообщать о готовности. Обычные shell-команды агента могут завершиться вместе с ходом. Если результат теста или сборки нужен для ответа, дождись кода выхода.`,
   });
 }
