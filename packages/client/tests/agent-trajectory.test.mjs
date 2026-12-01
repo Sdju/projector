@@ -1,9 +1,17 @@
 import { expect, test, vi } from "vite-plus/test";
 import {
+  computeRulerTicks,
   deriveTrajectoryTimeline,
+  fitViewport,
+  formatZoomLevel,
+  layoutLaneSpans,
+  minViewportSpan,
+  panViewport,
   trajectoryFocusIds,
   trajectoryFromTurns,
   trajectoryPreview,
+  viewportZoomLevel,
+  zoomViewport,
 } from "../modules/agent-trajectory/index.ts";
 import { trajectoryDocumentFrom } from "../modules/agent-trajectory/model/documents.ts";
 import {
@@ -563,4 +571,50 @@ test("an open OpenCode chat uses its active branch after rollback and after a ne
     unregister();
     vi.unstubAllGlobals();
   }
+});
+
+test("viewport zoom keeps the anchor point stationary and clamps cleanly on pan", () => {
+  const bounds = { start: 1_000, end: 11_000 };
+  const minSpan = minViewportSpan(bounds, "duration");
+  const zoomed = zoomViewport(bounds, bounds, 2, 0.25, minSpan);
+  expect(zoomed.end - zoomed.start).toBeCloseTo(5_000, 3);
+  // 25% of [1000, 11000] is 3500; 25% of zoomed should stay 3500.
+  expect(zoomed.start + 0.25 * (zoomed.end - zoomed.start)).toBeCloseTo(3_500, 3);
+  expect(viewportZoomLevel(zoomed, bounds)).toBeCloseTo(2, 3);
+  expect(formatZoomLevel(viewportZoomLevel(zoomed, bounds))).toBe("2,0×");
+  expect(formatZoomLevel(1)).toBe("100%");
+
+  const panned = panViewport(zoomed, bounds, 50_000);
+  expect(panned).toEqual({ start: 6_000, end: 11_000 });
+
+  const fitted = fitViewport({ start: 4_000, end: 5_000 }, bounds, minSpan, 0.1);
+  expect(fitted.start).toBeCloseTo(3_900, 3);
+  expect(fitted.end).toBeCloseTo(5_100, 3);
+});
+
+test("ruler ticks adapt to scale and overlapping spans pack into sub-rows", () => {
+  const seqTicks = computeRulerTicks({ start: 0, end: 20 }, { start: 0, end: 20 }, "sequence", 420);
+  expect(seqTicks.length).toBeGreaterThanOrEqual(2);
+  expect(seqTicks[0]?.label).toBe("#1");
+
+  const durTicks = computeRulerTicks(
+    { start: 1_000, end: 11_000 },
+    { start: 1_000, end: 11_000 },
+    "duration",
+    500,
+  );
+  expect(durTicks.length).toBeGreaterThanOrEqual(2);
+  expect(durTicks[0]?.label).toBe("0");
+
+  const data = trajectoryFromTurns(chatTurns());
+  const duration = deriveTrajectoryTimeline(data, "duration");
+  const layout = layoutLaneSpans(duration.spans);
+  // Parallel tool calls (t1, t2, task:x) in lane 2 get distinct sub-rows.
+  expect(layout.get("tool:t1")?.laneRows).toBeGreaterThanOrEqual(2);
+  const subRows = new Set([
+    layout.get("tool:t1")?.subRow,
+    layout.get("tool:t2")?.subRow,
+    layout.get("task:x")?.subRow,
+  ]);
+  expect(subRows.size).toBe(3);
 });

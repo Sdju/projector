@@ -7,8 +7,8 @@ const minDock = 300;
 const compactWidth = 1050;
 const clampTree = (width: number, total: number) =>
   Math.max(minTree, Math.min(width, total - minDock));
-const clampAside = (width: number, total: number) =>
-  Math.max(minAside, Math.min(width, total - minDock - 360));
+const clampAside = (width: number, total: number, leftWidth = 240) =>
+  Math.max(minAside, Math.min(width, total - minDock - Math.max(40, leftWidth)));
 
 /** Ширины боковых колонок: перетаскивание границ, стрелки и подгонка при изменении окна. */
 export function useSidebarResize(workspace: Ref<HTMLElement | undefined>) {
@@ -18,6 +18,8 @@ export function useSidebarResize(workspace: Ref<HTMLElement | undefined>) {
     "--tree-width": treeWidth.value ? `${treeWidth.value}px` : undefined,
     "--aside-width": asideWidth.value ? `${asideWidth.value}px` : undefined,
   }));
+  const leftWidthOf = (element: HTMLElement) =>
+    element.querySelector<HTMLElement>(".sidebar:not(.aside)")?.clientWidth ?? 40;
   let sizeObserver: ResizeObserver | undefined;
   onMounted(() => {
     sizeObserver = new ResizeObserver(() => {
@@ -26,7 +28,7 @@ export function useSidebarResize(workspace: Ref<HTMLElement | undefined>) {
       if (treeWidth.value !== undefined)
         treeWidth.value = clampTree(treeWidth.value, element.clientWidth);
       if (asideWidth.value !== undefined)
-        asideWidth.value = clampAside(asideWidth.value, element.clientWidth);
+        asideWidth.value = clampAside(asideWidth.value, element.clientWidth, leftWidthOf(element));
     });
     if (workspace.value) sizeObserver.observe(workspace.value);
   });
@@ -48,10 +50,14 @@ export function useSidebarResize(workspace: Ref<HTMLElement | undefined>) {
     start: () => {
       const element = workspace.value;
       if (!element) return;
-      return element.getBoundingClientRect();
+      return { rect: element.getBoundingClientRect(), leftWidth: leftWidthOf(element) };
     },
-    move: (event, rect) => {
-      asideWidth.value = clampAside(rect.right - event.clientX, rect.width);
+    move: (event, state) => {
+      asideWidth.value = clampAside(
+        state.rect.right - event.clientX,
+        state.rect.width,
+        state.leftWidth,
+      );
     },
     cursor: () => "col-resize",
   });
@@ -75,6 +81,7 @@ export function useSidebarResize(workspace: Ref<HTMLElement | undefined>) {
     asideWidth.value = clampAside(
       (asideWidth.value ?? element.querySelector(".aside")!.clientWidth) + amount,
       element.clientWidth,
+      leftWidthOf(element),
     );
   }
   return {

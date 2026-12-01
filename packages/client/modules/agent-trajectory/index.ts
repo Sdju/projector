@@ -28,6 +28,7 @@ export * from "./model/store.ts";
 export * from "./model/timeline.ts";
 export * from "./model/trajectory.ts";
 export * from "./model/types.ts";
+export * from "./model/viewport.ts";
 export { default as AgentTrajectoryAside } from "./ui/AgentTrajectoryAside.vue";
 export { default as AgentTrajectoryPanel } from "./ui/AgentTrajectoryPanel.vue";
 export { default as AgentTrajectoryTab } from "./ui/AgentTrajectoryTab.vue";

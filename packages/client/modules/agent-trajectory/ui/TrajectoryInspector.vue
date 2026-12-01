@@ -273,11 +273,4 @@ h4 {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-@media (max-width: 760px) {
-  .inspector {
-    border-top: 1px solid var(--line);
-    border-left: 0;
-    max-height: 44%;
-  }
-}
 </style>

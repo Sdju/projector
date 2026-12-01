@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiEmpty from "../../../common/ui/UiEmpty.vue";
+import UiResizeHandle from "../../../common/ui/UiResizeHandle.vue";
+import { usePointerDrag } from "../../../common/utilities/pointer-drag.ts";
 import {
   hasTimedRecords,
   deriveTrajectoryTimeline,
@@ -14,6 +16,15 @@ import type { TrajectoryData, TrajectoryRecord, TrajectoryTurn } from "../model/
 import TrajectoryInspector from "./TrajectoryInspector.vue";
 import TrajectoryLedger from "./TrajectoryLedger.vue";
 import TrajectoryOverview from "./TrajectoryOverview.vue";
+
+const DEFAULT_OVERVIEW_HEIGHT = 96;
+const MIN_OVERVIEW_HEIGHT = 60;
+const MAX_OVERVIEW_HEIGHT = 380;
+const DEFAULT_INSPECTOR_WIDTH = 340;
+const MIN_INSPECTOR_WIDTH = 240;
+const DEFAULT_INSPECTOR_HEIGHT = 240;
+const MIN_INSPECTOR_HEIGHT = 140;
+const STACKED_BREAKPOINT = 860;
 
 const props = withDefaults(
   defineProps<{
@@ -31,9 +42,121 @@ const props = withDefaults(
 const selected = defineModel<string | null>("selected", { default: null });
 const emit = defineEmits<{ openFile: [path: string] }>();
 
+const panelElement = ref<HTMLElement>();
+const bodyElement = ref<HTMLElement>();
+const panelWidth = ref(960);
+const panelHeight = ref(640);
+const overviewHeight = ref(DEFAULT_OVERVIEW_HEIGHT);
+const inspectorWidth = ref(DEFAULT_INSPECTOR_WIDTH);
+const inspectorHeight = ref(DEFAULT_INSPECTOR_HEIGHT);
+
 const scale = ref<TrajectoryScale>("sequence");
 const range = ref<TrajectoryTimeRange | null>(null);
 const ledger = ref<InstanceType<typeof TrajectoryLedger>>();
+
+let sizeObserver: ResizeObserver | undefined;
+
+function clampOverviewHeight(height: number): number {
+  const max = Math.min(MAX_OVERVIEW_HEIGHT, Math.max(140, Math.round(panelHeight.value * 0.55)));
+  return Math.max(MIN_OVERVIEW_HEIGHT, Math.min(max, Math.round(height)));
+}
+
+function clampInspectorWidth(width: number): number {
+  const total = bodyElement.value?.clientWidth || panelWidth.value;
+  const max = Math.max(MIN_INSPECTOR_WIDTH, Math.round(total * 0.68));
+  return Math.max(MIN_INSPECTOR_WIDTH, Math.min(max, Math.round(width)));
+}
+
+function clampInspectorHeight(height: number): number {
+  const total = bodyElement.value?.clientHeight || Math.max(240, panelHeight.value - 180);
+  const max = Math.max(MIN_INSPECTOR_HEIGHT, Math.round(total * 0.72));
+  return Math.max(MIN_INSPECTOR_HEIGHT, Math.min(max, Math.round(height)));
+}
+
+onMounted(() => {
+  const element = panelElement.value;
+  if (!element) return;
+  panelWidth.value = element.clientWidth || 960;
+  panelHeight.value = element.clientHeight || 640;
+  sizeObserver = new ResizeObserver((entries) => {
+    const rect = entries[0]?.contentRect;
+    if (!rect) return;
+    if (rect.width > 0) panelWidth.value = rect.width;
+    if (rect.height > 0) panelHeight.value = rect.height;
+    overviewHeight.value = clampOverviewHeight(overviewHeight.value);
+    inspectorWidth.value = clampInspectorWidth(inspectorWidth.value);
+    inspectorHeight.value = clampInspectorHeight(inspectorHeight.value);
+  });
+  sizeObserver.observe(element);
+});
+
+onBeforeUnmount(() => {
+  sizeObserver?.disconnect();
+});
+
+const stacked = computed(() => panelWidth.value <= STACKED_BREAKPOINT);
+
+const overviewDrag = usePointerDrag({
+  start: (event) => ({ startY: event.clientY, startHeight: overviewHeight.value }),
+  move: (event, state) => {
+    overviewHeight.value = clampOverviewHeight(state.startHeight + (event.clientY - state.startY));
+  },
+  cursor: () => "row-resize",
+});
+
+const inspectorDrag = usePointerDrag({
+  start: (event) => ({
+    startX: event.clientX,
+    startY: event.clientY,
+    startWidth: inspectorWidth.value,
+    startHeight: inspectorHeight.value,
+    isStacked: stacked.value,
+  }),
+  move: (event, state) => {
+    if (state.isStacked) {
+      inspectorHeight.value = clampInspectorHeight(
+        state.startHeight - (event.clientY - state.startY),
+      );
+    } else {
+      inspectorWidth.value = clampInspectorWidth(state.startWidth - (event.clientX - state.startX));
+    }
+  },
+  cursor: () => (stacked.value ? "row-resize" : "col-resize"),
+});
+
+function onOverviewResizeKey(event: KeyboardEvent) {
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+  event.preventDefault();
+  const delta = event.key === "ArrowDown" ? 16 : -16;
+  overviewHeight.value = clampOverviewHeight(overviewHeight.value + delta);
+}
+
+function onInspectorResizeKey(event: KeyboardEvent) {
+  if (stacked.value) {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const delta = event.key === "ArrowUp" ? 24 : -24;
+    inspectorHeight.value = clampInspectorHeight(inspectorHeight.value + delta);
+    return;
+  }
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  const delta = event.key === "ArrowLeft" ? 24 : -24;
+  inspectorWidth.value = clampInspectorWidth(inspectorWidth.value + delta);
+}
+
+function resetOverviewHeight() {
+  overviewHeight.value = clampOverviewHeight(DEFAULT_OVERVIEW_HEIGHT);
+}
+
+function resetInspectorSize() {
+  if (stacked.value) inspectorHeight.value = clampInspectorHeight(DEFAULT_INSPECTOR_HEIGHT);
+  else inspectorWidth.value = clampInspectorWidth(DEFAULT_INSPECTOR_WIDTH);
+}
+
+const inspectorStyle = computed(() =>
+  stacked.value ? { height: `${inspectorHeight.value}px` } : { width: `${inspectorWidth.value}px` },
+);
 
 const durationAvailable = computed(() => hasTimedRecords(props.data));
 const timeline = computed(() =>
@@ -110,7 +233,7 @@ watch(
 </script>
 
 <template>
-  <section class="panel" aria-label="Траектория чата">
+  <section ref="panelElement" class="panel" aria-label="Траектория чата">
     <header class="head">
       <div class="heading">
         <ProjectorIcon name="list-tree" class="heading-icon" aria-hidden="true" />
@@ -156,34 +279,66 @@ watch(
     </div>
 
     <template v-if="data.records.length">
-      <TrajectoryOverview
-        v-if="timeline"
-        :data="data"
-        :model="timeline"
-        :scale="scale"
-        :range="range"
-        :selected-id="selected"
-        :focus-ids="focusIds"
-        @select="choose"
-        @range="setRange"
-      />
-      <div class="body" :class="{ inspected: selectedRecord !== undefined }">
+      <template v-if="timeline">
+        <TrajectoryOverview
+          :data="data"
+          :model="timeline"
+          :scale="scale"
+          :range="range"
+          :selected-id="selected"
+          :focus-ids="focusIds"
+          :plot-height="overviewHeight"
+          @select="choose"
+          @range="setRange"
+        />
+        <UiResizeHandle
+          orientation="horizontal"
+          appearance="line"
+          class="overview-resize"
+          :dragging="overviewDrag.dragging.value"
+          aria-label="Высота шкалы таймлайна"
+          title="Потяните, чтобы изменить высоту таймлайна (двойной клик — сброс)"
+          @pointerdown="overviewDrag.start"
+          @keydown="onOverviewResizeKey"
+          @dblclick="resetOverviewHeight"
+        />
+      </template>
+      <div
+        ref="bodyElement"
+        class="body"
+        :class="{ inspected: selectedRecord !== undefined, stacked }"
+      >
         <TrajectoryLedger
           ref="ledger"
+          class="ledger-pane"
           :key="data.turns[0]?.id ?? 'empty'"
           :data="data"
           :selected-id="selected"
           :focus-ids="focusIds"
           @select="choose"
         />
-        <TrajectoryInspector
-          v-if="selectedRecord && selectedTurn"
-          :record="selectedRecord"
-          :turn="selectedTurn"
-          :root="root"
-          @close="selected = null"
-          @open-file="emit('openFile', $event)"
-        />
+        <template v-if="selectedRecord && selectedTurn">
+          <UiResizeHandle
+            :orientation="stacked ? 'horizontal' : 'vertical'"
+            appearance="line"
+            class="inspector-resize"
+            :dragging="inspectorDrag.dragging.value"
+            :aria-label="stacked ? 'Высота инспектора записи' : 'Ширина инспектора записи'"
+            title="Потяните, чтобы изменить размер инспектора (двойной клик — сброс)"
+            @pointerdown="inspectorDrag.start"
+            @keydown="onInspectorResizeKey"
+            @dblclick="resetInspectorSize"
+          />
+          <TrajectoryInspector
+            class="inspector-pane"
+            :style="inspectorStyle"
+            :record="selectedRecord"
+            :turn="selectedTurn"
+            :root="root"
+            @close="selected = null"
+            @open-file="emit('openFile', $event)"
+          />
+        </template>
       </div>
     </template>
     <UiEmpty v-else align="start" density="regular">
@@ -301,25 +456,26 @@ h2 {
   white-space: nowrap;
 }
 .body {
-  display: grid;
+  display: flex;
   min-height: 0;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  flex-direction: row;
+  overflow: hidden;
 }
-.body.inspected {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+.body.stacked {
+  flex-direction: column;
 }
-@container (max-width: 860px) {
-  .body.inspected {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .body.inspected :deep(.inspector) {
-    max-height: 44%;
-    border-top: 1px solid var(--line);
-    border-left: 0;
-  }
+.ledger-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.inspector-pane {
+  flex: none;
+}
+.body.stacked :deep(.inspector) {
+  border-top: 1px solid var(--line);
+  border-left: 0;
 }
 @container (max-width: 560px) {
   .head {

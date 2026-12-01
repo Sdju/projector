@@ -124,5 +124,65 @@ test.concurrent(
 
     // The panel reports what it cannot show yet instead of leaving a silent gap.
     expect(await browser.evaluate('document.body.textContent.includes("TTFT")')).toBe(true);
+
+    // Ruler ticks are rendered on the timeline.
+    expect(
+      await browser.evaluate('document.querySelectorAll(".panel .ruler .tick").length'),
+    ).toBeGreaterThan(0);
+
+    // Zooming in reveals the minimap navigator and updates the zoom readout; reset restores 100%.
+    expect(await browser.evaluate('document.querySelector(".panel .minimap") === null')).toBe(true);
+    await browser.click('.panel button[aria-label="Приблизить таймлайн"]');
+    await wait('document.querySelector(".panel .minimap") !== null');
+    expect(
+      await browser.evaluate('document.querySelector(".panel .zoom-value").textContent.trim()'),
+    ).not.toBe("100%");
+    await browser.click('.panel button[aria-label="Сбросить масштаб таймлайна"]');
+    await wait('document.querySelector(".panel .minimap") === null');
+    expect(
+      await browser.evaluate('document.querySelector(".panel .zoom-value").textContent.trim()'),
+    ).toBe("100%");
+
+    // Wheel zoom on the track zooms in around the cursor.
+    await browser.evaluate(`(() => {
+      const track = document.querySelector(".panel .track");
+      const rect = track.getBoundingClientRect();
+      track.dispatchEvent(new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -180,
+        clientX: rect.left + rect.width * 0.4,
+        clientY: rect.top + rect.height * 0.5,
+      }));
+    })()`);
+    await wait('document.querySelector(".panel .minimap") !== null');
+
+    // Timeline height can be resized via its resize handle.
+    const initialPlotHeight = await browser.evaluate(
+      'document.querySelector(".panel .plot").getBoundingClientRect().height',
+    );
+    await browser.evaluate(`(() => {
+      const handle = document.querySelector(".panel .overview-resize");
+      handle.focus();
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    })()`);
+    await wait(
+      `document.querySelector(".panel .plot").getBoundingClientRect().height > ${initialPlotHeight}`,
+    );
+
+    // Inspector width can be resized via its resize handle.
+    const initialInspectorWidth = await browser.evaluate(
+      'document.querySelector(".panel .inspector").getBoundingClientRect().width',
+    );
+    await browser.evaluate(`(() => {
+      const handle = document.querySelector(".panel .inspector-resize");
+      handle.focus();
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    })()`);
+    await wait(
+      `document.querySelector(".panel .inspector").getBoundingClientRect().width > ${initialInspectorWidth}`,
+    );
   },
 );
