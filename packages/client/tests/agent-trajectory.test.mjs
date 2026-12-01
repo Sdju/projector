@@ -1,12 +1,16 @@
 import { expect, test, vi } from "vite-plus/test";
 import {
   computeRulerTicks,
+  createTimelineIndex,
+  decimateBoundaries,
   deriveTrajectoryTimeline,
   fitViewport,
   formatZoomLevel,
+  hitTestTimelineSpan,
   layoutLaneSpans,
   minViewportSpan,
   panViewport,
+  queryTimelineSpans,
   trajectoryFocusIds,
   trajectoryFromTurns,
   trajectoryPreview,
@@ -617,4 +621,35 @@ test("ruler ticks adapt to scale and overlapping spans pack into sub-rows", () =
     layout.get("task:x")?.subRow,
   ]);
   expect(subRows.size).toBe(3);
+});
+
+test("spatial index queries, hit-tests and decimates boundaries on 10 000 spans", () => {
+  const spans = Array.from({ length: 10_000 }, (_, i) => ({
+    record: {
+      id: `r:${i}`,
+      kind: i % 3 === 2 ? "tool" : "assistant",
+      turn: Math.floor(i / 10) + 1,
+      title: `Step ${i}`,
+    },
+    index: i,
+    start: i * 100,
+    end: i * 100 + 80,
+    lane: i % 3,
+  }));
+  const index = createTimelineIndex(spans);
+  expect(index.byId.get("r:4200")?.index).toBe(4200);
+
+  const slice = queryTimelineSpans(index, { start: 500_000, end: 500_950 });
+  expect(slice.map((s) => s.index)).toEqual([
+    5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009,
+  ]);
+
+  // Hit-test lane 2 around r:5000+2 (5002 -> lane 5002 % 3 = 1, 5003 -> lane 2)
+  const hit = hitTestTimelineSpan(index, 500_340, 2, 10);
+  expect(hit?.record.id).toBe("r:5003");
+
+  const boundaries = Array.from({ length: 1_000 }, (_, i) => ({ turn: i + 1, time: i * 1_000 }));
+  const decimated = decimateBoundaries(boundaries, { start: 0, end: 1_000_000 }, 720, 36);
+  expect(decimated.length).toBeLessThanOrEqual(21);
+  expect(decimated[0]?.turn).toBe(1);
 });

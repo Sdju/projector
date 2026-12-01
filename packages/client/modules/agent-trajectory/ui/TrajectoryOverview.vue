@@ -1,27 +1,38 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { drawDenseTrackCanvas } from "../model/canvas.ts";
 import { formatClock, formatDuration, kindLabel, statusLabel } from "../model/labels.ts";
 import type { TrajectoryData, TrajectoryRecord } from "../model/types.ts";
 import type {
   TrajectoryScale,
-  TrajectorySpan,
   TrajectoryTimeRange,
   TrajectoryTimeline,
 } from "../model/timeline.ts";
 import {
+  createTimelineIndex,
+  decimateBoundaries,
+  hitTestTimelineSpan,
+  queryTimelineSpans,
+} from "../model/index-query.ts";
+import {
   clampViewport,
   computeRulerTicks,
   fitViewport,
+  formatSpanTitle,
   formatZoomLevel,
-  layoutLaneSpans,
   minViewportSpan,
   panViewport,
+  projectDomSpans,
   viewportZoomLevel,
   zoomViewport,
 } from "../model/viewport.ts";
 import TrajectoryMinimap from "./TrajectoryMinimap.vue";
+import TrajectoryOverviewBar from "./TrajectoryOverviewBar.vue";
 import TrajectoryRuler from "./TrajectoryRuler.vue";
+
+const DOM_SPAN_LIMIT = 300;
+const MINIMUM_DRAG_PX = 3;
+const laneLabels = ["Ввод", "Модель", "Инструменты"] as const;
 
 const props = withDefaults(
   defineProps<{
@@ -32,15 +43,18 @@ const props = withDefaults(
     selectedId: string | null;
     focusIds: ReadonlySet<string> | null;
     plotHeight?: number;
+    filterByRange?: boolean;
   }>(),
-  { plotHeight: 96 },
+  { plotHeight: 96, filterByRange: false },
 );
 const emit = defineEmits<{
   select: [id: string];
   range: [range: TrajectoryTimeRange | null];
+  toggleFilter: [];
 }>();
 
 const track = ref<HTMLElement>();
+const denseCanvas = ref<HTMLCanvasElement>();
 const trackWidth = ref(600);
 const viewport = ref<TrajectoryTimeRange | null>(null);
 const draft = ref<TrajectoryTimeRange | null>(null);
@@ -49,10 +63,8 @@ const cursor = ref<{ fraction: number; time: number; x: number } | null>(null);
 const spacePressed = ref(false);
 const interactionMode = ref<"idle" | "select" | "pan" | "edge">("idle");
 
-const MINIMUM_DRAG_PX = 3;
-const laneLabels = ["Ввод", "Модель", "Инструменты"] as const;
-
 let resizeObserver: ResizeObserver | undefined;
+let canvasFrame = 0;
 
 onMounted(() => {
   const element = track.value;
@@ -67,8 +79,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
+  if (canvasFrame) cancelAnimationFrame(canvasFrame);
 });
 
+const timelineIndex = computed(() => createTimelineIndex(props.model.spans));
 const fullBounds = computed<TrajectoryTimeRange>(() => ({
   start: props.model.start,
   end: Math.max(props.model.start + 1e-6, props.model.end),
@@ -125,12 +139,23 @@ const ticks = computed(() =>
   computeRulerTicks(activeView.value, fullBounds.value, props.scale, trackWidth.value),
 );
 
-const laneLayout = computed(() => layoutLaneSpans(props.model.spans));
 const effectivePlotHeight = computed(() => Math.max(60, Math.round(props.plotHeight)));
 const laneHeight = computed(() => Math.max(18, (effectivePlotHeight.value - 8) / 3));
+const visibleSlice = computed(() => queryTimelineSpans(timelineIndex.value, activeView.value));
+const denseMode = computed(() => visibleSlice.value.length > DOM_SPAN_LIMIT);
 
 function laneTop(index: number): number {
   return 4 + index * laneHeight.value;
+}
+
+function laneAtClientY(clientY: number): 0 | 1 | 2 {
+  const element = track.value;
+  if (!element) return 0;
+  const y = clientY - element.getBoundingClientRect().top - 4;
+  const index = Math.floor(y / Math.max(1, laneHeight.value));
+  if (index <= 0) return 0;
+  if (index >= 2) return 2;
+  return 1;
 }
 
 function fractionIn(element: HTMLElement | undefined, clientX: number): number {
@@ -147,9 +172,15 @@ function viewFractionOf(time: number): number {
   return (time - activeView.value.start) / viewDuration.value;
 }
 
-function recordAt(event: Event): string | null {
-  const target = event.target instanceof HTMLElement ? event.target : null;
-  return target?.closest<HTMLElement>("[data-record-id]")?.dataset.recordId ?? null;
+function recordAt(event: MouseEvent): string | null {
+  if (!denseMode.value) {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    return target?.closest<HTMLElement>("[data-record-id]")?.dataset.recordId ?? null;
+  }
+  const time = timeAtViewFraction(fractionIn(track.value, event.clientX));
+  const lane = laneAtClientY(event.clientY);
+  const tolerance = (4 / Math.max(1, trackWidth.value)) * viewDuration.value;
+  return hitTestTimelineSpan(timelineIndex.value, time, lane, tolerance)?.record.id ?? null;
 }
 
 function ordered(left: number, right: number): TrajectoryTimeRange {
@@ -313,7 +344,7 @@ function onTrackPointerLeave() {
 function onTrackDblClick(event: MouseEvent) {
   const id = recordAt(event);
   if (id) {
-    const span = props.model.spans.find((item) => item.record.id === id);
+    const span = timelineIndex.value.byId.get(id);
     if (span) {
       emit("select", id);
       zoomToRange({ start: span.start, end: span.end });
@@ -386,62 +417,53 @@ const rangeStyle = computed(() => {
 });
 
 const visibleBoundaries = computed(() =>
-  props.model.boundaries
-    .map((boundary) => ({ ...boundary, fraction: viewFractionOf(boundary.time) }))
-    .filter((boundary) => boundary.fraction >= -0.01 && boundary.fraction <= 1.01),
+  decimateBoundaries(props.model.boundaries, activeView.value, trackWidth.value, 36),
 );
 
-const visibleSpans = computed(() => {
-  const view = activeView.value;
-  const duration = viewDuration.value;
-  const layout = laneLayout.value;
-  const laneH = laneHeight.value;
-  const width = trackWidth.value;
+const visibleDomSpans = computed(() =>
+  denseMode.value
+    ? []
+    : projectDomSpans(visibleSlice.value, activeView.value, trackWidth.value, laneHeight.value),
+);
 
-  return props.model.spans.flatMap((span) => {
-    if (span.end < view.start || span.start > view.end) return [];
-    const clampedStart = Math.max(view.start, span.start);
-    const clampedEnd = Math.min(view.end, span.end);
-    const leftPct = ((clampedStart - view.start) / duration) * 100;
-    const widthPct = Math.max(0, ((clampedEnd - clampedStart) / duration) * 100);
-    const widthPx = (widthPct / 100) * width;
-
-    const info = layout.get(span.record.id) ?? { subRow: 0, laneRows: 1 };
-    const maxVisibleRows = Math.max(1, Math.min(info.laneRows, Math.floor((laneH - 2) / 6)));
-    const row = info.subRow % maxVisibleRows;
-    const gap = maxVisibleRows > 1 ? 2 : 0;
-    const heightPx = Math.max(
-      5,
-      Math.min(22, Math.floor((laneH - 4 - gap * (maxVisibleRows - 1)) / maxVisibleRows)),
-    );
-    const totalHeight = heightPx * maxVisibleRows + gap * (maxVisibleRows - 1);
-    const topPx = Math.round(
-      laneTop(span.lane) +
-        Math.max(0, Math.floor((laneH - totalHeight) / 2)) +
-        row * (heightPx + gap),
-    );
-    return [
-      { span, leftPct, widthPct, topPx, heightPx, showLabel: widthPx >= 46 && heightPx >= 13 },
-    ];
+function scheduleDenseDraw() {
+  if (!denseMode.value || !denseCanvas.value) return;
+  if (canvasFrame) cancelAnimationFrame(canvasFrame);
+  canvasFrame = requestAnimationFrame(() => {
+    canvasFrame = 0;
+    const el = denseCanvas.value;
+    if (!el || !denseMode.value) return;
+    drawDenseTrackCanvas(el, {
+      spans: visibleSlice.value,
+      view: activeView.value,
+      cssWidth: trackWidth.value,
+      cssHeight: effectivePlotHeight.value,
+      laneHeight: laneHeight.value,
+      selectedId: props.selectedId,
+      hoveredId: hovered.value,
+      focusIds: props.focusIds,
+    });
   });
-});
-
-function spanTitle(span: TrajectorySpan): string {
-  const record = span.record;
-  const lines = [`${kindLabel(record.kind)} · ${record.title}`];
-  const clock = formatClock(record.startedAt);
-  if (clock) lines.push(clock);
-  if (record.durationMs) lines.push(formatDuration(record.durationMs));
-  if (record.timing?.ttftMs !== undefined)
-    lines.push(`TTFT: ${formatDuration(record.timing.ttftMs)}`);
-  if (record.timing?.decodingMs !== undefined)
-    lines.push(`генерация: ${formatDuration(record.timing.decodingMs)}`);
-  if (record.status && record.status !== "done") lines.push(statusLabel(record.status));
-  return lines.filter(Boolean).join("\n");
 }
 
+watch(
+  [
+    denseMode,
+    denseCanvas,
+    visibleSlice,
+    activeView,
+    trackWidth,
+    effectivePlotHeight,
+    () => props.selectedId,
+    hovered,
+    () => props.focusIds,
+  ],
+  scheduleDenseDraw,
+  { immediate: true },
+);
+
 const hoveredSpan = computed(() =>
-  hovered.value ? props.model.spans.find((item) => item.record.id === hovered.value) : undefined,
+  hovered.value ? timelineIndex.value.byId.get(hovered.value) : undefined,
 );
 const tooltipStyle = computed(() => {
   if (!cursor.value || !hoveredSpan.value) return undefined;
@@ -453,11 +475,8 @@ const tooltipStyle = computed(() => {
 const rangeIds = computed(() => {
   const range = activeRange.value;
   if (!range) return null;
-  return new Set(
-    props.model.spans
-      .filter((span) => span.start <= range.end && span.end >= range.start)
-      .map((span) => span.record.id),
-  );
+  const matches = queryTimelineSpans(timelineIndex.value, range);
+  return new Set(matches.map((span) => span.record.id));
 });
 
 const rangeSummary = computed(() => {
@@ -506,6 +525,7 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
         ref="track"
         class="track"
         :class="{ panning: interactionMode === 'pan' || spacePressed, zoomed: isZoomed }"
+        :data-render-mode="denseMode ? 'canvas' : 'dom'"
         tabindex="0"
         role="group"
         aria-label="Шкала записей: колесо масштабирует, клик выбирает запись, протяжка задаёт интервал"
@@ -542,6 +562,7 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
           :style="{ left: `${boundary.fraction * 100}%` }"
           aria-hidden="true"
         />
+        <canvas v-if="denseMode" ref="denseCanvas" class="dense-canvas" aria-hidden="true" />
         <div
           v-if="cursor"
           class="crosshair"
@@ -567,28 +588,30 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
             title="Изменить конец интервала"
           />
         </div>
-        <span
-          v-for="item in visibleSpans"
-          :key="item.span.record.id"
-          class="span"
-          :class="[`kind-${item.span.record.kind}`, { dim: !isFocused(item.span.record) }]"
-          :style="{
-            left: `${item.leftPct}%`,
-            width: `${item.widthPct}%`,
-            top: `${item.topPx}px`,
-            height: `${item.heightPx}px`,
-          }"
-          :data-record-id="item.span.record.id"
-          :data-selected="
-            isSelected(item.span.record) || isInsideRange(item.span.record) || undefined
-          "
-          :data-error="item.span.record.status === 'error' || undefined"
-          :data-hovered="hovered === item.span.record.id || undefined"
-          :title="spanTitle(item.span)"
-          aria-hidden="true"
-        >
-          <span v-if="item.showLabel" class="span-label">{{ item.span.record.title }}</span>
-        </span>
+        <template v-if="!denseMode">
+          <span
+            v-for="item in visibleDomSpans"
+            :key="item.span.record.id"
+            class="span"
+            :class="[`kind-${item.span.record.kind}`, { dim: !isFocused(item.span.record) }]"
+            :style="{
+              left: `${item.leftPct}%`,
+              width: `${item.widthPct}%`,
+              top: `${item.topPx}px`,
+              height: `${item.heightPx}px`,
+            }"
+            :data-record-id="item.span.record.id"
+            :data-selected="
+              isSelected(item.span.record) || isInsideRange(item.span.record) || undefined
+            "
+            :data-error="item.span.record.status === 'error' || undefined"
+            :data-hovered="hovered === item.span.record.id || undefined"
+            :title="formatSpanTitle(item.span)"
+            aria-hidden="true"
+          >
+            <span v-if="item.showLabel" class="span-label">{{ item.span.record.title }}</span>
+          </span>
+        </template>
         <div
           v-if="hoveredSpan && tooltipStyle && interactionMode === 'idle'"
           class="tooltip"
@@ -636,75 +659,22 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
       @viewport="setViewport"
     />
 
-    <div class="bar">
-      <p class="scale-hint">
-        {{ scale === "sequence" ? "По порядку" : "По записанному времени; простои сжаты" }}
-      </p>
-      <div v-if="activeRange" class="range-bar">
-        <span class="range-pill">{{ rangeSummary }}</span>
-        <button
-          v-if="props.range"
-          type="button"
-          class="bar-btn"
-          title="Приблизить выделенный интервал"
-          @click="zoomToRange(props.range)"
-        >
-          Приблизить
-        </button>
-        <button
-          v-if="props.range"
-          type="button"
-          class="bar-btn icon"
-          title="Сбросить интервал (Esc)"
-          aria-label="Сбросить интервал"
-          @click="emit('range', null)"
-        >
-          <ProjectorIcon name="x" aria-hidden="true" />
-        </button>
-      </div>
-      <div class="zoom-controls" role="group" aria-label="Масштаб таймлайна">
-        <button
-          type="button"
-          class="bar-btn icon"
-          :disabled="!isZoomed"
-          title="Отдалить (-)"
-          aria-label="Отдалить таймлайн"
-          @click="zoomBy(1 / 1.5, 0.5)"
-        >
-          <ProjectorIcon name="minus" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          class="bar-btn zoom-value"
-          :disabled="!isZoomed"
-          title="Сбросить масштаб до 100% (0)"
-          aria-label="Сбросить масштаб таймлайна"
-          @click="resetZoom"
-        >
-          {{ zoomLabel }}
-        </button>
-        <button
-          type="button"
-          class="bar-btn icon"
-          :disabled="!model.spans.length"
-          title="Приблизить (+)"
-          aria-label="Приблизить таймлайн"
-          @click="zoomBy(1.5, 0.5)"
-        >
-          <ProjectorIcon name="plus" aria-hidden="true" />
-        </button>
-        <button
-          v-if="isZoomed"
-          type="button"
-          class="bar-btn icon"
-          title="Показать всю траекторию (0)"
-          aria-label="Показать всю траекторию"
-          @click="resetZoom"
-        >
-          <ProjectorIcon name="rotate-ccw" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+    <TrajectoryOverviewBar
+      :scale="scale"
+      :has-spans="model.spans.length > 0"
+      :is-zoomed="isZoomed"
+      :zoom-label="zoomLabel"
+      :active-range="activeRange"
+      :committed-range="range"
+      :range-summary="rangeSummary"
+      :filter-by-range="filterByRange"
+      @zoom-in="zoomBy(1.5, 0.5)"
+      @zoom-out="zoomBy(1 / 1.5, 0.5)"
+      @reset-zoom="resetZoom"
+      @zoom-to-range="zoomToRange"
+      @clear-range="emit('range', null)"
+      @toggle-filter="emit('toggleFilter')"
+    />
   </section>
 </template>
 
@@ -750,6 +720,15 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
 .track:focus-visible {
   outline: 1px solid var(--focus, var(--info));
   outline-offset: -1px;
+}
+.dense-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 .lane-band {
   position: absolute;
@@ -943,81 +922,6 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
   font-size: 10px;
   line-height: 1.3;
 }
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 26px;
-  padding: 2px 8px 3px 64px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-}
-.scale-hint {
-  margin: 0;
-  overflow: hidden;
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.range-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-.range-pill {
-  padding: 1px 6px;
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--info) 14%, transparent);
-  color: var(--info);
-  font: 10px var(--mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.zoom-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-.range-bar + .zoom-controls {
-  margin-left: 4px;
-}
-.bar-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 10px;
-  cursor: pointer;
-}
-.bar-btn.icon {
-  width: 20px;
-  padding: 0;
-}
-.bar-btn.icon :deep(svg) {
-  width: 12px;
-  height: 12px;
-}
-.bar-btn.zoom-value {
-  min-width: 38px;
-  font: 10px var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-.bar-btn:hover:not(:disabled) {
-  border-color: var(--line);
-  background: var(--hover);
-  color: var(--text);
-}
-.bar-btn:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
 .empty {
   position: absolute;
   inset: 0;
@@ -1029,12 +933,6 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
 @container (max-width: 420px) {
   .plot {
     grid-template-columns: 48px minmax(0, 1fr);
-  }
-  .bar {
-    padding-left: 8px;
-  }
-  .scale-hint {
-    display: none;
   }
 }
 </style>

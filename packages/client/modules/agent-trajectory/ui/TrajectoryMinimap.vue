@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
+import { drawMinimapCanvas } from "../model/canvas.ts";
 import type { TrajectorySpan, TrajectoryTimeRange } from "../model/timeline.ts";
 import { clampViewport, panViewport } from "../model/viewport.ts";
 
@@ -16,6 +17,8 @@ const emit = defineEmits<{
 }>();
 
 const minimap = ref<HTMLElement>();
+const canvas = ref<HTMLCanvasElement>();
+const minimapWidth = ref(300);
 
 interface MinimapDrag {
   kind: "move" | "start" | "end";
@@ -25,6 +28,28 @@ interface MinimapDrag {
 }
 
 let drag: MinimapDrag | null = null;
+let resizeObserver: ResizeObserver | undefined;
+
+onMounted(() => {
+  const element = minimap.value;
+  if (!element) return;
+  minimapWidth.value = Math.max(1, element.clientWidth);
+  resizeObserver = new ResizeObserver((entries) => {
+    const width = entries[0]?.contentRect.width;
+    if (width && width > 0) minimapWidth.value = width;
+  });
+  resizeObserver.observe(element);
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+});
+
+watchEffect(() => {
+  const el = canvas.value;
+  if (!el) return;
+  drawMinimapCanvas(el, props.spans, props.fullBounds, minimapWidth.value, 20);
+});
 
 const fullDuration = computed(() => Math.max(1e-6, props.fullBounds.end - props.fullBounds.start));
 const viewDuration = computed(() => Math.max(1e-6, props.activeView.end - props.activeView.start));
@@ -51,16 +76,6 @@ const rangeStyle = computed(() => {
   const right = Math.min(1, fullFractionOf(range.end)) * 100;
   return { left: `${left}%`, width: `${Math.max(0.6, right - left)}%` };
 });
-
-function spanStyle(span: TrajectorySpan) {
-  const left = fullFractionOf(span.start) * 100;
-  const width = Math.max(0.5, ((span.end - span.start) / fullDuration.value) * 100);
-  return {
-    left: `${left}%`,
-    width: `${width}%`,
-    top: `${2 + span.lane * 5}px`,
-  };
-}
 
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0) return;
@@ -152,14 +167,7 @@ function onPointerCancel() {
       @pointercancel="onPointerCancel"
       @dblclick="emit('viewport', null)"
     >
-      <span
-        v-for="span in spans"
-        :key="`mini-${span.record.id}`"
-        class="mini-span"
-        :class="`kind-${span.record.kind}`"
-        :style="spanStyle(span)"
-        aria-hidden="true"
-      />
+      <canvas ref="canvas" class="minimap-canvas" aria-hidden="true" />
       <div v-if="rangeStyle" class="mini-range" :style="rangeStyle" />
       <div class="minimap-thumb" data-minimap-thumb :style="thumbStyle">
         <span class="minimap-edge left" data-minimap-edge="start" />
@@ -194,21 +202,11 @@ function onPointerCancel() {
   touch-action: none;
   user-select: none;
 }
-.mini-span {
-  position: absolute;
-  height: 3px;
-  min-width: 2px;
-  border-radius: 1px;
-  background: var(--muted);
-  opacity: 0.45;
+.minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-}
-.mini-span.kind-assistant {
-  background: var(--info);
-}
-.mini-span.kind-tool,
-.mini-span.kind-subtool {
-  background: var(--warn);
 }
 .mini-range {
   position: absolute;

@@ -25,6 +25,7 @@ export * from "./model/generator.ts";
 export * from "./model/labels.ts";
 export * from "./model/records.ts";
 export * from "./model/store.ts";
+export * from "./model/index-query.ts";
 export * from "./model/timeline.ts";
 export * from "./model/trajectory.ts";
 export * from "./model/types.ts";

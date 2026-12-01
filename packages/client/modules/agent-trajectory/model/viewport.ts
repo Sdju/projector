@@ -3,7 +3,7 @@
  * zoom-around-cursor, clamped pan, fit-to-range, adaptive ruler ticks and lane sub-row packing.
  */
 
-import { formatDuration } from "./labels.ts";
+import { formatClock, formatDuration, kindLabel, statusLabel } from "./labels.ts";
 import type { TrajectoryScale, TrajectorySpan, TrajectoryTimeRange } from "./timeline.ts";
 
 export interface TrajectoryTick {
@@ -222,4 +222,70 @@ export function layoutLaneSpans(
     }
   }
   return result;
+}
+
+export interface ProjectedDomSpan {
+  span: TrajectorySpan;
+  leftPct: number;
+  widthPct: number;
+  topPx: number;
+  heightPx: number;
+  showLabel: boolean;
+}
+
+/** Project a visible slice into positioned DOM span boxes for detailed (non-dense) rendering. */
+export function projectDomSpans(
+  spans: readonly TrajectorySpan[],
+  view: TrajectoryTimeRange,
+  widthPx: number,
+  laneHeight: number,
+): ProjectedDomSpan[] {
+  const duration = Math.max(1e-6, view.end - view.start);
+  const layout = layoutLaneSpans(spans);
+  return spans.map((span) => {
+    const clampedStart = Math.max(view.start, span.start);
+    const clampedEnd = Math.min(view.end, span.end);
+    const leftPct = ((clampedStart - view.start) / duration) * 100;
+    const widthPct = Math.max(0, ((clampedEnd - clampedStart) / duration) * 100);
+    const spanWidthPx = (widthPct / 100) * widthPx;
+
+    const info = layout.get(span.record.id) ?? { subRow: 0, laneRows: 1 };
+    const maxVisibleRows = Math.max(1, Math.min(info.laneRows, Math.floor((laneHeight - 2) / 6)));
+    const row = info.subRow % maxVisibleRows;
+    const gap = maxVisibleRows > 1 ? 2 : 0;
+    const heightPx = Math.max(
+      5,
+      Math.min(22, Math.floor((laneHeight - 4 - gap * (maxVisibleRows - 1)) / maxVisibleRows)),
+    );
+    const totalHeight = heightPx * maxVisibleRows + gap * (maxVisibleRows - 1);
+    const topPx = Math.round(
+      4 +
+        span.lane * laneHeight +
+        Math.max(0, Math.floor((laneHeight - totalHeight) / 2)) +
+        row * (heightPx + gap),
+    );
+    return {
+      span,
+      leftPct,
+      widthPct,
+      topPx,
+      heightPx,
+      showLabel: spanWidthPx >= 46 && heightPx >= 13,
+    };
+  });
+}
+
+/** Multi-line native tooltip fallback for a timeline span. */
+export function formatSpanTitle(span: TrajectorySpan): string {
+  const record = span.record;
+  const lines = [`${kindLabel(record.kind)} · ${record.title}`];
+  const clock = formatClock(record.startedAt);
+  if (clock) lines.push(clock);
+  if (record.durationMs) lines.push(formatDuration(record.durationMs));
+  if (record.timing?.ttftMs !== undefined)
+    lines.push(`TTFT: ${formatDuration(record.timing.ttftMs)}`);
+  if (record.timing?.decodingMs !== undefined)
+    lines.push(`генерация: ${formatDuration(record.timing.decodingMs)}`);
+  if (record.status && record.status !== "done") lines.push(statusLabel(record.status));
+  return lines.filter(Boolean).join("\n");
 }

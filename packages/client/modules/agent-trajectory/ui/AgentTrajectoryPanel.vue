@@ -5,9 +5,9 @@ import UiEmpty from "../../../common/ui/UiEmpty.vue";
 import UiResizeHandle from "../../../common/ui/UiResizeHandle.vue";
 import { usePointerDrag } from "../../../common/utilities/pointer-drag.ts";
 import {
-  hasTimedRecords,
   deriveTrajectoryTimeline,
-  trajectoryFocusIds,
+  focusIdsFromTimeline,
+  hasTimedRecords,
   type TrajectoryScale,
   type TrajectoryTimeRange,
 } from "../model/timeline.ts";
@@ -52,6 +52,7 @@ const inspectorHeight = ref(DEFAULT_INSPECTOR_HEIGHT);
 
 const scale = ref<TrajectoryScale>("sequence");
 const range = ref<TrajectoryTimeRange | null>(null);
+const filterByRange = ref(false);
 const ledger = ref<InstanceType<typeof TrajectoryLedger>>();
 
 let sizeObserver: ResizeObserver | undefined;
@@ -162,7 +163,7 @@ const durationAvailable = computed(() => hasTimedRecords(props.data));
 const timeline = computed(() =>
   deriveTrajectoryTimeline(props.data, durationAvailable.value ? scale.value : "sequence"),
 );
-const focusIds = computed(() => trajectoryFocusIds(props.data, range.value, scale.value));
+const focusIds = computed(() => focusIdsFromTimeline(timeline.value, range.value));
 const selectedRecord = computed<TrajectoryRecord | undefined>(() =>
   selected.value === null
     ? undefined
@@ -219,6 +220,7 @@ watch(
     if (previous === undefined || chatId !== previous[0]) {
       selected.value = null;
       range.value = null;
+      filterByRange.value = false;
       scale.value = "sequence";
       return;
     }
@@ -288,8 +290,10 @@ watch(
           :selected-id="selected"
           :focus-ids="focusIds"
           :plot-height="overviewHeight"
+          :filter-by-range="filterByRange"
           @select="choose"
           @range="setRange"
+          @toggle-filter="filterByRange = !filterByRange"
         />
         <UiResizeHandle
           orientation="horizontal"
@@ -315,6 +319,7 @@ watch(
           :data="data"
           :selected-id="selected"
           :focus-ids="focusIds"
+          :filter-by-range="filterByRange"
           @select="choose"
         />
         <template v-if="selectedRecord && selectedTurn">

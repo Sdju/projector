@@ -186,3 +186,127 @@ test.concurrent(
     );
   },
 );
+
+const largeHtml = `<!doctype html>
+<link rel="icon" href="data:," />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<div id="fixture"></div>
+<script type="module">
+  import "/packages/client/app/styles.css";
+  import { createApp, h } from "vue";
+  import AgentTrajectoryPanel from "/packages/client/modules/agent-trajectory/ui/AgentTrajectoryPanel.vue";
+  import { trajectoryDocumentFrom } from "/packages/client/modules/agent-trajectory/model/documents.ts";
+
+  const kinds = ["user", "assistant", "tool"];
+  const records = Array.from({ length: 2000 }, (_, i) => ({
+    id: "r-" + i,
+    kind: kinds[i % 3],
+    turn: Math.floor(i / 4) + 1,
+    title: "Шаг " + i,
+    text: "Описание шага " + i,
+    startedAt: 1_700_000_000_000 + i * 100,
+    durationMs: 80,
+  }));
+  const doc = trajectoryDocumentFrom({ title: "Большая траектория", records });
+  createApp({
+    setup: () => () =>
+      h("div", { style: "display:flex; height:700px; width:1000px" }, [
+        h(AgentTrajectoryPanel, { data: doc.data, title: doc.title }),
+      ]),
+  }).mount("#fixture");
+  window.fixture = { ready: true };
+</script>`;
+
+test.concurrent(
+  "a large 2000-step trajectory uses canvas dense mode with decimated boundaries and switches to DOM on zoom",
+  { skip: !chromium, timeout: 90000, retry: 1 },
+  async ({ onTestFinished }) => {
+    const fixture = await createBrowserFixture({ pages: { "/large": largeHtml } });
+    onTestFinished(() => fixture.close());
+    const browser = await createChromium(fixture.directory);
+    onTestFinished(() => browser.close());
+    await browser.open(fixture.url("/large"));
+    await browser.viewport(1100, 800);
+    const wait = async (expression, ms = 8000) => {
+      for (let waited = 0; waited < ms; waited += 50) {
+        if (await browser.evaluate(expression)) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(await browser.evaluate(expression)).toBeTruthy();
+    };
+
+    await wait('document.querySelector(".panel .track") !== null');
+    // At 100% zoom with 2000 spans, the track uses canvas mode with 0 DOM .span nodes.
+    expect(
+      await browser.evaluate('document.querySelector(".panel .track").dataset.renderMode'),
+    ).toBe("canvas");
+    expect(await browser.evaluate('document.querySelectorAll(".panel .span").length')).toBe(0);
+    expect(await browser.evaluate('document.querySelector(".panel .dense-canvas") !== null')).toBe(
+      true,
+    );
+    // 500 turns are decimated on the ruler so DOM never gets flooded.
+    expect(
+      await browser.evaluate('document.querySelectorAll(".panel .turn-chip").length'),
+    ).toBeLessThan(40);
+
+    // Zooming in deeply reduces visible spans below the threshold and switches cleanly to DOM mode.
+    await browser.evaluate(`(() => {
+      const track = document.querySelector(".panel .track");
+      const rect = track.getBoundingClientRect();
+      for (let i = 0; i < 8; i++) {
+        track.dispatchEvent(new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaY: -400,
+          clientX: rect.left + rect.width * 0.5,
+          clientY: rect.top + rect.height * 0.5,
+        }));
+      }
+    })()`);
+    await wait('document.querySelector(".panel .track").dataset.renderMode === "dom"');
+    expect(
+      await browser.evaluate('document.querySelectorAll(".panel .span").length'),
+    ).toBeGreaterThan(0);
+    expect(
+      await browser.evaluate('document.querySelectorAll(".panel .span").length'),
+    ).toBeLessThanOrEqual(300);
+    // Minimap renders via canvas with zero DOM mini-span nodes.
+    expect(
+      await browser.evaluate('document.querySelector(".panel .minimap-canvas") !== null'),
+    ).toBe(true);
+    expect(await browser.evaluate('document.querySelectorAll(".panel .mini-span").length')).toBe(0);
+
+    // Dragging a range shows the filter toggle and auto-scrolls the virtualized ledger.
+    await browser.evaluate(`(() => {
+      const track = document.querySelector(".panel .track");
+      const rect = track.getBoundingClientRect();
+      track.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, cancelable: true, button: 0, pointerId: 1,
+        clientX: rect.left + rect.width * 0.4, clientY: rect.top + rect.height * 0.5,
+      }));
+      track.dispatchEvent(new PointerEvent("pointermove", {
+        bubbles: true, cancelable: true, button: 0, pointerId: 1,
+        clientX: rect.left + rect.width * 0.55, clientY: rect.top + rect.height * 0.5,
+      }));
+      track.dispatchEvent(new PointerEvent("pointerup", {
+        bubbles: true, cancelable: true, button: 0, pointerId: 1,
+        clientX: rect.left + rect.width * 0.55, clientY: rect.top + rect.height * 0.5,
+      }));
+    })()`);
+    await wait('document.querySelector(".panel .range-bar button[aria-pressed]") !== null');
+    await wait('document.querySelector(".panel .ledger").scrollTop > 0');
+
+    // Enabling "Только в интервале" filters out non-matching rows so no dimmed records remain.
+    await browser.click(".panel .range-bar button[aria-pressed]");
+    await wait(
+      'document.querySelector(".panel .range-bar button[aria-pressed]")?.getAttribute("aria-pressed") === "true"',
+    );
+    expect(await browser.evaluate('document.querySelectorAll(".panel .record.dim").length')).toBe(
+      0,
+    );
+    expect(
+      await browser.evaluate('document.querySelectorAll(".panel .record").length'),
+    ).toBeGreaterThan(0);
+    expect(browser.errors).toEqual([]);
+  },
+);

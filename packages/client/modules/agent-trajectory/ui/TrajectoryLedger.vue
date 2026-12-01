@@ -20,6 +20,7 @@ const props = defineProps<{
   data: TrajectoryData;
   selectedId: string | null;
   focusIds: ReadonlySet<string> | null;
+  filterByRange?: boolean;
 }>();
 const emit = defineEmits<{
   select: [id: string];
@@ -43,10 +44,15 @@ const now = useElapsedClock();
 
 const rows = computed<LedgerRow[]>(() => {
   const result: LedgerRow[] = [];
+  const filtering = Boolean(props.filterByRange && props.focusIds !== null);
+  const focus = props.focusIds;
   for (const turn of props.data.turns) {
+    const records =
+      filtering && focus ? turn.records.filter((record) => focus.has(record.id)) : turn.records;
+    if (filtering && records.length === 0) continue;
     result.push({ type: "turn", key: `turn:${turn.number}:${turn.id}`, turn });
     if (collapsed.value.has(turn.number)) continue;
-    for (const record of turn.records)
+    for (const record of records)
       result.push({
         type: "record",
         key: `record:${record.id}`,
@@ -86,6 +92,16 @@ watch(
   () => props.selectedId,
   (id) => {
     if (id) reveal(id);
+  },
+);
+
+watch(
+  () => [props.focusIds, props.filterByRange] as const,
+  ([focus]) => {
+    if (focus === null || focus.size === 0) return;
+    const index = rows.value.findIndex((row) => row.type === "record" && focus.has(row.record.id));
+    if (index < 0) return;
+    void nextTick(() => list.value?.scrollToIndex(index));
   },
 );
 
@@ -217,7 +233,13 @@ function isDim(record: TrajectoryRecord): boolean {
         <div :style="{ height: `${paddingAfter}px` }" aria-hidden="true" />
       </div>
     </UiVirtualList>
-    <p v-if="!rows.length" class="empty">Пока нет записей: отправьте сообщение агенту.</p>
+    <p v-if="!rows.length" class="empty">
+      {{
+        filterByRange && focusIds !== null
+          ? "В выбранном интервале нет записей."
+          : "Пока нет записей: отправьте сообщение агенту."
+      }}
+    </p>
   </UiScrollArea>
 </template>
 

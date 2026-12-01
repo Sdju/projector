@@ -146,6 +146,20 @@ export function deriveTrajectoryTimeline(
   return scale === "duration" ? durationTimeline(data.records) : sequenceTimeline(data.records);
 }
 
+/** Records active at any point inside the inclusive selected interval using an existing model. */
+export function focusIdsFromTimeline(
+  model: TrajectoryTimeline | null,
+  range: TrajectoryTimeRange | null,
+): ReadonlySet<string> | null {
+  if (range === null) return null;
+  if (model === null) return new Set();
+  const ids = new Set<string>();
+  for (const span of model.spans) {
+    if (span.start <= range.end && span.end >= range.start) ids.add(span.record.id);
+  }
+  return ids;
+}
+
 /** Records active at any point inside the inclusive selected interval. */
 export function trajectoryFocusIds(
   data: TrajectoryData,
@@ -153,11 +167,5 @@ export function trajectoryFocusIds(
   scale: TrajectoryScale,
 ): ReadonlySet<string> | null {
   if (range === null) return null;
-  const model = deriveTrajectoryTimeline(data, scale);
-  if (model === null) return new Set();
-  return new Set(
-    model.spans
-      .filter((span) => span.start <= range.end && span.end >= range.start)
-      .map((span) => span.record.id),
-  );
+  return focusIdsFromTimeline(deriveTrajectoryTimeline(data, scale), range);
 }
