@@ -22,6 +22,7 @@ function pageOf(shimContext = context, locationOverrides = {}) {
   const calls = { fetch: [], xhr: [], beacon: [], open: [], sse: [], ws: [] };
   const notices = [];
   const events = new Set();
+  const listeners = new Map();
   class MockEventSource {
     static CONNECTING = 0;
     static OPEN = 1;
@@ -58,7 +59,10 @@ function pageOf(shimContext = context, locationOverrides = {}) {
     },
     document: { title: "Example" },
     parent: { postMessage: (message) => notices.push(message) },
-    addEventListener: (type) => events.add(type),
+    addEventListener: (type, handler) => {
+      events.add(type);
+      listeners.set(type, [...(listeners.get(type) ?? []), handler]);
+    },
     setInterval: () => 0,
     XMLHttpRequest: class {
       open(method, url) {
@@ -90,16 +94,47 @@ function pageOf(shimContext = context, locationOverrides = {}) {
       timeout: 1_000,
     },
   );
-  return { global, calls, notices, events };
+  return {
+    global,
+    calls,
+    notices,
+    events,
+    dispatch(type) {
+      for (const handler of listeners.get(type) ?? []) handler();
+    },
+  };
 }
 
-test("shim source is valid JavaScript and reports the page to the parent", () => {
+test("shim source is valid JavaScript and reports the page and load phases to the parent", () => {
   const page = pageOf();
-  expect([...page.events]).toEqual(["load", "popstate", "hashchange"]);
+  expect([...page.events]).toEqual([
+    "DOMContentLoaded",
+    "load",
+    "beforeunload",
+    "popstate",
+    "hashchange",
+  ]);
   const notice = page.notices[0];
   expect(notice.projectorBrowser).toBe(true);
   expect(notice.url).toBe("https://example.com/page/index.html");
   expect(notice.title).toBe("Example");
+
+  page.dispatch("DOMContentLoaded");
+  expect(page.notices.at(-1)).toMatchObject({
+    projectorBrowser: true,
+    event: "interactive",
+    url: "https://example.com/page/index.html",
+  });
+
+  page.dispatch("load");
+  expect(page.notices.at(-1)).toMatchObject({
+    projectorBrowser: true,
+    event: "load",
+    url: "https://example.com/page/index.html",
+  });
+
+  page.dispatch("beforeunload");
+  expect(page.notices.at(-1)).toEqual({ projectorBrowser: true, event: "loading" });
 });
 
 test("shim sends absolute fetch addresses to the proxy and keeps local ones", () => {

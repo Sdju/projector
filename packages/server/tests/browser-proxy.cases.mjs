@@ -4,11 +4,13 @@ import { expect, test } from "vite-plus/test";
 import { WebSocket, WebSocketServer } from "ws";
 import {
   fromProxyUrl,
+  isBrowserDocumentRequest,
   isLocalBrowserTarget,
   normalizeBrowserInput,
   parseProxyApiPath,
   parseProxyHost,
   proxyAvailableFor,
+  proxyErrorHtml,
   proxySuffix,
   proxyUrl,
 } from "../../core/modules/browser/index.ts";
@@ -51,11 +53,13 @@ test("every site gets its own proxy origin and maps back", () => {
 
 test("handleProxyApi responds with 404 for malformed proxy paths", async () => {
   let status = 0;
+  let headers = {};
   let body = "";
   const res = {
     headersSent: false,
-    writeHead(code) {
+    writeHead(code, nextHeaders = {}) {
       status = code;
+      headers = nextHeaders;
       this.headersSent = true;
     },
     end(chunk = "") {
@@ -64,6 +68,46 @@ test("handleProxyApi responds with 404 for malformed proxy paths", async () => {
   };
   await handleProxyApi({ url: "/api/browser/proxy/invalid-host/path", headers: {} }, res);
   expect(status).toBe(404);
+  expect(headers["Content-Type"]).toBe("text/plain; charset=utf-8");
+  expect(body).toContain("Не найдено");
+});
+
+test("document navigation proxy errors return HTML that notifies BrowserPanel", async () => {
+  expect(isBrowserDocumentRequest({ "sec-fetch-mode": "navigate" })).toBe(true);
+  expect(isBrowserDocumentRequest({ "sec-fetch-mode": "cors", accept: "text/html" })).toBe(false);
+  expect(isBrowserDocumentRequest({ accept: "text/html,application/xhtml+xml" })).toBe(true);
+  expect(isBrowserDocumentRequest({ accept: "application/json" })).toBe(false);
+
+  const html = proxyErrorHtml(502, "Сервер отклонил подключение", "https://example.com/");
+  expect(html).toContain("HTTP 502");
+  expect(html).toContain("Сервер отклонил подключение");
+  expect(html).toContain("parent.postMessage");
+  expect(html).toContain('"projectorBrowser":true');
+
+  let status = 0;
+  let headers = {};
+  let body = "";
+  const res = {
+    headersSent: false,
+    writeHead(code, nextHeaders = {}) {
+      status = code;
+      headers = nextHeaders;
+      this.headersSent = true;
+    },
+    end(chunk = "") {
+      body = String(chunk);
+    },
+  };
+  await handleProxyApi(
+    {
+      url: "/api/browser/proxy/invalid-host/path",
+      headers: { "sec-fetch-mode": "navigate", accept: "text/html" },
+    },
+    res,
+  );
+  expect(status).toBe(404);
+  expect(headers["Content-Type"]).toBe("text/html; charset=utf-8");
+  expect(body).toContain("parent.postMessage");
   expect(body).toContain("Не найдено");
 });
 

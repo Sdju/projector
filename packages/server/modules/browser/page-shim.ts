@@ -183,22 +183,45 @@ const PAGE_SHIM = `
     window.WebSocket = ProxyWebSocket;
   }
 
-  // Родителю нужен настоящий адрес страницы и заголовок: их показывает адресная строка Projector.
+  // Родителю нужен настоящий адрес страницы, заголовок и фаза загрузки для адресной строки и индикаторов Projector.
   var reported = "";
-  function report() {
+  function currentLocation() {
     var pathname = location.pathname;
     if (proxyBase && pathname.indexOf(proxyBase) === 0)
       pathname = pathname.slice(proxyBase.length) || "/";
-    var url = pageOrigin + pathname + location.search + location.hash;
-    var title = document.title;
-    var current = url + "\\n" + title;
+    return { url: pageOrigin + pathname + location.search + location.hash, title: document.title };
+  }
+  function notify(event) {
+    var state = currentLocation();
+    try {
+      parent.postMessage(
+        { projectorBrowser: true, event: event, url: state.url, title: state.title },
+        "*",
+      );
+    } catch (error) {}
+  }
+  function report() {
+    var state = currentLocation();
+    var current = state.url + "\\n" + state.title;
     if (current === reported) return;
     reported = current;
     try {
-      parent.postMessage({ projectorBrowser: true, url: url, title: title }, "*");
+      parent.postMessage({ projectorBrowser: true, url: state.url, title: state.title }, "*");
     } catch (error) {}
   }
-  addEventListener("load", report);
+  addEventListener("DOMContentLoaded", function () {
+    report();
+    notify("interactive");
+  });
+  addEventListener("load", function () {
+    report();
+    notify("load");
+  });
+  addEventListener("beforeunload", function () {
+    try {
+      parent.postMessage({ projectorBrowser: true, event: "loading" }, "*");
+    } catch (error) {}
+  });
   addEventListener("popstate", report);
   addEventListener("hashchange", report);
   setInterval(report, 500);

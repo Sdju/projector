@@ -1,9 +1,11 @@
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
 import {
+  isBrowserDocumentRequest,
   isLocalBrowserTarget,
   parseProxyApiPath,
   parseProxyHost,
+  proxyErrorHtml,
   proxyUrl,
   proxySuffix,
   type DeviceBrowserContext,
@@ -53,8 +55,41 @@ const DROPPED = new Set([
   "permissions-policy",
 ]);
 
-function fail(res: ServerResponse, status: number, message: string) {
+function formatUpstreamError(error: NodeJS.ErrnoException): string {
+  const code = error.code ?? "";
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN")
+    return `Не удалось найти сервер (${code}): ${error.message}`;
+  if (code === "ECONNREFUSED")
+    return `Сервер отклонил подключение (${code}): проверьте, запущен ли он`;
+  if (code === "ETIMEDOUT" || code === "ESOCKETTIMEDOUT")
+    return `Превышено время ожидания ответа от сервера (${code})`;
+  if (code === "ECONNRESET" || code === "EPIPE") return `Сервер разорвал соединение (${code})`;
+  if (
+    code.startsWith("CERT_") ||
+    code.includes("SELF_SIGNED") ||
+    code.includes("UNABLE_TO_VERIFY") ||
+    code === "ERR_TLS_CERT_ALTNAME_INVALID"
+  )
+    return `Ошибка TLS-сертификата (${code}): ${error.message}`;
+  return `Не удалось открыть сайт: ${error.message}`;
+}
+
+function fail(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  message: string,
+  targetUrl?: string,
+) {
   if (res.headersSent) return res.destroy();
+  if (isBrowserDocumentRequest(req.headers)) {
+    res.writeHead(status, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(proxyErrorHtml(status, message, targetUrl));
+    return;
+  }
   res.writeHead(status, {
     "Content-Type": "text/plain; charset=utf-8",
     "Cache-Control": "no-store",
@@ -217,7 +252,7 @@ async function serve(
               error.message === INTERNAL_MESSAGE ? 403 : 502,
               error.message === INTERNAL_MESSAGE
                 ? INTERNAL_MESSAGE
-                : `Не удалось открыть сайт: ${error.message}`,
+                : formatUpstreamError(error as NodeJS.ErrnoException),
             ),
       ),
     );
@@ -269,12 +304,16 @@ async function serve(
 export async function handleProxyHost(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const host = parseProxyHost(req.headers.host ?? "");
   if (!host) return false;
+  const targetUrl =
+    req.url?.startsWith("/") && !req.url.startsWith("//")
+      ? `${host.origin}${req.url}`
+      : host.origin;
   try {
     if (host.device) relayBrowserHost(req, res, host);
     else await serve(req, res, { host, localOnly: true });
   } catch (error) {
-    if (error instanceof ProxyError) fail(res, error.status, error.message);
-    else fail(res, 500, "Ошибка прокси");
+    if (error instanceof ProxyError) fail(req, res, error.status, error.message, targetUrl);
+    else fail(req, res, 500, "Ошибка прокси", targetUrl);
   }
   return true;
 }
@@ -283,17 +322,18 @@ export async function handleProxyHost(req: IncomingMessage, res: ServerResponse)
 export async function handleProxyApi(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const parsed = parseProxyApiPath(req.url ?? "");
   if (!parsed) {
-    fail(res, 404, "Не найдено");
+    fail(req, res, 404, "Не найдено");
     return;
   }
+  const targetUrl = `${parsed.host.origin}${parsed.path}`;
   const prefix = parseApiPrefix(req);
   let browser: DeviceBrowserContext | undefined;
   if (parsed.host.device) {
     try {
       browser = parseDeviceBrowserContext(req, parsed.host.device, prefix);
     } catch (error) {
-      if (error instanceof ProxyError) fail(res, error.status, error.message);
-      else fail(res, 500, "Ошибка прокси");
+      if (error instanceof ProxyError) fail(req, res, error.status, error.message, targetUrl);
+      else fail(req, res, 500, "Ошибка прокси", targetUrl);
       return;
     }
   }
@@ -303,8 +343,8 @@ export async function handleProxyApi(req: IncomingMessage, res: ServerResponse):
     { host: parsed.host, prefix: browser ? "" : prefix, localOnly: false, browser },
     parsed.path,
   ).catch((error) => {
-    if (error instanceof ProxyError) fail(res, error.status, error.message);
-    else fail(res, 500, "Ошибка прокси");
+    if (error instanceof ProxyError) fail(req, res, error.status, error.message, targetUrl);
+    else fail(req, res, 500, "Ошибка прокси", targetUrl);
   });
 }
 

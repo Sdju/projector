@@ -10,8 +10,10 @@ import type { Duplex } from "node:stream";
 import type { HttpServer } from "vite-plus";
 import {
   DEVICE_BROWSER_CONTEXT,
+  isBrowserDocumentRequest,
   parseProxyHost,
   proxyAvailableFor,
+  proxyErrorHtml,
   type DeviceBrowserContext,
   type ProxyHost,
 } from "@ai-projector/core/modules/browser/index.ts";
@@ -35,13 +37,20 @@ function relay(
   req: IncomingMessage,
   target: ServerResponse | Duplex,
   head?: Buffer,
-  browser?: { path: string; context: DeviceBrowserContext },
+  browser?: { path: string; context: DeviceBrowserContext; targetUrl?: string },
 ): void {
   const response = "writeHead" in target ? target : undefined;
-  const fail = (status: number, message: string) => {
+  const fail = (status: number, message: string, browserMessage?: string) => {
     if (target.destroyed) return;
     if (response) {
       if (response.headersSent) response.destroy();
+      else if (browser && isBrowserDocumentRequest(req.headers))
+        response
+          .writeHead(status, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+          })
+          .end(proxyErrorHtml(status, browserMessage ?? message, browser.targetUrl));
       else
         response
           .writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
@@ -52,12 +61,12 @@ function relay(
   };
   const requireOrigin = !response || !["GET", "HEAD"].includes(req.method ?? "");
   if (!isLocalRequest(req) || (!browser && !accessAllowed(req, requireOrigin))) {
-    fail(403, "Forbidden");
+    fail(403, "Forbidden", "Прокси устройства доступен только с этого компьютера");
     return;
   }
   const connection = hubRelayConnection();
   if (!connection) {
-    fail(503, "Hub unavailable");
+    fail(503, "Hub unavailable", "Hub недоступен — проверьте подключение устройства");
     return;
   }
   const { config, signal } = connection;
@@ -97,7 +106,11 @@ function relay(
   timeout.unref();
   upstream.on("error", () => {
     clearTimeout(timeout);
-    fail(timedOut ? 504 : 502, timedOut ? "Hub request timed out" : "Hub connection failed");
+    fail(
+      timedOut ? 504 : 502,
+      timedOut ? "Hub request timed out" : "Hub connection failed",
+      timedOut ? "Превышено время ожидания ответа от Hub" : "Не удалось подключиться к Hub",
+    );
   });
   upstream.on("response", (incoming) => {
     clearTimeout(timeout);
@@ -182,6 +195,7 @@ export function relayBrowserHost(req: IncomingMessage, res: ServerResponse, host
         proxyAvailableFor(referer.hostname)));
   relay(req, res, undefined, {
     path: `/api/devices/${host.device}/browser/proxy/${localHost.host}${path.pathname}${path.search}`,
+    targetUrl: `${host.origin}${path.pathname}${path.search}`,
     context: {
       entry,
       origin: sameDevice(origin) ? origin?.origin : undefined,

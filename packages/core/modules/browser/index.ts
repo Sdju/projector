@@ -30,6 +30,74 @@ export interface DeviceBrowserContext {
   referer?: string;
 }
 
+export interface BrowserProxyErrorPayload {
+  status: number;
+  message: string;
+  url?: string;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/** Определяет, ожидает ли запрос HTML-документ (навигация во вкладке/iframe), а не API/подресурс. */
+export function isBrowserDocumentRequest(headers: {
+  "sec-fetch-mode"?: string | string[];
+  accept?: string | string[];
+}): boolean {
+  const mode = Array.isArray(headers["sec-fetch-mode"])
+    ? headers["sec-fetch-mode"][0]
+    : headers["sec-fetch-mode"];
+  if (mode === "navigate") return true;
+  if (mode && mode !== "navigate") return false;
+  const accept = Array.isArray(headers.accept) ? headers.accept.join(",") : (headers.accept ?? "");
+  return accept.toLowerCase().includes("text/html");
+}
+
+/**
+ * HTML-страница ошибки прокси: уведомляет родительский `BrowserPanel` через `postMessage`,
+ * а при прямом открытии показывает понятную карточку вместо голого текста или JSON.
+ */
+export function proxyErrorHtml(status: number, message: string, url?: string): string {
+  const payload = JSON.stringify({
+    projectorBrowser: true,
+    error: { status, message, ...(url ? { url } : {}) },
+  }).replace(/<\/script/gi, "<\\/script");
+  const title = `Ошибка ${status}`;
+  const urlBlock = url ? `<p class="url">${escapeHtml(url)}</p>` : "";
+  return `<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark light">
+<title>${escapeHtml(title)}</title>
+<style>
+  :root { color-scheme: dark light; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: Canvas; color: CanvasText; }
+  main { max-width: 520px; width: 100%; display: grid; gap: 10px; }
+  .code { font: 600 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .7; }
+  h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  p { margin: 0; font-size: 13px; line-height: 1.5; opacity: .85; overflow-wrap: anywhere; }
+  .url { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .65; }
+</style>
+<script>try{parent.postMessage(${payload},"*");}catch(e){}</script>
+</head>
+<body>
+<main role="alert">
+  <div class="code">HTTP ${status}</div>
+  <h1>Не удалось загрузить страницу</h1>
+  <p>${escapeHtml(message)}</p>
+  ${urlBlock}
+</main>
+</body>
+</html>`;
+}
+
 /** Доводит ввод адресной строки до URL: без схемы это localhost-порт, домен или поисковый запрос. */
 export function normalizeBrowserInput(input: string): string {
   const text = input.trim();
