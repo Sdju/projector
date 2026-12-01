@@ -85,6 +85,7 @@ export interface AgentBackendSummary {
   launch?: boolean;
   builtin?: boolean;
   defaultFeatures?: readonly string[];
+  nativePromptOnly?: boolean;
   capabilities?: AgentCapabilities;
   usageUrl?: string;
   usageWindows?: readonly AgentUsageWindowDefinition[];
@@ -114,6 +115,7 @@ export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
         launch,
         builtin,
         defaultFeatures,
+        nativePromptOnly,
         capabilities,
         usageUrl,
         usageWindows,
@@ -130,6 +132,7 @@ export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
         ...(launch ? { launch } : {}),
         ...(builtin ? { builtin } : {}),
         ...(defaultFeatures?.length ? { defaultFeatures } : {}),
+        ...(nativePromptOnly ? { nativePromptOnly } : {}),
         ...(capabilities ? { capabilities } : {}),
         ...(usageUrl ? { usageUrl } : {}),
         ...(usageWindows?.length ? { usageWindows } : {}),

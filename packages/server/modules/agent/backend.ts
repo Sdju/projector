@@ -210,6 +210,8 @@ export interface AgentBackend {
   builtin?: true;
   /** Feature ids this agent should have on until the user changes them. */
   defaultFeatures?: readonly string[];
+  /** Thin-client agent: never receives injected feature/role prompts, so prompt-only features stay disabled. */
+  nativePromptOnly?: boolean;
   capabilities?: AgentCapabilities;
   run(options: AgentRunOptions): Promise<void>;
   /** The program the agent needs is installed; absent when the backend cannot tell beforehand. */

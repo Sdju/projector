@@ -53,7 +53,7 @@ function protoText(field, value) {
   return protoBytes(field, [...Buffer.from(value)]);
 }
 
-test("Antigravity backend uses official agy ACP in strict thin-client mode with CLI login hint", () => {
+test("Antigravity backend uses official agy ACP with CLI login hint and keeps nativePromptOnly available", () => {
   expect(antigravityProgram).toMatchObject({
     id: "antigravity",
     label: "Antigravity",
@@ -62,21 +62,33 @@ test("Antigravity backend uses official agy ACP in strict thin-client mode with 
     terminal: { program: "agy", executable: "agy", title: "Antigravity" },
     scrubEnv: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
     withheldCommands: ["logout"],
-    nativePromptOnly: true,
   });
+  expect(antigravityProgram.nativePromptOnly).toBeFalsy();
   expect(antigravityProgram.authHint).toContain("agy acp --login");
   expect(antigravityBackend.id).toBe("antigravity");
+  expect(antigravityBackend.nativePromptOnly).toBeFalsy();
   expect(antigravityBackend.usageLog?.agent).toBe("antigravity");
   expect(
     availableCommands([{ name: "plan" }, { name: "logout" }], antigravityProgram.withheldCommands),
   ).toStrictEqual([{ name: "plan" }]);
+  // Antigravity receives injected features and history on a fresh session like other ACP agents.
+  const normalPrompt = acpTurnPrompt(
+    "Fix the bug",
+    [{ role: "user", content: "Old chat" }],
+    "[Projector] Extra instructions",
+    false,
+    antigravityProgram.nativePromptOnly,
+  );
+  expect(normalPrompt).toContain("[Projector] Extra instructions");
+  expect(normalPrompt).toContain("Fix the bug");
+  // Thin-client mode remains supported for backends that opt into nativePromptOnly.
   expect(
     acpTurnPrompt(
       "Fix the bug",
       [{ role: "user", content: "Old chat" }],
       "[Projector] Extra instructions",
       false,
-      antigravityProgram.nativePromptOnly,
+      true,
     ),
   ).toBe("Fix the bug");
 });

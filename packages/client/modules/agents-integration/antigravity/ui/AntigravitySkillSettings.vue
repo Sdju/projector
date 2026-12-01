@@ -25,9 +25,9 @@ const installLabel = computed(() =>
 <template>
   <UiSettingsSection :activate="activate" :error="error">
     <UiHint wrap>
-      Antigravity работает в строгом режиме тонкого ACP-клиента и не получает скрытых инъекций в
-      промпт. Установите официальный навык <code>projector</code>, чтобы <code>agy</code> сам
-      подгружал справку по виджетам, MCP-командам IDE, ролям и навыкам Projector по запросу.
+      Опциональный глобальный навык <code>projector</code> позволяет <code>agy</code> подгружать
+      справку по виджетам, MCP-командам IDE, ролям и навыкам Projector по запросу — в том числе вне
+      инъекции возможностей чата и в терминальных сессиях.
     </UiHint>
 
     <div v-if="state" class="card">

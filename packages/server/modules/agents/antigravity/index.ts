@@ -22,9 +22,8 @@ import { antigravityUsageLog, readAntigravityUsageFile } from "./usage-log.ts";
 import { antigravityRateModel } from "./usage-proto.ts";
 
 /**
- * Google Antigravity CLI through its official ACP mode (`agy acp`). Runs strictly as a thin
- * interactive editor client: Projector does not inject system prompts, feature/role prefixes, or
- * replayed chat history (`AGENTS.md` and `.gemini/skills` stay natively owned by `agy`).
+ * Google Antigravity CLI through its official ACP mode (`agy acp`). Runs the unmodified `agy`
+ * harness over stdio while keeping `AGENTS.md` and `.gemini/skills` natively owned by `agy`.
  */
 export const antigravityProgram: AcpProgram = {
   id: "antigravity",
@@ -39,8 +38,6 @@ export const antigravityProgram: AcpProgram = {
   scrubEnv: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
   // Keep `/logout` out of chat menus so a turn cannot sign out the host CLI session.
   withheldCommands: ["logout"],
-  // Thin-client compliance for consumer OAuth: never inject custom system prompts or replayed history.
-  nativePromptOnly: true,
   watchPromptOutcome: (sessionId) => watchAntigravityPromptOutcome(sessionId),
   authHint: "Требуется вход в Antigravity: выполните agy или agy acp --login в терминале",
 };

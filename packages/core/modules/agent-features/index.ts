@@ -16,6 +16,8 @@ export interface AgentFeature {
   defaults?: string[];
   /** Plugin agents that declare this feature in `defaultFeatures` join `defaults`. */
   allowPluginDefault?: boolean;
+  /** Feature is delivered only by prompt injection, so thin-client (`nativePromptOnly`) agents cannot use it. */
+  requiresPromptInjection?: boolean;
 }
 
 export interface AgentFeatureCatalog {

@@ -31,17 +31,30 @@ const emit = defineEmits<{ "update:overrides": [value: string[] | undefined] }>(
 const { data, error: loadError } = useAgentFeatureCatalog();
 const uid = useId();
 const error = computed(() => loadError.value);
+const agentEntry = (featureId: string) =>
+  data.value.features
+    .find((feature) => feature.id === featureId)
+    ?.agents.find((agent) => agent.id === props.backend);
+const isReadonly = (featureId: string) => agentEntry(featureId)?.readonly === true;
+const disabledReason = (featureId: string) => agentEntry(featureId)?.disabledReason;
 const defaults = computed(
   () =>
     new Set(
       data.value.features
-        .filter((feature) => feature.agents.find((agent) => agent.id === props.backend)?.enabled)
+        .filter((feature) => {
+          const agent = feature.agents.find((item) => item.id === props.backend);
+          return agent?.enabled && !agent.readonly;
+        })
         .map((feature) => feature.id),
     ),
 );
 const overridden = computed(() => props.overrides !== undefined);
 const effective = (feature: string) =>
-  props.overrides ? props.overrides.includes(feature) : defaults.value.has(feature);
+  isReadonly(feature)
+    ? false
+    : props.overrides
+      ? props.overrides.includes(feature)
+      : defaults.value.has(feature);
 
 const menu = useIslandMenu({
   anchor: "right",
@@ -74,6 +87,9 @@ async function setFeature(featureId: string, enabled: boolean) {
   const catalog = await loadAgentFeatures();
   const feature = catalog.features.find((item) => item.id === featureId);
   if (!feature) throw new Error(`Неизвестная возможность: ${featureId}`);
+  const agent = feature.agents.find((item) => item.id === props.backend);
+  if (agent?.readonly)
+    throw new Error(agent.disabledReason || "Возможность недоступна для этого агента");
   const current = props.overrides ?? [...defaults.value];
   const next = enabled
     ? [...new Set([...current, featureId])]
@@ -100,13 +116,17 @@ commands.scope.registerCommand({
       backend: props.backend,
       chat: props.chat,
       overridden: overridden.value,
-      features: catalog.features.map((feature) => ({
-        id: feature.id,
-        title: feature.title,
-        summary: feature.summary,
-        enabled: effective(feature.id),
-        default: defaults.value.has(feature.id),
-      })),
+      features: catalog.features.map((feature) => {
+        const agent = feature.agents.find((item) => item.id === props.backend);
+        return {
+          id: feature.id,
+          title: feature.title,
+          summary: feature.summary,
+          enabled: effective(feature.id),
+          default: defaults.value.has(feature.id),
+          ...(agent?.readonly ? { readonly: true, disabledReason: agent.disabledReason } : {}),
+        };
+      }),
     };
   },
 });
@@ -183,17 +203,27 @@ onMounted(() => void loadAgentFeatures().catch(() => undefined));
   <UiIsland :menu="menu" label="Возможности агента" :width="340">
     <UiIslandLabel>Возможности агента</UiIslandLabel>
     <section v-for="feature in data.features" :key="feature.id" class="feature">
-      <label class="agent">
+      <label
+        class="agent"
+        :class="{ readonly: isReadonly(feature.id) }"
+        :title="disabledReason(feature.id)"
+      >
         <UiControl
           type="checkbox"
           :id="`${uid}-${feature.id}`"
           :name="feature.id"
           :checked="effective(feature.id)"
-          :disabled="disabled"
+          :disabled="disabled || isReadonly(feature.id)"
+          :aria-readonly="isReadonly(feature.id) || undefined"
           :aria-label="feature.title"
           @change="change(feature.id, $event)"
         />
-        <span class="feature-title">{{ feature.title }}</span>
+        <span class="feature-copy">
+          <span class="feature-title">{{ feature.title }}</span>
+          <span v-if="disabledReason(feature.id)" class="feature-reason">
+            {{ disabledReason(feature.id) }}
+          </span>
+        </span>
       </label>
     </section>
     <p v-if="!data.features.length" class="empty">Возможностей пока нет.</p>
@@ -255,15 +285,31 @@ onMounted(() => void loadAgentFeatures().catch(() => undefined));
 }
 .agent {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--sp-2);
   padding: var(--sp-2);
   cursor: pointer;
+}
+.agent.readonly {
+  cursor: not-allowed;
+}
+.agent.readonly .feature-title {
+  color: var(--faint);
+}
+.feature-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .feature-title {
   color: var(--text);
   font-size: var(--fs-xs);
   font-weight: 600;
+}
+.feature-reason {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  line-height: 1.35;
 }
 .footer {
   display: flex;

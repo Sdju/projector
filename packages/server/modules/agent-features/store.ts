@@ -5,6 +5,7 @@ import {
   agentFeatureCatalog,
   featureAgentIsBuiltin,
   featureAgents,
+  featureDisabledReason,
   hasFeatureAgent,
   type AgentFeature,
 } from "./catalog.ts";
@@ -55,17 +56,18 @@ async function writeState(state: Stored): Promise<void> {
 
 /** The agents a feature is on for: the saved choice, or the feature's defaults before the first change. */
 function enabledAgents(feature: AgentFeature, state: Stored): string[] {
+  const allowed = (id: string) => hasFeatureAgent(id) && !featureDisabledReason(feature, id);
   const disabled = new Set(state.disabled?.[feature.id] ?? []);
   const saved = state.features[feature.id];
   if (saved === undefined)
-    return (feature.defaults ?? []).filter((id) => !disabled.has(id) && hasFeatureAgent(id));
+    return (feature.defaults ?? []).filter((id) => !disabled.has(id) && allowed(id));
   const result = new Set(saved);
   for (const id of feature.defaults ?? []) {
-    if (disabled.has(id) || !hasFeatureAgent(id)) continue;
+    if (disabled.has(id) || !allowed(id)) continue;
     if (state.disabled?.[feature.id] !== undefined) result.add(id);
     else if (!featureAgentIsBuiltin(id)) result.add(id);
   }
-  return [...result].filter((id) => hasFeatureAgent(id));
+  return [...result].filter(allowed);
 }
 
 /** What the island shows: every feature with every agent it can be given to. */
@@ -76,11 +78,15 @@ export async function featureSettings() {
       id: feature.id,
       title: feature.title,
       summary: feature.summary,
-      agents: featureAgents().map((agent) => ({
-        id: agent.id,
-        label: agent.label,
-        enabled: enabledAgents(feature, state).includes(agent.id),
-      })),
+      agents: featureAgents().map((agent) => {
+        const disabledReason = featureDisabledReason(feature, agent.id);
+        return {
+          id: agent.id,
+          label: agent.label,
+          enabled: !disabledReason && enabledAgents(feature, state).includes(agent.id),
+          ...(disabledReason ? { readonly: true, disabledReason } : {}),
+        };
+      }),
     })),
     file: featuresFile(),
   };
@@ -95,6 +101,8 @@ export async function setFeatureAgent(
   const feature = agentFeatureCatalog.get(featureId);
   if (!feature) throw new Error(`Неизвестная возможность: ${featureId}`);
   if (!hasFeatureAgent(agentId)) throw new Error(`Неизвестный агент: ${agentId}`);
+  const disabledReason = featureDisabledReason(feature, agentId);
+  if (disabledReason) throw new Error(disabledReason);
   return withFileLock(featuresFile(), async () => {
     const state = await readState();
     const current = enabledAgents(feature, state);
@@ -118,7 +126,9 @@ export async function enabledFeatures(agentId: string, features?: string[]): Pro
   if (features)
     return agentFeatureCatalog
       .list()
-      .filter((feature) => features.includes(feature.id))
+      .filter(
+        (feature) => features.includes(feature.id) && !featureDisabledReason(feature, agentId),
+      )
       .map((feature) => feature.id);
   const state = await readState();
   return agentFeatureCatalog

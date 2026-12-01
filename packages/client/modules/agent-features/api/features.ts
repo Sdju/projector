@@ -2,6 +2,8 @@ export interface AgentFeatureAgent {
   id: string;
   label: string;
   enabled: boolean;
+  readonly?: boolean;
+  disabledReason?: string;
 }
 
 export interface AgentFeatureItem {

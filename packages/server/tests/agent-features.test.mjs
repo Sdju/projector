@@ -278,4 +278,42 @@ describe("agent features", () => {
       registerBuiltinAgentFeatures();
     }
   });
+
+  it("marks prompt-injected features as readonly disabled for nativePromptOnly agents", async () => {
+    const id = "thin-client-agent";
+    registerAgentBackend({
+      id,
+      label: "Thin Client",
+      nativePromptOnly: true,
+      defaultFeatures: ["widgets"],
+      run: async () => {},
+    });
+    try {
+      registerBuiltinAgentFeatures();
+      const settings = await featureSettings();
+      const widgetsAgent = agentOf(settings, id);
+      expect(widgetsAgent).toMatchObject({
+        id,
+        enabled: false,
+        readonly: true,
+      });
+      expect(widgetsAgent.disabledReason).toContain("тонкого клиента");
+      expect(await enabledFeatures(id, ["widgets", "ide"])).toEqual(["ide"]);
+      await expect(setFeatureAgent("widgets", id, true)).rejects.toThrow("тонкого клиента");
+
+      const ideAgent = settings.features
+        .find((feature) => feature.id === "ide")
+        .agents.find((agent) => agent.id === id);
+      expect(ideAgent.readonly).toBeUndefined();
+      const toggledIde = await setFeatureAgent("ide", id, true);
+      expect(
+        toggledIde.features
+          .find((feature) => feature.id === "ide")
+          .agents.find((agent) => agent.id === id).enabled,
+      ).toBe(true);
+    } finally {
+      unregisterAgentBackend(id);
+      registerBuiltinAgentFeatures();
+    }
+  });
 });

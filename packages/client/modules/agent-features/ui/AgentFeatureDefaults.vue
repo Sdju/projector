@@ -23,7 +23,8 @@ const shown = computed(() =>
     .filter((feature) => !props.agent || feature.agents.length),
 );
 
-function toggle(feature: string, agent: string, event: Event) {
+function toggle(feature: string, agent: string, readonly: boolean | undefined, event: Event) {
+  if (readonly) return;
   const enabled = (event.target as HTMLInputElement).checked;
   void Promise.resolve(set(feature, agent, enabled)).catch(() => undefined);
 }
@@ -35,19 +36,29 @@ function toggle(feature: string, agent: string, event: Event) {
       <h3>{{ feature.title }}</h3>
       <p class="summary">{{ feature.summary }}</p>
       <div class="agents">
-        <label v-for="agent in feature.agents" :key="agent.id" class="agent">
+        <label
+          v-for="agent in feature.agents"
+          :key="agent.id"
+          class="agent"
+          :class="{ readonly: agent.readonly }"
+          :title="agent.disabledReason"
+        >
           <UiControl
             type="checkbox"
             :id="`feature-default-${feature.id}-${agent.id}`"
             :name="feature.id"
             :checked="agent.enabled"
-            :disabled="busy === `${feature.id}:${agent.id}`"
+            :disabled="busy === `${feature.id}:${agent.id}` || agent.readonly === true"
+            :aria-readonly="agent.readonly || undefined"
             :aria-label="`${feature.title}: ${agent.label}`"
-            @change="toggle(feature.id, agent.id, $event)"
+            @change="toggle(feature.id, agent.id, agent.readonly, $event)"
           />
           <span>{{ agent.label }}</span>
         </label>
       </div>
+      <p v-if="props.agent && feature.agents[0]?.disabledReason" class="reason">
+        {{ feature.agents[0].disabledReason }}
+      </p>
     </section>
     <p v-if="!shown.length" class="hint">Возможностей пока нет.</p>
     <UiHint>
@@ -87,6 +98,16 @@ h3 {
   color: var(--text);
   font-size: var(--fs-xs);
   cursor: pointer;
+}
+.agent.readonly {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+.reason {
+  margin: var(--sp-2) 0 0;
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
 }
 .hint {
   margin: 0;

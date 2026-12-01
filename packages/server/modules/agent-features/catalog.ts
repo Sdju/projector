@@ -14,12 +14,22 @@ export interface FeatureAgent {
   id: string;
   label: string;
   builtin?: boolean;
+  nativePromptOnly?: boolean;
 }
+
+const THIN_CLIENT_REASON =
+  "Недоступно в режиме тонкого клиента: агент не получает инъекцию инструкций в промпт";
 
 const agents = new Map<string, FeatureAgent>();
 
 export function featureAgentIsBuiltin(id: string): boolean {
   return agents.get(id)?.builtin === true;
+}
+
+export function featureDisabledReason(feature: AgentFeature, agentId: string): string | undefined {
+  if (feature.requiresPromptInjection && agents.get(agentId)?.nativePromptOnly)
+    return THIN_CLIENT_REASON;
+  return undefined;
 }
 
 export const registerAgentFeature = (feature: AgentFeature): void =>

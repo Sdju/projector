@@ -20,12 +20,20 @@ const IDE_INTRO =
  */
 export function registerBuiltinAgentFeatures(): void {
   const backends = listAgentBackends();
-  replaceFeatureAgents(backends.map(({ id, label, builtin }) => ({ id, label, builtin })));
+  replaceFeatureAgents(
+    backends.map(({ id, label, builtin, nativePromptOnly }) => ({
+      id,
+      label,
+      builtin,
+      nativePromptOnly,
+    })),
+  );
   registerAgentFeature({
     id: "widgets",
     title: "Виджеты в ответах",
     summary: "Графики, показатели, вкладки и формы прямо в markdown-ответе.",
     allowPluginDefault: true,
+    requiresPromptInjection: true,
     defaults: backends
       .filter(({ builtin, defaultFeatures }) => builtin || defaultFeatures?.includes("widgets"))
       .map(({ id }) => id),

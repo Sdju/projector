@@ -63,6 +63,7 @@ export function createAcpBackend(program: AcpProgram): AgentBackend {
     program: terminal.program,
     terminal,
     launch: true,
+    ...(program.nativePromptOnly ? { nativePromptOnly: true } : {}),
     capabilities: {
       hosted: true,
       get deleteSessions() {
