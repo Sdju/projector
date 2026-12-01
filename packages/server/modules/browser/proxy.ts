@@ -1,52 +1,31 @@
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
 import {
-  fromProxyUrl,
-  DEVICE_BROWSER_CONTEXT,
   isLocalBrowserTarget,
   parseProxyApiPath,
   parseProxyHost,
   proxyUrl,
   proxySuffix,
-  type ProxyHost,
   type DeviceBrowserContext,
 } from "@ai-projector/core/modules/browser/index.ts";
 import { isHubRequest, isLocalRequest } from "../access/index.ts";
 import { relayBrowserHost } from "../hub/index.ts";
 import { INTERNAL_MESSAGE, guardedLookup, isInternalLiteral } from "./guard.ts";
-import { cookieHeader, siteOf, storeCookie } from "./cookies.ts";
+import { storeCookie } from "./cookies.ts";
 import { proxyKey, proxyScopeKey } from "./key.ts";
 import { rewriteCss, rewriteHtml, rewriteProxyUrl, type RewriteContext } from "./rewrite.ts";
-
-interface ProxyRequest {
-  host: ProxyHost;
-  prefix?: string;
-  localOnly: boolean;
-  browser?: DeviceBrowserContext;
-}
+import {
+  ProxyError,
+  REQUEST_TIMEOUT,
+  parseApiPrefix,
+  parseDeviceBrowserContext,
+  upstreamHeaders,
+  type ProxyRequest,
+} from "./common.ts";
 
 const MAX_REWRITE = 20 * 1024 * 1024;
-const REQUEST_TIMEOUT = 30_000;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
-/** Заголовки запроса, которые переходят к сайту как есть. Cookie, Origin и Referer собираются отдельно. */
-const FORWARDED = [
-  "accept",
-  "accept-language",
-  "user-agent",
-  "range",
-  "if-range",
-  "if-none-match",
-  "if-modified-since",
-  "content-type",
-  "content-length",
-  "authorization",
-  "cache-control",
-  "pragma",
-  "x-requested-with",
-  "access-control-request-method",
-  "access-control-request-headers",
-];
 /** Заголовки ответа, которые запрещали бы встраивание, привязывали к настоящему origin или ломают переписанное тело. */
 const DROPPED = new Set([
   "x-frame-options",
@@ -74,14 +53,6 @@ const DROPPED = new Set([
   "permissions-policy",
 ]);
 
-class ProxyError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
 function fail(res: ServerResponse, status: number, message: string) {
   if (res.headersSent) return res.destroy();
   res.writeHead(status, {
@@ -89,17 +60,6 @@ function fail(res: ServerResponse, status: number, message: string) {
     "Cache-Control": "no-store",
   });
   res.end(message);
-}
-
-/** Настоящий origin, который сайт должен увидеть вместо origin прокси; `undefined`, если это не страница прокси. */
-function realOrigin(value: string | undefined): string | undefined {
-  if (!value) return;
-  try {
-    const host = parseProxyHost(new URL(value).host);
-    return host?.origin;
-  } catch {
-    return;
-  }
 }
 
 function charsetOf(type: string, head: Buffer): string {
@@ -134,30 +94,6 @@ function readLimited(response: IncomingMessage): Promise<Buffer> {
     response.on("end", () => resolve(Buffer.concat(chunks)));
     response.on("error", reject);
   });
-}
-
-/** Заголовки запроса к сайту: Origin и Referer возвращаются к настоящим адресам, cookies берутся из jar. */
-function upstreamHeaders(
-  req: IncomingMessage,
-  target: URL,
-  browser?: DeviceBrowserContext,
-): Record<string, string> {
-  const headers: Record<string, string> = { "accept-encoding": "identity" };
-  for (const name of FORWARDED) {
-    const value = req.headers[name];
-    if (typeof value === "string") headers[name] = value;
-  }
-  const origin = realOrigin(browser ? browser.origin : req.headers.origin);
-  if (origin) headers.origin = origin;
-  const rawReferer = browser ? browser.referer : req.headers.referer;
-  const referer = rawReferer ? fromProxyUrl(rawReferer) : undefined;
-  if (referer) headers.referer = referer;
-  const initiator = origin ?? (referer ? new URL(referer).origin : undefined);
-  const sameSite = !initiator || siteOf(new URL(initiator).hostname) === siteOf(target.hostname);
-  const navigation = req.headers["sec-fetch-mode"] === "navigate" && req.method === "GET";
-  const cookie = cookieHeader(target, { navigation, sameSite });
-  if (cookie) headers.cookie = cookie;
-  return headers;
 }
 
 function responseHeaders(
@@ -267,7 +203,10 @@ async function serve(
         lookup: internal ? undefined : guardedLookup,
         timeout: REQUEST_TIMEOUT,
       },
-      resolve,
+      (incoming) => {
+        outgoing.setTimeout(0);
+        resolve(incoming);
+      },
     );
     outgoing.on("timeout", () => outgoing.destroy(new ProxyError(504, "Сайт не отвечает")));
     outgoing.on("error", (error) =>
@@ -299,6 +238,7 @@ async function serve(
     if (upstream.headers["content-length"])
       response["content-length"] = upstream.headers["content-length"];
     res.writeHead(status, response);
+    if (type.startsWith("text/event-stream")) res.flushHeaders();
     if (method === "HEAD") {
       upstream.resume();
       res.end();
@@ -346,33 +286,14 @@ export async function handleProxyApi(req: IncomingMessage, res: ServerResponse):
     fail(res, 404, "Не найдено");
     return;
   }
-  const forwarded = req.headers["x-projector-hub-browser-prefix"];
-  const prefix =
-    isHubRequest(req) &&
-    typeof forwarded === "string" &&
-    /^\/api\/devices\/[a-z0-9][a-z0-9-]{0,62}\/browser\/proxy$/.test(forwarded)
-      ? forwarded
-      : "/api/browser/proxy";
+  const prefix = parseApiPrefix(req);
   let browser: DeviceBrowserContext | undefined;
   if (parsed.host.device) {
-    const context = req.headers[DEVICE_BROWSER_CONTEXT];
-    if (
-      prefix !== `/api/devices/${parsed.host.device}/browser/proxy` ||
-      typeof context !== "string"
-    ) {
-      fail(res, 403, "Изолированный прокси доступен через локальный relay");
-      return;
-    }
     try {
-      const value = JSON.parse(context);
-      if (typeof value?.entry !== "boolean") throw new Error("Invalid browser context");
-      browser = {
-        entry: value.entry,
-        origin: typeof value.origin === "string" ? value.origin : undefined,
-        referer: typeof value.referer === "string" ? value.referer : undefined,
-      };
-    } catch {
-      fail(res, 400, "Некорректный контекст прокси");
+      browser = parseDeviceBrowserContext(req, parsed.host.device, prefix);
+    } catch (error) {
+      if (error instanceof ProxyError) fail(res, error.status, error.message);
+      else fail(res, 500, "Ошибка прокси");
       return;
     }
   }

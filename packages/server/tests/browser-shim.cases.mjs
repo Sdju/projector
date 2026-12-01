@@ -17,16 +17,39 @@ function scriptOf(shim) {
   return source;
 }
 
-/** Поддельная страница: запоминает, что именно получили fetch, XHR, sendBeacon и window.open. */
+/** Поддельная страница: запоминает, что именно получили fetch, XHR, sendBeacon, window.open, EventSource и WebSocket. */
 function pageOf(shimContext = context, locationOverrides = {}) {
-  const calls = { fetch: [], xhr: [], beacon: [], open: [] };
+  const calls = { fetch: [], xhr: [], beacon: [], open: [], sse: [], ws: [] };
   const notices = [];
   const events = new Set();
+  class MockEventSource {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSED = 2;
+    constructor(url, init) {
+      this.url = url;
+      this.init = init;
+      calls.sse.push([url, init]);
+    }
+  }
+  class MockWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    constructor(url, protocols) {
+      this.url = url;
+      this.protocols = protocols;
+      calls.ws.push([url, protocols]);
+    }
+  }
   const sandbox = {
     URL,
     Request,
     location: {
       origin: "https://example.com",
+      protocol: "https:",
+      host: "example.com",
       href: "https://example.com/page/index.html",
       pathname: "/page/index.html",
       search: "",
@@ -42,6 +65,8 @@ function pageOf(shimContext = context, locationOverrides = {}) {
         calls.xhr.push([method, url]);
       }
     },
+    EventSource: MockEventSource,
+    WebSocket: MockWebSocket,
     fetch: (input, init) => {
       calls.fetch.push([input, init]);
       return Promise.resolve("ok");
@@ -162,6 +187,44 @@ test("shim rewrites a Request, XHR, sendBeacon and window.open", () => {
   expect(page.calls.open.at(-1)).toEqual([`${proxied("other.org.s")}/popup`, "_blank"]);
   page.global.window.open();
   expect(page.calls.open.at(-1)[0]).toBeUndefined();
+});
+
+test("shim rewrites EventSource and WebSocket URLs and preserves constructors", () => {
+  const page = pageOf();
+  expect(page.global.EventSource.OPEN).toBe(1);
+  const sse = new page.global.EventSource("https://other.org/events", { withCredentials: true });
+  expect(sse instanceof page.global.EventSource).toBe(true);
+  expect(page.calls.sse.at(-1)).toEqual([
+    `${proxied("other.org.s")}/events`,
+    { withCredentials: true },
+  ]);
+  new page.global.EventSource("/local-events");
+  expect(page.calls.sse.at(-1)).toEqual(["/local-events", undefined]);
+
+  expect(page.global.WebSocket.OPEN).toBe(1);
+  const ws = new page.global.WebSocket("wss://api.test:8443/ws?x=1", ["v1"]);
+  expect(ws instanceof page.global.WebSocket).toBe(true);
+  expect(page.calls.ws.at(-1)).toEqual([`ws://api.test.s8443.${suffix}/ws?x=1`, ["v1"]]);
+  new page.global.WebSocket("ws://127.0.0.1:5173/hmr");
+  expect(page.calls.ws.at(-1)).toEqual([`ws://127.0.0.1.h5173.${suffix}/hmr`, undefined]);
+  new page.global.WebSocket("/ws");
+  expect(page.calls.ws.at(-1)).toEqual(["/ws", undefined]);
+  new page.global.WebSocket(`ws://127.0.0.1.h5173.${suffix}/hmr`);
+  expect(page.calls.ws.at(-1)).toEqual([`ws://127.0.0.1.h5173.${suffix}/hmr`, undefined]);
+
+  const prefix = "/api/devices/desk/browser/proxy";
+  const hubPage = pageOf(
+    { page: context.page, suffix: proxySuffix("0123456789abcdef"), prefix },
+    { origin: "null", protocol: "https:", host: "hub.example" },
+  );
+  new hubPage.global.EventSource("/events");
+  expect(hubPage.calls.sse.at(-1)[0]).toBe(
+    `${prefix}/example.com.s.0123456789abcdef.proxy.localhost/events`,
+  );
+  new hubPage.global.WebSocket("/ws");
+  expect(hubPage.calls.ws.at(-1)[0]).toBe(
+    `wss://hub.example${prefix}/example.com.s.0123456789abcdef.proxy.localhost/ws`,
+  );
 });
 
 test("shim escapes </script> so the page cannot close its own element", () => {

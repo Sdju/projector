@@ -7,7 +7,12 @@ import { once } from "node:events";
 import { WebSocketServer, WebSocket } from "ws";
 import { hubReturnPath } from "../../core/modules/hub/index.ts";
 import { DEVICE_BROWSER_CONTEXT, proxySuffix, proxyUrl } from "../../core/modules/browser/index.ts";
-import { handleProxyHost, proxyKey } from "../../server/modules/browser/index.ts";
+import {
+  attachBrowserProxy,
+  handleProxyApiUpgrade,
+  handleProxyHost,
+  proxyKey,
+} from "../../server/modules/browser/index.ts";
 import { createRouteDispatcher } from "../../server/modules/transport/index.ts";
 import { routes as browserRoutes } from "../../server/routes/api/browser.ts";
 import { HubAccess } from "../modules/access/index.ts";
@@ -162,6 +167,7 @@ async function setup({ connector = true } = {}) {
           attach(server) {
             const sockets = new WebSocketServer({ noServer: true });
             server.on("upgrade", (req, socket, head) => {
+              if (handleProxyApiUpgrade(req, socket, head)) return;
               if (!accessAllowed(req, true)) {
                 socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
                 return;
@@ -261,16 +267,33 @@ describe("Hub reverse connection", () => {
         res.end('<title>SPA</title><script type="module" src="/assets/spa.js"></script>');
         return;
       }
+      if (req.url === "/events") {
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+        res.write("data: sse-ok\n\n");
+        req.on("close", () => res.end());
+        return;
+      }
       if (req.url === "/assets/spa.js") {
         res.writeHead(200, { "Content-Type": "text/javascript" });
         res.end(`const initialPath = location.pathname;
           localStorage.setItem("nav", initialPath);
           history.pushState({}, "", "/spa/next");
           const req = await fetch("/submit", { method: "POST", headers: { Authorization: "Bearer fixture" } });
+          const sse = await new Promise((resolve, reject) => {
+            const es = new EventSource("/events");
+            es.onmessage = (event) => { es.close(); resolve(event.data); };
+            es.onerror = () => { es.close(); reject(new Error("sse")); };
+          });
+          const ws = await new Promise((resolve, reject) => {
+            const socket = new WebSocket("/ws");
+            socket.onopen = () => socket.send("hello-ws");
+            socket.onmessage = (event) => { socket.close(); resolve(event.data); };
+            socket.onerror = () => reject(new Error("ws"));
+          });
           let isolated = false;
           try { void parent.document; } catch { isolated = true; }
           parent.postMessage(JSON.stringify({ initialPath, path: location.pathname,
-            saved: localStorage.getItem("nav"), post: req.status, isolated }), "*");`);
+            saved: localStorage.getItem("nav"), post: req.status, sse, ws, isolated }), "*");`);
         return;
       }
       if (req.url === "/submit") {
@@ -292,8 +315,21 @@ describe("Hub reverse connection", () => {
         <script type="module" src="assets/page.js"></script></body></html>`,
       );
     });
+    const lanSockets = new WebSocketServer({ noServer: true });
+    lan.on("upgrade", (req, socket, head) => {
+      if (req.url !== "/ws" || req.headers.origin !== `http://127.0.0.1:${lan.address().port}`) {
+        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      lanSockets.handleUpgrade(req, socket, head, (ws) =>
+        ws.on("message", (data) =>
+          ws.send(`echo:${Buffer.isBuffer(data) ? data.toString("utf8") : ""}`),
+        ),
+      );
+    });
     await new Promise((resolve) => lan.listen(0, "127.0.0.1", resolve));
     cleanups.push(() => {
+      lanSockets.close();
       lan.closeAllConnections();
       lan.close();
     });
@@ -386,8 +422,10 @@ describe("Hub reverse connection", () => {
         </script><iframe sandbox="${isolated ? sandbox + " allow-same-origin" : sandbox}"
           referrerpolicy="${isolated ? "origin" : "no-referrer"}" src="${source}"></iframe>`);
       });
+      const detachProxy = attachBrowserProxy(local);
       await new Promise((resolve) => local.listen(0, "127.0.0.1", resolve));
       cleanups.push(() => {
+        detachProxy();
         local.closeAllConnections();
         local.close();
       });
@@ -404,6 +442,8 @@ describe("Hub reverse connection", () => {
         path: "/spa/next",
         saved: "/spa",
         post: 204,
+        sse: "sse-ok",
+        ws: "echo:hello-ws",
         isolated: true,
       });
       const isolatedHost = new URL(proxyUrl(target, proxySuffix(proxyKey(), port, "desk"))).host;
@@ -459,6 +499,30 @@ describe("Hub reverse connection", () => {
           })
         ).status,
       ).toBe(400);
+      // WebSocket relay rejects missing Origin and foreign device Origin.
+      const wsStatus = (url, headers) =>
+        new Promise((resolve) => {
+          const ws = new WebSocket(url, { headers });
+          ws.on("unexpected-response", (_req, res) => {
+            resolve(res.statusCode);
+            res.resume();
+            ws.terminate();
+          });
+          ws.on("error", () => {});
+        });
+      expect(await wsStatus(`ws://127.0.0.1:${port}/ws`, { Host: isolatedHost })).toBe(403);
+      expect(
+        await wsStatus(`ws://127.0.0.1:${port}/ws`, {
+          Host: isolatedHost,
+          Origin: otherDeviceOrigin,
+        }),
+      ).toBe(403);
+      expect(
+        await wsStatus(`${origin.replace("http", "ws")}/api/devices/desk/browser/proxy/bad/ws`, {
+          Origin: origin,
+          Cookie: cookie,
+        }),
+      ).toBe(404);
     }
     // Logout revokes unauthenticated browser proxy access on Hub.
     await fetch(`${origin}/api/hub/session`, { method: "DELETE", headers: { Cookie: cookie } });

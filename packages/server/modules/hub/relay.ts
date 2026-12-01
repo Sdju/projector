@@ -112,6 +112,8 @@ function relay(
     if (headers["www-authenticate"] === 'Session realm="Projector Hub"')
       delete headers["www-authenticate"];
     response.writeHead(incoming.statusCode ?? 502, headers);
+    if (incoming.headers["content-type"]?.toLowerCase().startsWith("text/event-stream"))
+      response.flushHeaders();
     incoming.on("error", () => response.destroy());
     response.once("close", () => incoming.destroy());
     incoming.pipe(response);
@@ -184,6 +186,43 @@ export function relayBrowserHost(req: IncomingMessage, res: ServerResponse, host
       entry,
       origin: sameDevice(origin) ? origin?.origin : undefined,
       referer: sameDevice(referer) ? referer?.href : undefined,
+    },
+  });
+}
+
+/** Relay WebSocket upgrades for isolated Hub browser hosts (`*.<device>.d.proxy.localhost`). */
+export function relayBrowserUpgrade(
+  req: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+  host: ProxyHost,
+): void {
+  const rawPath = req.url ?? "/";
+  if (!rawPath.startsWith("/") || rawPath.startsWith("//")) {
+    socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+    return;
+  }
+  const localHost = new URL(`http://${req.headers.host}`);
+  const path = new URL(rawPath, localHost);
+  if (path.origin !== localHost.origin) {
+    socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+    return;
+  }
+  const origin = URL.parse(req.headers.origin ?? "");
+  const sameDevice =
+    origin?.protocol === "http:" &&
+    origin.port === localHost.port &&
+    origin.origin === req.headers.origin &&
+    parseProxyHost(origin.host)?.device === host.device;
+  if (!sameDevice) {
+    socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+    return;
+  }
+  relay(req, socket, head, {
+    path: `/api/devices/${host.device}/browser/proxy/${localHost.host}${path.pathname}${path.search}`,
+    context: {
+      entry: false,
+      origin: origin.origin,
     },
   });
 }

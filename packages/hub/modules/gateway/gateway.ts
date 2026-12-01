@@ -224,6 +224,25 @@ export function createHub(options: HubOptions) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
+    const browserProxy = match[2].startsWith("/browser/proxy/");
+    if (browserProxy) {
+      const rest = match[2].slice("/browser/proxy/".length);
+      const sep = rest.indexOf("/");
+      let proxyHost: ReturnType<typeof parseProxyHost>;
+      try {
+        proxyHost = parseProxyHost(decodeURIComponent(sep === -1 ? rest : rest.slice(0, sep)));
+      } catch {
+        proxyHost = undefined;
+      }
+      if (!proxyHost) {
+        socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+        return;
+      }
+    }
+    const browserContext =
+      relay && browserProxy && typeof req.headers[DEVICE_BROWSER_CONTEXT] === "string"
+        ? req.headers[DEVICE_BROWSER_CONTEXT]
+        : undefined;
     void tunnels
       .open(match[1])
       .then((stream) => {
@@ -235,7 +254,16 @@ export function createHub(options: HubOptions) {
           stream.destroy();
           return;
         }
-        forward(req, socket, stream, `/api${match[2]}${url.search}`, options.origin, head);
+        forward(
+          req,
+          socket,
+          stream,
+          `/api${match[2]}${url.search}`,
+          options.origin,
+          head,
+          browserProxy ? `/api/devices/${match[1]}/browser/proxy` : "",
+          browserContext,
+        );
       })
       .catch(() => socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n"));
   });

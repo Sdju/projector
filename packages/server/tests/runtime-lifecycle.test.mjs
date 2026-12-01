@@ -37,7 +37,10 @@ vi.mock("../app/agents.ts", () => ({
 vi.mock("../app/widgets.ts", () => ({ registerBuiltinWidgetDefinitions: vi.fn() }));
 vi.mock("../app/features.ts", () => ({ registerBuiltinAgentFeatures: vi.fn() }));
 vi.mock("../modules/access/index.ts", () => ({}));
-vi.mock("../modules/browser/index.ts", () => ({}));
+vi.mock("../modules/browser/index.ts", () => ({
+  attachBrowserProxy: vi.fn(),
+  attachBrowserProxyApi: vi.fn(),
+}));
 
 test("config reload replaces the exit hook and releases the previous module callback", async () => {
   const initial = process.listeners("exit");

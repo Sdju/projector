@@ -67,6 +67,8 @@ export function forward(
     delete headers["set-cookie"];
     headers["cache-control"] = "no-store";
     target.writeHead(response.statusCode ?? 502, headers);
+    if (response.headers["content-type"]?.toLowerCase().startsWith("text/event-stream"))
+      target.flushHeaders();
     response.on("error", () => target.destroy());
     response.pipe(target);
   });

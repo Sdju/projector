@@ -45,6 +45,7 @@ const PAGE_SHIM = `
   var proxyBase = __BASE__;
   // В Hub также переписываются адреса от корня сайта.
   var absolute = /^(?:https?:)?\\/\\//i;
+  var wsAbsolute = /^(?:wss?|https?):\\/\\//i;
 
   /**
    * Адрес на origin прокси. Исходное значение остаётся, если адрес относительно текущего пути,
@@ -73,6 +74,43 @@ const PAGE_SHIM = `
       var scheme = url.protocol === "https:" ? "s" : "h";
       var host = url.hostname + "." + scheme + url.port + "." + suffix;
       return (proxyPrefix ? proxyPrefix + "/" + host : "http://" + host) + url.pathname + url.search + url.hash;
+    } catch (error) {
+      return value;
+    }
+  }
+
+  function mapWsUrl(value) {
+    try {
+      var text = typeof value === "string" ? value : value instanceof URL ? value.href : "";
+      if (!text) return value;
+      var isAbsolute = wsAbsolute.test(text) || text.indexOf("//") === 0;
+      if (!isAbsolute && !(proxyPrefix && text.charAt(0) === "/")) return value;
+      if (proxyPrefix && text.indexOf(proxyPrefix + "/") === 0) return value;
+      var normalized = text.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
+      var url = new URL(normalized, pageOrigin);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return value;
+      var suffix = url.origin === pageOrigin ? proxySuffix : crossOriginSuffix;
+      var sameHostSuffix =
+        url.host.slice(-proxySuffix.length) === proxySuffix ||
+        url.host.slice(-crossOriginSuffix.length) === crossOriginSuffix;
+      var proxySegment =
+        proxyPrefix && url.pathname.indexOf(proxyPrefix + "/") === 0
+          ? url.pathname.slice(proxyPrefix.length + 1).split("/")[0]
+          : "";
+      var proxiedPath =
+        !!proxySegment &&
+        (url.origin === location.origin ||
+          proxySegment.slice(-proxySuffix.length - 1) === "." + proxySuffix ||
+          proxySegment.slice(-crossOriginSuffix.length - 1) === "." + crossOriginSuffix);
+      if (url.hostname.indexOf(":") >= 0 || sameHostSuffix || proxiedPath) return value;
+      var scheme = url.protocol === "https:" ? "s" : "h";
+      var host = url.hostname + "." + scheme + url.port + "." + suffix;
+      var wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+      return (
+        (proxyPrefix ? wsProto + "//" + location.host + proxyPrefix + "/" + host : "ws://" + host) +
+        url.pathname +
+        url.search
+      );
     } catch (error) {
       return value;
     }
@@ -113,6 +151,37 @@ const PAGE_SHIM = `
     arguments[0] = mapUrl(url);
     return nativeWindowOpen.apply(this, arguments);
   };
+
+  // EventSource (SSE): адрес — первый аргумент конструктора.
+  if (typeof window.EventSource === "function") {
+    var NativeEventSource = window.EventSource;
+    var ProxyEventSource = function (url, init) {
+      return init === undefined
+        ? new NativeEventSource(mapUrl(url))
+        : new NativeEventSource(mapUrl(url), init);
+    };
+    ProxyEventSource.prototype = NativeEventSource.prototype;
+    ProxyEventSource.CONNECTING = NativeEventSource.CONNECTING;
+    ProxyEventSource.OPEN = NativeEventSource.OPEN;
+    ProxyEventSource.CLOSED = NativeEventSource.CLOSED;
+    window.EventSource = ProxyEventSource;
+  }
+
+  // WebSocket: адрес — первый аргумент конструктора.
+  if (typeof window.WebSocket === "function") {
+    var NativeWebSocket = window.WebSocket;
+    var ProxyWebSocket = function (url, protocols) {
+      return protocols === undefined
+        ? new NativeWebSocket(mapWsUrl(url))
+        : new NativeWebSocket(mapWsUrl(url), protocols);
+    };
+    ProxyWebSocket.prototype = NativeWebSocket.prototype;
+    ProxyWebSocket.CONNECTING = NativeWebSocket.CONNECTING;
+    ProxyWebSocket.OPEN = NativeWebSocket.OPEN;
+    ProxyWebSocket.CLOSING = NativeWebSocket.CLOSING;
+    ProxyWebSocket.CLOSED = NativeWebSocket.CLOSED;
+    window.WebSocket = ProxyWebSocket;
+  }
 
   // Родителю нужен настоящий адрес страницы и заголовок: их показывает адресная строка Projector.
   var reported = "";

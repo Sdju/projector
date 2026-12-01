@@ -1,4 +1,7 @@
+import { createServer, get } from "node:http";
+import { once } from "node:events";
 import { expect, test } from "vite-plus/test";
+import { WebSocket, WebSocketServer } from "ws";
 import {
   fromProxyUrl,
   isLocalBrowserTarget,
@@ -10,7 +13,9 @@ import {
   proxyUrl,
 } from "../../core/modules/browser/index.ts";
 import { rewriteCss, rewriteHtml } from "../modules/browser/rewrite.ts";
-import { handleProxyApi } from "../modules/browser/proxy.ts";
+import { handleProxyApi, handleProxyHost } from "../modules/browser/proxy.ts";
+import { attachBrowserProxy } from "../modules/browser/upgrade.ts";
+import { proxyKey } from "../modules/browser/key.ts";
 import { clearCookies, cookieHeader, siteOf, storeCookie } from "../modules/browser/cookies.ts";
 import { isInternalAddress, isInternalLiteral } from "../modules/browser/guard.ts";
 
@@ -60,6 +65,96 @@ test("handleProxyApi responds with 404 for malformed proxy paths", async () => {
   await handleProxyApi({ url: "/api/browser/proxy/invalid-host/path", headers: {} }, res);
   expect(status).toBe(404);
   expect(body).toContain("Не найдено");
+});
+
+test("local proxy streams SSE with Last-Event-ID and tunnels WebSocket with Origin guard", async () => {
+  const upstream = createServer((req, res) => {
+    if (req.url === "/events") {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+      const lastId =
+        typeof req.headers["last-event-id"] === "string" ? req.headers["last-event-id"] : "0";
+      res.write(`id: ${lastId}\ndata: live\n\n`);
+      setTimeout(() => res.end("data: done\n\n"), 20);
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  const wss = new WebSocketServer({ noServer: true });
+  upstream.on("upgrade", (req, socket, head) => {
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.on("message", (data) =>
+        ws.send(`${req.headers.origin}|${Buffer.isBuffer(data) ? data.toString("utf8") : ""}`),
+      );
+    });
+  });
+  await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  const proxyServer = createServer((req, res) => {
+    void handleProxyHost(req, res).then((handled) => {
+      if (!handled) res.writeHead(404).end();
+    });
+  });
+  const detach = attachBrowserProxy(proxyServer);
+  await new Promise((resolve) => proxyServer.listen(0, "127.0.0.1", resolve));
+  try {
+    const upPort = upstream.address().port;
+    const proxyPort = proxyServer.address().port;
+    const targetOrigin = `http://127.0.0.1:${upPort}`;
+    const host = new URL(proxyUrl(targetOrigin, proxySuffix(proxyKey(), proxyPort))).host;
+
+    const sseRes = await new Promise((resolve, reject) => {
+      get(
+        `http://127.0.0.1:${proxyPort}/events`,
+        { headers: { Host: host, "Last-Event-ID": "42" } },
+        (res) => {
+          const chunks = [];
+          res.on("data", (chunk) => chunks.push(chunk));
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode,
+              contentType: res.headers["content-type"],
+              body: Buffer.concat(chunks).toString("utf8"),
+            }),
+          );
+        },
+      ).on("error", reject);
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.contentType).toContain("text/event-stream");
+    expect(sseRes.body).toContain("id: 42\ndata: live\n\n");
+
+    const ws = new WebSocket(`ws://127.0.0.1:${proxyPort}/ws`, {
+      headers: { Host: host, Origin: `http://${host}` },
+    });
+    await once(ws, "open");
+    const reply = once(ws, "message");
+    ws.send("ping");
+    expect((await reply)[0].toString()).toBe(`${targetOrigin}|ping`);
+    ws.close();
+    await once(ws, "close");
+
+    // Missing Origin for LAN WebSocket is rejected with 403.
+    const rejected = new WebSocket(`ws://127.0.0.1:${proxyPort}/ws`, {
+      headers: { Host: host },
+    });
+    const status = await new Promise((resolve) => {
+      rejected.on("unexpected-response", (_req, res) => {
+        resolve(res.statusCode);
+        res.resume();
+        rejected.terminate();
+      });
+      rejected.on("error", () => {});
+    });
+    expect(status).toBe(403);
+  } finally {
+    detach();
+    wss.close();
+    proxyServer.closeAllConnections();
+    upstream.closeAllConnections();
+    await Promise.all([
+      new Promise((resolve) => proxyServer.close(resolve)),
+      new Promise((resolve) => upstream.close(resolve)),
+    ]);
+  }
 });
 
 test("Hub device paths preserve the target origin and relative resource path", () => {

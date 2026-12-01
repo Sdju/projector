@@ -44,7 +44,12 @@ import {
   terminalControl,
 } from "../modules/terminal-control/index.ts";
 import { authorizeHttp, accessAllowed } from "../modules/access/index.ts";
-import { handleProxyHost, isProxyHost } from "../modules/browser/index.ts";
+import {
+  attachBrowserProxy,
+  attachBrowserProxyApi,
+  handleProxyHost,
+  isProxyHost,
+} from "../modules/browser/index.ts";
 
 /** Process hooks must survive Vite's config reload without retaining old module closures. */
 const runtime = globalThis as typeof globalThis & {
@@ -97,6 +102,7 @@ export function bindRuntime(
     project: (...args: Parameters<typeof findProject>) => handlers().findProject(...args),
   };
   const transports = [
+    attachBrowserProxy(httpServer),
     attachHubRelay(httpServer),
     attachTerminalServer(httpServer, {
       allowed,
@@ -116,6 +122,7 @@ export function bindRuntime(
     },
     attach(server) {
       const disposers = [
+        attachBrowserProxyApi(server),
         attachTerminalServer(server, {
           allowed,
           projects: (...args) => handlers().loadProjects(...args),
