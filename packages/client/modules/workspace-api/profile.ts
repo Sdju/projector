@@ -59,6 +59,8 @@ export interface FilesProvider extends ReadProvider {
   scopeAssetUrl?(scope: FileScope, path: string): string;
   /** Address that serves the file as part of a site (relative links resolve); absent when it cannot. */
   siteUrl?(path: string): string;
+  /** Address that downloads one file or a ZIP archive of folders/multiple entries. */
+  downloadUrl?(paths: readonly string[], scope?: FileScope): string;
   /** Reads a historical tree and its files read-only (`tree`/`file` with `rev`). */
   snapshots?: boolean;
   /** Reads changed paths and two file sides between snapshots (`changes`/`compare-file`). */

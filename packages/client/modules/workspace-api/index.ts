@@ -126,6 +126,14 @@ export function workspaceScopeAssetUrl(projectId: string, scope: FileScope, path
 }
 export const workspaceSiteUrl = (projectId: string, path: string) =>
   workspaceProfile(projectId).providers.files.siteUrl?.(path) ?? "";
+export function workspaceDownloadUrl(
+  projectId: string,
+  paths: readonly string[],
+  scope: FileScope = { kind: "live" },
+) {
+  if (!paths.length) return "";
+  return workspaceProfile(projectId).providers.files.downloadUrl?.(paths, scope) ?? "";
+}
 export const refreshWorkspace = (projectId: string) =>
   workspaceProfile(projectId).providers.files.refresh?.();
 export const workspaceWatchable = (projectId: string) =>

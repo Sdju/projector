@@ -32,6 +32,7 @@ import {
   listProjectTrash,
   listProjectTrashDirectory,
   listProjectTrashSizes,
+  sendProjectDownload,
 } from "../../../../modules/workspace/index.ts";
 
 type Project = NonNullable<Awaited<ReturnType<typeof findProject>>>;
@@ -103,6 +104,9 @@ export const routes: RouteDefinition[] = [
   view("/api/projects/:id/workspace/external-asset", (context, project) =>
     sendAsset(context, project, true),
   ),
+  view("/api/projects/:id/workspace/download", async ({ res, url }, project) => {
+    await sendProjectDownload(res, project.path, url.searchParams.getAll("path"), text(url, "rev"));
+  }),
   view("/api/projects/:id/workspace/external", async ({ res, url }) => {
     json(res, 200, await previewExternalFile(text(url, "path"), { ask: text(url, "ask") === "1" }));
   }),

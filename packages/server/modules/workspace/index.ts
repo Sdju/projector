@@ -24,6 +24,7 @@ export {
 export { listProjectTrashDirectory, listProjectTrashSizes } from "./trash-tree.ts";
 export { watchProject, bindWorkspaceEvents } from "./watcher.ts";
 export { openProjectSiteFile } from "./site.ts";
+export { sendProjectDownload } from "./download.ts";
 export { searchProject, searchProjectGit } from "./search.ts";
 export { findProjectPaths } from "./find-paths.ts";
 export {

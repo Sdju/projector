@@ -2,7 +2,12 @@
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import CommitFileDiff from "./CommitFileDiff.vue";
 import { FileIcon } from "../../../../file-icons/index.ts";
-import { setProjectorDrag } from "../../../../path-drop/index.ts";
+import {
+  downloadDragName,
+  setDownloadDrag,
+  setProjectorDrag,
+} from "../../../../path-drop/index.ts";
+import { workspaceDownloadUrl } from "../../../../workspace-api/index.ts";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiHint from "../../../../../common/ui/UiHint.vue";
 import UiLoader from "../../../../../common/ui/UiLoader.vue";
@@ -33,6 +38,16 @@ function startDrag(event: DragEvent) {
     paths: [props.file.path],
     commit: props.commit,
   });
+  const url = workspaceDownloadUrl(props.projectId, [props.file.path], {
+    kind: "commit",
+    rev: props.commit,
+  });
+  if (url) {
+    setDownloadDrag(event.dataTransfer, {
+      url,
+      filename: downloadDragName([props.file.path], false),
+    });
+  }
 }
 const note = computed(() => {
   const data = props.diff?.data;

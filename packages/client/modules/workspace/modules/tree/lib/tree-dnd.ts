@@ -1,5 +1,15 @@
-import { moveWorkspaceEntry, workspaceCapabilities } from "../../../../workspace-api/index.ts";
-import { isProjectorDrag, readDrop, setProjectorDrag } from "../../../../path-drop/index.ts";
+import {
+  moveWorkspaceEntry,
+  workspaceCapabilities,
+  workspaceDownloadUrl,
+} from "../../../../workspace-api/index.ts";
+import {
+  downloadDragName,
+  isProjectorDrag,
+  readDrop,
+  setDownloadDrag,
+  setProjectorDrag,
+} from "../../../../path-drop/index.ts";
 import { autoScrollDuringDrag } from "./tree-drag.ts";
 import type { useTreeImport } from "./tree-import.ts";
 import { topLevelTreePaths } from "./tree-selection.ts";
@@ -20,7 +30,7 @@ export function useTreeDragDrop(
   const { source, busy, expanded, error: moveError, message } = drag;
   const canWrite = () => workspaceCapabilities(props.projectId).write && isLiveScope(props.scope);
   function startDrag(event: DragEvent, entry: FileEntry) {
-    if (busy.value || !canWrite() || !event.dataTransfer) {
+    if (busy.value || !event.dataTransfer) {
       event.preventDefault();
       return;
     }
@@ -32,7 +42,20 @@ export function useTreeDragDrop(
       projectId: props.projectId,
       path: entry.path,
       paths: selection.dragged.value,
+      ...(props.scope.kind === "commit" ? { commit: props.scope.rev } : {}),
     });
+    const url = workspaceDownloadUrl(props.projectId, selection.dragged.value, props.scope);
+    if (url) {
+      const archive =
+        selection.dragged.value.length > 1 ||
+        selection.dragged.value[0] !== entry.path ||
+        entry.directory;
+      setDownloadDrag(event.dataTransfer, {
+        url,
+        filename: downloadDragName(selection.dragged.value, archive),
+        mime: archive ? "application/zip" : "application/octet-stream",
+      });
+    }
   }
   function destinationFor(entry?: FileEntry) {
     return entry ? (entry.directory ? entry.path : parentPath(entry.path)) : props.path;

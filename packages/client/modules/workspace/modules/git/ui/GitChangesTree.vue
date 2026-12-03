@@ -3,7 +3,12 @@ import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import UiActionRow from "../../../../../common/ui/UiActionRow.vue";
 import { computed, ref } from "vue";
 import { FileIcon, useFileIconTheme } from "../../../../file-icons/index.ts";
-import { setProjectorDrag } from "../../../../path-drop/index.ts";
+import {
+  downloadDragName,
+  setDownloadDrag,
+  setProjectorDrag,
+} from "../../../../path-drop/index.ts";
+import { workspaceDownloadUrl } from "../../../../workspace-api/index.ts";
 import type { GitOverview } from "@ai-projector/core/modules/workspace/index.ts";
 
 type Change = GitOverview["changes"][number];
@@ -120,6 +125,17 @@ function startDrag(event: DragEvent, path: string) {
     paths: [path],
     ...(props.commit ? { commit: props.commit } : props.readonly ? {} : { staged: props.staged }),
   });
+  const url = workspaceDownloadUrl(
+    props.projectId,
+    [path],
+    props.commit ? { kind: "commit", rev: props.commit } : { kind: "live" },
+  );
+  if (url) {
+    setDownloadDrag(event.dataTransfer, {
+      url,
+      filename: downloadDragName([path], false),
+    });
+  }
 }
 </script>
 

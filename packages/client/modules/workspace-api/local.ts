@@ -164,6 +164,14 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
           deviceUrl(
             `/api/projects/${encodeURIComponent(projectId)}/site/${path.split("/").map(encodeURIComponent).join("/")}`,
           ),
+        downloadUrl: (paths, scope = { kind: "live" }) => {
+          if (!paths.length) return "";
+          if (scope.kind !== "live" && scope.kind !== "commit") return "";
+          const query = new URLSearchParams();
+          for (const path of paths) query.append("path", path);
+          if (scope.kind === "commit") query.set("rev", scope.rev);
+          return `${base(projectId)}/download?${query}`;
+        },
         upload: async (directory, path, body, signal) => {
           const response = await fetch(
             `${base(projectId)}/upload?${new URLSearchParams({ directory, path, ...(body ? {} : { kind: "directory" }) })}`,
