@@ -55,6 +55,7 @@ const commands = useCommandScope(`agent-judge-chat:${useId()}`, () => ({
   overridden: overridden.value,
   show: draft.value.show,
   auto: draft.value.auto,
+  yolo: draft.value.yolo,
   maxRisk: draft.value.maxRisk,
   confidence: draft.value.confidence,
 }));
@@ -107,7 +108,7 @@ commands.scope.registerCommand({
   id: "ide.agent.judge.chat.get",
   title: "Прочитать настройки Судьи текущего чата",
   description:
-    "Возвращает настройки Projector Judge для этого чата с учётом глобальных: show, auto, maxRisk, confidence и overridden — есть ли у чата собственное переопределение.",
+    "Возвращает настройки Projector Judge для этого чата с учётом глобальных: show, auto, yolo, maxRisk, confidence и overridden — есть ли у чата собственное переопределение.",
   run: async () => {
     await reload();
     return { chat: props.chat, overridden: overridden.value, ...draft.value };
@@ -117,10 +118,11 @@ commands.scope.registerCommand({
   id: "ide.agent.judge.chat.set",
   title: "Настроить Судью для текущего чата",
   description:
-    "Переопределяет настройки Projector Judge для этого чата, не меняя глобальные. Передайте хотя бы одно поле; maxRisk выше 3 запрещён.",
+    "Переопределяет настройки Projector Judge для этого чата, не меняя глобальные. Передайте хотя бы одно поле; yolo автоматически выдаёт все разрешения без проверки, maxRisk выше 3 запрещён.",
   arguments: {
     show: "boolean: показывать оценку",
     auto: "boolean: разрешать низкий риск автоматически",
+    yolo: "boolean: YOLO-режим — автоматически разрешать все действия без проверки",
     maxRisk: "1, 2 или 3",
     confidence: "high или high-medium",
   },
@@ -130,6 +132,7 @@ commands.scope.registerCommand({
       ...draft.value,
       ...(typeof args.show === "boolean" ? { show: args.show } : {}),
       ...(typeof args.auto === "boolean" ? { auto: args.auto } : {}),
+      ...(typeof args.yolo === "boolean" ? { yolo: args.yolo } : {}),
       ...(args.maxRisk !== undefined ? { maxRisk: args.maxRisk } : {}),
       ...(args.confidence !== undefined ? { confidence: args.confidence } : {}),
     });
@@ -175,7 +178,8 @@ commands.scope.registerCommand({
     <UiStack :gap="3">
       <AgentJudgeFields :model-value="draft" :disabled="disabled" @update:model-value="apply" />
       <UiHint>
-        Баллы 4–5 не разрешаются автоматически. «Сбросить» возвращает чат к глобальным настройкам.
+        В обычном режиме баллы 4–5 не разрешаются автоматически; YOLO-режим выдаёт все разрешения
+        без проверки. «Как по умолчанию» возвращает чат к глобальным настройкам.
       </UiHint>
       <UiButton v-if="overridden" :disabled="disabled" @click="reset">Как по умолчанию</UiButton>
       <UiMessage v-if="error" tone="danger" size="xs" flush role="alert">{{ error }}</UiMessage>

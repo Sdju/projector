@@ -15,7 +15,7 @@ interface Question {
 const MESSAGE_LIMIT = 550;
 const QUESTION_LIMIT = 220;
 const RECENT_EXCHANGES = 4;
-const RECENT_ACTIONS = 4;
+const RECENT_ACTIONS = 8;
 const PENDING_TOOLS = 32;
 
 const clip = (text: string, limit: number) => {

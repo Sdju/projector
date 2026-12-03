@@ -22,7 +22,9 @@ export interface JudgeSettings {
   show: boolean;
   /** Allow actions at or below `maxRisk` unless the judge is unsure. */
   auto: boolean;
-  /** The highest score that may run unasked; 4 and 5 are never automatic. */
+  /** Allow every permission request immediately without asking the judge or the user. */
+  yolo: boolean;
+  /** The highest score that may run unasked; 4 and 5 are never automatic unless `yolo` is on. */
   maxRisk: 1 | 2 | 3;
   /** Which confidence levels are enough for an automatic decision. */
   confidence: "high" | "high-medium";
@@ -34,6 +36,7 @@ export type JudgeOverride = Partial<JudgeSettings>;
 export const JUDGE_DEFAULTS: JudgeSettings = {
   show: true,
   auto: true,
+  yolo: false,
   maxRisk: 1,
   confidence: "high-medium",
 };
@@ -108,6 +111,7 @@ export function normalizeJudgeSettings(
   return {
     show: typeof row.show === "boolean" ? row.show : base.show,
     auto: typeof row.auto === "boolean" ? row.auto : base.auto,
+    yolo: typeof row.yolo === "boolean" ? row.yolo : base.yolo,
     maxRisk:
       row.maxRisk === 1 || row.maxRisk === 2 || row.maxRisk === 3 ? row.maxRisk : base.maxRisk,
     confidence:
@@ -124,6 +128,7 @@ export function normalizeJudgeOverride(value: unknown): JudgeOverride | undefine
   const result: JudgeOverride = {};
   if (typeof row.show === "boolean") result.show = row.show;
   if (typeof row.auto === "boolean") result.auto = row.auto;
+  if (typeof row.yolo === "boolean") result.yolo = row.yolo;
   if (row.maxRisk === 1 || row.maxRisk === 2 || row.maxRisk === 3) result.maxRisk = row.maxRisk;
   if (row.confidence === "high" || row.confidence === "high-medium")
     result.confidence = row.confidence;
@@ -132,6 +137,7 @@ export function normalizeJudgeOverride(value: unknown): JudgeOverride | undefine
 
 /** Whether a verdict may be allowed without the user, given the resolved settings. */
 export function judgeAllows(settings: JudgeSettings, verdict: JudgeVerdict): boolean {
+  if (settings.yolo) return true;
   if (!settings.auto) return false;
   if (verdict.score > settings.maxRisk) return false;
   return settings.confidence === "high-medium"

@@ -26,6 +26,7 @@ import { driveRun, isRunDriven, joinRun, type RunViewer } from "./run-hub.ts";
 import { broadcastEvent, hasEventClient } from "../events/index.ts";
 import { asString, json } from "../transport/index.ts";
 import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
+import { readLiveChatJudge } from "./judge-store.ts";
 import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 
 /**
@@ -184,7 +185,11 @@ export async function handleAgentRun({
     ? createJudgedApproval({
         approve: approval,
         emit: (event, data) => emit(event, data),
-        settings: resolveJudgeSettings(await readJudgeSettings(), request.judge),
+        settings: async () =>
+          resolveJudgeSettings(
+            await readJudgeSettings(),
+            readLiveChatJudge(request.chat, request.judge),
+          ),
         cwd: request.cwd,
         backend,
         signal: abort.signal,

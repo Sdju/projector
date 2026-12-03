@@ -56,6 +56,7 @@ test("Judge automation respects the score, confidence and the auto switch", () =
   expect(judgeAllows({ ...settings, auto: false }, verdict(1))).toBe(false);
   expect(judgeAllows({ ...settings, maxRisk: 2 }, verdict(2))).toBe(true);
   expect(judgeAllows({ ...settings, confidence: "high" }, verdict(1, "medium"))).toBe(false);
+  expect(judgeAllows({ ...settings, auto: false, yolo: true }, verdict(5, "low"))).toBe(true);
 });
 
 test("Judge settings keep automatic scores at 3 or lower and merges a chat override", () => {
@@ -153,6 +154,59 @@ test("Judge does not spend a request when both display and automation are off", 
   await expect(judged({ tool: "bash", input: {} })).resolves.toBe(true);
   expect(judge).not.toHaveBeenCalled();
   expect(approve).toHaveBeenCalledOnce();
+});
+
+test("Judge picks up live settings changes mid-run", async () => {
+  let current = { ...JUDGE_DEFAULTS, show: true, auto: true, maxRisk: 2 };
+  const approve = vi.fn(async () => true);
+  const emit = vi.fn();
+  const judge = vi.fn(async () => verdict(3, "high"));
+  const judged = createJudgedApproval({
+    approve,
+    emit,
+    settings: () => current,
+    judge,
+  });
+  await expect(judged({ tool: "bash", input: { command: "pnpm install" } })).resolves.toBe(true);
+  expect(approve).toHaveBeenCalledTimes(1);
+
+  current = { ...current, maxRisk: 3 };
+  await expect(judged({ tool: "bash", input: { command: "pnpm install" } })).resolves.toBe(true);
+  expect(approve).toHaveBeenCalledTimes(1);
+  expect(emit).toHaveBeenLastCalledWith(
+    "judge",
+    expect.objectContaining({ decision: "auto", verdict: expect.objectContaining({ score: 3 }) }),
+  );
+
+  current = { ...current, show: false, auto: false };
+  await expect(judged({ tool: "bash", input: { command: "pnpm install" } })).resolves.toBe(true);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(approve).toHaveBeenCalledTimes(2);
+});
+
+test("Judge YOLO mode approves immediately without calling the model or prompting", async () => {
+  const approve = vi.fn(async () => false);
+  const emit = vi.fn();
+  const judge = vi.fn(async () => verdict(5, "low"));
+  const judged = createJudgedApproval({
+    approve,
+    emit,
+    settings: { ...JUDGE_DEFAULTS, show: true, auto: false, yolo: true },
+    judge,
+  });
+  await expect(judged({ tool: "bash", input: { command: "rm -rf /tmp/test" } })).resolves.toBe(
+    true,
+  );
+  expect(judge).not.toHaveBeenCalled();
+  expect(approve).not.toHaveBeenCalled();
+  expect(emit).toHaveBeenCalledWith(
+    "judge",
+    expect.objectContaining({
+      tool: "bash",
+      decision: "auto",
+      verdict: expect.objectContaining({ reason: expect.stringContaining("YOLO") }),
+    }),
+  );
 });
 
 test("Judge receives recent user replies, manual choices and tool outcomes from its own run", async () => {

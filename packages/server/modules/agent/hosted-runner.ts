@@ -20,6 +20,7 @@ import {
 } from "./command-bridge.ts";
 import { injectMessage } from "./injection.ts";
 import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
+import { readLiveChatJudge } from "./judge-store.ts";
 import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 
 const REQUESTS = new Set([
@@ -106,7 +107,11 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
     ? createJudgedApproval({
         approve: approval,
         emit: (event, data) => emit(event, data),
-        settings: resolveJudgeSettings(await readJudgeSettings(), record.judge),
+        settings: async () =>
+          resolveJudgeSettings(
+            await readJudgeSettings(),
+            readLiveChatJudge(record.chat, record.judge),
+          ),
         cwd: record.cwd,
         backend: record.backend,
         signal,

@@ -69,6 +69,7 @@ export function isJudgeOverride(value: unknown): value is JudgeOverride {
   if (!isRecord(value)) return false;
   if (!optionalField(value, "show", isBoolean)) return false;
   if (!optionalField(value, "auto", isBoolean)) return false;
+  if (!optionalField(value, "yolo", isBoolean)) return false;
   if (!optionalField(value, "maxRisk", isJudgeRisk)) return false;
   return optionalField(value, "confidence", (item) => JUDGE_CONFIDENCE.has(item as string));
 }

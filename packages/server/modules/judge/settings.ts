@@ -36,6 +36,8 @@ export async function writeJudgeSettings(value: unknown): Promise<JudgeSettings>
       throw new Error("show должен быть boolean");
     if (row.auto !== undefined && typeof row.auto !== "boolean")
       throw new Error("auto должен быть boolean");
+    if (row.yolo !== undefined && typeof row.yolo !== "boolean")
+      throw new Error("yolo должен быть boolean");
   }
   const settings = normalizeJudgeSettings(value);
   await writeFileAtomic(file(), `${JSON.stringify(settings, null, 2)}\n`);

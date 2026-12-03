@@ -17,6 +17,7 @@ export function useAgentJudgeSettings() {
     busy: busy.value,
     show: settings.value.show,
     auto: settings.value.auto,
+    yolo: settings.value.yolo,
     maxRisk: settings.value.maxRisk,
     confidence: settings.value.confidence,
   }));
@@ -43,17 +44,18 @@ export function useAgentJudgeSettings() {
     id: "ide.agent.judge.get",
     title: "Прочитать настройки Projector Judge",
     description:
-      "Возвращает глобальные настройки Судьи: показывать ли риск в карточке подтверждения (show), разрешать ли низкий риск автоматически (auto), максимальный автоматический балл (maxRisk 1–3) и достаточную уверенность (confidence: high или high-medium).",
+      "Возвращает глобальные настройки Судьи: показывать ли риск в карточке подтверждения (show), разрешать ли низкий риск автоматически (auto), YOLO-режим со всеми разрешениями без проверки (yolo), максимальный автоматический балл (maxRisk 1–3) и достаточную уверенность (confidence: high или high-medium).",
     run: () => perform(async () => adopt(await readJudgeSettings())),
   });
   commands.scope.registerCommand({
     id: "ide.agent.judge.set",
     title: "Настроить Projector Judge",
     description:
-      "Меняет глобальные настройки Судьи. Без аргументов сохраняет состояние с экрана. maxRisk выше 3 запрещён: баллы 4–5 никогда не разрешаются автоматически.",
+      "Меняет глобальные настройки Судьи. Без аргументов сохраняет состояние с экрана. yolo автоматически разрешает все действия без проверки; в обычном режиме maxRisk выше 3 запрещён.",
     arguments: {
       show: "boolean: показывать оценку в карточке",
       auto: "boolean: разрешать низкий риск автоматически",
+      yolo: "boolean: YOLO-режим — автоматически разрешать все действия без проверки",
       maxRisk: "1, 2 или 3: максимальный автоматический балл",
       confidence: "high или high-medium",
     },
@@ -64,6 +66,7 @@ export function useAgentJudgeSettings() {
           {
             show: typeof args.show === "boolean" ? args.show : settings.value.show,
             auto: typeof args.auto === "boolean" ? args.auto : settings.value.auto,
+            yolo: typeof args.yolo === "boolean" ? args.yolo : settings.value.yolo,
             maxRisk: args.maxRisk ?? settings.value.maxRisk,
             confidence: args.confidence ?? settings.value.confidence,
           },

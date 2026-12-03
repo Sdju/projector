@@ -1,5 +1,6 @@
 import {
   judgeAllows,
+  judgeScoreLabel,
   type JudgeDecision,
   type JudgeSettings,
   type JudgeVerdict,
@@ -22,7 +23,8 @@ export type JudgeAnswer = boolean | "always";
 export interface JudgedApprovalOptions {
   approve: (request: JudgeApprovalRequest) => Promise<JudgeAnswer>;
   emit: (event: "judge", data: unknown) => void;
-  settings: JudgeSettings;
+  /** Static settings or a reader called before each approval so live changes apply mid-run. */
+  settings: JudgeSettings | (() => JudgeSettings | Promise<JudgeSettings>);
   cwd?: string;
   backend?: string;
   signal?: AbortSignal;
@@ -53,7 +55,25 @@ export function createJudgedApproval(options: JudgedApprovalOptions) {
       options.context?.permission(request, answer);
       return answer;
     };
-    if (!options.settings.show && !options.settings.auto) return ask(request);
+    const readSettings = async () =>
+      typeof options.settings === "function" ? await options.settings() : options.settings;
+    let settings = await readSettings();
+    if (settings.yolo) {
+      options.emit("judge", {
+        tool: request.tool,
+        title: request.title,
+        verdict: {
+          score: 1,
+          label: judgeScoreLabel(1),
+          reason: "Режим YOLO: разрешение выдано без проверки",
+          confidence: "high",
+        },
+        decision: "auto",
+        at: Date.now(),
+      });
+      return true;
+    }
+    if (!settings.show && !settings.auto) return ask(request);
     const judge = options.judge ?? judgeAction;
     const action: JudgeAction = {
       tool: request.tool,
@@ -71,19 +91,21 @@ export function createJudgedApproval(options: JudgedApprovalOptions) {
       return { revision, context, assessment };
     };
     let { revision, context, assessment } = await review();
+    settings = await readSettings();
     const intentChanged = () => revision !== options.context?.intentRevision();
     if (
-      options.settings.auto &&
+      settings.auto &&
       !options.signal?.aborted &&
       (intentChanged() ||
-        (context && assessment.conflict === undefined && judgeAllows(options.settings, assessment)))
+        (context && assessment.conflict === undefined && judgeAllows(settings, assessment)))
     ) {
       ({ revision, context, assessment } = await review());
+      settings = await readSettings();
     }
     if (options.signal?.aborted) return false;
 
     const { conflict, ...verdict } = assessment;
-    const allows = judgeAllows(options.settings, verdict);
+    const allows = judgeAllows(settings, verdict);
     let contextReason: string | undefined;
     if (context && conflict)
       contextReason = "Действие противоречит указанию или отказу пользователя.";
@@ -105,7 +127,7 @@ export function createJudgedApproval(options: JudgedApprovalOptions) {
     }
     const answer = await ask({
       ...request,
-      ...(options.settings.show ? { judge: note.verdict } : {}),
+      ...(settings.show ? { judge: note.verdict } : {}),
     });
     options.emit("judge", { ...note, decision: manualDecision(answer), at: Date.now() });
     return answer;

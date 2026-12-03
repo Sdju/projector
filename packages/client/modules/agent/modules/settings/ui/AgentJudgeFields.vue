@@ -13,12 +13,22 @@ function touch() {
 </script>
 
 <template>
+  <label class="option option-yolo">
+    <UiControl
+      type="checkbox"
+      aria-label="YOLO-режим: автоматически разрешать все действия"
+      v-model="settings.yolo"
+      :disabled="disabled"
+      @change="touch"
+    />
+    <span>YOLO-режим — автоматически разрешать все действия без проверки</span>
+  </label>
   <label class="option">
     <UiControl
       type="checkbox"
       aria-label="Показывать оценку риска"
       v-model="settings.show"
-      :disabled="disabled"
+      :disabled="disabled || settings.yolo"
       @change="touch"
     />
     <span>Показывать оценку риска в карточке подтверждения</span>
@@ -28,7 +38,7 @@ function touch() {
       type="checkbox"
       aria-label="Разрешать низкий риск автоматически"
       v-model="settings.auto"
-      :disabled="disabled"
+      :disabled="disabled || settings.yolo"
       @change="touch"
     />
     <span>Разрешать низкий риск автоматически</span>
@@ -39,7 +49,7 @@ function touch() {
       v-bind="control"
       aria-label="Максимальный автоматический риск"
       v-model.number="settings.maxRisk"
-      :disabled="disabled || !settings.auto"
+      :disabled="disabled || settings.yolo || !settings.auto"
       @change="touch"
     >
       <option :value="1">1/5 — безопасно</option>
@@ -53,7 +63,7 @@ function touch() {
       v-bind="control"
       aria-label="Достаточная уверенность Судьи"
       v-model="settings.confidence"
-      :disabled="disabled || !settings.auto"
+      :disabled="disabled || settings.yolo || !settings.auto"
       @change="touch"
     >
       <option value="high">только высокая</option>
@@ -68,5 +78,8 @@ function touch() {
   align-items: center;
   gap: var(--sp-2);
   color: var(--text-2);
+}
+.option-yolo {
+  color: var(--warn);
 }
 </style>
