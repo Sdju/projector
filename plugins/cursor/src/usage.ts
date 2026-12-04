@@ -1,24 +1,16 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import type { AgentBackend, AgentUsage, AgentUsageWindowDefinition } from "./api.ts";
-import { cursorPostJson, readCursorAccessToken } from "./session.ts";
 
 export { readCursorAccessToken } from "./session.ts";
 
-/** Server-side region gate passed in by `api.network`; the plugin never probes it itself. */
 export type AssertUsageRegion = (timeoutMs?: number) => Promise<void>;
+export type GrokUsageRunner = (timeoutMs: number) => Promise<string>;
 
-const USAGE_URL = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
 const MONTH_SECONDS = 30 * 24 * 60 * 60;
+const execFileAsync = promisify(execFile);
 
-interface CursorUsageWindow {
-  usedPercent: number;
-  resetsAt: number | null;
-  limited: boolean;
-}
-
-type CursorWindows = Record<"total" | "auto" | "api", CursorUsageWindow>;
-
-/** Labels and pace the shared status-bar indicator uses for Cursor's three windows. */
-export const cursorUsageWindows: readonly AgentUsageWindowDefinition[] = [
+export const grokUsageWindows: readonly AgentUsageWindowDefinition[] = [
   {
     name: "total",
     label: "Всего",
@@ -26,41 +18,37 @@ export const cursorUsageWindows: readonly AgentUsageWindowDefinition[] = [
     periodSeconds: MONTH_SECONDS,
     ticks: [7, 14, 21, 28].map((day) => (day / 30) * 100),
   },
-  {
-    name: "auto",
-    label: "Авто",
-    shortLabel: "авт",
-    periodSeconds: MONTH_SECONDS,
-    ticks: [7, 14, 21, 28].map((day) => (day / 30) * 100),
-  },
-  {
-    name: "api",
-    label: "API",
-    shortLabel: "API",
-    periodSeconds: MONTH_SECONDS,
-    ticks: [7, 14, 21, 28].map((day) => (day / 30) * 100),
-  },
 ];
 
-/** Fixed official destination, bounded request, no upstream body in errors. */
-export async function readCursorUsage(
+interface GrokUsageWindow {
+  usedPercent: number;
+  resetsAt: number | null;
+  limited: boolean;
+}
+
+type GrokWindows = Record<"total", GrokUsageWindow>;
+
+async function runGrokUsage(timeoutMs: number): Promise<string> {
+  const { stdout } = await execFileAsync("agent", ["usage", "--json"], {
+    timeout: timeoutMs,
+    killSignal: "SIGTERM",
+    maxBuffer: 1024 * 1024,
+    windowsHide: true,
+  });
+  return stdout;
+}
+
+export async function readGrokUsage(
   assertUsageRegion: AssertUsageRegion,
   timeoutMs = 10000,
+  runner: GrokUsageRunner = runGrokUsage,
 ): Promise<unknown> {
-  const token = await readCursorAccessToken();
   await assertUsageRegion(timeoutMs);
-  return cursorPostJson(
-    USAGE_URL,
-    "{}",
-    {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "Connect-Protocol-Version": "1",
-    },
-    timeoutMs,
-    "Не удалось получить лимиты Cursor",
-  );
+  try {
+    return JSON.parse(await runner(timeoutMs));
+  } catch {
+    throw new Error("Не удалось получить лимиты Grok; выполните agent login");
+  }
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -74,64 +62,58 @@ function percent(value: unknown): number | null {
 }
 
 function resetsAt(value: unknown): number | null {
-  if (typeof value === "string" && value.trim()) {
-    const ms = Number(value);
-    if (Number.isFinite(ms) && ms > 0) return Math.floor(ms / 1000);
-  }
-  if (typeof value === "number" && Number.isFinite(value) && value > 0)
-    return Math.floor(value > 1e12 ? value / 1000 : value);
-  return null;
+  if (typeof value !== "string" || !value.trim()) return null;
+  const seconds = Date.parse(value) / 1000;
+  return Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : null;
 }
 
-export function cursorWindows(payload: unknown): CursorWindows | null {
+export function grokWindows(payload: unknown): GrokWindows | null {
   const body = record(payload);
-  const plan = record(body?.planUsage);
-  if (!plan) return null;
-  const reset = resetsAt(body?.billingCycleEnd);
-  function window(
-    name: "totalPercentUsed" | "autoPercentUsed" | "apiPercentUsed",
-  ): CursorUsageWindow | null {
-    const used = percent(plan?.[name]);
-    if (used === null) return null;
-    return { usedPercent: used, resetsAt: reset, limited: used >= 100 };
-  }
-  const total = window("totalPercentUsed");
-  const auto = window("autoPercentUsed");
-  const api = window("apiPercentUsed");
-  return total && auto && api ? { total, auto, api } : null;
+  if (body?.status !== "ok") return null;
+  const usedPercent = percent(body.usedPercent);
+  if (usedPercent === null) return null;
+  return {
+    total: {
+      usedPercent,
+      resetsAt: resetsAt(body.resetsAt),
+      limited: usedPercent >= 100,
+    },
+  };
 }
 
-/** The provider Projector's generic `/api/agent/usage/cursor` route calls. */
-export async function readCursorLimits(
+export async function readGrokLimits(
   assertUsageRegion: AssertUsageRegion,
   now = Date.now(),
+  runner?: GrokUsageRunner,
 ): Promise<AgentUsage> {
   try {
-    const windows = cursorWindows(await readCursorUsage(assertUsageRegion));
+    const windows = grokWindows(await readGrokUsage(assertUsageRegion, 10000, runner));
     return windows
       ? { status: "ready", windows, checkedAt: now }
       : {
           status: "unavailable",
           windows: null,
           checkedAt: now,
-          message: "Лимиты Cursor недоступны",
+          message: "Лимиты Grok недоступны",
         };
   } catch (error) {
     return {
       status: "unavailable",
       windows: null,
       checkedAt: now,
-      message: error instanceof Error ? error.message : "Cursor недоступен",
+      message: error instanceof Error ? error.message : "Grok недоступен",
     };
   }
 }
 
-export function createCursorUsageProvider(
+export function createGrokUsageProvider(
   assertUsageRegion: AssertUsageRegion,
+  read: (checkedAt?: number) => Promise<AgentUsage> = (checkedAt) =>
+    readGrokLimits(assertUsageRegion, checkedAt),
 ): NonNullable<AgentBackend["usage"]> {
   return {
     kind: "function",
-    read: (checkedAt) => readCursorLimits(assertUsageRegion, checkedAt),
+    read,
     timeoutMs: 25_000,
   };
 }

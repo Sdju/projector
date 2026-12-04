@@ -1,8 +1,8 @@
 {
   "name": "@ai-projector/cursor-agent",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Cursor через ACP для Projector",
+  "description": "Grok Agent через ACP-совместимый stdio для Projector",
   "type": "module",
   "devDependencies": {
     "vite-plus": "1.7.0"
@@ -18,17 +18,18 @@
       "agents": [
         {
           "id": "cursor",
-          "title": "Cursor",
-          "caption": "Запустит агента Cursor",
+          "title": "Grok",
+          "caption": "Запустит Grok Agent",
           "icon": "icons/cursor.svg",
           "program": "cursor",
           "terminal": {
             "executable": "agent",
-            "title": "Cursor"
+            "title": "Grok"
           },
           "command": "agent",
           "args": [
-            "acp"
+            "agent",
+            "stdio"
           ],
           "clientCapabilities": {
             "subagents": {},

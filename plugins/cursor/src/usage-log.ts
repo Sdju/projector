@@ -8,6 +8,7 @@ import {
   cursorCacheHome,
   cursorConfigHome,
   cursorHome,
+  grokHome,
   cursorPostJson,
   cursorSessionCookie,
   readCursorAccessToken,
@@ -162,10 +163,10 @@ export async function fetchCursorUsageEvents(
         "Content-Type": "application/json",
       },
       timeoutMs,
-      "Не удалось получить журнал расхода Cursor",
+      "Не удалось получить журнал расхода Grok",
     );
     const body = record(payload);
-    if (!body) throw new Error("Некорректный ответ Cursor");
+    if (!body) throw new Error("Некорректный ответ Grok");
     const rows = body.usageEventsDisplay ?? body.usageEvents;
     const rawCount = Array.isArray(rows) ? rows.length : 0;
     events.push(...cursorUsageEvents(payload));
@@ -278,9 +279,10 @@ export async function readCursorUsageJournal(file: string, state?: string): Prom
 export function createCursorUsageLog(assertUsageRegion: AssertUsageRegion): UsageLogReader {
   return {
     agent: "cursor",
-    label: "Cursor",
+    label: "Grok",
     append: (file) => file.endsWith(".jsonl"),
     roots: () => [
+      grokHome(),
       cursorHome(),
       join(cursorConfigHome(), "cursor"),
       join(cursorConfigHome(), "Cursor"),

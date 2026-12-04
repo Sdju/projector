@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const AUTH_UNAVAILABLE = "Авторизация Cursor недоступна; выполните agent login";
+export const AUTH_UNAVAILABLE = "Авторизация Grok недоступна; выполните agent login";
 
 export function cursorConfigHome(): string {
   if (process.env.XDG_CONFIG_HOME) return process.env.XDG_CONFIG_HOME;
@@ -22,7 +22,13 @@ export function cursorHome(): string {
   return join(homedir(), ".cursor");
 }
 
+export function grokHome(): string {
+  return join(homedir(), ".grok");
+}
+
 const authCandidates = () => [
+  join(cursorConfigHome(), "grok", "auth.json"),
+  join(grokHome(), "auth.json"),
   join(cursorConfigHome(), "cursor", "auth.json"),
   join(cursorConfigHome(), "Cursor", "auth.json"),
 ];
@@ -39,11 +45,15 @@ async function readFirstReadable(): Promise<string> {
   throw new Error(AUTH_UNAVAILABLE);
 }
 
-/** Use Cursor Agent CLI credentials; never write or publish the auth file. */
+/** Use Grok CLI credentials, falling back to legacy Cursor Agent locations. */
 export async function readCursorAccessToken(): Promise<string> {
   let auth: unknown;
   try {
-    auth = JSON.parse(process.env.CURSOR_AUTH_CONTENT ?? (await readFirstReadable()));
+    auth = JSON.parse(
+      process.env.GROK_AUTH_CONTENT ??
+        process.env.CURSOR_AUTH_CONTENT ??
+        (await readFirstReadable()),
+    );
   } catch {
     throw new Error(AUTH_UNAVAILABLE);
   }
@@ -96,14 +106,13 @@ export async function cursorPostJson(
   }
   if (!response.ok) {
     await response.body?.cancel();
-    if (response.status === 401)
-      throw new Error("Авторизация Cursor истекла; выполните agent login");
-    if (response.status === 403) throw new Error("Подписка Cursor недоступна");
-    throw new Error(`Cursor: ошибка HTTP ${response.status}`);
+    if (response.status === 401) throw new Error("Авторизация Grok истекла; выполните agent login");
+    if (response.status === 403) throw new Error("Подписка Grok недоступна");
+    throw new Error(`Grok: ошибка HTTP ${response.status}`);
   }
   try {
     return await response.json();
   } catch {
-    throw new Error("Некорректный ответ Cursor");
+    throw new Error("Некорректный ответ Grok");
   }
 }

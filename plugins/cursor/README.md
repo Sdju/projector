@@ -1,15 +1,19 @@
 # @ai-projector/cursor-agent
 
-Плагин Projector, который добавляет агента Cursor через ACP (`agent acp`). Манифест объявляет
-агента и SVG-иконку кнопки «+» (`icons/cursor.svg`), а `dist/server.cjs` — доверенный серверный
-код: он собирает `AcpProgram` Cursor с его диалектом, расширениями (`ask_question`,
+Плагин Projector добавляет Grok Agent через ACP-совместимый режим `agent agent stdio`. Манифест
+объявляет агента и SVG-иконку кнопки «+» (`icons/cursor.svg`), а `dist/server.cjs` — доверенный
+серверный код: он собирает `AcpProgram` Grok с диалектом, расширениями (`ask_question`,
 `create_plan`, `update_todos`, `task`, `generate_image`), нормализацией выбора модели,
 `backend.plan.tools` для острова задач и клиентскими возможностями параметризованного пикера.
-Там же живут лимиты подписки и токенная аналитика: `backend.usage` читает ConnectRPC и
-`auth.json` Cursor, `usageWindows` задаёт окна «Всего / Авто / API», а `backend.usageLog`
-забирает журнал событий дашборда (`get-filtered-usage-events`) — локальные транскрипты токенов
-не пишут. Встроенного маршрута `/api/cursor/usage` больше нет — Projector отдаёт лимиты через
-`/api/agent/usage/cursor`, пока плагин включён.
+
+Идентификаторы пакета и бэкенда (`@ai-projector/cursor-agent`, `cursor`) сохранены для
+совместимости с установленными плагинами, настройками и старыми чатами. В интерфейсе агент
+называется Grok. Расширения `cursor/*` остаются частью протокола CLI.
+
+`backend.usage` вызывает официальный `agent usage --json` и показывает месячное окно «Всего».
+Журнал расхода (`backend.usageLog`) по-прежнему читает события дашборда и сохраняет локальный
+JSONL; поддержаны авторизация `~/.grok/auth.json`, `GROK_AUTH_CONTENT` и прежние пути Cursor.
+Projector отдаёт лимиты через `/api/agent/usage/cursor`, пока плагин включён.
 
 ## Сборка
 
@@ -34,5 +38,6 @@ PROJECTOR_TEST_CURSOR=1 vp test run plugins/cursor/tests/live.test.mjs
 ```
 
 Тест собирает плагин, устанавливает его во временный data-dir, подтверждает доверие, включает,
-запускает настоящий `agent acp` и проверяет ACP handshake. Без переменной окружения тест
-пропускается, потому что зависит от установленного Cursor CLI и авторизации.
+запускает настоящий `agent agent stdio`, проверяет ACP handshake, `agent usage --json` и короткий
+ответ модели. Без переменной окружения тест пропускается, потому что зависит от установленного
+Grok CLI, авторизации и расходует небольшой лимит подписки.

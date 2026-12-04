@@ -1,34 +1,34 @@
 import type { AcpStreamFailure, AcpUpdate } from "./api.ts";
 
 /**
- * Cursor reports a failed turn by sending it as an ordinary `agent_message_chunk`, with a blank
+ * Grok reports a failed turn by sending it as an ordinary `agent_message_chunk`, with a blank
  * line before the text (`"\n\nError: …"`). A model chunk does not start that way, so the leading
  * newline is what separates a printed failure from an answer that discusses errors.
  */
 const PRINTED_FAILURE = /^\s*\n\s*([\s\S]+)$/;
 
-/** The action-required messages Cursor prints instead of an `Error:` line. */
+/** The action-required messages Grok prints instead of an `Error:` line. */
 const ACTIONS: Record<string, AcpStreamFailure> = {
   "Please sign in to continue": {
-    message: "Нужно войти в Cursor: выполните agent login и повторите запрос.",
+    message: "Нужно войти в Grok: выполните agent login и повторите запрос.",
     code: "cursor_login",
     class: "permission_error",
     retryable: false,
   },
   "Upgrade your plan to continue": {
-    message: "План Cursor не даёт доступа к этой модели. Выберите другую модель или обновите план.",
+    message: "План Grok не даёт доступа к этой модели. Выберите другую модель или обновите план.",
     code: "cursor_upgrade",
     class: "permission_error",
     retryable: false,
   },
   "Add a payment method to continue": {
-    message: "В Cursor закончились средства или не привязан способ оплаты.",
+    message: "В Grok закончились средства или не привязан способ оплаты.",
     code: "cursor_payment",
     class: "usage_limit",
     retryable: false,
   },
   "Check your settings to continue": {
-    message: "Cursor просит проверить настройки аккаунта или модели.",
+    message: "Grok просит проверить настройки аккаунта или модели.",
     code: "cursor_settings",
     class: "validation_error",
     retryable: false,
@@ -44,8 +44,8 @@ function retriable(detail: string): AcpStreamFailure {
   const connection = CONNECTION.test(message);
   return {
     message: connection
-      ? `Cursor потерял соединение с провайдером${message ? `: ${message}` : ""}. Повторите запрос.`
-      : `Cursor временно не смог выполнить запрос${message ? `: ${message}` : ""}.`,
+      ? `Grok потерял соединение с провайдером${message ? `: ${message}` : ""}. Повторите запрос.`
+      : `Grok временно не смог выполнить запрос${message ? `: ${message}` : ""}.`,
     code: "cursor_retriable",
     class: connection ? "transport_error" : "provider_error",
     retryable: true,
@@ -55,7 +55,7 @@ function retriable(detail: string): AcpStreamFailure {
 function internal(detail: string): AcpStreamFailure {
   const message = detail.trim();
   return {
-    message: `Внутренняя ошибка Cursor${message ? `: ${message}` : ""}`,
+    message: `Внутренняя ошибка Grok${message ? `: ${message}` : ""}`,
     code: "cursor_internal",
     class: CONNECTION.test(message) ? "transport_error" : "provider_error",
     retryable: true,
@@ -65,8 +65,8 @@ function internal(detail: string): AcpStreamFailure {
 function unauthenticated(detail: string): AcpStreamFailure {
   return {
     message: detail.trim()
-      ? `Cursor отклонил авторизацию: ${detail.trim()}`
-      : "Cursor отклонил авторизацию. Войдите заново командой agent login.",
+      ? `Grok отклонил авторизацию: ${detail.trim()}`
+      : "Grok отклонил авторизацию. Войдите заново командой agent login.",
     code: "cursor_unauthenticated",
     class: "permission_error",
     retryable: false,
@@ -76,10 +76,10 @@ function unauthenticated(detail: string): AcpStreamFailure {
 /** `Error: …` without a known class: keep the provider's words for the shared classifier. */
 function generic(detail: string): AcpStreamFailure {
   const message = detail.replace(/^Error:\s*/i, "").trim();
-  return { message: message || "Ошибка Cursor", code: "cursor_error" };
+  return { message: message || "Ошибка Grok", code: "cursor_error" };
 }
 
-/** A failure Cursor printed into the answer stream, or `undefined` for a real answer chunk. */
+/** A failure Grok printed into the answer stream, or `undefined` for a real answer chunk. */
 export function cursorStreamError(update: AcpUpdate, text: string): AcpStreamFailure | undefined {
   if (update.sessionUpdate !== "agent_message_chunk") return undefined;
   const body = PRINTED_FAILURE.exec(text)?.[1]?.trim();
@@ -99,13 +99,13 @@ export function cursorStreamError(update: AcpUpdate, text: string): AcpStreamFai
     if (kind === "RetriableError") return retriable(message);
     if (kind === "ActionRequiredError")
       return {
-        message: message || "Cursor просит выполнить действие в аккаунте.",
+        message: message || "Grok просит выполнить действие в аккаунте.",
         code: "cursor_action",
         retryable: false,
       };
     if (kind === "NonRetriableError")
       return {
-        message: message || "Cursor отклонил запрос",
+        message: message || "Grok отклонил запрос",
         code: "cursor_non_retriable",
         retryable: false,
       };

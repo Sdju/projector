@@ -8,15 +8,15 @@ import { normalizeCursorSelection } from "./selection.ts";
 import { reportCursorTask } from "./task.ts";
 import { updateCursorTodos } from "./todos.ts";
 import { createCursorUsageLog } from "./usage-log.ts";
-import { createCursorUsageProvider, cursorUsageWindows } from "./usage.ts";
+import { createGrokUsageProvider, grokUsageWindows } from "./usage.ts";
 
-/** Cursor through its ACP mode (`agent acp`), with its own picker flag, questions and plan. */
-export function cursorProgram(api: PluginCodeApi): AcpProgram {
+/** Grok through its ACP-compatible stdio mode, with its picker, questions and plan. */
+export function grokProgram(api: PluginCodeApi): AcpProgram {
   return {
     id: "cursor",
-    label: "Cursor",
+    label: "Grok",
     command: "agent",
-    args: ["acp"],
+    args: ["agent", "stdio"],
     terminal: { executable: "agent" },
     dialect: () => createCursorDialect(api),
     shellCommand: cursorShellCommand,
@@ -37,10 +37,10 @@ export function cursorProgram(api: PluginCodeApi): AcpProgram {
 
 /** The agents this plugin adds to Projector; loaded in-process after the user trusts the package. */
 export function createAgents(api: PluginCodeApi): AgentBackend[] {
-  const backend = api.createAcpBackend(cursorProgram(api));
+  const backend = api.createAcpBackend(grokProgram(api));
   const assertUsageRegion = (timeoutMs?: number) => api.network.assertUsageRegion(timeoutMs);
-  backend.usage = createCursorUsageProvider(assertUsageRegion);
-  backend.usageWindows = cursorUsageWindows;
+  backend.usage = createGrokUsageProvider(assertUsageRegion);
+  backend.usageWindows = grokUsageWindows;
   backend.usageLog = createCursorUsageLog(assertUsageRegion);
   backend.plan = { tools: ["create_plan", "update_todos"] };
   return [backend];

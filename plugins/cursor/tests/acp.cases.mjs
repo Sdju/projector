@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { createCursorDialect } from "../src/dialect.ts";
 import { showCursorImage } from "../src/images.ts";
-import { createAgents, cursorProgram } from "../src/index.ts";
+import { createAgents, grokProgram } from "../src/index.ts";
 import { cursorShellCommand } from "../src/permission.ts";
 import { decidePermission } from "../../../packages/server/modules/agents/acp/acp-permission.ts";
 import { createCursorPlan } from "../src/plan.ts";
@@ -30,8 +30,8 @@ const extensionNames = [
   "cursor/update_todos",
 ];
 
-test("Cursor's ACP program asks for the parameterized picker and keeps guts in the adapter", () => {
-  const program = cursorProgram(testApi());
+test("Grok's ACP-compatible program asks for the parameterized picker", () => {
+  const program = grokProgram(testApi());
   expect(program.clientCapabilities).toEqual({
     subagents: {},
     _meta: { parameterizedModelPicker: true },
@@ -39,14 +39,14 @@ test("Cursor's ACP program asks for the parameterized picker and keeps guts in t
   expect(Object.keys(program.extensions).sort()).toEqual(extensionNames);
 });
 
-test("the plugin contributes exactly the Cursor backend with its five extensions", () => {
+test("the plugin contributes exactly the Grok backend with its five extensions", () => {
   const backends = createAgents(testApi());
   expect(backends).toHaveLength(1);
   const [backend] = backends;
   expect(backend.id).toBe("cursor");
-  expect(backend.label).toBe("Cursor");
+  expect(backend.label).toBe("Grok");
   expect(backend.command).toBe("agent");
-  expect(backend.args).toEqual(["acp"]);
+  expect(backend.args).toEqual(["agent", "stdio"]);
   expect(backend.terminal).toEqual({ executable: "agent" });
   expect(backend.dialect).toBeTypeOf("function");
   expect(Object.keys(backend.extensions).sort()).toEqual(extensionNames);
@@ -183,7 +183,7 @@ test("a failure Cursor printed into the answer becomes a retriable transport err
     retryable: true,
   });
   expect(failure.message).toContain("NGHTTP2_INTERNAL_ERROR");
-  expect(failure.message).toContain("Cursor потерял соединение");
+  expect(failure.message).toContain("Grok потерял соединение");
 });
 
 test("Cursor's printed failures distinguish login, rejection and ordinary answers", () => {
@@ -247,7 +247,7 @@ test("Cursor's adapter reads the shell command from its backtick title", async (
   expect(cursorShellCommand({ title: "`" })).toBe("");
   expect(cursorShellCommand({})).toBe("");
 
-  const program = cursorProgram(testApi());
+  const program = grokProgram(testApi());
   let request;
   const result = await decidePermission(
     {
