@@ -32,7 +32,11 @@ export const routes: RouteDefinition[] = [
     handler: ({ res, url }) => {
       const project = url.searchParams.get("projectId") ?? "";
       const backend = url.searchParams.get("backend") || undefined;
-      json(res, 200, { chats: readRecentChats(project, backend) });
+      const roleId = url.searchParams.get("roleId") || undefined;
+      const rawLimit = Number(url.searchParams.get("limit"));
+      const limit =
+        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 200) : 50;
+      json(res, 200, { chats: readRecentChats(project, backend, limit, roleId) });
     },
   },
   {

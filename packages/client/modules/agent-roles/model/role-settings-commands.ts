@@ -1,8 +1,9 @@
 import type { Ref } from "vue";
-import type {
-  AgentRole,
-  AgentRoleSelection,
-  AgentRoleView,
+import {
+  normalizeRoleAvatar,
+  type AgentRole,
+  type AgentRoleSelection,
+  type AgentRoleView,
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import { commandArgs, type CommandScope } from "../../../common/utilities/commands.ts";
 import type { ListenerState } from "../api/roles.ts";
@@ -45,6 +46,8 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
         roles: data.roles.map((role) => ({
           id: role.id,
           name: role.name,
+          displayName: role.displayName,
+          avatar: role.avatar,
           description: role.description,
           kind: role.kind,
           agent: role.agent,
@@ -115,6 +118,9 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
       role: "string: id chat-роли",
       name: "string: название роли",
       agent: "string: id агента из каталога",
+      displayName: "string: отображаемое имя в чате (необязательно)",
+      avatar:
+        "object: аватар { kind: 'emoji'|'icon'|'image', value, color? } или null для сброса (необязательно)",
       description: "string: описание (необязательно)",
       selection: "object: control id → value (необязательно)",
       prompt: "string: дополнительные инструкции роли (необязательно)",
@@ -139,9 +145,17 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
         Array.isArray(input)
           ? input.filter((item): item is string => typeof item === "string")
           : fallback;
+      const avatar =
+        args.avatar === null
+          ? undefined
+          : args.avatar !== undefined
+            ? normalizeRoleAvatar(args.avatar)
+            : known.avatar;
       return options.saveChat(args.role, {
         ...known,
         name: args.name,
+        displayName: typeof args.displayName === "string" ? args.displayName : known.displayName,
+        avatar,
         agent: args.agent,
         description: typeof args.description === "string" ? args.description : known.description,
         selection,

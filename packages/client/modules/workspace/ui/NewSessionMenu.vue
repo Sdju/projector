@@ -16,7 +16,8 @@ import {
   providerBalanceSummary,
 } from "../../agents-integration/status-bar/index.ts";
 import { useCompactViewport } from "../../../common/utilities/compact-viewport.ts";
-import { loadChatRoles } from "../../agent-roles/index.ts";
+import { loadChatRoles, RoleAvatar } from "../../agent-roles/index.ts";
+import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import { useSessionLaunchers } from "../lib/session-launchers.ts";
 
@@ -56,12 +57,19 @@ const roleRows = computed(() =>
     if (role.kind !== "chat") return [];
     const agent = clientAgentByBackend(role.agent);
     if (agent && !isEnabled(agent.program)) return [];
+    const title = roleDisplayName(role);
+    const subtitle =
+      role.displayName && role.displayName !== role.name
+        ? `${role.name} · ${agent ? agent.title : "Агент недоступен"}`
+        : agent
+          ? `${agent.title} · роль`
+          : "Агент недоступен";
     return [
       {
         role,
         agent,
-        title: role.name,
-        caption: agent ? `${agent.title} · роль` : "Агент недоступен",
+        title,
+        caption: subtitle,
       },
     ];
   }),
@@ -182,7 +190,12 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
             @mousemove="active = index"
             @click="pickRole(row.role.id)"
           >
-            <ProjectorIcon :name="row.agent?.icon ?? 'alert'" class="row-icon" aria-hidden="true" />
+            <RoleAvatar
+              :avatar="row.role.avatar"
+              :name="row.title"
+              :fallback-icon="row.agent?.icon ?? 'alert'"
+              :size="20"
+            />
             <UiActionCopy :title="row.title" :description="row.caption" />
           </UiActionRow>
           <button

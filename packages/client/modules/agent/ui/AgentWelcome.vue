@@ -7,17 +7,24 @@ import {
   loadStartPresets,
   type StartPresets,
 } from "../../agent-presets/index.ts";
+import { RoleAvatar } from "../../agent-roles/index.ts";
+import {
+  roleDisplayName,
+  type AgentRoleSnapshot,
+} from "@ai-projector/core/modules/agent-role/index.ts";
 import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
 const props = withDefaults(
   defineProps<{
     plain?: boolean;
     agentName?: string;
+    role?: AgentRoleSnapshot;
     roleName?: string;
     projectId: string;
   }>(),
   {
     plain: false,
     agentName: "Агент",
+    role: undefined,
     roleName: undefined,
   },
 );
@@ -66,8 +73,20 @@ const suggestions = [
 
 <template>
   <div class="welcome">
-    <h1>{{ plain ? agentName : "С чего начнём?" }}</h1>
-    <p v-if="roleName" class="role">Роль: {{ roleName }}</p>
+    <div v-if="role" class="welcome-role">
+      <RoleAvatar :avatar="role.avatar" :name="roleDisplayName(role)" :size="48" />
+      <h1>{{ roleDisplayName(role) }}</h1>
+      <p class="role">
+        <template v-if="role.displayName && role.displayName !== role.name">
+          {{ role.name }} · {{ agentName }}
+        </template>
+        <template v-else>Роль · {{ agentName }}</template>
+      </p>
+    </div>
+    <template v-else>
+      <h1>{{ plain ? agentName : "С чего начнём?" }}</h1>
+      <p v-if="roleName" class="role">Роль: {{ roleName }}</p>
+    </template>
     <p v-if="plain">Работает в папке проекта, как в терминале.</p>
     <p v-if="presetError" class="preset-error">{{ presetError }}</p>
     <AgentPresetsStart
@@ -120,6 +139,21 @@ const suggestions = [
   align-items: center;
   padding: var(--sp-4) 0 var(--sp-6);
   text-align: center;
+}
+.welcome-role {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.welcome-role h1 {
+  margin: 0;
+}
+.welcome-role .role {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  margin: 0;
 }
 h1 {
   font-size: var(--fs-md);

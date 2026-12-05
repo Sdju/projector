@@ -100,6 +100,9 @@ export async function loadAgentRoleControls(force = false): Promise<RoleControl[
   return controlsLoading;
 }
 
+/** Reactive read-only view of the loaded global roles for SettingsSidebar navigation. */
+export const agentRolesCatalog = computed(() => state.data.roles);
+
 /** Applies a response that already carries the whole state (a saved role or a reset). */
 export function applyAgentRoles(data: AgentRoleSettings): void {
   state.data = settingsOf(data);
@@ -228,7 +231,7 @@ export function useAgentRoleSettings() {
     }
   }
 
-  async function createChat(): Promise<AgentRoleView> {
+  async function createChat(initial?: Partial<AgentRole>): Promise<AgentRoleView> {
     busy.value = "new";
     try {
       return await perform(async () => {
@@ -237,6 +240,7 @@ export function useAgentRoleSettings() {
           description: "",
           agent: "projector",
           selection: {},
+          ...initial,
         });
         applyAgentRoles(data);
         const created = data.created ?? data.roles.findLast((role) => role.kind === "chat");

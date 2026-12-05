@@ -2,15 +2,17 @@ import {
   createChatRole,
   deleteChatRole,
   readAgentRole,
+  readRoleAvatar,
   resetServiceRole,
   roleSettings,
   saveChatRole,
+  saveRoleAvatar,
   saveServiceRole,
 } from "../../modules/agent-roles/index.ts";
 import { isAgentBackend } from "../../modules/agent/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
-import { json, readBody } from "../../modules/transport/index.ts";
+import { asString, json, readBody } from "../../modules/transport/index.ts";
 import type { RouteDefinition } from "../../modules/transport/index.ts";
 import { isServiceRoleId } from "@ai-projector/core/modules/agent-role/index.ts";
 
@@ -58,6 +60,37 @@ export const routes: RouteDefinition[] = [
         if (error instanceof HttpError) throw error;
         throw new HttpError(400, error instanceof Error ? error.message : "Неверная роль");
       }
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/agent/roles/avatar",
+    handler: async ({ req, res }) => {
+      pageOnly(req, true);
+      res.setHeader("Cache-Control", "no-store");
+      const body = await readBody(req, 3 * 1024 * 1024);
+      try {
+        json(res, 201, await saveRoleAvatar(asString(body.base64), asString(body.mime)));
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(400, error instanceof Error ? error.message : "Неверное изображение");
+      }
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/agent/roles/avatars/:file",
+    handler: async ({ res, params }) => {
+      const file = decodeURIComponent(params.file ?? "");
+      const avatar = await readRoleAvatar(file);
+      if (!avatar) throw new HttpError(404, "Аватар роли не найден");
+      res.writeHead(200, {
+        "Content-Type": avatar.mime,
+        "Content-Length": avatar.bytes.length,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(avatar.bytes);
     },
   },
   {

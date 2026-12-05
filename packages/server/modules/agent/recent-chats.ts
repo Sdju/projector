@@ -21,9 +21,16 @@ function sessionFromHistory(chat: string): string | undefined {
 }
 
 /** Chats of a project, newest first: open in a tab or closed with their history still on disk. */
-export function readRecentChats(project: string, backend?: string, limit = 50): RecentChat[] {
+export function readRecentChats(
+  project: string,
+  backend?: string,
+  limit = 50,
+  roleId?: string,
+): RecentChat[] {
   if (!project) return [];
   const db = historyDatabase();
+  // When filtering by role, scan a wider window so a role's chats are not hidden behind busy chats.
+  const scanLimit = roleId ? Math.max(limit * 4, 200) : limit;
   // The project's own conversation (key = project) has no tab command to reopen it; it is opened
   // by the workspace itself and is left out of the list.
   const rows = (backend
@@ -31,12 +38,12 @@ export function readRecentChats(project: string, backend?: string, limit = 50): 
         .prepare(
           "SELECT chat, backend, title, updated, session FROM chat_index WHERE scope = ? AND chat <> scope AND backend = ? ORDER BY updated DESC LIMIT ?",
         )
-        .all(project, backend, limit)
+        .all(project, backend, scanLimit)
     : db
         .prepare(
           "SELECT chat, backend, title, updated, session FROM chat_index WHERE scope = ? AND chat <> scope ORDER BY updated DESC LIMIT ?",
         )
-        .all(project, limit)) as unknown as {
+        .all(project, scanLimit)) as unknown as {
     chat: string;
     backend: string;
     title: string;
@@ -44,20 +51,26 @@ export function readRecentChats(project: string, backend?: string, limit = 50): 
     session: string | null;
   }[];
   const remember = db.prepare("UPDATE chat_index SET session = ? WHERE chat = ?");
-  return rows.map((row) => {
+  const result: RecentChat[] = [];
+  for (const row of rows) {
+    const role = readChatRole(row.chat);
+    if (roleId) {
+      if (roleId === "none" ? !!role : role?.roleId !== roleId) continue;
+    }
     // Rows written before the index knew sessions get theirs from the saved turns, once.
     const session = row.session ?? sessionFromHistory(row.chat);
     if (!row.session && session) remember.run(session, row.chat);
-    const role = readChatRole(row.chat);
-    return {
+    result.push({
       chat: row.chat,
       backend: row.backend,
       title: row.title,
       updatedAt: row.updated,
       ...(session ? { session } : {}),
       ...(role ? { role } : {}),
-    };
-  });
+    });
+    if (result.length >= limit) break;
+  }
+  return result;
 }
 
 /**

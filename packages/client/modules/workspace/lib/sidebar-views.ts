@@ -27,6 +27,7 @@ import { ReleasesPanel } from "../modules/releases/index.ts";
 import { DockerSidebar } from "../../docker/index.ts";
 import { inboxRemoteAttention } from "../../agent/index.ts";
 import HubPanel from "../ui/HubPanel.vue";
+import RolesPanel from "../ui/RolesPanel.vue";
 import SearchPanel from "../ui/SearchPanel.vue";
 import FilesSection from "../ui/FilesSection.vue";
 import CompareTreeSection from "../ui/CompareTreeSection.vue";
@@ -41,6 +42,7 @@ export const baseSidebarTypes: SidebarType[] = [
   { id: "files", title: "Файлы" },
   { id: "search", title: "Поиск", requires: "search" },
   { id: "git", title: "Git", requires: "git" },
+  { id: "roles", title: "Роли", requires: "agent", command: "ide.workbench.roles.open" },
 ];
 
 /**
@@ -145,6 +147,17 @@ export const baseSidebarViews: SidebarViews = {
         ),
       onMoved: host.moved,
     }),
+  },
+  roles: {
+    icon: "bot",
+    component: RolesPanel,
+    props: (host, selected) => ({
+      projectId: host.projectId,
+      selected,
+      onCommand: host.command,
+    }),
+    refreshGutter: true,
+    refresh: (_, panel) => panel?.refresh?.(),
   },
   search: {
     icon: "search",

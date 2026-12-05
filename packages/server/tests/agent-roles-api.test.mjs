@@ -245,3 +245,45 @@ test("history API keeps the messages waiting for the answer", async () => {
     expect((await (await fetch(`${origin}/api/agent/history/queue-chat`)).json()).queue).toBeNull();
   });
 });
+
+test("roles avatar API uploads and serves a validated PNG image", async () => {
+  await withServer(async (origin) => {
+    // Minimal valid 1x1 transparent PNG
+    const pngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const upload = await fetch(`${origin}/api/agent/roles/avatar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ base64: pngBase64, mime: "image/png" }),
+    });
+    expect(upload.status).toBe(201);
+    const saved = await upload.json();
+    expect(saved.file).toMatch(/^[a-f0-9]{16}\.png$/);
+    expect(saved.url).toBe(`/api/agent/roles/avatars/${saved.file}`);
+
+    const fetched = await fetch(`${origin}${saved.url}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.headers.get("content-type")).toBe("image/png");
+    expect((await fetched.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+    const badMime = await fetch(`${origin}/api/agent/roles/avatar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({
+        base64: Buffer.from("<svg/>").toString("base64"),
+        mime: "image/svg+xml",
+      }),
+    });
+    expect(badMime.status).toBe(400);
+
+    const badMagic = await fetch(`${origin}/api/agent/roles/avatar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({
+        base64: Buffer.from("not-a-png").toString("base64"),
+        mime: "image/png",
+      }),
+    });
+    expect(badMagic.status).toBe(400);
+  });
+});

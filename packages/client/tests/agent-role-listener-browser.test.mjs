@@ -163,11 +163,13 @@ test.concurrent(
       expect(await browser.evaluate(expression)).toBeTruthy();
     };
 
-    await wait('document.querySelectorAll(".role").length === 5');
+    await wait('document.querySelectorAll("[data-role-list-id]").length === 5');
+    await browser.click('[data-role-list-id="listener"]');
+    await wait("document.querySelector('.role[data-role-id=\"listener\"]') !== null");
     // The card exists and its select holds only speech.transcribe models from the catalog.
     expect(
       await browser.evaluate(
-        '[...document.querySelectorAll(".role")].find((card) => card.textContent.includes("Listener")).querySelectorAll("optgroup option").length',
+        'document.querySelector(\'.role[data-role-id="listener"]\').querySelectorAll("optgroup option").length',
       ),
     ).toBe(2);
     expect(
@@ -177,7 +179,7 @@ test.concurrent(
     ).toBe(false);
     expect(
       await browser.evaluate(
-        '[...document.querySelectorAll(".role")].find((card) => card.textContent.includes("Listener")).querySelector("textarea") !== null',
+        'document.querySelector(\'.role[data-role-id="listener"]\').querySelector("textarea") !== null',
       ),
     ).toBe(true);
     expect(await browser.evaluate('document.body.textContent.includes("Whisper 1 — OpenAI")')).toBe(
@@ -242,6 +244,15 @@ test.concurrent(
     onTestFinished(() => browser.close());
     await browser.open(fixture.url("/roles"));
     await browser.viewport(850, 1400);
+
+    await expect
+      .poll(() =>
+        browser.evaluate(
+          "document.querySelector('[data-role-list-id=\"commit-message\"]') !== null",
+        ),
+      )
+      .toBe(true);
+    await browser.click('[data-role-list-id="commit-message"]');
 
     const card = '[data-role-id="commit-message"]';
     const state = () =>

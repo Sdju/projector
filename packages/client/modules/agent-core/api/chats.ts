@@ -26,9 +26,12 @@ export async function fetchChats(key: string): Promise<AgentSessionInfo[]> {
 export async function fetchRecentChats(
   projectId: string,
   backend?: string,
+  options?: { limit?: number; roleId?: string },
 ): Promise<AgentRecentChat[]> {
   const query = new URLSearchParams({ projectId });
   if (backend) query.set("backend", backend);
+  if (options?.limit) query.set("limit", String(options.limit));
+  if (options?.roleId) query.set("roleId", options.roleId);
   const response = await fetch(`/api/agent/chats/recent?${query}`);
   const data = (await response.json().catch(() => ({}))) as {
     chats?: AgentRecentChat[];

@@ -10,6 +10,25 @@ import { lensRole } from "./roles/lens.ts";
 import { judgeRole } from "./roles/judge.ts";
 import { listenerRole } from "./roles/listener.ts";
 import { commitMessageRole } from "./roles/commit-message.ts";
+import {
+  ROLE_AVATAR_EMOJI_LIMIT,
+  ROLE_DISPLAY_NAME_LIMIT,
+  normalizeRoleAvatar,
+  normalizeRoleDisplayName,
+  type AgentRoleAvatar,
+} from "./avatar.ts";
+
+export {
+  AGENT_ROLE_AVATAR_COLORS,
+  ROLE_AVATAR_FILE,
+  ROLE_AVATAR_ICON,
+  normalizeRoleAvatar,
+  normalizeRoleDisplayName,
+  roleAvatarUrl,
+  roleDisplayName,
+  type AgentRoleAvatar,
+  type AgentRoleAvatarColor,
+} from "./avatar.ts";
 
 export type AgentRoleKind = "chat" | "service";
 
@@ -30,6 +49,10 @@ export interface AgentRole {
   /** Stable id; the built-in service ids are reserved. */
   id: string;
   name: string;
+  /** Persona / display name shown in chat headers, tabs and messages; falls back to `name`. */
+  displayName?: string;
+  /** Visual avatar of the role: emoji, icon with color, or uploaded image filename. */
+  avatar?: AgentRoleAvatar;
   description?: string;
   kind: AgentRoleKind;
   /** Backend id; every service role runs on the built-in Projector backend. */
@@ -59,6 +82,8 @@ export interface AgentRole {
 export interface AgentRoleSnapshot {
   roleId: string;
   name: string;
+  displayName?: string;
+  avatar?: AgentRoleAvatar;
   selection: AgentRoleSelection;
   permissionMode?: AgentRolePermissionMode;
   prompt?: string;
@@ -120,6 +145,8 @@ export function isBuiltinServiceRole(value: string): boolean {
 export const ROLE_ID = /^[a-z][a-z0-9-]{1,39}$/;
 export const ROLE_LIMITS = {
   name: 80,
+  displayName: ROLE_DISPLAY_NAME_LIMIT,
+  avatarEmoji: ROLE_AVATAR_EMOJI_LIMIT,
   description: 400,
   agent: 40,
   selection: 24,
@@ -233,6 +260,8 @@ export function normalizeAgentRole(value: unknown): AgentRole | undefined {
       row.permissionMode === "bypassPermissions")
       ? row.permissionMode
       : undefined;
+  const displayName = kind === "chat" ? normalizeRoleDisplayName(row.displayName) : undefined;
+  const avatar = kind === "chat" ? normalizeRoleAvatar(row.avatar) : undefined;
   const description =
     typeof row.description === "string"
       ? row.description.trim().slice(0, ROLE_LIMITS.description)
@@ -243,6 +272,8 @@ export function normalizeAgentRole(value: unknown): AgentRole | undefined {
   return {
     id,
     name,
+    ...(displayName ? { displayName } : {}),
+    ...(avatar ? { avatar } : {}),
     kind,
     agent,
     selection: normalizeRoleSelection(row.selection),
@@ -302,6 +333,8 @@ export function snapshotOfRole(role: AgentRole): AgentRoleSnapshot {
   return {
     roleId: role.id,
     name: role.name,
+    ...(role.displayName ? { displayName: role.displayName } : {}),
+    ...(role.avatar ? { avatar: { ...role.avatar } } : {}),
     selection: { ...role.selection },
     ...(role.permissionMode ? { permissionMode: role.permissionMode } : {}),
     ...(role.prompt ? { prompt: role.prompt } : {}),
@@ -319,6 +352,8 @@ export function normalizeRoleSnapshot(value: unknown): AgentRoleSnapshot | undef
   if (!ROLE_ID.test(roleId)) return undefined;
   const name = typeof row.name === "string" ? row.name.trim().slice(0, ROLE_LIMITS.name) : "";
   if (!name) return undefined;
+  const displayName = normalizeRoleDisplayName(row.displayName);
+  const avatar = normalizeRoleAvatar(row.avatar);
   const permissionMode =
     row.permissionMode === "default" ||
     row.permissionMode === "auto" ||
@@ -331,6 +366,8 @@ export function normalizeRoleSnapshot(value: unknown): AgentRoleSnapshot | undef
   return {
     roleId,
     name,
+    ...(displayName ? { displayName } : {}),
+    ...(avatar ? { avatar } : {}),
     selection: normalizeRoleSelection(row.selection),
     ...(permissionMode ? { permissionMode } : {}),
     ...(prompt ? { prompt } : {}),

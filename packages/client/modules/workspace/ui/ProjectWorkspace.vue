@@ -382,6 +382,7 @@ registerTreeCommands({
   projectId: props.projectId,
   capabilities,
   openTree,
+  openSection: showSection,
   register: registerEditor,
 });
 registerEditor(

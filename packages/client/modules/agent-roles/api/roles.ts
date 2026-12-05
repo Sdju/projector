@@ -80,3 +80,13 @@ export function removeChatRole(id: string): Promise<AgentRoleSettings> {
     method: "DELETE",
   });
 }
+
+export function uploadRoleAvatar(
+  base64: string,
+  mime: string,
+): Promise<{ file: string; url: string }> {
+  return call<{ file: string; url: string }>("/api/agent/roles/avatar", {
+    method: "POST",
+    body: JSON.stringify({ base64, mime }),
+  });
+}

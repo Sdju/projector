@@ -10,6 +10,11 @@ import { failureTitle, isAgentFailure } from "@ai-projector/core/modules/agent-f
 import type { AgentLens } from "../model/lens.ts";
 import type { AgentTurn, ChatUsage, MessageChip } from "../../agent-core/index.ts";
 import type { AgentDoctorProgress, AgentDoctorReport } from "../../agent-core/index.ts";
+import { RoleAvatar } from "../../agent-roles/index.ts";
+import {
+  roleDisplayName,
+  type AgentRoleSnapshot,
+} from "@ai-projector/core/modules/agent-role/index.ts";
 import { segmentsOf } from "../model/turn-segments.ts";
 import { useTurnStamp } from "../model/turn-stamp.ts";
 import AgentUserTurn from "./AgentUserTurn.vue";
@@ -23,6 +28,8 @@ import AgentUsageInfo from "./AgentUsageInfo.vue";
 const projectId = inject(chatProjectKey, "");
 const props = defineProps<{
   turn: AgentTurn;
+  /** Role snapshot of the chat, to show its persona name and avatar on assistant turns. */
+  role?: AgentRoleSnapshot;
   /** Tokens and cost of the chat up to this answer. */
   chatUsage?: ChatUsage;
   /** The project folder, to show edited files relative to it. */
@@ -138,6 +145,13 @@ const lastWork = computed(
       @version="(...args) => emit('version', ...args)"
     />
     <div v-else class="assistant-body">
+      <div v-if="role && !zenMode" class="assistant-speaker">
+        <RoleAvatar :avatar="role.avatar" :name="roleDisplayName(role)" :size="20" />
+        <span class="speaker-name">{{ roleDisplayName(role) }}</span>
+        <span v-if="role.displayName && role.displayName !== role.name" class="speaker-role">{{
+          role.name
+        }}</span>
+      </div>
       <template v-for="segment in segments" :key="segment.key">
         <AgentMessage
           v-if="segment.type === 'text'"
@@ -348,6 +362,21 @@ const lastWork = computed(
 }
 .assistant-body {
   min-width: 0;
+}
+.assistant-speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--sp-2);
+}
+.speaker-name {
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.speaker-role {
+  color: var(--muted);
+  font-size: var(--fs-2xs);
 }
 .turn-failure {
   display: flex;

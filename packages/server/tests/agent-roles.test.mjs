@@ -462,4 +462,68 @@ describe("agent roles", () => {
       normalizeAgentRole({ id: "Bad id", name: "Плохо", kind: "chat", agent: "projector" }),
     ).toBeUndefined();
   });
+
+  it("normalizes role displayName and avatar and preserves them in snapshots", async () => {
+    const { normalizeRoleAvatar, roleDisplayName } =
+      await import("@ai-projector/core/modules/agent-role/index.ts");
+    expect(normalizeRoleAvatar({ kind: "emoji", value: "🦉", color: "violet" })).toEqual({
+      kind: "emoji",
+      value: "🦉",
+      color: "violet",
+    });
+    expect(normalizeRoleAvatar({ kind: "icon", value: "sparkles", color: "blue" })).toEqual({
+      kind: "icon",
+      value: "sparkles",
+      color: "blue",
+    });
+    expect(normalizeRoleAvatar({ kind: "image", value: "deadbeef12345678.png" })).toEqual({
+      kind: "image",
+      value: "deadbeef12345678.png",
+    });
+    expect(normalizeRoleAvatar({ kind: "image", value: "../secret.png" })).toBeUndefined();
+    expect(normalizeRoleAvatar({ kind: "icon", value: "BAD ICON!" })).toBeUndefined();
+
+    const normalized = normalizeAgentRole({
+      id: "alice-role",
+      name: "Ревьюер",
+      displayName: "Алиса",
+      avatar: { kind: "emoji", value: "🦉", color: "emerald" },
+      kind: "chat",
+      agent: "projector",
+      selection: {},
+    });
+    expect(normalized?.displayName).toBe("Алиса");
+    expect(normalized?.avatar).toEqual({ kind: "emoji", value: "🦉", color: "emerald" });
+    expect(roleDisplayName(normalized)).toBe("Алиса");
+    expect(snapshotOfRole(normalized)).toMatchObject({
+      roleId: "alice-role",
+      name: "Ревьюер",
+      displayName: "Алиса",
+      avatar: { kind: "emoji", value: "🦉", color: "emerald" },
+    });
+  });
+
+  it("filters recent chats by roleId and none", async () => {
+    await writeAgentHistory(
+      "projector:role-filter:c1",
+      [{ id: "u1", role: "user", text: "Чат роли А", tools: [] }],
+      { project: "role-filter", backend: "projector" },
+      undefined,
+      undefined,
+      { roleId: "role-aaaa1111", name: "Роль А", selection: {} },
+    );
+    await writeAgentHistory(
+      "projector:role-filter:c2",
+      [{ id: "u2", role: "user", text: "Обычный чат", tools: [] }],
+      { project: "role-filter", backend: "projector" },
+    );
+    expect(readRecentChats("role-filter", undefined, 50, "role-aaaa1111")).toHaveLength(1);
+    expect(readRecentChats("role-filter", undefined, 50, "role-aaaa1111")[0]?.chat).toBe(
+      "projector:role-filter:c1",
+    );
+    expect(readRecentChats("role-filter", undefined, 50, "none")).toHaveLength(1);
+    expect(readRecentChats("role-filter", undefined, 50, "none")[0]?.chat).toBe(
+      "projector:role-filter:c2",
+    );
+  });
 });

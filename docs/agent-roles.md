@@ -68,6 +68,11 @@ Chat-роль хранит агента и его настройки: модел
 interface AgentRoleSnapshot {
   roleId: string;
   name: string;
+  displayName?: string;
+  avatar?:
+    | { kind: "emoji"; value: string; color?: string }
+    | { kind: "icon"; value: string; color?: string }
+    | { kind: "image"; value: string };
   selection: Record<string, string>;
   permissionMode?: "default" | "auto" | "bypassPermissions";
   prompt?: string;
@@ -84,7 +89,8 @@ interface AgentRoleSnapshot {
 - ветка чата сохраняет тот же снимок;
 - смена модели внутри ролевого чата меняет только снимок этого чата, а не `agentDefaults` для всех новых чатов.
 
-- Открыть роль можно из меню «+» или командой `ide.agent.role.open`; роль открывает вкладку своего агента с новым `chatId`. Рядом с ролью в меню «+» кнопка настроек открывает её редактор (`ide.agent.role.edit`): глобальную — в разделе «Роли агентов», проектную — в «Ролях проекта». В меню и командах видны глобальные роли и доверенные роли текущего проекта.
+- Открыть роль можно из отдельной **панели «Роли»** в боковой панели проекта (`ide.workbench.roles.open`), из меню «+» или командой `ide.agent.role.open`; роль открывает вкладку своего агента с новым `chatId`. В панели «Роли» у каждой роли отображается свой список её чатов (сгруппированных по `chats.role.roleId`), кнопка запуска нового чата и переход к редактору (`ide.agent.role.edit`).
+- **Имя и аватар роли**: у chat-роли можно задать `displayName` (имя/позывной в чате; по умолчанию используется `name`) и `avatar` — иконку с цветом акцента, эмодзи или загруженную картинку (PNG/JPEG/WebP/GIF до 2 МБ, хранится в `$XDG_DATA_HOME/projector/agent/role-avatars/`). Имя и аватар сохраняются в снимке чата и показываются в панели ролей, меню «+», заголовке вкладки, на приветственном экране и у ответов ассистента.
 
 ## Промпт, навыки и MCP
 
@@ -157,7 +163,7 @@ API: `GET /api/agent/project-roles?projectId=`, `POST /api/agent/project-roles`,
 
 ## Настройки
 
-Раздел **Настройки → Агент → Роли агентов** показывает служебные и chat-роли.
+Раздел **Настройки → Агент → Роли агентов** построен по схеме master-detail: слева — список chat-ролей и служебных ролей с поиском и кнопкой создания, справа — редактор выбранной роли. Внутри редактора chat-роли настройки разложены по вкладкам (**Профиль**, **Промпт**, **Агент и модель**, **Навыки и MCP**), есть индикатор несохранённых правок, быстрая вставка переменных шаблона кликом и дублирование роли. Та же компоновка используется в **Настройки проекта → Роли проекта**.
 
 У служебной роли выбирается модель:
 
@@ -208,6 +214,9 @@ API: `GET /api/agent/project-roles?projectId=`, `POST /api/agent/project-roles`,
 - `PUT /api/agent/roles/:id` — для служебной роли `{ selection: { provider }, prompt? }`; для chat-роли `{ role: { name, agent, selection, description?, prompt?, template?, skills?, mcp? } }`. `prompt` задаёт контекст Listener или системный промпт `commit-message`. Если пропустить `prompt` при изменении `commit-message`, сохранённый промпт останется.
 - `DELETE /api/agent/roles/:id` — удаляет chat-роль; служебную удалить нельзя.
 - `POST /api/agent/roles/:id/reset` — сбрасывает модель и промпт служебной роли.
+- `POST /api/agent/roles/avatar` — `{ base64, mime }` (PNG/JPEG/WebP/GIF до 2 МБ); сохраняет аватар в `agent/role-avatars/` и возвращает `{ file, url }`.
+- `GET /api/agent/roles/avatars/:file` — отдаёт сохранённый аватар роли.
+- `GET /api/agent/chats/recent?projectId=…&roleId=…&limit=…` — список недавних чатов проекта с опциональной фильтрацией по `roleId` (или `none` для чатов без роли).
 
 Чтение доступно странице Projector; изменение требует совпадающего `Origin`. Неизвестная роль и некорректный id дают `400`.
 

@@ -2,10 +2,15 @@ import { getCurrentInstance } from "vue";
 import { newId } from "../../../common/utilities/new-id.ts";
 import { commandArgs } from "../../../common/utilities/commands.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
-import { focusedRoleId, loadChatRoles } from "../../agent-roles/index.ts";
+import {
+  focusedRoleId,
+  loadChatRoles,
+  projectRoleSection,
+  roleSection,
+} from "../../agent-roles/index.ts";
 import { roleParam } from "../../agent-core/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
-import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
+import { roleDisplayName, snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
 import { projectSettingsSection } from "../../catalog/index.ts";
@@ -33,6 +38,8 @@ export function registerRoleCommands(
         roles: roles.map((role) => ({
           id: role.id,
           name: role.name,
+          displayName: role.displayName,
+          avatar: role.avatar,
           description: role.description,
           agent: role.agent,
           selection: role.selection,
@@ -69,7 +76,11 @@ export function registerRoleCommands(
       const command = `ide.workbench.${tab}.open`;
       await api.executeCommand(
         command,
-        { chatId, role: roleParam(snapshotOfRole(role)) },
+        {
+          chatId,
+          title: roleDisplayName(role),
+          role: roleParam(snapshotOfRole(role)),
+        },
         { scope: `editor:${projectId}` },
       );
       return {
@@ -100,12 +111,12 @@ export function registerRoleCommands(
       if (!api) throw new Error("Роли открываются только в рабочей области проекта");
       focusedRoleId.value = role.id;
       if (role.source === "project") {
-        projectSettingsSection.value = "roles";
+        projectSettingsSection.value = projectRoleSection(role.id);
         await api.executeCommand("ide.workbench.project.settings.open", undefined, {
           scope: `editor:${projectId}`,
         });
       } else {
-        appSettingsSection.value = "agent-roles";
+        appSettingsSection.value = roleSection(role.id);
         await api.executeCommand("ide.workbench.settings.open", undefined, {
           scope: `editor:${projectId}`,
         });

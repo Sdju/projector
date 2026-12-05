@@ -1,4 +1,4 @@
-import { computed, ref, useId } from "vue";
+import { computed, reactive, ref, useId } from "vue";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import type {
   AgentProjectRoleState,
@@ -12,9 +12,34 @@ import {
   writeProjectRole,
 } from "../api/project-roles.ts";
 
+/** Shared per-project role state so ProjectSettings sidebar and AgentProjectRoles stay in sync. */
+const projectStates = reactive<Record<string, AgentProjectRoleState | undefined>>({});
+
+export function projectRolesOf(projectId: string): AgentProjectRoleState | undefined {
+  return projectId ? projectStates[projectId] : undefined;
+}
+
+export async function loadProjectRoleState(
+  projectId: string,
+): Promise<AgentProjectRoleState | undefined> {
+  if (!projectId) return undefined;
+  const loaded = await readProjectRoles(projectId);
+  projectStates[projectId] = loaded;
+  return loaded;
+}
+
 /** Roles stored in a project's `.projector/roles.json`; the file is inert until trusted. */
 export function useProjectRoleSettings(projectId: () => string) {
-  const data = ref<AgentProjectRoleState>();
+  const data = computed({
+    get: () => {
+      const id = projectId();
+      return id ? projectStates[id] : undefined;
+    },
+    set: (value) => {
+      const id = projectId();
+      if (id) projectStates[id] = value;
+    },
+  });
   const busy = ref("");
   const error = ref("");
   const commands = useCommandScope(`agent-project-roles:${useId()}`, () => ({
@@ -67,7 +92,7 @@ export function useProjectRoleSettings(projectId: () => string) {
     }
   }
 
-  async function create(): Promise<AgentProjectRoleState> {
+  async function create(initial?: Partial<AgentRole>): Promise<AgentProjectRoleState> {
     const id = projectId();
     busy.value = "new";
     try {
@@ -77,6 +102,7 @@ export function useProjectRoleSettings(projectId: () => string) {
           description: "",
           agent: "projector",
           selection: {},
+          ...initial,
         });
         return data.value;
       });

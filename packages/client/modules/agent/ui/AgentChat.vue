@@ -51,7 +51,6 @@ import { useStartPreset } from "../model/start-preset.ts";
 import { useAnswerForm } from "../model/answer-form.ts";
 import { useAnswerDoctor } from "../model/answer-doctor.ts";
 import UiPanel from "../../../common/ui/UiPanel.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import { useChatViewport } from "../model/chat-viewport.ts";
 import AgentChatHistory from "./AgentChatHistory.vue";
@@ -71,7 +70,11 @@ import { useChatZenFocus } from "../model/chat-zen.ts";
 import { useChatCopy } from "../model/use-chat-copy.ts";
 import { useAgentChatTabTitle } from "../model/chat-titles.ts";
 import { chatUsageByTurn } from "../model/chat-usage.ts";
-import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
+import { RoleAvatar } from "../../agent-roles/index.ts";
+import {
+  roleDisplayName,
+  type AgentRoleSnapshot,
+} from "@ai-projector/core/modules/agent-role/index.ts";
 const props = withDefaults(
   defineProps<{
     projectId: string;
@@ -162,7 +165,10 @@ const { shows: secretShows, dismiss: dismissSecretShow } = useSecretShows(
   props.projectId,
   () => chatsOf(props.projectId)[0]?.key === chatKey,
 );
-useAgentChatTabTitle(emit, props, turns, busy, sessions, agentName);
+const chatTitleFallback = computed(() =>
+  roleSnapshot.value ? roleDisplayName(roleSnapshot.value) : agentName.value,
+);
+useAgentChatTabTitle(emit, props, turns, busy, sessions, chatTitleFallback);
 const jobsState = useChatJobs({
   projectId: props.projectId,
   chat: chatKey,
@@ -482,13 +488,14 @@ onBeforeUnmount(() => release());
       @update:feature-overrides="setFeatureOverrides"
       @update:judge-override="setJudgeOverride"
     >
-      <UiBadge
-        v-if="roleSnapshot"
-        tone="info"
-        class="role-badge"
-        :title="`Роль: ${roleSnapshot.name}`"
-        >{{ roleSnapshot.name }}</UiBadge
-      >
+      <span v-if="roleSnapshot" class="role-pill" :title="`Роль: ${roleSnapshot.name}`">
+        <RoleAvatar
+          :avatar="roleSnapshot.avatar"
+          :name="roleDisplayName(roleSnapshot)"
+          :size="18"
+        />
+        <span class="role-pill-name">{{ roleDisplayName(roleSnapshot) }}</span>
+      </span>
       <AgentSessions
         :native="{
           sessions: agentUnavailable ? [] : sessions,
@@ -536,6 +543,7 @@ onBeforeUnmount(() => release());
         <AgentWelcome
           :plain="plain"
           :agent-name="agentName"
+          :role="roleSnapshot"
           :role-name="roleSnapshot?.name"
           :project-id="projectId"
           @suggest="suggest"
@@ -548,6 +556,7 @@ onBeforeUnmount(() => release());
         :key="turn.id"
         :data-request-id="turn.role === 'user' ? turn.id : undefined"
         :turn="turn"
+        :role="roleSnapshot"
         :chat-usage="chatUsage.get(turn.id)"
         :root="projectRoot"
         :promoted-form="answerFormFor(turn).promotedForm"
@@ -725,10 +734,22 @@ onBeforeUnmount(() => release());
   container-type: inline-size;
   position: relative;
 }
-.role-badge {
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-right: auto;
   align-self: center;
-  max-width: 180px;
+  max-width: 220px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+.role-pill-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

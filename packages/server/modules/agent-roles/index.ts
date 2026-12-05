@@ -31,3 +31,9 @@ export {
   type ListenerTarget,
   type ListenerTranscription,
 } from "./listener.ts";
+export {
+  ROLE_AVATAR_MAX_BYTES,
+  readRoleAvatar,
+  roleAvatarsDir,
+  saveRoleAvatar,
+} from "./avatars.ts";

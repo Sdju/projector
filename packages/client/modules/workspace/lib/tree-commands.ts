@@ -8,6 +8,8 @@ export interface TreeCommandsContext {
   capabilities: Readonly<WorkspaceCapabilities>;
   /** Opens a read-only tree or comparison section in the sidebar. */
   openTree(scope: FileScope): void;
+  /** Opens a sidebar section by id. */
+  openSection?: (id: string) => void;
   register: (
     id: string,
     title: string,
@@ -21,6 +23,20 @@ export interface TreeCommandsContext {
 /** Commands that read committed snapshots; profiles without snapshots keep them disabled. */
 export function registerTreeCommands(ctx: TreeCommandsContext) {
   const { capabilities } = ctx;
+  if (ctx.openSection) {
+    const openSection = ctx.openSection;
+    ctx.register(
+      "ide.workbench.roles.open",
+      "Открыть панель ролей",
+      () => openSection("roles"),
+      () => capabilities.agent,
+      undefined,
+      {
+        description:
+          "Открывает раздел «Роли» в боковой панели проекта со списком ролей и их чатами.",
+      },
+    );
+  }
   ctx.register(
     "ide.workbench.tree.search",
     "Искать в снимке",
