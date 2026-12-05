@@ -7,6 +7,7 @@ import {
 } from "@ai-projector/core/modules/plugins/index.ts";
 import { syncPluginTrustNotices, type RevokedPlugin } from "../trust-notices/index.ts";
 import { broadcastEvent } from "../events/index.ts";
+import { findBlockedPlugin } from "./catalog.ts";
 import { packagesDirectory, pluginsDirectory } from "./directory.ts";
 import { loadPluginPackage, readJson } from "./load.ts";
 import { pluginHasReadme } from "./readme.ts";
@@ -176,7 +177,8 @@ async function readCatalog(): Promise<PluginCatalog> {
     }
     try {
       const loaded = await loadPluginPackage(selected[0].candidate, installedProjectorVersion());
-      const enabled = saved?.enabled ?? false;
+      const blocked = findBlockedPlugin(id, loaded.manifest.version);
+      const enabled = blocked ? false : (saved?.enabled ?? false);
       const source =
         saved?.source ||
         (selected[0].candidate.source === "direct" ? selected[0].candidate.path : undefined);
@@ -190,8 +192,12 @@ async function readCatalog(): Promise<PluginCatalog> {
         !!loaded.server ||
         !!loaded.browser;
       const currentHash = requiresTrust ? await hashPackage(selected[0].candidate.path) : undefined;
-      const trusted = !requiresTrust || isTrusted(saved?.trustedHash, currentHash);
+      const trusted = !blocked && (!requiresTrust || isTrusted(saved?.trustedHash, currentHash));
       const diagnostics = [...loaded.diagnostics];
+      if (blocked)
+        diagnostics.push({
+          message: `Версия плагина отозвана${blocked.reason ? `: ${blocked.reason}` : ""}`,
+        });
       if (enabled && !trusted)
         diagnostics.push({
           message: saved?.trustedHash

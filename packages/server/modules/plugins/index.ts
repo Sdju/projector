@@ -17,6 +17,7 @@ import { downloadPluginSource, type PluginInstallOrigin } from "./source.ts";
 import { previewGitHubPlugin } from "./github-catalog.ts";
 import { hashPackage } from "./trust.ts";
 import type { PluginCatalog } from "./types.ts";
+import { pruneOldManagedVersions } from "./update.ts";
 import { installedProjectorVersion } from "./version.ts";
 
 export { readPluginIcon } from "./icon.ts";
@@ -26,6 +27,22 @@ export { copyPackage } from "./install.ts";
 export { loadPluginPackage, readJson, type LoadedPluginPackage } from "./load.ts";
 export { hashPackage, isTrusted } from "./trust.ts";
 export { installedProjectorVersion } from "./version.ts";
+export {
+  clearStaticCatalogCache,
+  findBlockedPlugin,
+  loadStaticCatalog,
+  setBlockedPluginsForTest,
+  type BlockedPluginEntry,
+  type StaticPluginCatalog,
+} from "./catalog.ts";
+export {
+  accessEscalated,
+  pluginAccessCapabilities,
+  pruneOldManagedVersions,
+  updatePlugin,
+  type PluginAccessCapability,
+  type UpdatePluginOptions,
+} from "./update.ts";
 export { searchPlugins, type PluginSearchResult } from "./search.ts";
 export { openPluginAsset, type PluginAsset } from "./assets.ts";
 export { openPluginReadmeFile, pluginHasReadme, readPluginReadme } from "./readme.ts";
@@ -305,6 +322,7 @@ async function installManagedPlugin(
     state.trustedHash = await hashPackage(destination);
   }
   await updateState(manifest.name, state);
+  await pruneOldManagedVersions(destination);
   return discoverPlugins();
 }
 

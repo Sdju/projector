@@ -30,9 +30,18 @@ function apiBase(): string {
   return base.endsWith("/") ? base : `${base}/`;
 }
 
+function githubHeaders(): Record<string, string> {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  return {
+    accept: "application/vnd.github+json",
+    "user-agent": "projector-plugin-catalog",
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 async function readJson(url: URL): Promise<unknown> {
   const response = await fetch(url, {
-    headers: { accept: "application/vnd.github+json", "user-agent": "projector-plugin-catalog" },
+    headers: githubHeaders(),
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
@@ -53,7 +62,7 @@ async function readGitHubTextFile(
   const query = ref ? `?ref=${encodeURIComponent(ref)}` : "";
   const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(apiUrl(base, `repos/${ownerRepo}/contents/${encodedPath}${query}`), {
-    headers: { accept: "application/vnd.github+json", "user-agent": "projector-plugin-catalog" },
+    headers: githubHeaders(),
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });

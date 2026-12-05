@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "name": "@ai-projector/claude-code-agent",
+      "version": "1.0.0",
+      "description": "Claude Code через Anthropic Agent SDK для Projector",
+      "official": true,
+      "source": "github:Sdju/projector#master:plugins/claude-code",
+      "build": true
+    },
+    {
+      "name": "@ai-projector/cursor-agent",
+      "version": "1.1.0",
+      "description": "Grok Agent через ACP-совместимый stdio для Projector",
+      "official": true,
+      "source": "github:Sdju/projector#master:plugins/cursor",
+      "build": true
+    },
+    {
+      "name": "@ai-projector/example-ui",
+      "version": "1.0.0",
+      "description": "Example projector plugin: a language, a panel and a tab",
+      "official": true,
+      "source": "github:Sdju/projector#master:plugins/example-ui",
+      "build": true
+    }
+  ],
+  "blocked": []
+}

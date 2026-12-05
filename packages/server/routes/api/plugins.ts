@@ -18,6 +18,7 @@ import {
   searchPlugins,
   setPluginEnabled,
   trustPlugin,
+  updatePlugin,
   writePluginSettings,
   writePluginStorageValue,
 } from "../../modules/plugins/index.ts";
@@ -353,6 +354,15 @@ export const routes: RouteDefinition[] = [
         json(res, 200, await installPluginFromSource(body.source, { build: body.build === true }));
       else if (action === "rebuild")
         json(res, 200, await rebuildPlugin({ id: asString(body.id), path: asString(body.path) }));
+      else if (action === "update")
+        json(
+          res,
+          200,
+          await updatePlugin(asString(body.id), {
+            ...(asString(body.source) ? { source: asString(body.source) } : {}),
+            ...(typeof body.build === "boolean" ? { build: body.build } : {}),
+          }),
+        );
       else if (action === "trust") json(res, 200, await trustPlugin(asString(body.id)));
       else if (action === "remove") json(res, 200, await removePlugin(asString(body.id)));
       else throw new HttpError(400, "Неизвестное действие с плагином");

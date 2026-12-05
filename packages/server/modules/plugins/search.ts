@@ -1,3 +1,4 @@
+import { findBlockedPlugin, loadStaticCatalog } from "./catalog.ts";
 import { searchGitHubPlugins } from "./github-catalog.ts";
 
 export interface PluginSearchResult {
@@ -69,12 +70,23 @@ function results(value: unknown, queryOfficial: boolean): PluginSearchResult[] {
 /** npm's public search API: community packages opt in by keyword, the Projector scope is official. */
 export async function searchPlugins(query: unknown): Promise<PluginSearchResult[]> {
   const suffix = typeof query === "string" ? query.trim().slice(0, 100) : "";
+  const staticCatalog = await loadStaticCatalog();
+  const staticFilter = suffix.toLowerCase();
+  const staticItems = staticCatalog
+    ? staticCatalog.plugins.filter(
+        (item) =>
+          !staticFilter ||
+          `${item.name} ${item.description ?? ""}`.toLowerCase().includes(staticFilter),
+      )
+    : undefined;
   const [community, official, github] = await Promise.allSettled([
     searchRegistry(`keywords:${pluginKeyword}${suffix ? ` ${suffix}` : ""}`),
     searchRegistry(`scope:ai-projector keywords:${pluginKeyword}${suffix ? ` ${suffix}` : ""}`),
-    searchGitHubPlugins(suffix),
+    staticItems ? Promise.resolve(staticItems) : searchGitHubPlugins(suffix),
   ]);
-  const githubItems = github.status === "fulfilled" ? github.value : [];
+  const githubItems = (github.status === "fulfilled" ? github.value : []).filter(
+    (item) => !findBlockedPlugin(item.name, item.version),
+  );
   if (community.status === "rejected") {
     if (githubItems.length) return githubItems;
     throw community.reason;
@@ -88,8 +100,10 @@ export async function searchPlugins(query: unknown): Promise<PluginSearchResult[
     ...githubItems,
     ...results(official.value, true),
     ...results(community.value, false),
-  ])
+  ]) {
+    if (findBlockedPlugin(item.name, item.version)) continue;
     if (!packages.has(item.name)) packages.set(item.name, item);
+  }
   return [...packages.values()].sort((left, right) =>
     left.official === right.official ? left.name.localeCompare(right.name) : left.official ? -1 : 1,
   );

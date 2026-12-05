@@ -4,6 +4,8 @@
 
 Установка из npm и Git (`install-source`, опциональная сборка `build: true`), хранение `origin` (`spec`/`integrity` или `url`/`ref`/`path`/`commit`), защита архива и клона (лимиты, запрет симлинков/traversal/hooks/redirects), каталог GitHub (`Sdju/projector/plugins`) + npm Search API и быстрое превью README/возможностей через GitHub API уже реализованы. Ниже — только то, что осталось.
 
+> **Реализовано в этом этапе:** транзакционное обновление `updatePlugin` (`POST /api/plugins` `action: "update"`) с откатом при сбое, очисткой старых версий (`pruneOldManagedVersions`) и переносом доверия без роста прав (`pluginAccessCapabilities` / `accessEscalated`); статический `plugins/catalog.json` (`loadStaticCatalog`, `PROJECTOR_PLUGIN_CATALOG_URL`), опциональный `GITHUB_TOKEN` и `blocked`-список (kill-list), принудительно отключающий отозванные версии.
+
 ## Что осталось
 
 1. **Первый выпуск SDK и публикация официальных плагинов в npm.**
