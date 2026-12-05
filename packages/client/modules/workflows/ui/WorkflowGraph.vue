@@ -19,7 +19,14 @@ const emit = defineEmits<{
 }>();
 
 const markerId = `wf-arrow-${useId()}`;
-const layout = computed(() => computeWorkflowGraphLayout(props.steps));
+const loopMarkerId = `wf-loop-arrow-${useId()}`;
+const layout = computed(() => computeWorkflowGraphLayout(props.steps, props.selectedStepId));
+
+function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
+  if (!props.selectedStepId) return false;
+  if (node.step.id === props.selectedStepId) return true;
+  return Boolean(node.iterations?.some((item) => item.id === props.selectedStepId));
+}
 </script>
 
 <template>
@@ -44,27 +51,48 @@ const layout = computed(() => computeWorkflowGraphLayout(props.steps));
         >
           <path d="M 0 0 L 8 4 L 0 8 z" class="wf-graph-arrow" />
         </marker>
+        <marker
+          :id="loopMarkerId"
+          viewBox="0 0 8 8"
+          refX="7"
+          refY="4"
+          markerWidth="6.5"
+          markerHeight="6.5"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 0 L 8 4 L 0 8 z" class="wf-graph-arrow is-loop-back" />
+        </marker>
       </defs>
-      <path
-        v-for="edge in layout.edges"
-        :key="edge.id"
-        :d="edge.d"
-        class="wf-graph-edge"
-        :class="`is-${edge.status}`"
-        fill="none"
-        :marker-end="`url(#${markerId})`"
-      />
+      <g v-for="edge in layout.edges" :key="edge.id">
+        <path
+          :d="edge.d"
+          class="wf-graph-edge"
+          :class="[`is-${edge.status}`, { 'is-loop-back': edge.loopBack }]"
+          fill="none"
+          :marker-end="`url(#${edge.loopBack ? loopMarkerId : markerId})`"
+        />
+        <g
+          v-if="edge.label && edge.labelX !== undefined && edge.labelY !== undefined"
+          class="wf-loop-badge"
+          :transform="`translate(${edge.labelX}, ${edge.labelY})`"
+        >
+          <rect x="-26" y="-10" width="52" height="20" rx="10" ry="10" class="wf-loop-badge-bg" />
+          <text x="0" y="3.5" text-anchor="middle" class="wf-loop-badge-text">
+            {{ edge.label }}
+          </text>
+        </g>
+      </g>
       <g
         v-for="node in layout.nodes"
         :key="node.step.id"
         :transform="`translate(${node.x}, ${node.y})`"
         class="wf-graph-node"
-        :class="[`is-${node.step.status}`, { 'is-selected': node.step.id === selectedStepId }]"
+        :class="[`is-${node.step.status}`, { 'is-selected': isNodeSelected(node) }]"
         role="button"
         tabindex="0"
         :aria-label="`${node.step.label}: ${stepStatusLabel(node.step.status)}`"
         :data-step-id="node.step.id"
-        :aria-pressed="node.step.id === selectedStepId"
+        :aria-pressed="isNodeSelected(node)"
         @pointerdown.stop
         @click="emit('select', node.step.id)"
         @keydown.enter.prevent="emit('select', node.step.id)"
@@ -137,8 +165,34 @@ const layout = computed(() => computeWorkflowGraphLayout(props.steps));
   stroke: var(--err);
 }
 
+.wf-graph-edge.is-loop-back {
+  stroke: var(--info);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 4;
+}
+
+.wf-graph-edge.is-loop-back.is-running {
+  animation: wf-edge-flow 1s linear infinite;
+}
+
 .wf-graph-arrow {
   fill: var(--muted);
+}
+
+.wf-graph-arrow.is-loop-back {
+  fill: var(--info);
+}
+
+.wf-loop-badge-bg {
+  fill: var(--bg-2);
+  stroke: var(--info);
+  stroke-width: 1.25;
+}
+
+.wf-loop-badge-text {
+  fill: var(--info);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
 }
 
 .wf-graph-node {

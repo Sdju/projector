@@ -48,16 +48,25 @@ export interface LoadedWorkflow {
   definition?: WorkflowDefinition<any, any>;
 }
 
-function loadWorkflowModule(filePath: string): WorkflowDefinition<any, any> {
+async function loadWorkflowModule(
+  filePath: string,
+  versionKey?: string,
+): Promise<WorkflowDefinition<any, any>> {
   ensureWorkflowApiResolver();
-  let resolved: string;
   try {
-    resolved = requireWorkflow.resolve(filePath);
+    const resolved = requireWorkflow.resolve(filePath);
     delete requireWorkflow.cache[resolved];
   } catch {
-    resolved = filePath;
+    // ignore: file may not be resolvable via CJS require
   }
-  const mod = requireWorkflow(resolved) as Record<string, unknown> | WorkflowDefinition<any, any>;
+  const moduleUrl = pathToFileURL(filePath);
+  if (versionKey) {
+    moduleUrl.searchParams.set("v", versionKey);
+  }
+  // oxlint-disable-next-line feod-structure/layer-imports -- User and project workflow scripts are intentionally loaded by runtime file URL with a content-hash cache buster.
+  const mod = (await import(/* @vite-ignore */ moduleUrl.href)) as
+    | Record<string, unknown>
+    | WorkflowDefinition<any, any>;
   const candidate =
     mod && typeof mod === "object" && "default" in mod
       ? (mod.default as WorkflowDefinition<any, any>)
@@ -80,7 +89,7 @@ async function loadUserWorkflows(): Promise<LoadedWorkflow[]> {
   const items: LoadedWorkflow[] = [];
   for (const file of files) {
     try {
-      const definition = loadWorkflowModule(file.fullPath);
+      const definition = await loadWorkflowModule(file.fullPath, file.hash);
       items.push({
         definition,
         descriptor: {
@@ -144,7 +153,7 @@ async function loadProjectWorkflows(projectId: string): Promise<{
     }
 
     try {
-      const definition = loadWorkflowModule(file.fullPath);
+      const definition = await loadWorkflowModule(file.fullPath, file.hash);
       items.push({
         definition,
         descriptor: {

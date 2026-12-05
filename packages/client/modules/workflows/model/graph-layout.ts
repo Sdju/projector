@@ -1,7 +1,10 @@
 import type { WorkflowStepRecord } from "@ai-projector/core/modules/workflows/index.ts";
+import { collapseLoopSteps } from "./graph-loops.ts";
 
 export interface WorkflowGraphNode {
   step: WorkflowStepRecord;
+  /** All iteration records collapsed into this visual node when it belongs to a loop. */
+  iterations?: WorkflowStepRecord[];
   x: number;
   y: number;
   width: number;
@@ -14,6 +17,10 @@ export interface WorkflowGraphEdge {
   toId: string;
   d: string;
   status: WorkflowStepRecord["status"];
+  loopBack?: boolean;
+  label?: string;
+  labelX?: number;
+  labelY?: number;
 }
 
 export interface WorkflowGraphLayout {
@@ -28,6 +35,7 @@ const NODE_H = 78;
 const GAP_X = 56;
 const GAP_Y = 20;
 const PAD = 20;
+const LOOP_ARC_LIFT = 46;
 
 function makeEdge(id: string, from: WorkflowGraphNode, to: WorkflowGraphNode): WorkflowGraphEdge {
   const x1 = from.x + from.width;
@@ -44,7 +52,40 @@ function makeEdge(id: string, from: WorkflowGraphNode, to: WorkflowGraphNode): W
   };
 }
 
-export function computeWorkflowGraphLayout(steps: WorkflowStepRecord[]): WorkflowGraphLayout {
+function makeLoopBackEdge(
+  id: string,
+  from: WorkflowGraphNode,
+  to: WorkflowGraphNode,
+  arcTopY: number,
+  status: WorkflowStepRecord["status"],
+  label: string,
+): WorkflowGraphEdge {
+  const sameNode = from.step.id === to.step.id;
+  const x1 = sameNode ? from.x + from.width * 0.72 : from.x + from.width * 0.65;
+  const y1 = from.y;
+  const x2 = sameNode ? to.x + to.width * 0.28 : to.x + to.width * 0.35;
+  const y2 = to.y;
+  const ctrlY = arcTopY - 12;
+  const labelX = (x1 + x2) / 2;
+  const labelY = 0.125 * y1 + 0.375 * ctrlY + 0.375 * ctrlY + 0.125 * y2;
+  return {
+    id,
+    fromId: from.step.id,
+    toId: to.step.id,
+    status,
+    loopBack: true,
+    label,
+    labelX,
+    labelY,
+    d: `M ${x1} ${y1} C ${x1} ${ctrlY}, ${x2} ${ctrlY}, ${x2} ${y2}`,
+  };
+}
+
+export function computeWorkflowGraphLayout(
+  rawSteps: WorkflowStepRecord[],
+  selectedStepId?: string,
+): WorkflowGraphLayout {
+  const { steps, iterationsByNodeId, loopBacks } = collapseLoopSteps(rawSteps, selectedStepId);
   const nodes: WorkflowGraphNode[] = [];
   const edges: WorkflowGraphEdge[] = [];
   const byId = new Map<string, WorkflowGraphNode>();
@@ -69,7 +110,16 @@ export function computeWorkflowGraphLayout(steps: WorkflowStepRecord[]): Workflo
     seen.add(id);
     const children = childrenByParent.get(id) ?? [];
     if (!children.length) return [id];
-    return children.flatMap((child) => collectLeaves(child.id, seen));
+    const childIds = new Set(children.map((child) => child.id));
+    const referencedWithin = new Set<string>();
+    for (const child of children) {
+      for (const dep of child.dependsOn ?? []) {
+        if (childIds.has(dep)) referencedWithin.add(dep);
+      }
+    }
+    const terminalChildren = children.filter((child) => !referencedWithin.has(child.id));
+    const targets = terminalChildren.length ? terminalChildren : children;
+    return targets.flatMap((child) => collectLeaves(child.id, seen));
   };
 
   const predsById = new Map<string, string[]>();
@@ -173,7 +223,15 @@ export function computeWorkflowGraphLayout(steps: WorkflowStepRecord[]): Workflo
       const y = desired[idx]!;
       yById.set(step.id, y);
       const x = PAD + col * (NODE_W + GAP_X);
-      const node: WorkflowGraphNode = { step, x, y, width: NODE_W, height: NODE_H };
+      const iterations = iterationsByNodeId.get(step.id);
+      const node: WorkflowGraphNode = {
+        step,
+        ...(iterations ? { iterations } : {}),
+        x,
+        y,
+        width: NODE_W,
+        height: NODE_H,
+      };
       nodes.push(node);
       byId.set(step.id, node);
     });
@@ -201,6 +259,24 @@ export function computeWorkflowGraphLayout(steps: WorkflowStepRecord[]): Workflo
     }
   }
 
+  // Reserve vertical space at the top if any loop-back arc rises above PAD.
+  let topOverflow = 0;
+  for (const loop of loopBacks) {
+    const bodyYs = loop.bodyNodeIds
+      .map((id) => byId.get(id)?.y)
+      .filter((v): v is number => v !== undefined);
+    if (!bodyYs.length) continue;
+    const arcTop = Math.min(...bodyYs) - LOOP_ARC_LIFT;
+    if (arcTop < PAD + 14) {
+      topOverflow = Math.max(topOverflow, PAD + 14 - arcTop);
+    }
+  }
+  if (topOverflow > 0) {
+    for (const node of nodes) {
+      node.y += topOverflow;
+    }
+  }
+
   const edgeKeys = new Set<string>();
   for (const step of steps) {
     const to = byId.get(step.id);
@@ -212,6 +288,18 @@ export function computeWorkflowGraphLayout(steps: WorkflowStepRecord[]): Workflo
       edgeKeys.add(key);
       edges.push(makeEdge(key, from, to));
     }
+  }
+
+  for (const loop of loopBacks) {
+    const from = byId.get(loop.exitNodeId);
+    const to = byId.get(loop.entryNodeId);
+    if (!from || !to) continue;
+    const bodyYs = loop.bodyNodeIds
+      .map((id) => byId.get(id)?.y)
+      .filter((v): v is number => v !== undefined);
+    const arcTopY = Math.min(...bodyYs) - LOOP_ARC_LIFT;
+    const label = `↻ ×${loop.iterationsCount}`;
+    edges.push(makeLoopBackEdge(`loop:${loop.loopId}`, from, to, arcTopY, loop.status, label));
   }
 
   const colCount = Math.max(1, maxCol + 1);

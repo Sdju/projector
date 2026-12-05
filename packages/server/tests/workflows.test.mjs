@@ -524,3 +524,97 @@ test("supports ctx.dag fan-out/fan-in, parallel branchCtx, explicit after, and D
     );
   });
 });
+
+test("supports ctx.loop with developer/reviewer iterations, early exit, and maxIterations cap", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+
+    await writeFile(
+      join(scriptsDir, "dev-review-loop.ts"),
+      `import { defineWorkflow } from "@ai-projector/workflow-api";
+
+      export default defineWorkflow({
+        id: "user/dev-review-loop",
+        title: "Dev Review Loop",
+        async run(ctx, input) {
+          return ctx.loop({
+            id: "review-cycle",
+            maxIterations: input.maxIterations,
+            initial: { count: 0 },
+            async run(state, iterCtx, iteration) {
+              const draft = await iterCtx.step("dev", () => state.count + 1);
+              const ok = await iterCtx.step("review", () => iteration >= input.passAt);
+              return ok ? { done: true, value: { count: draft } } : { next: { count: draft } };
+            },
+          });
+        },
+      });\n`,
+    );
+
+    // Early exit on iteration 2 of 4
+    const passed = await runWorkflowAndWait({
+      workflowId: "user/dev-review-loop",
+      projectId,
+      input: { maxIterations: 4, passAt: 2 },
+    });
+    expect(passed.output).toEqual({ value: { count: 2 }, iterations: 2, exhausted: false });
+    expect(passed.run.steps.find((s) => s.id === "review-cycle")?.kind).toBe("loop");
+    expect(passed.run.steps.find((s) => s.id === "review-cycle/iter-1/review")?.dependsOn).toEqual([
+      "review-cycle/iter-1/dev",
+    ]);
+    expect(passed.run.steps.find((s) => s.id === "review-cycle/iter-2/review")?.dependsOn).toEqual([
+      "review-cycle/iter-2/dev",
+    ]);
+    expect(passed.run.steps.find((s) => s.id === "review-cycle/iter-3")).toBeUndefined();
+
+    // Exhausted when condition never passes
+    const exhausted = await runWorkflowAndWait({
+      workflowId: "user/dev-review-loop",
+      projectId,
+      input: { maxIterations: 2, passAt: 10 },
+    });
+    expect(exhausted.output).toEqual({ value: { count: 2 }, iterations: 2, exhausted: true });
+  });
+});
+
+test("reloads edited ESM workflow files without restarting the server", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+    const filePath = join(scriptsDir, "hot-reload.ts");
+
+    await writeFile(
+      filePath,
+      `import { defineWorkflow } from "@ai-projector/workflow-api";
+      export default defineWorkflow({
+        id: "user/hot-reload",
+        title: "Hot Reload v1",
+        async run() {
+          return { version: 1 };
+        },
+      });\n`,
+    );
+
+    const first = await runWorkflowAndWait({ workflowId: "user/hot-reload", projectId });
+    expect(first.output).toEqual({ version: 1 });
+
+    await writeFile(
+      filePath,
+      `import { defineWorkflow } from "@ai-projector/workflow-api";
+      export default defineWorkflow({
+        id: "user/hot-reload",
+        title: "Hot Reload v2",
+        async run() {
+          return { version: 2 };
+        },
+      });\n`,
+    );
+
+    const catalog = await getWorkflowCatalog(projectId);
+    expect(catalog.workflows.find((w) => w.id === "user/hot-reload")?.title).toBe("Hot Reload v2");
+
+    const second = await runWorkflowAndWait({ workflowId: "user/hot-reload", projectId });
+    expect(second.output).toEqual({ version: 2 });
+  });
+});

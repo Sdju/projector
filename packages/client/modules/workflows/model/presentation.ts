@@ -37,6 +37,12 @@ export const workflowKindPresentation: Record<
     icon: "git-branch",
     description: "Запускает ветки одновременно и объединяет их результаты в один объект.",
   },
+  loop: {
+    label: "Цикл итераций",
+    icon: "rotate-cw",
+    description:
+      "Повторяет шаги итерации (например, разработка ↔ ревью) до условия выхода или лимита maxIterations.",
+  },
   ask: {
     label: "Вопрос пользователю",
     icon: "message-circle-question",

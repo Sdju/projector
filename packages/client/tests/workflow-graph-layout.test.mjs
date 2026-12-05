@@ -60,3 +60,50 @@ test("lays out diamond fan-out and double fan-in with leaf resolution for nested
     }
   }
 });
+
+test("collapses ctx.loop iterations into a single body chain with a loop-back arc", () => {
+  const layout = computeWorkflowGraphLayout([
+    step("before"),
+    step("loop", { kind: "loop", dependsOn: ["before"] }),
+    step("loop/iter-1", { parentId: "loop" }),
+    step("loop/iter-1/dev", { parentId: "loop/iter-1" }),
+    step("loop/iter-1/review", { parentId: "loop/iter-1", dependsOn: ["loop/iter-1/dev"] }),
+    step("loop/iter-2", { parentId: "loop" }),
+    step("loop/iter-2/dev", { parentId: "loop/iter-2" }),
+    step("loop/iter-2/review", { parentId: "loop/iter-2", dependsOn: ["loop/iter-2/dev"] }),
+    step("after-loop", { dependsOn: ["loop"] }),
+  ]);
+
+  // Container and iteration wrappers are hidden; only real steps remain.
+  expect(layout.nodes.map((n) => n.step.id)).toEqual([
+    "before",
+    "loop/iter-2/dev",
+    "loop/iter-2/review",
+    "after-loop",
+  ]);
+
+  const byId = new Map(layout.nodes.map((node) => [node.step.id, node]));
+  expect(byId.get("before").x).toBeLessThan(byId.get("loop/iter-2/dev").x);
+  expect(byId.get("loop/iter-2/dev").x).toBeLessThan(byId.get("loop/iter-2/review").x);
+  expect(byId.get("loop/iter-2/review").x).toBeLessThan(byId.get("after-loop").x);
+  expect(byId.get("loop/iter-2/dev").iterations).toHaveLength(2);
+  expect(byId.get("loop/iter-2/review").iterations).toHaveLength(2);
+
+  // Entry and exit connect directly to the collapsed body.
+  expect(
+    layout.edges.some((e) => !e.loopBack && e.fromId === "before" && e.toId === "loop/iter-2/dev"),
+  ).toBe(true);
+  expect(
+    layout.edges.some(
+      (e) => !e.loopBack && e.fromId === "loop/iter-2/review" && e.toId === "after-loop",
+    ),
+  ).toBe(true);
+
+  // Loop-back arc runs from exit back to entry with iteration badge.
+  const loopBack = layout.edges.find((e) => e.loopBack);
+  expect(loopBack).toBeDefined();
+  expect(loopBack.fromId).toBe("loop/iter-2/review");
+  expect(loopBack.toId).toBe("loop/iter-2/dev");
+  expect(loopBack.label).toBe("↻ ×2");
+  expect(loopBack.labelY).toBeLessThan(byId.get("loop/iter-2/dev").y);
+});

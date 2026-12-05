@@ -13,6 +13,7 @@ export type WorkflowStepKind =
   | "agent"
   | "workflow"
   | "parallel"
+  | "loop"
   | "ask"
   | "git"
   | "shell";

@@ -8,6 +8,8 @@ import type {
   WorkflowDagOptions,
   WorkflowLlmOptions,
   WorkflowLlmResult,
+  WorkflowLoopOptions,
+  WorkflowLoopResult,
   WorkflowPendingQuestion,
   WorkflowShellOptions,
   WorkflowShellResult,
@@ -17,7 +19,7 @@ import type {
   WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { executeAgentStep } from "./context-agent.ts";
-import { executeDag } from "./context-dag.ts";
+import { executeDag, executeLoop, executeParallel } from "./context-dag.ts";
 import { executeLlmStep } from "./context-llm.ts";
 import {
   createFsApi,
@@ -62,6 +64,7 @@ export function createWorkflowContext(
   const git = createGitApi(hooks.cwd, hooks.signal);
   const fs = createFsApi(hooks.cwd);
   let autoStepCounter = 0;
+  let lastScopedStepId: string | undefined;
 
   const nextId = (prefix: string, explicit?: string): string => {
     if (explicit?.trim()) return explicit.trim();
@@ -78,7 +81,12 @@ export function createWorkflowContext(
   ): Promise<T> => {
     if (hooks.signal.aborted) throw new Error("Запуск workflow остановлен.");
     const scopedId = scope?.branch ? `${scope.branch}/${id}` : id;
-    const dependsOn = options?.after?.length ? [...options.after] : undefined;
+    const dependsOn = options?.after?.length
+      ? [...options.after]
+      : scope?.parentId && lastScopedStepId
+        ? [lastScopedStepId]
+        : undefined;
+    if (scope?.parentId) lastScopedStepId = scopedId;
 
     if (hooks.checkpoints.has(scopedId)) {
       const cachedOutput = hooks.checkpoints.get(scopedId) as T;
@@ -141,6 +149,15 @@ export function createWorkflowContext(
     throw lastError;
   };
 
+  const branchHelpers = {
+    signal: hooks.signal,
+    onStepStart: (step: WorkflowStepRecord) => hooks.onStepStart(step),
+    onStepUpdate: (stepId: string, patch: Partial<WorkflowStepRecord>) =>
+      hooks.onStepUpdate(stepId, patch),
+    createScopedContext: (parentId: string, branch: string) =>
+      createWorkflowContext(hooks, { parentId, branch }),
+  };
+
   return {
     runId: hooks.runId,
     workflowId: hooks.workflowId,
@@ -201,44 +218,7 @@ export function createWorkflowContext(
         id,
         label,
         "parallel",
-        async (parentStepId) => {
-          const entries = Object.entries(branches);
-          const results = await Promise.all(
-            entries.map(async ([branchName, fn]) => {
-              const branchStepId = `${parentStepId}/${branchName}`;
-              hooks.onStepStart({
-                id: branchStepId,
-                label: branchName,
-                kind: "step",
-                parentId: parentStepId,
-                branch: branchName,
-                status: "running",
-                startedAt: Date.now(),
-              });
-              try {
-                const branchCtx = createWorkflowContext(hooks, {
-                  parentId: branchStepId,
-                  branch: branchStepId,
-                });
-                const value = await fn(branchCtx);
-                hooks.onStepUpdate(branchStepId, {
-                  status: "done",
-                  endedAt: Date.now(),
-                  output: truncatePreview(value),
-                });
-                return [branchName, value] as const;
-              } catch (error) {
-                hooks.onStepUpdate(branchStepId, {
-                  status: "error",
-                  endedAt: Date.now(),
-                  error: errorMessage(error),
-                });
-                throw error;
-              }
-            }),
-          );
-          return Object.fromEntries(results) as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
-        },
+        (parentStepId) => executeParallel(branchHelpers, parentStepId, branches),
         { after: options?.after },
       );
     },
@@ -260,6 +240,23 @@ export function createWorkflowContext(
         },
         nodes,
         options,
+      );
+    },
+
+    loop<TState = unknown, TValue = TState>(
+      options: WorkflowLoopOptions<TState, TValue>,
+    ): Promise<WorkflowLoopResult<TValue>> {
+      const id = nextId("loop", options.id);
+      const label = options.label ?? `Цикл (до ${options.maxIterations})`;
+      return runTrackedStep(
+        id,
+        label,
+        "loop",
+        (loopStepId) => executeLoop(branchHelpers, loopStepId, options),
+        {
+          input: { maxIterations: options.maxIterations, initial: options.initial },
+          after: options.after,
+        },
       );
     },
 

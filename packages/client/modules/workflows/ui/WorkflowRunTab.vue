@@ -84,6 +84,29 @@ watch(
 const selectedStep = computed(() =>
   run.value?.steps.find((step) => step.id === selectedStepId.value),
 );
+const selectedStepIterations = computed(() => {
+  const step = selectedStep.value;
+  const steps = run.value?.steps;
+  if (!step || !steps) return [];
+  const match = /^(.+\/)iter-(\d+)\/(.+)$/.exec(step.id);
+  if (!match) return [];
+  const [, prefix, , relPath] = match;
+  const items: { iter: number; stepId: string; status: string }[] = [];
+  for (const candidate of steps) {
+    if (!candidate.id.startsWith(`${prefix}iter-`) || !candidate.id.endsWith(`/${relPath}`)) {
+      continue;
+    }
+    const iterStr = candidate.id.slice(
+      `${prefix}iter-`.length,
+      candidate.id.length - relPath.length - 1,
+    );
+    const iter = Number(iterStr);
+    if (Number.isFinite(iter)) {
+      items.push({ iter, stepId: candidate.id, status: candidate.status });
+    }
+  }
+  return items.length > 1 ? items.sort((a, b) => a.iter - b.iter) : [];
+});
 const selectedStepIndex = computed(() =>
   selectedStep.value ? (run.value?.steps.indexOf(selectedStep.value) ?? -1) + 1 : 0,
 );
@@ -367,6 +390,18 @@ async function handleDelete(): Promise<void> {
               <UiBadge v-if="selectedStep.cached" tone="info">Из кэша</UiBadge>
             </div>
             <code class="wf-step-id">{{ selectedStep.id }}</code>
+            <div v-if="selectedStepIterations.length" class="wf-iter-switcher">
+              <span class="wf-iter-label">Итерация:</span>
+              <UiButton
+                v-for="item in selectedStepIterations"
+                :key="item.stepId"
+                size="sm"
+                :appearance="item.stepId === selectedStep.id ? 'solid' : 'outline'"
+                @click="selectedStepId = item.stepId"
+              >
+                #{{ item.iter }}
+              </UiButton>
+            </div>
           </div>
           <div class="wf-tab-actions">
             <UiButton
@@ -866,6 +901,20 @@ async function handleDelete(): Promise<void> {
 
 .wf-step-state-hint {
   color: var(--muted);
+}
+
+.wf-iter-switcher {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+
+.wf-iter-label {
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+  margin-right: var(--sp-1);
 }
 
 .wf-step-facts {

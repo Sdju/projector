@@ -164,6 +164,31 @@ export interface WorkflowDagOptions {
   after?: string[];
 }
 
+export interface WorkflowLoopStepResult<TState = unknown, TValue = TState> {
+  done?: boolean;
+  value?: TValue;
+  next?: TState;
+}
+
+export interface WorkflowLoopOptions<TState = unknown, TValue = TState> {
+  id?: string;
+  label?: string;
+  maxIterations: number;
+  initial: TState;
+  after?: string[];
+  run(
+    state: TState,
+    ctx: WorkflowContext,
+    iteration: number,
+  ): Promise<WorkflowLoopStepResult<TState, TValue>> | WorkflowLoopStepResult<TState, TValue>;
+}
+
+export interface WorkflowLoopResult<TValue = unknown> {
+  value: TValue;
+  iterations: number;
+  exhausted: boolean;
+}
+
 export interface WorkflowContext {
   readonly runId: string;
   readonly workflowId: string;
@@ -182,6 +207,9 @@ export interface WorkflowContext {
     nodes: TNodes,
     options?: WorkflowDagOptions,
   ): Promise<{ [K in keyof TNodes]: Awaited<ReturnType<TNodes[K]["run"]>> }>;
+  loop<TState = unknown, TValue = TState>(
+    options: WorkflowLoopOptions<TState, TValue>,
+  ): Promise<WorkflowLoopResult<TValue>>;
   ask(options: WorkflowAskOptions): Promise<string>;
   confirm(prompt: string, options?: { id?: string; label?: string }): Promise<boolean>;
   shell(
