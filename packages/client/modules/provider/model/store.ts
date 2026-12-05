@@ -59,19 +59,24 @@ export function useProviders() {
   const error = computed(() => state.error);
   const ready = computed(() => Boolean(activeProvider.value?.url));
   const balanceKinds = computed(() => state.balanceKinds);
-  const kindOptions = computed<ProviderKindInfo[]>(() => [
-    ...BUILTIN_PROVIDER_KINDS.map((kind) => {
+  const kindOptions = computed<ProviderKindInfo[]>(() => {
+    const byKind = new Map<string, ProviderKindInfo>();
+    for (const kind of BUILTIN_PROVIDER_KINDS) {
       const preset = providerPreset(kind);
-      return {
+      byKind.set(kind, {
         kind,
         title: preset.label,
         ...(preset.hint ? { description: preset.hint } : {}),
         ...(preset.url ? { url: preset.url } : {}),
         ...(preset.model ? { model: preset.model } : {}),
-      };
-    }),
-    ...state.balanceKinds,
-  ]);
+      });
+    }
+    for (const item of state.balanceKinds) byKind.set(item.kind, item);
+    for (const item of state.usageKinds) {
+      if (!byKind.has(item.kind)) byKind.set(item.kind, item);
+    }
+    return [...byKind.values()];
+  });
   const kindInfoOf = (kind: string): ProviderKindInfo | undefined =>
     kindOptions.value.find((item) => item.kind === kind);
   const presetFor = (kind: string) => providerPreset(kind, kindInfoOf(kind));

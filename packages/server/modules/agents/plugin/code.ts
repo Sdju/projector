@@ -23,7 +23,7 @@ import { renderWidgetGuide } from "@ai-projector/core/modules/widget-catalog/ind
 import { clearSessionEnv } from "@ai-projector/core/modules/os/index.ts";
 import { ideMcpServer } from "../ide-mcp/index.ts";
 import { createServerScope, disposePluginScope, replacePluginScope } from "./scope.ts";
-import { registerBalanceResolver } from "../../providers/index.ts";
+import { registerBalanceResolver, registerProviderUsage } from "../../providers/index.ts";
 import {
   createAcpBackend,
   createPlainDialect,
@@ -34,7 +34,12 @@ import {
   shorten,
   uuidV7Time,
 } from "../acp/index.ts";
-import type { PluginBalanceProvider, PluginCodeApi, PluginCodeLoadOptions } from "./types.ts";
+import type {
+  PluginBalanceProvider,
+  PluginCodeApi,
+  PluginCodeLoadOptions,
+  PluginUsageProvider,
+} from "./types.ts";
 
 export type {
   PluginAgentGuardsApi,
@@ -51,6 +56,7 @@ export type {
   PluginProviderApi,
   PluginRoleApi,
   PluginServerSettingsApi,
+  PluginUsageProvider,
   PluginWidgetApi,
 } from "./types.ts";
 
@@ -93,6 +99,7 @@ export async function loadCodeAgents(
   if (typeof factory !== "function")
     throw new Error("Плагин не экспортирует createPlugin(api) или createAgents(api)");
   const declared = new Map((options.balances ?? []).map((item) => [item.kind, item]));
+  const declaredUsage = new Map((options.usage ?? []).map((item) => [item.kind, item]));
   const declaredRoutes = new Map((options.http ?? []).map((route) => [route.id, route]));
   const registeredRoutes = new Set<string>();
   const registerRoute = (registration: PluginRouteRegistration): void => {
@@ -120,6 +127,25 @@ export async function loadCodeAgents(
       throw new Error(`Вид ${provider.kind} не объявлен в contributes.balances`);
     registeredKinds.add(provider.kind);
     const dispose = registerBalanceResolver({
+      kind: provider.kind,
+      read: (context) => provider.read(context),
+      ...(declaration?.title ? { title: declaration.title } : {}),
+      ...(declaration?.description ? { description: declaration.description } : {}),
+      ...(declaration?.url ? { url: declaration.url } : {}),
+      ...(declaration?.model ? { model: declaration.model } : {}),
+      ...(options.plugin ? { plugin: options.plugin } : {}),
+    });
+    scope.add(dispose);
+  };
+  const registeredUsageKinds = new Set<string>();
+  const registerUsageResolver = (provider: PluginUsageProvider): void => {
+    if (!provider || typeof provider.kind !== "string" || typeof provider.read !== "function")
+      throw new Error("Плагин вернул некорректный провайдер расхода");
+    const declaration = declaredUsage.get(provider.kind);
+    if (options.usage && !declaration)
+      throw new Error(`Вид ${provider.kind} не объявлен в contributes.usage`);
+    registeredUsageKinds.add(provider.kind);
+    const dispose = registerProviderUsage({
       kind: provider.kind,
       read: (context) => provider.read(context),
       ...(declaration?.title ? { title: declaration.title } : {}),
@@ -203,7 +229,7 @@ export async function loadCodeAgents(
     network: {
       assertUsageRegion: (timeoutMs = 10_000) => assertUsageNetworkContext(timeoutMs),
     },
-    providers: { registerBalance },
+    providers: { registerBalance, registerUsageResolver },
     http: { register: registerRoute },
     agents: {
       guards: {
@@ -242,6 +268,9 @@ export async function loadCodeAgents(
   const missing = [...declared.keys()].filter((kind) => !registeredKinds.has(kind));
   if (missing.length)
     throw new Error(`Плагин не зарегистрировал баланс для видов: ${missing.join(", ")}`);
+  const missingUsage = [...declaredUsage.keys()].filter((kind) => !registeredUsageKinds.has(kind));
+  if (missingUsage.length)
+    throw new Error(`Плагин не зарегистрировал расход для видов: ${missingUsage.join(", ")}`);
   const missingRoutes = [...declaredRoutes.keys()].filter((id) => !registeredRoutes.has(id));
   if (missingRoutes.length)
     throw new Error(`Плагин не зарегистрировал маршруты: ${missingRoutes.join(", ")}`);

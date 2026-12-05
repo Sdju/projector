@@ -6,7 +6,12 @@ import {
   validateAgentContribution,
   type PluginAgentContribution,
 } from "./agent.ts";
-import { validateBalanceContribution, type PluginBalanceContribution } from "./balance.ts";
+import {
+  validateBalanceContributions,
+  validateUsageContributions,
+  type PluginBalanceContribution,
+  type PluginUsageContribution,
+} from "./balance.ts";
 import { validateHttpContributions, type PluginHttpContribution } from "./http.ts";
 import {
   assertBrowserEntry,
@@ -25,7 +30,7 @@ export type {
   PluginAgentTerminal,
   PluginAgentUsageCommand,
 } from "./agent.ts";
-export type { PluginBalanceContribution } from "./balance.ts";
+export type { PluginBalanceContribution, PluginUsageContribution } from "./balance.ts";
 export {
   isPluginHttpPath,
   pluginHttpAccessOf,
@@ -126,6 +131,7 @@ export interface PluginManifest {
       themes?: PluginThemeContribution[];
       agents?: PluginAgentContribution[];
       balances?: PluginBalanceContribution[];
+      usage?: PluginUsageContribution[];
       http?: PluginHttpContribution[];
       languages?: PluginLanguageContribution[];
       panels?: PluginPanelContribution[];
@@ -285,35 +291,38 @@ export function validatePluginManifest(
   const contributes = value.projector.contributes;
   assertAllowedKeys(
     contributes,
-    ["themes", "agents", "balances", "http", "languages", "panels", "tabs", "settings"],
+    ["themes", "agents", "balances", "usage", "http", "languages", "panels", "tabs", "settings"],
     "projector.contributes",
   );
   if (contributes.themes !== undefined && !Array.isArray(contributes.themes))
     throw new Error("projector.contributes.themes должен быть массивом");
   if (contributes.agents !== undefined && !Array.isArray(contributes.agents))
     throw new Error("projector.contributes.agents должен быть массивом");
-  if (contributes.balances !== undefined && !Array.isArray(contributes.balances))
-    throw new Error("projector.contributes.balances должен быть массивом");
   if (contributes.http !== undefined && !Array.isArray(contributes.http))
     throw new Error("projector.contributes.http должен быть массивом");
   const themes = contributes.themes as unknown[] | undefined;
   const agents = contributes.agents as unknown[] | undefined;
-  const balances = contributes.balances as unknown[] | undefined;
+  const balances =
+    contributes.balances !== undefined
+      ? validateBalanceContributions(contributes.balances)
+      : undefined;
+  const usage =
+    contributes.usage !== undefined ? validateUsageContributions(contributes.usage) : undefined;
   const http = contributes.http as unknown[] | undefined;
   const browserContributions = validateBrowserContributions(contributes);
   if (value.projector.server !== undefined) {
-    if (!agents?.length && !balances?.length && !http?.length)
+    if (!agents?.length && !balances?.length && !usage?.length && !http?.length)
       throw new Error(
-        "projector.server допустим только вместе с contributes.agents, balances или http",
+        "projector.server допустим только вместе с contributes.agents, balances, usage или http",
       );
     assertServerEntry(value.projector.server);
   }
   if (balances?.length && value.projector.server === undefined)
     throw new Error("Вклады balances требуют projector.server");
+  if (usage?.length && value.projector.server === undefined)
+    throw new Error("Вклады usage требуют projector.server");
   if (http?.length && value.projector.server === undefined)
     throw new Error("Вклады http требуют projector.server");
-  if (balances && balances.length > 20)
-    throw new Error("projector.contributes.balances: не более 20 видов");
   if (value.projector.browser !== undefined) assertBrowserEntry(value.projector.browser);
   if (
     !value.projector.browser &&
@@ -326,18 +335,21 @@ export function validatePluginManifest(
     !themes?.length &&
     !agents?.length &&
     !balances?.length &&
+    !usage?.length &&
     !http?.length &&
     !browserContributions.languages?.length &&
     !browserContributions.panels?.length &&
     !browserContributions.tabs?.length
   ) {
-    if (themes && !agents && !balances && !http)
+    if (themes && !agents && !balances && !usage && !http)
       throw new Error("Плагин должен содержать хотя бы одну тему");
-    if (agents && !themes && !balances && !http)
+    if (agents && !themes && !balances && !usage && !http)
       throw new Error("Плагин должен содержать хотя бы одного агента");
-    if (balances && !themes && !agents && !http)
+    if (balances && !themes && !agents && !usage && !http)
       throw new Error("Плагин должен содержать хотя бы один вид баланса");
-    if (http && !themes && !agents && !balances)
+    if (usage && !themes && !agents && !balances && !http)
+      throw new Error("Плагин должен содержать хотя бы один вид расхода");
+    if (http && !themes && !agents && !balances && !usage)
       throw new Error("Плагин должен содержать хотя бы один маршрут");
     throw new Error("Плагин должен содержать хотя бы одну тему или агента");
   }
@@ -373,10 +385,6 @@ export function validatePluginManifest(
     const ids = new Set<string>();
     const hasServer = value.projector.server !== undefined;
     for (const agent of agents) validateAgentContribution(agent, ids, { hasServer });
-  }
-  if (balances) {
-    const kinds = new Set<string>();
-    for (const balance of balances) validateBalanceContribution(balance, kinds);
   }
   if (http) validateHttpContributions(http);
   if (contributes.settings !== undefined) validatePluginSettings(contributes.settings);

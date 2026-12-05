@@ -8,6 +8,7 @@ import type {
   PluginPanelContribution,
   PluginSettingField,
   PluginTabContribution,
+  PluginUsageContribution,
 } from "@ai-projector/core/modules/plugins/index.ts";
 import type { PluginInstallOrigin } from "./source.ts";
 
@@ -52,6 +53,8 @@ export interface PluginInfo {
   agents: PluginAgentContribution[];
   /** Provider kinds whose money balance the plugin knows how to read. */
   balances: PluginBalanceContribution[];
+  /** Provider kinds whose usage/quotas the plugin knows how to read. */
+  usage?: PluginUsageContribution[];
   /** HTTP routes served under `/api/plugins/<key>/...` by the trusted server code. */
   http: PluginHttpContribution[];
   languages: PluginLanguageContribution[];
@@ -77,6 +80,7 @@ export interface PluginCandidate {
   hash?: string;
   agents: PluginAgentContribution[];
   balances: PluginBalanceContribution[];
+  usage?: PluginUsageContribution[];
   http: PluginHttpContribution[];
   settings?: PluginSettingField[];
 }

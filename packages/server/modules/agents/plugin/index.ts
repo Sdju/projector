@@ -32,6 +32,7 @@ export {
   type PluginProviderApi,
   type PluginRoleApi,
   type PluginServerSettingsApi,
+  type PluginUsageProvider,
   type PluginWidgetApi,
 } from "./code.ts";
 

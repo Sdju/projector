@@ -1,5 +1,7 @@
 # Расход и квоты провайдеров из плагина
 
+> **Реализовано:** `projector.contributes.usage`, `api.providers.registerUsageResolver(...)` (привязан к `PluginScope`), `normalizeUsage` + TTL-кэш (60/15 с) в `packages/server/modules/providers/usage.ts`, слияние `usageKinds` в `kindOptions` клиента (`packages/client/modules/provider/model/store.ts`) и типы в `packages/server/modules/plugin-api/index.ts`. Ниже — оставшиеся направления (модель временных окон `windows`, история провайдерских квот в аналитике и адаптеры Zen / Z.AI).
+
 ## Сейчас
 
 **`PluginCodeApi`** (`packages/server/modules/agents/plugin/code.ts:123-143`) — десять полей:

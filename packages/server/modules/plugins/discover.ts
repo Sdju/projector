@@ -182,8 +182,13 @@ async function readCatalog(): Promise<PluginCatalog> {
         (selected[0].candidate.source === "direct" ? selected[0].candidate.path : undefined);
       const agents = loaded.agents;
       const balances = loaded.balances;
+      const usage = loaded.usage;
       const requiresTrust =
-        agents.length > 0 || balances.length > 0 || !!loaded.server || !!loaded.browser;
+        agents.length > 0 ||
+        balances.length > 0 ||
+        usage.length > 0 ||
+        !!loaded.server ||
+        !!loaded.browser;
       const currentHash = requiresTrust ? await hashPackage(selected[0].candidate.path) : undefined;
       const trusted = !requiresTrust || isTrusted(saved?.trustedHash, currentHash);
       const diagnostics = [...loaded.diagnostics];
@@ -224,6 +229,7 @@ async function readCatalog(): Promise<PluginCatalog> {
         themes: loaded.themes,
         agents,
         balances,
+        ...(usage.length ? { usage } : {}),
         http: loaded.http,
         languages: loaded.languages,
         panels: loaded.panels,
@@ -301,6 +307,7 @@ async function applyPluginCatalog(
       (plugin) =>
         plugin.agents.length > 0 ||
         plugin.balances.length > 0 ||
+        (plugin.usage?.length ?? 0) > 0 ||
         plugin.http.length > 0 ||
         !!plugin.server,
     )
@@ -311,6 +318,7 @@ async function applyPluginCatalog(
       ...(plugin.hash ? { hash: plugin.hash } : {}),
       agents: plugin.agents,
       balances: plugin.balances,
+      ...(plugin.usage?.length ? { usage: plugin.usage } : {}),
       http: plugin.http,
       settings: plugin.settings,
     }));

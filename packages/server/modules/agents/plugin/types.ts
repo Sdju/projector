@@ -3,7 +3,12 @@ import type { McpServerConfig } from "../../agent-mcp/index.ts";
 import type { PluginRouteRegistration } from "../../plugin-routes/index.ts";
 import type { AgentGuardRegistration } from "../../agent-guards/index.ts";
 import type { PluginHttpContribution } from "@ai-projector/core/modules/plugins/index.ts";
-import type { ProviderBalanceContext, ProviderBalanceReading } from "../../providers/index.ts";
+import type {
+  ProviderBalanceContext,
+  ProviderBalanceReading,
+  ProviderUsage,
+  ProviderUsageContext,
+} from "../../providers/index.ts";
 import type {
   createAcpBackend,
   createPlainDialect,
@@ -75,9 +80,16 @@ export interface PluginBalanceProvider {
   read(context: ProviderBalanceContext): Promise<ProviderBalanceReading> | ProviderBalanceReading;
 }
 
+/** One provider kind a plugin brings a usage/quota reader for. */
+export interface PluginUsageProvider {
+  kind: string;
+  read(context: ProviderUsageContext): Promise<ProviderUsage> | ProviderUsage;
+}
+
 /** Provider services a trusted plugin may register; the kind must be in the manifest. */
 export interface PluginProviderApi {
   registerBalance(provider: PluginBalanceProvider): void;
+  registerUsageResolver(provider: PluginUsageProvider): void;
 }
 
 /** HTTP routes a trusted plugin serves under its own `/api/plugins/<key>/` prefix. */
@@ -146,6 +158,7 @@ export interface PluginBalanceDeclaration {
 export interface PluginCodeLoadOptions {
   plugin?: string;
   balances?: readonly PluginBalanceDeclaration[];
+  usage?: readonly PluginBalanceDeclaration[];
   http?: readonly PluginHttpContribution[];
   settings?: PluginServerSettingsApi;
 }

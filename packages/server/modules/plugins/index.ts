@@ -290,6 +290,7 @@ async function installManagedPlugin(
   const requiresTrust =
     loaded.agents.length > 0 ||
     loaded.balances.length > 0 ||
+    loaded.usage.length > 0 ||
     !!manifest.projector.server ||
     !!manifest.projector.browser;
   const state: StoredPluginState = {

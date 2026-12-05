@@ -15,6 +15,7 @@ import type { PluginDiagnostic } from "./types.ts";
 type Contributions = PluginManifest["projector"]["contributes"];
 type AgentContributions = NonNullable<Contributions["agents"]>;
 type BalanceContributions = NonNullable<Contributions["balances"]>;
+type UsageContributions = NonNullable<Contributions["usage"]>;
 type HttpContributions = NonNullable<Contributions["http"]>;
 type LanguageContributions = NonNullable<Contributions["languages"]>;
 type PanelContributions = NonNullable<Contributions["panels"]>;
@@ -38,6 +39,7 @@ export interface LoadedPluginPackage {
   themes: AvailableTheme[];
   agents: AgentContributions;
   balances: BalanceContributions;
+  usage: UsageContributions;
   http: HttpContributions;
   languages: LanguageContributions;
   panels: PanelContributions;
@@ -123,6 +125,7 @@ export async function loadPluginPackage(
     themes,
     agents: manifest.projector.contributes.agents ?? [],
     balances: manifest.projector.contributes.balances ?? [],
+    usage: manifest.projector.contributes.usage ?? [],
     http: manifest.projector.contributes.http ?? [],
     languages: manifest.projector.contributes.languages ?? [],
     panels: manifest.projector.contributes.panels ?? [],

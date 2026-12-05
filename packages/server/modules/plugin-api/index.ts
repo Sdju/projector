@@ -33,12 +33,17 @@ export type {
   PluginProviderApi,
   PluginRoleApi,
   PluginServerSettingsApi,
+  PluginUsageProvider,
   PluginWidgetApi,
 } from "../agents/plugin/index.ts";
 export type {
   ProviderBalanceContext,
   ProviderBalanceReading,
   ProviderBalanceResolver,
+  ProviderUsage,
+  ProviderUsageContext,
+  ProviderUsageQuota,
+  ProviderUsageResolver,
 } from "../providers/index.ts";
 export type {
   AgentGuardCall,

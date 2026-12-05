@@ -36,13 +36,21 @@ export interface ProviderUsageResolver {
   kind: string;
   title?: string;
   description?: string;
+  /** URL and model offered when a provider of this kind is added. */
+  url?: string;
+  model?: string;
+  /** Package that contributed the resolver; absent for built-in kinds. */
+  plugin?: string;
   read(context: ProviderUsageContext): Promise<ProviderUsage> | ProviderUsage;
 }
 
 const resolvers = new Map<string, ProviderUsageResolver>();
 
 export function registerProviderUsage(resolver: ProviderUsageResolver): () => void {
-  if (resolvers.has(resolver.kind)) throw new Error(`Расход вида уже занят: ${resolver.kind}`);
+  const registered = resolvers.get(resolver.kind);
+  // Built-ins may reload on HMR; only two owners (involving a plugin) are a conflict.
+  if (registered && (registered.plugin || resolver.plugin))
+    throw new Error(`Расход вида уже занят: ${resolver.kind}`);
   resolvers.set(resolver.kind, resolver);
   return () => {
     if (resolvers.get(resolver.kind) === resolver) resolvers.delete(resolver.kind);
@@ -59,6 +67,9 @@ export function providerUsageKinds(): ProviderKindInfo[] {
       kind: resolver.kind,
       title: resolver.title ?? resolver.kind,
       ...(resolver.description ? { description: resolver.description } : {}),
+      ...(resolver.url ? { url: resolver.url } : {}),
+      ...(resolver.model ? { model: resolver.model } : {}),
+      ...(resolver.plugin ? { plugin: resolver.plugin } : {}),
     }))
     .sort((left, right) => left.title.localeCompare(right.title));
 }

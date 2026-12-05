@@ -20,6 +20,7 @@ export function projectPluginRequiresTrust(manifest: PluginManifest): boolean {
   return (
     (manifest.projector.contributes.agents?.length ?? 0) > 0 ||
     (manifest.projector.contributes.balances?.length ?? 0) > 0 ||
+    (manifest.projector.contributes.usage?.length ?? 0) > 0 ||
     !!manifest.projector.server ||
     !!manifest.projector.browser
   );

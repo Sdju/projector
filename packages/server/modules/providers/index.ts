@@ -33,7 +33,7 @@ export type {
   ProviderBalanceResolver,
 } from "./balance-registry.ts";
 export { providerBalance, providerBalances } from "./balance.ts";
-export { providerUsage } from "./usage.ts";
+export { clearProviderUsageCache, normalizeUsage, providerUsage } from "./usage.ts";
 export {
   providerUsageKinds,
   providerUsageResolver,

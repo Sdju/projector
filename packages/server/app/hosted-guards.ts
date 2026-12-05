@@ -49,6 +49,7 @@ async function loadServerPlugins(plugins: PluginInfo[], skipEntry?: string): Pro
       await loadCodeAgents(plugin.server, plugin.hash, {
         plugin: plugin.id,
         balances: plugin.balances,
+        usage: plugin.usage,
         http: plugin.http,
         settings: createSettingsApi(plugin),
       });

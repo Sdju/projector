@@ -139,6 +139,14 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
         });
         continue;
       }
+      if (candidate.usage?.length) {
+        diagnostics.push({
+          plugin,
+          subject: candidate.usage[0]!.kind,
+          message: "Вклады usage требуют projector.server",
+        });
+        continue;
+      }
       for (const agent of candidate.agents)
         try {
           const backend = createPluginAgent(agent);
@@ -173,6 +181,7 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
       const backends = await loadCodeAgents(candidate.server, candidate.hash, {
         plugin,
         balances: candidate.balances,
+        usage: candidate.usage,
         http: candidate.http,
         settings: settingsApi,
       });
@@ -207,6 +216,8 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
         diagnostics.push({ plugin, subject: agent.id, message });
       for (const balance of candidate.balances)
         diagnostics.push({ plugin, subject: balance.kind, message });
+      for (const usage of candidate.usage ?? [])
+        diagnostics.push({ plugin, subject: usage.kind, message });
       for (const route of candidate.http) diagnostics.push({ plugin, subject: route.id, message });
     }
   }

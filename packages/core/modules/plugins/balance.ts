@@ -16,30 +16,64 @@ export interface PluginBalanceContribution {
   model?: string;
 }
 
+/**
+ * A provider kind whose usage/quotas a trusted plugin knows how to read via
+ * `api.providers.registerUsageResolver`.
+ */
+export type PluginUsageContribution = PluginBalanceContribution;
+
 const providerKindPattern = /^[a-z][a-z0-9._-]{0,63}$/;
 const builtinProviderKinds = new Set(["custom", "local", "deepseek", "openrouter", "qwencloud"]);
+
+function validateProviderKindContribution(
+  value: unknown,
+  seen: Set<string>,
+  label: string,
+): PluginBalanceContribution {
+  assertRecord(value, label);
+  assertAllowedKeys(value, ["kind", "title", "description", "url", "model"], label);
+  if (typeof value.kind !== "string" || !providerKindPattern.test(value.kind))
+    throw new Error(`Некорректный вид: ${label}`);
+  if (builtinProviderKinds.has(value.kind))
+    throw new Error(`Вид зарезервирован Projector: ${value.kind}`);
+  if (seen.has(value.kind)) throw new Error(`Повторяющийся вид: ${value.kind}`);
+  seen.add(value.kind);
+  assertText(value.title, `Название вида (${label})`, 120);
+  if (value.description !== undefined)
+    assertText(value.description, `Описание вида (${label})`, 1000);
+  if (value.url !== undefined) assertText(value.url, `URL вида (${label})`, 500);
+  if (value.model !== undefined) assertText(value.model, `Модель вида (${label})`, 200);
+  return value as unknown as PluginBalanceContribution;
+}
 
 /** A provider kind a plugin brings its own balance reader for; built-ins stay Projector's. */
 export function validateBalanceContribution(
   value: unknown,
   seen: Set<string>,
 ): PluginBalanceContribution {
-  assertRecord(value, "Провайдер баланса плагина");
-  assertAllowedKeys(
-    value,
-    ["kind", "title", "description", "url", "model"],
-    "Провайдер баланса плагина",
-  );
-  if (typeof value.kind !== "string" || !providerKindPattern.test(value.kind))
-    throw new Error("Некорректный вид провайдера баланса");
-  if (builtinProviderKinds.has(value.kind))
-    throw new Error("Вид провайдера баланса зарезервирован Projector");
-  if (seen.has(value.kind)) throw new Error("Повторяющийся вид провайдера баланса");
-  seen.add(value.kind);
-  assertText(value.title, "Название вида провайдера баланса", 120);
-  if (value.description !== undefined)
-    assertText(value.description, "Описание вида провайдера баланса", 1000);
-  if (value.url !== undefined) assertText(value.url, "URL вида провайдера баланса", 500);
-  if (value.model !== undefined) assertText(value.model, "Модель вида провайдера баланса", 200);
-  return value as unknown as PluginBalanceContribution;
+  return validateProviderKindContribution(value, seen, "Провайдер баланса плагина");
+}
+
+/** A provider kind a plugin brings its own usage/quota reader for; built-ins stay Projector's. */
+export function validateUsageContribution(
+  value: unknown,
+  seen: Set<string>,
+): PluginUsageContribution {
+  return validateProviderKindContribution(value, seen, "Провайдер расхода плагина");
+}
+
+/** Validates a `contributes.balances` array (type, count <= 20, unique non-reserved kinds). */
+export function validateBalanceContributions(value: unknown): PluginBalanceContribution[] {
+  if (!Array.isArray(value)) throw new Error("projector.contributes.balances должен быть массивом");
+  if (value.length > 20) throw new Error("projector.contributes.balances: не более 20 видов");
+  const kinds = new Set<string>();
+  return value.map((item) => validateBalanceContribution(item, kinds));
+}
+
+/** Validates a `contributes.usage` array (type, count <= 20, unique non-reserved kinds). */
+export function validateUsageContributions(value: unknown): PluginUsageContribution[] {
+  if (!Array.isArray(value)) throw new Error("projector.contributes.usage должен быть массивом");
+  if (value.length > 20) throw new Error("projector.contributes.usage: не более 20 видов");
+  const kinds = new Set<string>();
+  return value.map((item) => validateUsageContribution(item, kinds));
 }
