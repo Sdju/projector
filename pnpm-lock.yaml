@@ -349,6 +349,9 @@ importers:
       '@ai-projector/plugin-api':
         specifier: workspace:*
         version: link:packages/plugin-api
+      '@ai-projector/workflow-api':
+        specifier: workspace:*
+        version: link:packages/workflow-api
       '@codemirror/view':
         specifier: 'catalog:'
         version: 6.43.15
@@ -526,6 +529,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@ai-projector/workflow-api':
+        specifier: workspace:*
+        version: link:../workflow-api
       dbus-next:
         specifier: 'catalog:'
         version: 0.10.2
@@ -617,6 +623,9 @@ importers:
       '@ai-projector/core':
         specifier: workspace:*
         version: link:../core
+      '@ai-projector/workflow-api':
+        specifier: workspace:*
+        version: link:../workflow-api
       '@ai-sdk/openai':
         specifier: 'catalog:'
         version: 4.0.125(zod@4.6.7)
@@ -665,6 +674,12 @@ importers:
       ws:
         specifier: 'catalog:'
         version: 8.23.0
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+
+  packages/workflow-api:
+    dependencies:
       zod:
         specifier: 'catalog:'
         version: 4.6.7

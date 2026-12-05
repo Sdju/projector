@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@ai-projector/core": "workspace:*",
+    "@ai-projector/workflow-api": "workspace:*",
     "@ai-sdk/openai": "catalog:",
     "@ai-sdk/openai-compatible": "catalog:",
     "@devcontainers/cli": "catalog:",

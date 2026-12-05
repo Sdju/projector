@@ -21,6 +21,7 @@ const KIND_LABELS: Record<TrustNotice["kind"], string> = {
   presets: "пресеты",
   devcontainer: "dev container",
   plugins: "плагины",
+  workflows: "workflows",
 };
 
 const kind = computed(() => KIND_LABELS[props.notice.kind]);

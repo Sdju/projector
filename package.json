@@ -44,6 +44,7 @@
   "devDependencies": {
     "@ai-projector/native": "workspace:*",
     "@ai-projector/plugin-api": "workspace:*",
+    "@ai-projector/workflow-api": "workspace:*",
     "@codemirror/view": "catalog:",
     "@iconify-json/devicon": "catalog:",
     "@iconify-json/lucide": "catalog:",

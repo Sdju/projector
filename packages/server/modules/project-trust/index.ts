@@ -6,6 +6,7 @@ import { projectAppearanceTrustDescriptor } from "../project-appearance/index.ts
 import { loadProjects } from "../projects/index.ts";
 import { projectWidgetTrustDescriptor } from "../project-widgets/index.ts";
 import { projectPluginsTrustDescriptor } from "../project-plugins/index.ts";
+import { projectWorkflowTrustDescriptor } from "../workflows/index.ts";
 import type { ProjectTrustDescriptor } from "../trusted-project-file/index.ts";
 import {
   readTrustNotices,
@@ -23,6 +24,7 @@ const sources: readonly ProjectTrustDescriptor[] = [
   projectWidgetTrustDescriptor,
   projectPresetTrustDescriptor,
   projectPluginsTrustDescriptor,
+  projectWorkflowTrustDescriptor,
   devcontainerTrustDescriptor,
 ];
 

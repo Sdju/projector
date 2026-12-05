@@ -14,7 +14,8 @@ export type TrustNoticeKind =
   | "widgets"
   | "presets"
   | "devcontainer"
-  | "plugins";
+  | "plugins"
+  | "workflows";
 
 /** A project file kind that carries its own trust hash. */
 export type ProjectTrustKind = Exclude<TrustNoticeKind, "plugin">;

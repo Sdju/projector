@@ -1,0 +1,221 @@
+import { expect, test } from "vite-plus/test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import {
+  answerWorkflowRun,
+  forkWorkflow,
+  getWorkflowCatalog,
+  readWorkflowRun,
+  runSlotWorkflow,
+  runWorkflowAndWait,
+  setProjectWorkflowTrust,
+  startWorkflow,
+  userWorkflowsDir,
+  writeSlotOverride,
+} from "../modules/workflows/index.ts";
+import { dataDir } from "../../core/modules/app-paths/index.ts";
+
+async function withTempEnv(fn) {
+  const previousXdg = process.env.XDG_DATA_HOME;
+  const xdg = await mkdtemp(join(tmpdir(), "projector-wf-xdg-"));
+  const repo = await mkdtemp(join(tmpdir(), "projector-wf-repo-"));
+  process.env.XDG_DATA_HOME = xdg;
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Workflow Test");
+  git("config", "user.email", "wf@example.test");
+  await writeFile(join(repo, "README.md"), "# Test\n");
+  git("add", "README.md");
+  git("commit", "-q", "-m", "chore: initial commit");
+
+  const projectId = "wf-test-project";
+  await mkdir(dataDir(), { recursive: true });
+  await writeFile(
+    join(dataDir(), "projects.json"),
+    JSON.stringify({ projects: [{ id: projectId, name: "WF Test", path: repo, commands: [] }] }),
+  );
+
+  try {
+    await fn({ xdg, repo, projectId, git });
+  } finally {
+    if (previousXdg === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = previousXdg;
+    await rm(xdg, { recursive: true, force: true });
+    await rm(repo, { recursive: true, force: true });
+  }
+}
+
+test("executes user TS workflow with steps, parallel branches, git/fs, ask and resume", async () => {
+  await withTempEnv(async ({ repo, projectId }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+    await writeFile(
+      join(scriptsDir, "demo.ts"),
+      `import { defineWorkflow, z } from "@ai-projector/workflow-api";
+
+      export default defineWorkflow({
+        id: "user/demo",
+        title: "Demo TS Workflow",
+        input: z.object({ tag: z.string().default("default") }).default({ tag: "default" }),
+        async run(ctx, input) {
+          const commits = await ctx.step("read-log", async () => {
+            const log = await ctx.git.log({ limit: 3 });
+            return log.map((c) => c.subject);
+          });
+          const pair = await ctx.parallel({
+            readme: () => ctx.fs.read("README.md"),
+            branch: () => ctx.git.branch(),
+          });
+          const note = await ctx.ask({ id: "note", prompt: "Добавьте заметку" });
+          return {
+            tag: input.tag,
+            commits,
+            branch: pair.branch,
+            readme: pair.readme.trim(),
+            note,
+          };
+        },
+      });\n`,
+    );
+
+    const catalog = await getWorkflowCatalog(projectId);
+    expect(catalog.workflows.some((w) => w.id === "builtin/commit-message")).toBe(true);
+    expect(catalog.workflows.some((w) => w.id === "user/demo" && w.trusted)).toBe(true);
+
+    const started = await startWorkflow({
+      workflowId: "user/demo",
+      projectId,
+      input: { tag: "v1" },
+    });
+
+    // Wait until workflow enters needs-user on ctx.ask
+    let current = started;
+    for (let i = 0; i < 40; i++) {
+      current = (await readWorkflowRun(started.id)) ?? current;
+      if (current.status === "needs-user") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(current.status).toBe("needs-user");
+    expect(current.pending?.prompt).toBe("Добавьте заметку");
+
+    await answerWorkflowRun(started.id, "Готово!");
+
+    let finished = current;
+    for (let i = 0; i < 40; i++) {
+      finished = (await readWorkflowRun(started.id)) ?? finished;
+      if (finished.status === "done") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(finished.status).toBe("done");
+    expect(finished.output).toEqual({
+      tag: "v1",
+      commits: ["chore: initial commit"],
+      branch: "main",
+      readme: "# Test",
+      note: "Готово!",
+    });
+    expect(finished.steps.some((s) => s.id === "read-log" && s.status === "done")).toBe(true);
+    expect(finished.steps.some((s) => s.parentId && s.branch === "readme")).toBe(true);
+
+    // Resume from step "note" — "read-log" and "parallel-1" should be cached
+    const resumed = await startWorkflow({
+      workflowId: "user/demo",
+      projectId,
+      input: { tag: "v2" },
+      resumeFromRunId: finished.id,
+      fromStepId: "note",
+    });
+    for (let i = 0; i < 40; i++) {
+      const snap = await readWorkflowRun(resumed.id);
+      if (snap?.status === "needs-user") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    await answerWorkflowRun(resumed.id, "Повтор!");
+    let resumedDone = await readWorkflowRun(resumed.id);
+    for (let i = 0; i < 40; i++) {
+      resumedDone = await readWorkflowRun(resumed.id);
+      if (resumedDone?.status === "done") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(resumedDone?.status).toBe("done");
+    expect(resumedDone?.steps.find((s) => s.id === "read-log")?.cached).toBe(true);
+    expect(resumedDone?.output).toMatchObject({ tag: "v2", note: "Повтор!" });
+
+    // FS guard blocks reading .env
+    await writeFile(join(repo, ".env"), "SECRET=1\n");
+    await writeFile(
+      join(scriptsDir, "bad-fs.ts"),
+      `export default {
+        id: "user/bad-fs",
+        title: "Bad FS",
+        async run(ctx) {
+          return ctx.fs.read(".env");
+        },
+      };\n`,
+    );
+    await expect(
+      runWorkflowAndWait({ workflowId: "user/bad-fs", projectId }),
+    ).rejects.toMatchObject({ status: 500 });
+  });
+});
+
+test("enforces project trust for .projector/workflows and supports slot override & fork", async () => {
+  await withTempEnv(async ({ repo, projectId }) => {
+    const projectWfDir = join(repo, ".projector", "workflows");
+    await mkdir(projectWfDir, { recursive: true });
+    const file = join(projectWfDir, "commit.ts");
+    await writeFile(
+      file,
+      `export default {
+        id: "project/custom-commit",
+        title: "Custom Commit",
+        slot: "git.commitMessage",
+        async run(ctx) {
+          const log = await ctx.git.log({ limit: 1 });
+          return "feat: after " + (log[0]?.subject ?? "init");
+        },
+      };\n`,
+    );
+
+    // Before trust: visible as untrusted, cannot execute
+    const before = await getWorkflowCatalog(projectId);
+    expect(before.projectTrust?.present).toBe(true);
+    expect(before.projectTrust?.trusted).toBe(false);
+    await expect(
+      runWorkflowAndWait({ workflowId: "project/commit", projectId }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    // Trust project workflows
+    await setProjectWorkflowTrust(projectId, true);
+    const trustedCatalog = await getWorkflowCatalog(projectId);
+    expect(trustedCatalog.projectTrust?.trusted).toBe(true);
+    expect(trustedCatalog.workflows.some((w) => w.id === "project/custom-commit")).toBe(true);
+
+    // Override git.commitMessage slot and run it
+    await writeSlotOverride("git.commitMessage", "project/custom-commit");
+    const slotResult = await runSlotWorkflow("git.commitMessage", { projectId });
+    expect(slotResult.output).toBe("feat: after chore: initial commit");
+
+    // Modifying the file revokes trust immediately
+    await writeFile(
+      file,
+      `export default { id: "project/custom-commit", title: "Changed", run: () => "x" };\n`,
+    );
+    const revokedCatalog = await getWorkflowCatalog(projectId);
+    expect(revokedCatalog.projectTrust?.trusted).toBe(false);
+    expect(revokedCatalog.projectTrust?.revoked).toBe(true);
+
+    // Fork builtin commit-message into user directory
+    const forked = await forkWorkflow({
+      sourceId: "builtin/commit-message",
+      target: "user",
+      fileName: "my-commit",
+      newId: "user/my-commit",
+    });
+    expect(forked.workflowId).toBe("user/my-commit");
+    const afterFork = await getWorkflowCatalog(projectId);
+    expect(afterFork.workflows.some((w) => w.id === "user/my-commit")).toBe(true);
+  });
+});

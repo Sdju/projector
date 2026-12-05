@@ -32,6 +32,7 @@
     "packages/core",
     "packages/cli",
     "packages/plugin-api",
+    "packages/workflow-api",
     "node_modules/.node-gtk-types/node-gtk.d.ts",
     "packages/hub"
   ]

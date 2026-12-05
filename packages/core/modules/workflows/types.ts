@@ -1,0 +1,122 @@
+import type {
+  WorkflowQuestionOption,
+  WorkflowSlotId,
+  WorkflowSlotSpec,
+  WorkflowStepUsage,
+} from "@ai-projector/workflow-api";
+
+export type WorkflowSource = "builtin" | "user" | "project";
+
+export type WorkflowStepKind = "step" | "llm" | "agent" | "parallel" | "ask" | "git" | "shell";
+
+export type WorkflowStepStatus = "running" | "needs-user" | "done" | "error" | "skipped";
+
+export type WorkflowRunStatus = "queued" | "running" | "needs-user" | "done" | "error" | "stopped";
+
+export interface WorkflowDescriptor {
+  id: string;
+  title: string;
+  description?: string;
+  source: WorkflowSource;
+  slot?: WorkflowSlotId;
+  filePath?: string;
+  trusted: boolean;
+  revoked?: boolean;
+  hash?: string;
+  error?: string;
+  forkable?: boolean;
+}
+
+export interface WorkflowSlotBinding {
+  slot: WorkflowSlotId;
+  workflowId: string;
+  override?: boolean;
+}
+
+export interface WorkflowCatalog {
+  workflows: WorkflowDescriptor[];
+  slots: WorkflowSlotSpec[];
+  bindings: WorkflowSlotBinding[];
+  projectTrust?: {
+    present: boolean;
+    trusted: boolean;
+    revoked: boolean;
+    hash?: string;
+  };
+}
+
+export interface WorkflowStepRecord {
+  id: string;
+  label: string;
+  kind: WorkflowStepKind;
+  parentId?: string;
+  branch?: string;
+  status: WorkflowStepStatus;
+  startedAt: number;
+  endedAt?: number;
+  input?: unknown;
+  output?: unknown;
+  error?: string;
+  jobId?: string;
+  cached?: boolean;
+  usage?: WorkflowStepUsage;
+}
+
+export interface WorkflowPendingQuestion {
+  stepId: string;
+  prompt: string;
+  placeholder?: string;
+  defaultValue?: string;
+  options?: WorkflowQuestionOption[];
+  confirm?: boolean;
+  createdAt: number;
+}
+
+export interface WorkflowRun {
+  id: string;
+  workflowId: string;
+  workflowTitle: string;
+  projectId?: string;
+  cwd?: string;
+  slot?: WorkflowSlotId;
+  status: WorkflowRunStatus;
+  rev: number;
+  createdAt: number;
+  startedAt?: number;
+  endedAt?: number;
+  input?: unknown;
+  output?: unknown;
+  error?: string;
+  steps: WorkflowStepRecord[];
+  pending?: WorkflowPendingQuestion;
+  resumedFromRunId?: string;
+  resumedFromStepId?: string;
+}
+
+export interface WorkflowRunSummary {
+  id: string;
+  workflowId: string;
+  workflowTitle: string;
+  projectId?: string;
+  slot?: WorkflowSlotId;
+  status: WorkflowRunStatus;
+  rev: number;
+  createdAt: number;
+  startedAt?: number;
+  endedAt?: number;
+  stepCount: number;
+  error?: string;
+  pending?: WorkflowPendingQuestion;
+}
+
+export interface StartWorkflowRequest {
+  workflowId: string;
+  projectId?: string;
+  input?: unknown;
+  resumeFromRunId?: string;
+  fromStepId?: string;
+}
+
+export interface AnswerWorkflowRequest {
+  value: string;
+}

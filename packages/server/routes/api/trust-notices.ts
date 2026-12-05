@@ -11,6 +11,10 @@ import {
 import { auditAllProjectTrust, auditProjectTrust } from "../../modules/project-trust/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
 import { projectWidgetState, setProjectWidgetTrust } from "../../modules/project-widgets/index.ts";
+import {
+  projectWorkflowTrustState,
+  setProjectWorkflowTrust,
+} from "../../modules/workflows/index.ts";
 import { readTrustNotices } from "../../modules/trust-notices/index.ts";
 import { asString, json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
 import type { TrustNotice } from "@ai-projector/core/modules/trust-notices/index.ts";
@@ -44,6 +48,9 @@ async function trustProject(notice: TrustNotice): Promise<void> {
   } else if (notice.kind === "presets") {
     unchanged(notice, (await projectPresetState(projectId)).hash);
     await setProjectPresetTrust(projectId, true);
+  } else if (notice.kind === "workflows") {
+    unchanged(notice, (await projectWorkflowTrustState(projectId)).hash);
+    await setProjectWorkflowTrust(projectId, true);
   } else if (notice.kind === "devcontainer") {
     const project = (await loadProjects()).find((item) => item.id === projectId);
     if (!project) throw new HttpError(404, "Проект уведомления не найден");

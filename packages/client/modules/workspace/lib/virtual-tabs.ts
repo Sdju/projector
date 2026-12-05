@@ -1,5 +1,6 @@
 import { defineTab, singletonTab } from "../../workspace-api/index.ts";
 import { mediaTab } from "../../media/index.ts";
+import { workflowsTab } from "../../workflows/index.ts";
 
 const hostOf = (url?: string) => {
   try {
@@ -88,6 +89,7 @@ export const baseTabTypes = [
     },
   }),
   mediaTab,
+  workflowsTab,
   defineTab<{ id: string; title?: string }>({
     id: "trajectory",
     key: ({ id }) => `trajectory:${id}`,

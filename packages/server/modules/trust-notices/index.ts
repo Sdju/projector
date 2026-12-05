@@ -21,6 +21,7 @@ const PROJECT_FILES: Record<ProjectTrustKind, { label: string; file: string; sec
   presets: { label: "Пресеты", file: ".projector/presets.json", section: "presets" },
   devcontainer: { label: "Dev Container", file: "devcontainer.json" },
   plugins: { label: "Плагины", file: ".projector/plugins", section: "plugins" },
+  workflows: { label: "Workflows", file: ".projector/workflows", section: "workflows" },
 };
 
 export function trustNoticeFile(): string {

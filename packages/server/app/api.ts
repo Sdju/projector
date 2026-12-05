@@ -82,12 +82,14 @@ import "./media-adapters.ts";
 import "./provider-usage.ts";
 import { routes as openAiRoutes } from "../routes/api/openai.ts";
 import { routes as browserRoutes } from "../routes/api/browser.ts";
+import { routes as workflowsRoutes } from "../routes/api/workflows.ts";
 import { ensureAgentsReady } from "./agents.ts";
 const dispatch = createRouteDispatcher([
   ...hubRoutes,
   ...openAiRoutes,
   ...mediaRoutes,
   ...browserRoutes,
+  ...workflowsRoutes,
   ...analyticsRoutes,
   ...antigravityRoutes,
   ...kimiRoutes,

@@ -7,9 +7,9 @@ import {
   type RouteDefinition,
 } from "../../../../modules/transport/index.ts";
 import { accessAllowed, isLocalRequest } from "../../../../modules/access/index.ts";
+import { runSlotWorkflow } from "../../../../modules/workflows/index.ts";
 import {
   commitProjectGit,
-  generateProjectCommitMessage,
   initializeProjectGit,
   mutateProjectBranch,
   mutateProjectGit,
@@ -296,14 +296,23 @@ export const routes: RouteDefinition[] = [
         if (!res.writableEnded) controller.abort();
       });
       res.setHeader("Cache-Control", "no-store");
-      json(
-        res,
-        200,
-        await generateProjectCommitMessage(project.path, {
-          stageAll: body.stageAll === true,
+      const { output } = await runSlotWorkflow<string | { message: string; staged?: boolean }>(
+        "git.commitMessage",
+        {
+          projectId: project.id,
+          cwd: project.path,
+          input: { stageAll: body.stageAll === true },
           signal: controller.signal,
-        }),
+        },
       );
+      const normalized =
+        typeof output === "string"
+          ? { message: output.trim(), staged: body.stageAll !== true }
+          : { message: String(output?.message ?? "").trim(), staged: Boolean(output?.staged) };
+      if (!normalized.message) {
+        throw new HttpError(502, "Workflow вернул пустое сообщение коммита");
+      }
+      json(res, 200, normalized);
     },
   ),
   mutation(
