@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, toRef, watch } from "vue";
+import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
+import UiStat from "../../../common/ui/UiStat.vue";
 import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
 import {
   answerWorkflowRun,
@@ -12,11 +13,19 @@ import {
   stopWorkflowRun,
 } from "../api/client.ts";
 import {
-  refreshWorkflowsBucket,
-  statusDotTone,
-  statusLabel,
-  useWorkflowRunLive,
-} from "../model/store.ts";
+  formatWorkflowDuration,
+  formatWorkflowTime,
+  formatWorkflowTokens,
+  missingInputHint,
+  missingOutputHint,
+  runStatusTone,
+  stepStatusHint,
+  stepStatusLabel,
+  stepStatusTone,
+  workflowKindPresentation,
+} from "../model/presentation.ts";
+import { refreshWorkflowsBucket, statusLabel, useWorkflowRunLive } from "../model/store.ts";
+import WorkflowDataView from "./WorkflowDataView.vue";
 import WorkflowGraph from "./WorkflowGraph.vue";
 
 const props = defineProps<{
@@ -43,22 +52,42 @@ watch(
     if (!current) return;
     emit("title", `${current.workflowTitle} #${current.id.slice(0, 6)}`);
     if (!current.steps.some((step) => step.id === selectedStepId.value)) {
-      selectedStepId.value = current.steps.at(-1)?.id;
+      selectedStepId.value = current.pending?.stepId ?? current.steps.at(-1)?.id;
     }
   },
   { immediate: true },
 );
 
+watch(
+  () => run.value?.pending?.stepId,
+  (stepId) => {
+    if (!stepId) return;
+    selectedStepId.value = stepId;
+    answerInput.value = run.value?.pending?.defaultValue ?? "";
+  },
+);
+
 const selectedStep = computed(() =>
   run.value?.steps.find((step) => step.id === selectedStepId.value),
 );
-
-const durationLabel = computed(() => {
-  if (!run.value?.startedAt) return "";
-  const end = run.value.endedAt ?? Date.now();
-  const ms = Math.max(0, end - run.value.startedAt);
-  return ms < 1000 ? `${ms} мс` : `${(ms / 1000).toFixed(1)} с`;
-});
+const selectedStepIndex = computed(() =>
+  selectedStep.value ? (run.value?.steps.indexOf(selectedStep.value) ?? -1) + 1 : 0,
+);
+const selectedKind = computed(() =>
+  selectedStep.value ? workflowKindPresentation[selectedStep.value.kind] : undefined,
+);
+const doneStepCount = computed(
+  () => run.value?.steps.filter((step) => step.status === "done").length ?? 0,
+);
+const progress = computed(() =>
+  run.value?.steps.length ? Math.round((doneStepCount.value / run.value.steps.length) * 100) : 0,
+);
+const totalTokens = computed(
+  () => run.value?.steps.reduce((total, step) => total + (step.usage?.totalTokens ?? 0), 0) ?? 0,
+);
+const durationLabel = computed(() =>
+  run.value?.startedAt ? formatWorkflowDuration(run.value.startedAt, run.value.endedAt) : "—",
+);
 
 useTabReadout(() => {
   const current = run.value;
@@ -74,15 +103,6 @@ useTabReadout(() => {
   if (current.error) lines.push(`Ошибка: ${current.error}`);
   return { text: lines.join("\n") };
 });
-
-function formatJson(value: unknown): string {
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
-  }
-}
 
 async function handleStop(): Promise<void> {
   if (!run.value) return;
@@ -153,40 +173,36 @@ async function handleDelete(): Promise<void> {
 
 <template>
   <div class="wf-tab">
-    <div v-if="actionError || error" class="wf-tab-error">{{ actionError || error }}</div>
+    <div v-if="actionError || error" class="wf-notice is-danger" role="alert">
+      <ProjectorIcon name="circle-alert" />
+      <span>{{ actionError || error }}</span>
+    </div>
 
     <template v-if="run">
-      <header class="wf-tab-header">
-        <div class="wf-tab-title-wrap">
-          <div class="wf-tab-title">
-            <UiStatusDot :tone="statusDotTone(run.status)" :size="8" />
+      <header class="wf-run-header" :class="`is-${runStatusTone(run.status)}`">
+        <div class="wf-run-main">
+          <div class="wf-run-symbol"><ProjectorIcon name="workflow" /></div>
+          <div class="wf-run-title-wrap">
+            <div class="wf-run-kicker">
+              <span class="wf-status-pill" :class="`is-${runStatusTone(run.status)}`">
+                <span class="wf-status-dot" />{{ statusLabel(run.status) }}
+              </span>
+              <UiBadge mono>#{{ run.id.slice(0, 6) }}</UiBadge>
+              <UiBadge v-if="run.slot" tone="info">{{ run.slot }}</UiBadge>
+            </div>
             <h2>{{ run.workflowTitle }}</h2>
-            <UiBadge mono>#{{ run.id.slice(0, 6) }}</UiBadge>
-            <UiBadge
-              :tone="
-                run.status === 'error'
-                  ? 'danger'
-                  : run.status === 'needs-user'
-                    ? 'warning'
-                    : 'neutral'
-              "
-            >
-              {{ statusLabel(run.status) }}
-            </UiBadge>
-            <UiBadge v-if="durationLabel" mono>{{ durationLabel }}</UiBadge>
-          </div>
-          <div class="wf-tab-sub">
-            {{ run.workflowId }}
-            <template v-if="run.slot"> · слот {{ run.slot }}</template>
-            <template v-if="run.resumedFromRunId">
-              · повтор из #{{ run.resumedFromRunId.slice(0, 6) }}
-              <template v-if="run.resumedFromStepId"> ({{ run.resumedFromStepId }})</template>
-            </template>
+            <p class="wf-run-subtitle">
+              {{ run.workflowId }}
+              <template v-if="run.resumedFromRunId">
+                · повтор из #{{ run.resumedFromRunId.slice(0, 6) }}
+                <template v-if="run.resumedFromStepId"> / {{ run.resumedFromStepId }}</template>
+              </template>
+            </p>
           </div>
         </div>
         <div class="wf-tab-actions">
           <UiButton size="sm" @click="emit('openWorkflow', run.workflowId, run.workflowTitle)">
-            Открыть workflow
+            <ProjectorIcon name="workflow" />Описание workflow
           </UiButton>
           <UiButton
             v-if="
@@ -197,64 +213,114 @@ async function handleDelete(): Promise<void> {
             :busy="busy"
             @click="handleStop"
           >
-            Остановить
+            <ProjectorIcon name="square" />Остановить
           </UiButton>
           <template v-else>
             <UiButton size="sm" appearance="solid" :busy="busy" @click="handleResume()">
-              Запустить снова
+              <ProjectorIcon name="rotate-cw" />Запустить снова
             </UiButton>
-            <UiButton size="sm" tone="muted" :busy="busy" @click="handleDelete"> Удалить </UiButton>
+            <UiButton size="sm" tone="muted" :busy="busy" @click="handleDelete">
+              <ProjectorIcon name="trash-2" />Удалить
+            </UiButton>
           </template>
         </div>
       </header>
 
-      <div v-if="run.pending" class="wf-ask-card">
-        <div class="wf-ask-title">Требуется ответ пользователя</div>
-        <div class="wf-ask-prompt">{{ run.pending.prompt }}</div>
-        <div v-if="run.pending.options?.length" class="wf-ask-row">
-          <UiButton
-            v-for="opt in run.pending.options"
-            :key="opt.id"
-            appearance="solid"
-            size="sm"
-            :busy="busy"
-            @click="handleAnswer(opt.id)"
-          >
-            {{ opt.label }}
-          </UiButton>
+      <section class="wf-run-stats" aria-label="Сводка запуска">
+        <UiStat
+          label="Ноды"
+          :value="`${doneStepCount} / ${run.steps.length}`"
+          :hint="run.steps.length ? `${progress}% завершено` : 'Ожидание первой ноды'"
+        />
+        <UiStat label="Длительность" :value="durationLabel" />
+        <UiStat label="Создан" :value="formatWorkflowTime(run.createdAt)" />
+        <UiStat
+          label="Токены"
+          :value="formatWorkflowTokens(totalTokens)"
+          :hint="totalTokens ? 'по всем LLM-нодам' : 'модели не использовались'"
+        />
+      </section>
+
+      <div class="wf-run-progress">
+        <div
+          class="wf-run-progress-track"
+          role="progressbar"
+          aria-label="Завершённые ноды"
+          :aria-valuenow="progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span :class="`is-${runStatusTone(run.status)}`" :style="{ width: `${progress}%` }" />
         </div>
-        <div v-else class="wf-ask-row">
-          <UiControl
-            v-model="answerInput"
-            appearance="inset"
-            grow
-            :placeholder="run.pending.placeholder || 'Введите ответ…'"
-            @keydown.enter="handleAnswer(answerInput)"
-          />
-          <UiButton appearance="solid" size="sm" :busy="busy" @click="handleAnswer(answerInput)">
-            Ответить
-          </UiButton>
-        </div>
+        <span>{{ doneStepCount }} из {{ run.steps.length }}</span>
       </div>
 
-      <WorkflowGraph
-        :steps="run.steps"
-        :selected-step-id="selectedStepId"
-        @select="selectedStepId = $event"
-      />
+      <section v-if="run.pending" class="wf-ask-card">
+        <div class="wf-ask-icon"><ProjectorIcon name="message-circle-question" /></div>
+        <div class="wf-ask-content">
+          <div class="wf-ask-heading">
+            <div>
+              <span class="wf-eyebrow">Выполнение приостановлено</span>
+              <h3>Нужен ваш ответ</h3>
+            </div>
+            <UiBadge tone="warning" mono>{{ run.pending.stepId }}</UiBadge>
+          </div>
+          <p class="wf-ask-prompt">{{ run.pending.prompt }}</p>
+          <div v-if="run.pending.options?.length" class="wf-ask-row">
+            <UiButton
+              v-for="opt in run.pending.options"
+              :key="opt.id"
+              appearance="solid"
+              size="sm"
+              :busy="busy"
+              @click="handleAnswer(opt.id)"
+            >
+              {{ opt.label }}
+            </UiButton>
+          </div>
+          <div v-else class="wf-ask-row">
+            <UiControl
+              v-model="answerInput"
+              appearance="inset"
+              grow
+              :placeholder="run.pending.placeholder || 'Введите ответ…'"
+              aria-label="Ответ на вопрос workflow"
+              @keydown.enter="handleAnswer(answerInput)"
+            />
+            <UiButton appearance="solid" size="sm" :busy="busy" @click="handleAnswer(answerInput)">
+              Ответить и продолжить
+            </UiButton>
+          </div>
+        </div>
+      </section>
 
-      <section v-if="selectedStep" class="wf-card">
-        <div class="wf-card-head">
-          <div class="wf-card-head-title">
-            <strong>{{ selectedStep.label }}</strong>
-            <UiBadge mono>{{ selectedStep.kind }}</UiBadge>
-            <UiBadge v-if="selectedStep.cached" tone="info">cached</UiBadge>
-            <UiBadge v-if="selectedStep.usage?.model" mono>
-              {{ selectedStep.usage.model }}
-              <template v-if="selectedStep.usage.totalTokens">
-                · {{ selectedStep.usage.totalTokens }} tok
-              </template>
-            </UiBadge>
+      <section class="wf-card wf-graph-card">
+        <div class="wf-section-head">
+          <div>
+            <span class="wf-eyebrow">Поток выполнения</span>
+            <h3>Схема нод</h3>
+          </div>
+          <span class="wf-section-hint">Выберите ноду, чтобы увидеть детали</span>
+        </div>
+        <WorkflowGraph
+          :steps="run.steps"
+          :selected-step-id="selectedStepId"
+          @select="selectedStepId = $event"
+        />
+      </section>
+
+      <section v-if="selectedStep && selectedKind" class="wf-card wf-inspector">
+        <div class="wf-inspector-head">
+          <div class="wf-inspector-title">
+            <span class="wf-eyebrow">Нода {{ selectedStepIndex }} из {{ run.steps.length }}</span>
+            <div class="wf-inspector-title-row">
+              <h3>{{ selectedStep.label }}</h3>
+              <span class="wf-status-pill" :class="`is-${stepStatusTone(selectedStep.status)}`">
+                <span class="wf-status-dot" />{{ stepStatusLabel(selectedStep.status) }}
+              </span>
+              <UiBadge v-if="selectedStep.cached" tone="info">Из кэша</UiBadge>
+            </div>
+            <code class="wf-step-id">{{ selectedStep.id }}</code>
           </div>
           <div class="wf-tab-actions">
             <UiButton
@@ -262,34 +328,128 @@ async function handleDelete(): Promise<void> {
               size="sm"
               @click="emit('openJob', selectedStep.jobId)"
             >
-              Открыть задание агента
+              <ProjectorIcon name="bot" />Задание агента
             </UiButton>
             <UiButton size="sm" :busy="busy" @click="handleResume(selectedStep.id)">
-              Повторить с этого шага
+              <ProjectorIcon name="rotate-ccw" />Повторить отсюда
             </UiButton>
           </div>
         </div>
 
-        <div v-if="selectedStep.error" class="wf-tab-error">{{ selectedStep.error }}</div>
-        <div v-if="selectedStep.input !== undefined" class="wf-block">
-          <div class="wf-block-label">Input</div>
-          <pre>{{ formatJson(selectedStep.input) }}</pre>
+        <div class="wf-step-explanation" :class="`is-${stepStatusTone(selectedStep.status)}`">
+          <ProjectorIcon :name="selectedKind.icon" />
+          <div>
+            <strong>{{ selectedKind.label }}</strong>
+            <p>{{ selectedKind.description }}</p>
+            <p class="wf-step-state-hint">{{ stepStatusHint(selectedStep) }}</p>
+          </div>
         </div>
-        <div v-if="selectedStep.output !== undefined" class="wf-block">
-          <div class="wf-block-label">Output</div>
-          <pre>{{ formatJson(selectedStep.output) }}</pre>
+
+        <dl class="wf-step-facts">
+          <div>
+            <dt>Начата</dt>
+            <dd>{{ formatWorkflowTime(selectedStep.startedAt) }}</dd>
+          </div>
+          <div>
+            <dt>Длительность</dt>
+            <dd>{{ formatWorkflowDuration(selectedStep.startedAt, selectedStep.endedAt) }}</dd>
+          </div>
+          <div v-if="selectedStep.usage?.model">
+            <dt>Модель</dt>
+            <dd>{{ selectedStep.usage.model }}</dd>
+          </div>
+          <div v-if="selectedStep.usage?.totalTokens">
+            <dt>Токены</dt>
+            <dd>{{ formatWorkflowTokens(selectedStep.usage.totalTokens) }}</dd>
+          </div>
+        </dl>
+
+        <div v-if="selectedStep.error" class="wf-notice is-danger" role="alert">
+          <ProjectorIcon name="circle-alert" />
+          <div>
+            <strong>Ошибка ноды</strong>
+            <p>{{ selectedStep.error }}</p>
+          </div>
+        </div>
+
+        <div class="wf-io-grid">
+          <section class="wf-io-card">
+            <WorkflowDataView
+              v-if="selectedStep.input !== undefined"
+              title="Вход ноды"
+              description="Значение, зафиксированное при запуске через options.input."
+              :value="selectedStep.input"
+            />
+            <div v-else class="wf-io-empty">
+              <ProjectorIcon name="corner-down-right" />
+              <strong>Вход не зафиксирован</strong>
+              <p>{{ missingInputHint(selectedStep) }}</p>
+            </div>
+          </section>
+
+          <section class="wf-io-card" :class="{ 'has-error': selectedStep.status === 'error' }">
+            <WorkflowDataView
+              v-if="selectedStep.output !== undefined"
+              title="Результат ноды"
+              :description="
+                selectedStep.cached
+                  ? 'Значение восстановлено из успешной ноды предыдущего запуска.'
+                  : 'Значение, которое нода вернула после выполнения.'
+              "
+              :value="selectedStep.output"
+            />
+            <div v-else class="wf-io-empty">
+              <ProjectorIcon
+                :name="selectedStep.status === 'error' ? 'circle-alert' : 'arrow-right'"
+              />
+              <strong>{{
+                selectedStep.status === "done"
+                  ? "Нет возвращаемого значения"
+                  : "Результата пока нет"
+              }}</strong>
+              <p>{{ missingOutputHint(selectedStep) }}</p>
+            </div>
+          </section>
         </div>
       </section>
 
-      <section v-if="run.output !== undefined" class="wf-card">
-        <div class="wf-block-label">Итоговый результат Workflow</div>
-        <pre>{{ formatJson(run.output) }}</pre>
-      </section>
+      <details v-if="run.input !== undefined" class="wf-card wf-run-input">
+        <summary>
+          <span><ProjectorIcon name="corner-down-right" />Входные данные всего запуска</span>
+          <ProjectorIcon name="chevron-down" />
+        </summary>
+        <WorkflowDataView
+          title="Вход запуска"
+          description="Фактическое значение input после проверки входной схемой workflow."
+          :value="run.input"
+        />
+      </details>
 
-      <div v-if="run.error" class="wf-tab-error">{{ run.error }}</div>
+      <section v-if="run.output !== undefined" class="wf-card wf-final-result">
+        <WorkflowDataView
+          title="Итоговый результат workflow"
+          description="Значение, возвращённое функцией run и проверенное выходной схемой."
+          :value="run.output"
+        />
+      </section>
+      <div v-else-if="run.status === 'done'" class="wf-card wf-final-empty">
+        <ProjectorIcon name="circle-check" />
+        <span>Workflow завершён успешно, но не вернул итогового значения.</span>
+      </div>
+
+      <div v-if="run.error" class="wf-notice is-danger" role="alert">
+        <ProjectorIcon name="circle-alert" />
+        <div>
+          <strong>Запуск завершился с ошибкой</strong>
+          <p>{{ run.error }}</p>
+        </div>
+      </div>
     </template>
 
-    <div v-else class="wf-empty">Запуск workflow не найден.</div>
+    <div v-else class="wf-empty">
+      <ProjectorIcon name="workflow" />
+      <span>Запуск workflow не найден.</span>
+    </div>
   </div>
 </template>
 
@@ -297,106 +457,530 @@ async function handleDelete(): Promise<void> {
 .wf-tab {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
   height: 100%;
   overflow: auto;
+  color: var(--text-2);
 }
 
-.wf-tab-header {
+.wf-run-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-4);
   flex-wrap: wrap;
+  padding: var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: linear-gradient(120deg, var(--bg-2), var(--bg));
 }
 
-.wf-tab-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.wf-run-header.is-success {
+  border-color: color-mix(in srgb, var(--run) 45%, var(--line));
 }
 
-.wf-tab-title {
+.wf-run-header.is-warning {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}
+
+.wf-run-header.is-danger {
+  border-color: color-mix(in srgb, var(--err) 50%, var(--line));
+}
+
+.wf-run-main,
+.wf-run-kicker,
+.wf-tab-actions,
+.wf-inspector-title-row,
+.wf-ask-row,
+.wf-section-head,
+.wf-inspector-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 
-.wf-tab-title h2 {
+.wf-run-main {
+  align-items: flex-start;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.wf-run-symbol {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--active);
+  color: var(--accent);
+}
+
+.wf-run-symbol svg {
+  width: 21px;
+  height: 21px;
+}
+
+.wf-run-title-wrap {
+  min-width: 0;
+}
+
+.wf-run-title-wrap h2,
+.wf-section-head h3,
+.wf-inspector-title h3,
+.wf-ask-heading h3 {
   margin: 0;
-  font-size: 16px;
+  color: var(--text);
 }
 
-.wf-tab-sub {
-  font-size: var(--fs-xs);
+.wf-run-title-wrap h2 {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-lg);
+  line-height: 1.25;
+}
+
+.wf-run-subtitle {
+  margin: var(--sp-1) 0 0;
   color: var(--muted);
+  font: var(--fs-xs) var(--mono);
+  overflow-wrap: anywhere;
 }
 
-.wf-tab-actions,
-.wf-ask-row,
-.wf-card-head-title {
-  display: flex;
+.wf-status-pill {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  width: fit-content;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--active);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.wf-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: currentColor;
+}
+
+.wf-status-pill.is-success {
+  color: var(--run);
+  border-color: color-mix(in srgb, var(--run) 45%, var(--line));
+  background: color-mix(in srgb, var(--run) 9%, transparent);
+}
+
+.wf-status-pill.is-active {
+  color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 45%, var(--line));
+  background: color-mix(in srgb, var(--info) 9%, transparent);
+}
+
+.wf-status-pill.is-active .wf-status-dot {
+  animation: wf-status-pulse 1.4s ease-in-out infinite;
+}
+
+.wf-status-pill.is-warning {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+
+.wf-status-pill.is-danger {
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 45%, var(--line));
+  background: color-mix(in srgb, var(--err) 9%, transparent);
+}
+
+.wf-run-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.wf-run-stats > * {
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+}
+
+.wf-run-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+}
+
+.wf-run-progress-track {
+  height: 4px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: var(--r-full);
+  background: var(--bg-3);
+}
+
+.wf-run-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--info);
+  transition: width var(--t-base);
+}
+
+.wf-run-progress-track > span.is-success {
+  background: var(--run);
+}
+
+.wf-run-progress-track > span.is-warning {
+  background: var(--warn);
+}
+
+.wf-run-progress-track > span.is-danger {
+  background: var(--err);
 }
 
 .wf-card,
 .wf-ask-card {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+
+.wf-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md, 8px);
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.wf-section-head,
+.wf-inspector-head {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.wf-section-head h3,
+.wf-inspector-title h3,
+.wf-ask-heading h3 {
+  margin-top: 2px;
+  font-size: var(--fs-md);
+}
+
+.wf-eyebrow {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+}
+
+.wf-section-hint {
+  color: var(--muted);
+  font-size: var(--fs-xs);
 }
 
 .wf-ask-card {
-  border-color: var(--warn, #d97706);
-  background: rgba(245, 158, 11, 0.08);
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-color: color-mix(in srgb, var(--warn) 60%, var(--line));
+  background: color-mix(in srgb, var(--warn) 8%, var(--bg-2));
 }
 
-.wf-ask-title {
+.wf-ask-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warn) 15%, transparent);
+  color: var(--warn);
+}
+
+.wf-ask-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.wf-ask-content {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.wf-ask-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.wf-ask-prompt {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  white-space: pre-wrap;
+}
+
+.wf-ask-row .ui-control {
+  flex: 1;
+}
+
+.wf-inspector {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line-strong));
+}
+
+.wf-inspector-title {
+  min-width: 0;
+}
+
+.wf-step-id {
+  display: inline-block;
+  margin-top: var(--sp-1);
+  color: var(--muted);
+  font: var(--fs-2xs) var(--mono);
+}
+
+.wf-step-explanation {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--active);
+}
+
+.wf-step-explanation > svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.wf-step-explanation strong {
+  color: var(--text);
   font-size: var(--fs-xs);
-  font-weight: 600;
 }
 
-.wf-card-head {
+.wf-step-explanation p,
+.wf-notice p,
+.wf-io-empty p {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+}
+
+.wf-step-state-hint {
+  color: var(--muted);
+}
+
+.wf-step-facts {
+  display: flex;
+  gap: var(--sp-5);
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.wf-step-facts > div {
+  display: grid;
+  gap: 2px;
+}
+
+.wf-step-facts dt {
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+}
+
+.wf-step-facts dd {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.wf-io-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+.wf-io-card {
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+
+.wf-io-card.has-error {
+  border-color: color-mix(in srgb, var(--err) 35%, var(--line));
+}
+
+.wf-io-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  min-height: 112px;
+  align-content: center;
+  color: var(--muted);
+}
+
+.wf-io-empty > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.wf-io-empty strong {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.wf-run-input {
+  gap: 0;
+}
+
+.wf-run-input > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: var(--sp-2);
+  cursor: pointer;
+  list-style: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }
 
-.wf-block-label {
-  font-size: var(--fs-2xs);
+.wf-run-input > summary::-webkit-details-marker {
+  display: none;
+}
+
+.wf-run-input > summary > span {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.wf-run-input > summary svg {
+  width: 16px;
+  height: 16px;
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
-.wf-block pre,
-.wf-card pre {
-  margin: 4px 0 0;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-  background: var(--bg-2, rgba(0, 0, 0, 0.2));
-  overflow: auto;
-  max-height: 280px;
-  font: var(--fs-xs) var(--mono);
+.wf-run-input[open] {
+  gap: var(--sp-3);
 }
 
-.wf-tab-error {
-  color: var(--danger, #f87171);
+.wf-run-input[open] > summary > svg {
+  transform: rotate(180deg);
+}
+
+.wf-final-result {
+  border-color: color-mix(in srgb, var(--run) 50%, var(--line));
+  background: color-mix(in srgb, var(--run) 5%, var(--bg-2));
+}
+
+.wf-final-empty {
+  flex-direction: row;
+  align-items: center;
+  color: var(--run);
+  font-size: var(--fs-sm);
+}
+
+.wf-final-empty svg {
+  width: 18px;
+  height: 18px;
+}
+
+.wf-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   font-size: var(--fs-xs);
 }
 
+.wf-notice > svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.wf-notice.is-danger {
+  border-color: color-mix(in srgb, var(--err) 50%, var(--line));
+  background: color-mix(in srgb, var(--err) 7%, var(--bg-2));
+  color: var(--err);
+}
+
 .wf-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
   margin: auto;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+.wf-empty svg {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes wf-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 850px) {
+  .wf-run-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wf-io-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .wf-tab {
+    padding: var(--sp-3);
+  }
+
+  .wf-run-header,
+  .wf-card,
+  .wf-ask-card {
+    padding: var(--sp-3);
+  }
+
+  .wf-run-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .wf-ask-card {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-status-pill.is-active .wf-status-dot {
+    animation: none;
+  }
 }
 </style>

@@ -12,23 +12,66 @@ import type {
 export const execFileAsync = promisify(execFile);
 export const MAX_BUFFER = 8 * 1024 * 1024;
 const MAX_STEP_PREVIEW_CHARS = 8_000;
+const MAX_STEP_PREVIEW_DEPTH = 8;
+const MAX_STEP_PREVIEW_ITEMS = 100;
+
+interface PreviewBudget {
+  chars: number;
+}
 
 export function truncatePreview(value: unknown): unknown {
-  if (typeof value === "string") {
-    return value.length > MAX_STEP_PREVIEW_CHARS
-      ? `${value.slice(0, MAX_STEP_PREVIEW_CHARS)}…`
-      : value;
+  try {
+    return truncateValue(value, { chars: MAX_STEP_PREVIEW_CHARS }, 0);
+  } catch {
+    return "[unserializable]";
   }
-  if (value && typeof value === "object") {
-    try {
-      const json = JSON.stringify(value);
-      if (json.length <= MAX_STEP_PREVIEW_CHARS) return value;
-      return `${json.slice(0, MAX_STEP_PREVIEW_CHARS)}…`;
-    } catch {
-      return "[unserializable]";
+}
+
+function truncateString(value: string, budget: PreviewBudget): string {
+  if (value.length <= budget.chars) {
+    budget.chars -= value.length;
+    return value;
+  }
+  const length = Math.max(0, budget.chars - 1);
+  budget.chars = 0;
+  return `${value.slice(0, length)}…`;
+}
+
+function truncateValue(value: unknown, budget: PreviewBudget, depth: number): unknown {
+  if (typeof value === "string") return truncateString(value, budget);
+  if (!value || typeof value !== "object") return value;
+  if (budget.chars <= 0) return "…";
+  if (depth >= MAX_STEP_PREVIEW_DEPTH) {
+    return Array.isArray(value) ? `Массив · ${value.length}` : "Объект";
+  }
+
+  if (Array.isArray(value)) {
+    const result: unknown[] = [];
+    const count = Math.min(value.length, MAX_STEP_PREVIEW_ITEMS);
+    for (let index = 0; index < count && budget.chars > 0; index += 1) {
+      result.push(truncateValue(value[index], budget, depth + 1));
     }
+    if (result.length < value.length) {
+      result.push(`… ещё ${value.length - result.length}`);
+    }
+    return result;
   }
-  return value;
+
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return value;
+
+  const entries = Object.entries(value);
+  const result: Record<string, unknown> = {};
+  const count = Math.min(entries.length, MAX_STEP_PREVIEW_ITEMS);
+  for (let index = 0; index < count && budget.chars > 0; index += 1) {
+    const [key, item] = entries[index]!;
+    budget.chars = Math.max(0, budget.chars - key.length);
+    result[key] = truncateValue(item, budget, depth + 1);
+  }
+  if (Object.keys(result).length < entries.length) {
+    result["…"] = `ещё ${entries.length - Object.keys(result).length} полей`;
+  }
+  return result;
 }
 
 export function errorMessage(error: unknown): string {

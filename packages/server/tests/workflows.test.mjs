@@ -16,6 +16,28 @@ import {
   writeSlotOverride,
 } from "../modules/workflows/index.ts";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
+import { truncatePreview } from "../modules/workflows/context-io.ts";
+
+test("large step previews preserve their object structure and truncate long strings", () => {
+  const input = { role: "commit-message", prompt: "Последние коммиты\n" + "x".repeat(12_000) };
+  const preview = truncatePreview(input);
+
+  expect(preview).not.toBe(input);
+  expect(preview.role).toBe("commit-message");
+  expect(preview.prompt.length).toBeLessThan(8_000);
+  expect(preview.prompt.endsWith("…")).toBe(true);
+  expect(JSON.stringify(preview).length).toBeLessThan(8_100);
+  expect(input.prompt).toHaveLength(12_018);
+});
+
+test("large step previews bound arrays and preserve their item values", () => {
+  const preview = truncatePreview({
+    files: Array.from({ length: 120 }, (_, index) => `a-${index}`),
+  });
+  expect(preview.files).toHaveLength(101);
+  expect(preview.files[0]).toBe("a-0");
+  expect(preview.files.at(-1)).toBe("… ещё 20");
+});
 
 async function withTempEnv(fn) {
   const previousXdg = process.env.XDG_DATA_HOME;
