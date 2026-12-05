@@ -198,6 +198,8 @@ export function createWorkflowContext(
           input: {
             backend: options.backend,
             role: options.role,
+            continueJobId: options.continueJobId,
+            sessionId: options.sessionId,
             provider: options.provider,
             model: options.model,
             thinking: options.thinking,

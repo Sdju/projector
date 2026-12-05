@@ -66,6 +66,10 @@ export interface WorkflowAgentOptions {
   backend?: string;
   role?: string;
   task: string;
+  /** Continue a finished agent job by sending `task` as the next message in the same session and worktree. */
+  continueJobId?: string;
+  /** Resume a native agent session in a new job. */
+  sessionId?: string;
   isolate?: boolean;
   provider?: string;
   model?: string;
@@ -79,6 +83,8 @@ export interface WorkflowAgentOptions {
 
 export interface WorkflowAgentResult {
   jobId: string;
+  sessionId?: string;
+  continued?: boolean;
   status: string;
   result: string;
   files: string[];

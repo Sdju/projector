@@ -19,6 +19,7 @@ import {
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
 import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
+import { registerAgentBackend } from "../modules/agent/index.ts";
 
 test("large step previews preserve their object structure and truncate long strings", () => {
   const input = { role: "commit-message", prompt: "Последние коммиты\n" + "x".repeat(12_000) };
@@ -616,5 +617,93 @@ test("reloads edited ESM workflow files without restarting the server", async ()
 
     const second = await runWorkflowAndWait({ workflowId: "user/hot-reload", projectId });
     expect(second.output).toEqual({ version: 2 });
+  });
+});
+
+test("supports ctx.agent fresh and continueJobId modes inside ctx.loop", async () => {
+  const backendId = "wf-loop-agent-probe";
+  const calls = [];
+  let sessionSeq = 0;
+
+  registerAgentBackend({
+    id: backendId,
+    label: "Workflow Loop Agent Probe",
+    capabilities: { hosted: true },
+    async run(options) {
+      const sessionId = options.sessionId ?? `sess-${++sessionSeq}`;
+      calls.push({
+        message: options.message,
+        sessionId: options.sessionId,
+        assignedSessionId: sessionId,
+      });
+      options.emit("session", { id: sessionId });
+      options.emit("done", { text: `reply:${sessionId}:${options.message}` });
+    },
+  });
+
+  await withTempEnv(async ({ projectId }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+    await writeFile(
+      join(scriptsDir, "agent-loop.ts"),
+      `import { defineWorkflow } from "@ai-projector/workflow-api";
+
+        export default defineWorkflow({
+          id: "user/agent-loop",
+          title: "Agent Loop Modes",
+          async run(ctx) {
+            return ctx.loop({
+              id: "dev-review",
+              maxIterations: 2,
+              initial: { devJobId: undefined as string | undefined, reviewJobIds: [] as string[] },
+              async run(state, iterCtx, iteration) {
+                const dev = await iterCtx.agent({
+                  id: "dev",
+                  backend: "${backendId}",
+                  continueJobId: state.devJobId,
+                  task: iteration === 1 ? "implement feature" : "fix review notes",
+                });
+                const review = await iterCtx.agent({
+                  id: "review",
+                  backend: "${backendId}",
+                  task: "review #" + iteration,
+                });
+                const nextState = {
+                  devJobId: dev.jobId,
+                  devSessionId: dev.sessionId,
+                  devContinued: dev.continued,
+                  reviewJobIds: [...state.reviewJobIds, review.jobId],
+                  reviewContinued: review.continued,
+                };
+                return iteration >= 2
+                  ? { done: true, value: nextState }
+                  : { next: { devJobId: dev.jobId, reviewJobIds: nextState.reviewJobIds } };
+              },
+            });
+          },
+        });\n`,
+    );
+
+    const { output } = await runWorkflowAndWait({
+      workflowId: "user/agent-loop",
+      projectId,
+    });
+
+    expect(output.iterations).toBe(2);
+    expect(output.value.devContinued).toBe(true);
+    expect(output.value.devSessionId).toBe(calls[0].assignedSessionId);
+    expect(output.value.reviewContinued).toBe(false);
+    // Reviewer started fresh every iteration -> distinct job IDs.
+    expect(output.value.reviewJobIds).toHaveLength(2);
+    expect(output.value.reviewJobIds[0]).not.toBe(output.value.reviewJobIds[1]);
+
+    // Call 0: dev iter 1 (fresh), Call 1: review iter 1 (fresh),
+    // Call 2: dev iter 2 (continued in dev's session), Call 3: review iter 2 (fresh).
+    expect(calls).toHaveLength(4);
+    expect(calls[0].sessionId).toBeUndefined();
+    expect(calls[2].sessionId).toBe(calls[0].assignedSessionId);
+    expect(calls[2].message).toBe("fix review notes");
+    expect(calls[1].sessionId).toBeUndefined();
+    expect(calls[3].sessionId).toBeUndefined();
   });
 });
