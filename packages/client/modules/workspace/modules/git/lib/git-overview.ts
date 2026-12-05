@@ -1,6 +1,10 @@
 import { ref } from "vue";
 import type { GitOverview } from "@ai-projector/core/modules/workspace/index.ts";
-import { mutateWorkspaceGit, workspaceRequest } from "../../../../workspace-api/index.ts";
+import {
+  initializeWorkspaceGit,
+  mutateWorkspaceGit,
+  workspaceRequest,
+} from "../../../../workspace-api/index.ts";
 
 const emptyOverview = (): GitOverview => ({ available: false, branch: "", changes: [] });
 
@@ -32,6 +36,9 @@ export function useGitOverview(projectId: () => string) {
     git.value = await mutateWorkspaceGit(projectId(), action, paths);
     error.value = "";
   }
+  async function initialize() {
+    apply(await initializeWorkspaceGit(projectId()));
+  }
   /** Применяет уже полученный снимок Git и уведомляет ветки, историю и редакторы. */
   function apply(next: GitOverview) {
     ++generation;
@@ -48,6 +55,6 @@ export function useGitOverview(projectId: () => string) {
   function cancel() {
     ++generation;
   }
-  return { git, error, loading, gutterRevision, load, mutate, apply, reset, cancel };
+  return { git, error, loading, gutterRevision, load, mutate, initialize, apply, reset, cancel };
 }
 export type GitOverviewState = ReturnType<typeof useGitOverview>;

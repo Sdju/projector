@@ -33,6 +33,7 @@ export {
   projectGitlabRepository,
   projectComparison,
   projectGutter,
+  initializeProjectGit,
   mutateProjectGit,
 } from "./git.ts";
 export { projectBranches, mutateProjectBranch } from "./git-branches.ts";

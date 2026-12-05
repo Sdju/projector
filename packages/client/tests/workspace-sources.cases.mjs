@@ -17,6 +17,7 @@ import {
   saveWorkspaceFile,
   moveWorkspaceEntry,
   mutateWorkspaceEntry,
+  initializeWorkspaceGit,
   mutateWorkspaceGit,
   mutateWorkspaceBranch,
 } from "../modules/workspace-api/index.ts";
@@ -414,6 +415,7 @@ test("readonly guards reject all shared write helpers before any HTTP request", 
       () => saveWorkspaceFile("readonly-test", "file", "next", "old"),
       () => moveWorkspaceEntry("readonly-test", "file", "dir"),
       () => mutateWorkspaceEntry("readonly-test", "delete", "file"),
+      () => initializeWorkspaceGit("readonly-test"),
       () => mutateWorkspaceGit("readonly-test", "stage", "file"),
       () => mutateWorkspaceBranch("readonly-test", "checkout", { name: "main" }),
     ];

@@ -17,6 +17,12 @@ export function createGitWriters(profileOf: (projectId: string) => WorkspaceProf
     return provider.write.bind(provider);
   }
   return {
+    initializeWorkspaceGit: async (projectId: string): Promise<GitOverview> =>
+      (await write(projectId)(
+        "git",
+        { action: "init" },
+        "Не удалось инициализировать репозиторий",
+      )) as GitOverview,
     mutateWorkspaceGit: async (
       projectId: string,
       action: string,

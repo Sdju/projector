@@ -151,6 +151,22 @@ gitCommands.scope.registerCommand({
   },
 });
 gitCommands.scope.registerCommand({
+  id: "ide.git.init",
+  title: "Инициализировать Git-репозиторий",
+  description: "Создаёт Git-репозиторий в корне проекта и обновляет панель Git.",
+  enabled: () => writable && !gitBusy.value && !git.value.available && !gitLoading.value,
+  run: async () => {
+    gitBusy.value = true;
+    try {
+      props.invalidate();
+      await props.overview.initialize();
+      await props.applied("init", []);
+    } finally {
+      gitBusy.value = false;
+    }
+  },
+});
+gitCommands.scope.registerCommand({
   id: "ide.git.refresh",
   title: "Обновить Git",
   run: load,
@@ -263,9 +279,18 @@ defineExpose({
         В чат
       </UiButton>
     </div>
-    <p v-if="!gitLoading && !gitError && !git.available" class="notice">
-      В этой папке нет Git-репозитория.
-    </p>
+    <div v-if="!gitLoading && !gitError && !git.available" class="git-empty">
+      <p class="notice">В этой папке нет Git-репозитория.</p>
+      <UiButton
+        v-if="writable"
+        size="sm"
+        :busy="gitBusy"
+        data-command="ide.git.init"
+        @click="gitCommands.run('ide.git.init')"
+      >
+        Инициализировать Git
+      </UiButton>
+    </div>
     <div v-if="git.available" ref="stack" class="git-stack">
       <div v-if="writable" class="changes-zone">
         <p v-if="!gitLoading && !gitError && !git.changes.length" class="notice">Нет изменений.</p>
@@ -497,6 +522,16 @@ defineExpose({
 }
 .chevron.open {
   transform: rotate(90deg);
+}
+.git-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding-bottom: var(--sp-2);
+}
+.git-empty .btn {
+  margin-left: var(--sp-3);
 }
 .notice {
   padding: var(--sp-2) var(--sp-3);

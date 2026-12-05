@@ -368,6 +368,7 @@ export async function mutateWorkspaceTrash(
 }
 
 export const {
+  initializeWorkspaceGit,
   mutateWorkspaceGit,
   mutateWorkspaceBranch,
   mutateWorkspaceSync,

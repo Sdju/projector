@@ -10,6 +10,7 @@ import { accessAllowed, isLocalRequest } from "../../../../modules/access/index.
 import {
   commitProjectGit,
   generateProjectCommitMessage,
+  initializeProjectGit,
   mutateProjectBranch,
   mutateProjectGit,
   mutateProjectSync,
@@ -341,16 +342,20 @@ export const routes: RouteDefinition[] = [
     "Операции доступны только со страницы Projector",
     async ({ req, res }, project) => {
       const body = await readBody(req);
+      if (typeof body.action !== "string") throw new HttpError(400, "Укажите действие Git");
+      res.setHeader("Cache-Control", "no-store");
+      if (body.action === "init") {
+        json(res, 200, await initializeProjectGit(project.path));
+        return;
+      }
       const paths = body.paths ?? body.path;
       if (
-        typeof body.action !== "string" ||
         !(
           typeof paths === "string" ||
           (Array.isArray(paths) && paths.every((path) => typeof path === "string"))
         )
       )
         throw new HttpError(400, "Укажите действие Git и пути файлов");
-      res.setHeader("Cache-Control", "no-store");
       json(res, 200, await mutateProjectGit(project.path, body.action, paths));
     },
   ),

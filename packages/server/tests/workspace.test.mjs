@@ -23,6 +23,7 @@ import {
   projectGithubRepository,
   projectComparison,
   projectGutter,
+  initializeProjectGit,
   mutateProjectGit,
   moveProjectEntry,
   mutateProjectEntry,
@@ -563,6 +564,21 @@ test("workspace tree, bounded reading, traversal and symlink containment, litera
     }
   });
 });
+test("Git initialization creates a repository and returns the project changes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "projector-git-init-"));
+  try {
+    await writeFile(join(root, "file.txt"), "content\n");
+    expect((await projectGit(root)).available).toBe(false);
+    const overview = await initializeProjectGit(root);
+    expect(overview).toMatchObject({ available: true });
+    expect(overview.branch).not.toBe("");
+    expect(overview.changes).toMatchObject([{ path: "file.txt", index: "?", worktree: "?" }]);
+    expect((await initializeProjectGit(root)).available).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("project comparison reports staged, working, renamed, deleted and nested file contents", async () => {
   await withDefaultExcludes(async () => {
     const root = await mkdtemp(join(tmpdir(), "projector-workspace-git-"));

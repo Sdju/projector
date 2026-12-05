@@ -193,6 +193,11 @@ export async function serializeGitWrite<T>(root: string, write: () => Promise<T>
     if (pendingGitWrites.get(repository) === operation) pendingGitWrites.delete(repository);
   }
 }
+export async function initializeProjectGit(root: string): Promise<GitOverview> {
+  await git(root, ["init"]);
+  return projectGit(root);
+}
+
 export async function mutateProjectGit(
   root: string,
   action: string,
