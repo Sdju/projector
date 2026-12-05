@@ -1,14 +1,23 @@
 export {
   BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID,
   WORKFLOW_SLOTS,
+  WorkflowAgentError,
   defineWorkflow,
   isValidWorkflowId,
   isWorkflowSlotId,
   z,
 } from "@ai-projector/workflow-api";
 export type {
+  WorkflowAgentFailure,
+  WorkflowAgentFailureClass,
   WorkflowAgentOptions,
+  WorkflowAgentPermissionDecision,
+  WorkflowAgentPermissionRequest,
+  WorkflowAgentQuestionAnswer,
+  WorkflowAgentQuestionItem,
+  WorkflowAgentQuestionRequest,
   WorkflowAgentResult,
+  WorkflowAgentRetryOptions,
   WorkflowAskOptions,
   WorkflowCallOptions,
   WorkflowContext,

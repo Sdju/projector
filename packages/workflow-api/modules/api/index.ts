@@ -1,10 +1,23 @@
 import { z } from "zod";
-import type { WorkflowDefinition, WorkflowSlotId, WorkflowSlotSpec } from "./types.ts";
+import type {
+  WorkflowAgentFailure,
+  WorkflowDefinition,
+  WorkflowSlotId,
+  WorkflowSlotSpec,
+} from "./types.ts";
 
 export { z };
 export type {
+  WorkflowAgentFailure,
+  WorkflowAgentFailureClass,
   WorkflowAgentOptions,
+  WorkflowAgentPermissionDecision,
+  WorkflowAgentPermissionRequest,
+  WorkflowAgentQuestionAnswer,
+  WorkflowAgentQuestionItem,
+  WorkflowAgentQuestionRequest,
   WorkflowAgentResult,
+  WorkflowAgentRetryOptions,
   WorkflowAskOptions,
   WorkflowCallOptions,
   WorkflowContext,
@@ -71,6 +84,33 @@ export function isValidWorkflowId(value: unknown): value is string {
     !value.includes("..") &&
     !value.endsWith("/")
   );
+}
+
+export class WorkflowAgentError extends Error {
+  readonly jobId: string;
+  readonly sessionId?: string;
+  readonly status: string;
+  readonly failure?: WorkflowAgentFailure;
+  readonly attempts: number;
+
+  constructor(
+    message: string,
+    details: {
+      jobId: string;
+      sessionId?: string;
+      status: string;
+      failure?: WorkflowAgentFailure;
+      attempts?: number;
+    },
+  ) {
+    super(message);
+    this.name = "WorkflowAgentError";
+    this.jobId = details.jobId;
+    this.sessionId = details.sessionId;
+    this.status = details.status;
+    this.failure = details.failure;
+    this.attempts = details.attempts ?? 1;
+  }
 }
 
 export function defineWorkflow<TInput = unknown, TOutput = unknown>(

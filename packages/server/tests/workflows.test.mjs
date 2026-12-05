@@ -707,3 +707,194 @@ test("supports ctx.agent fresh and continueJobId modes inside ctx.loop", async (
     expect(calls[3].sessionId).toBeUndefined();
   });
 });
+
+test("automates agent questions, permissions, retries, and allowFailure fallback", async () => {
+  const backendId = "wf-automation-agent-probe";
+  let rateLimitHits = 0;
+
+  registerAgentBackend({
+    id: backendId,
+    label: "Workflow Automation Probe",
+    capabilities: { hosted: true },
+    async run(options) {
+      if (options.message === "interactive-task") {
+        const answers = await options.ask?.({
+          title: "Выбор БД",
+          questions: [
+            {
+              id: "db",
+              question: "Какую БД использовать?",
+              options: [
+                { id: "sqlite", label: "SQLite" },
+                { id: "postgres", label: "PostgreSQL" },
+              ],
+              multiple: false,
+            },
+          ],
+        });
+        const allowDanger = await options.approve?.({
+          tool: "bash",
+          title: "Запуск опасной команды",
+          detail: "rm -rf /tmp/demo",
+        });
+        const allowSafe = await options.approve?.({
+          tool: "read_file",
+          title: "Чтение файла",
+          detail: "README.md",
+        });
+        options.emit("done", {
+          text: JSON.stringify({ answers, allowDanger, allowSafe }),
+        });
+        return;
+      }
+
+      if (options.message === "flaky-rate-limit") {
+        rateLimitHits += 1;
+        if (rateLimitHits === 1) {
+          options.emit("error", {
+            error: "Temporary transport failure",
+            failure: {
+              class: "transport_error",
+              message: "Temporary transport failure",
+              code: "ECONNRESET",
+              retryable: true,
+            },
+          });
+          return;
+        }
+        options.emit("done", { text: "recovered-on-attempt-2" });
+        return;
+      }
+
+      if (options.message === "usage-limit-task") {
+        if (options.selection?.model === "heavy-model") {
+          options.emit("error", {
+            error: "Usage limit reached",
+            failure: {
+              class: "usage_limit",
+              message: "Usage limit reached",
+              code: "http_429",
+              retryable: true,
+            },
+          });
+          return;
+        }
+        options.emit("done", { text: `ok-with-${options.selection?.model}` });
+        return;
+      }
+
+      if (options.message === "non-retryable-auth") {
+        options.emit("error", {
+          error: "Invalid API key",
+          failure: {
+            class: "permission_error",
+            message: "Invalid API key",
+            code: "http_401",
+            retryable: false,
+          },
+        });
+        return;
+      }
+
+      options.emit("done", { text: "ok" });
+    },
+  });
+
+  await withTempEnv(async ({ projectId }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+    await writeFile(
+      join(scriptsDir, "agent-automation.ts"),
+      `import { defineWorkflow, WorkflowAgentError } from "@ai-projector/workflow-api";
+
+      export default defineWorkflow({
+        id: "user/agent-automation",
+        title: "Agent Automation",
+        async run(ctx) {
+          const interactive = await ctx.agent({
+            id: "interactive",
+            backend: "${backendId}",
+            task: "interactive-task",
+            onQuestion: (req) => (req.questions[0]?.id === "db" ? "postgres" : null),
+            onPermission: (req) => ({ allow: req.tool !== "bash" }),
+          });
+
+          const retried = await ctx.agent({
+            id: "retried",
+            backend: "${backendId}",
+            task: "flaky-rate-limit",
+            retry: { attempts: 3, delayMs: 10, on: ["transport_error"] },
+          });
+
+          const primary = await ctx.agent({
+            id: "primary",
+            backend: "${backendId}",
+            model: "heavy-model",
+            task: "usage-limit-task",
+            allowFailure: true,
+          });
+
+          const fallback =
+            primary.status === "error" && primary.failure?.class === "usage_limit"
+              ? await ctx.agent({
+                  id: "fallback",
+                  backend: "${backendId}",
+                  model: "fast-model",
+                  task: "usage-limit-task",
+                })
+              : primary;
+
+          let authError = null;
+          try {
+            await ctx.agent({
+              id: "auth-fail",
+              backend: "${backendId}",
+              task: "non-retryable-auth",
+              retry: { attempts: 3, delayMs: 10 },
+            });
+          } catch (err) {
+            if (err instanceof WorkflowAgentError) {
+              authError = {
+                class: err.failure?.class,
+                attempts: err.attempts,
+                hasJobId: Boolean(err.jobId),
+              };
+            } else {
+              throw err;
+            }
+          }
+
+          return {
+            interactive: JSON.parse(interactive.result),
+            retried: { result: retried.result, attempts: retried.attempts },
+            primaryFailure: primary.failure?.class,
+            fallbackResult: fallback.result,
+            authError,
+          };
+        },
+      });\n`,
+    );
+
+    const { output } = await runWorkflowAndWait({
+      workflowId: "user/agent-automation",
+      projectId,
+    });
+
+    expect(output.interactive).toEqual({
+      answers: { db: ["postgres"] },
+      allowDanger: false,
+      allowSafe: true,
+    });
+    expect(output.retried).toEqual({
+      result: "recovered-on-attempt-2",
+      attempts: 2,
+    });
+    expect(output.primaryFailure).toBe("usage_limit");
+    expect(output.fallbackResult).toBe("ok-with-fast-model");
+    expect(output.authError).toEqual({
+      class: "permission_error",
+      attempts: 1,
+      hasJobId: true,
+    });
+  });
+});

@@ -60,6 +60,72 @@ export interface WorkflowLlmResult {
   usage?: WorkflowStepUsage;
 }
 
+export type WorkflowAgentFailureClass =
+  | "usage_limit"
+  | "provider_error"
+  | "transport_error"
+  | "permission_error"
+  | "validation_error"
+  | "unknown";
+
+export interface WorkflowAgentFailure {
+  class: WorkflowAgentFailureClass;
+  message: string;
+  code?: string;
+  retryable?: boolean | null;
+  resetAt?: number;
+}
+
+export interface WorkflowAgentQuestionItem {
+  id: string;
+  question: string;
+  header?: string;
+  options: { id: string; label: string; description?: string }[];
+  multiple: boolean;
+  custom?: boolean;
+  optional?: boolean;
+}
+
+export interface WorkflowAgentQuestionRequest {
+  id: string;
+  title: string;
+  questions: WorkflowAgentQuestionItem[];
+  custom?: boolean;
+}
+
+export type WorkflowAgentQuestionAnswer =
+  | string
+  | { answers: Record<string, string[]> | null }
+  | null
+  | undefined;
+
+export interface WorkflowAgentPermissionRequest {
+  id: string;
+  title: string;
+  tool?: string;
+  detail?: string;
+  persistent?: boolean;
+  judge?: unknown;
+}
+
+export type WorkflowAgentPermissionDecision =
+  | boolean
+  | { allow: boolean; always?: boolean }
+  | undefined;
+
+export interface WorkflowAgentRetryOptions {
+  /** Total attempts including the initial run (1..10). */
+  attempts: number;
+  /** Delay before retry in ms when no resetAt is provided (default 500). */
+  delayMs?: number;
+  /** Maximum delay to wait for failure.resetAt in ms (default 30_000). */
+  maxDelayMs?: number;
+  /** Only retry when failure.class matches one of these values. */
+  on?: WorkflowAgentFailureClass[];
+  /** Skip retrying failures explicitly marked retryable: false (default true). */
+  retryableOnly?: boolean;
+}
+
 export interface WorkflowAgentOptions {
   id?: string;
   label?: string;
@@ -78,6 +144,25 @@ export interface WorkflowAgentOptions {
   selection?: Record<string, string>;
   mode?: string;
   unattended?: boolean;
+  /** Handle agent ask-user questions automatically or escalate to the user by returning undefined. */
+  onQuestion?:
+    | "user"
+    | "skip"
+    | ((
+        request: WorkflowAgentQuestionRequest,
+      ) => Promise<WorkflowAgentQuestionAnswer> | WorkflowAgentQuestionAnswer);
+  /** Handle agent tool permission requests automatically or escalate to the user by returning undefined. */
+  onPermission?:
+    | "user"
+    | "allow"
+    | "deny"
+    | ((
+        request: WorkflowAgentPermissionRequest,
+      ) => Promise<WorkflowAgentPermissionDecision> | WorkflowAgentPermissionDecision);
+  /** Return error/failure in the result instead of throwing WorkflowAgentError. */
+  allowFailure?: boolean;
+  /** Automatic retry policy for failed agent runs. */
+  retry?: number | WorkflowAgentRetryOptions;
   after?: string[];
 }
 
@@ -91,6 +176,9 @@ export interface WorkflowAgentResult {
   diff?: string;
   stat?: string;
   worktree?: { id: string; branch: string };
+  error?: string;
+  failure?: WorkflowAgentFailure;
+  attempts?: number;
 }
 
 export interface WorkflowAskOptions {
