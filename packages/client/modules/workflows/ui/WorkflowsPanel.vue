@@ -405,6 +405,14 @@ onBeforeUnmount(() => {
               <strong>Шаг: {{ selectedStep.label }}</strong>
               <div class="wf-inspector-actions">
                 <button
+                  v-if="selectedStep.childRunId"
+                  type="button"
+                  class="wf-btn"
+                  @click="selectRun(selectedStep.childRunId)"
+                >
+                  Открыть дочерний запуск
+                </button>
+                <button
                   v-if="selectedStep.jobId"
                   type="button"
                   class="wf-btn"

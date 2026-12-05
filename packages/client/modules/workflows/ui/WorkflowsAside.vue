@@ -222,7 +222,9 @@ defineExpose({ refresh });
           <div class="wf-aside-row-main">
             <div class="wf-aside-row-title">{{ run.workflowTitle }}</div>
             <div class="wf-aside-row-sub">
-              #{{ run.id.slice(0, 6) }} · {{ statusLabel(run.status) }}
+              #{{ run.id.slice(0, 6) }}
+              <template v-if="run.parentRunId"> · ↳ #{{ run.parentRunId.slice(0, 6) }}</template>
+              · {{ statusLabel(run.status) }}
             </div>
           </div>
           <UiButton shape="icon" size="sm" title="Остановить" @click.stop="handleStop(run.id)">
@@ -293,7 +295,9 @@ defineExpose({ refresh });
           <div class="wf-aside-row-main">
             <div class="wf-aside-row-title">{{ run.workflowTitle }}</div>
             <div class="wf-aside-row-sub">
-              #{{ run.id.slice(0, 6) }} · {{ run.stepCount }} ш. · {{ statusLabel(run.status) }}
+              #{{ run.id.slice(0, 6) }}
+              <template v-if="run.parentRunId"> · ↳ #{{ run.parentRunId.slice(0, 6) }}</template>
+              · {{ run.stepCount }} ш. · {{ statusLabel(run.status) }}
             </div>
           </div>
         </div>

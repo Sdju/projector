@@ -2,22 +2,23 @@ import type {
   WorkflowAgentOptions,
   WorkflowAgentResult,
   WorkflowAskOptions,
+  WorkflowCallOptions,
   WorkflowContext,
   WorkflowLlmOptions,
   WorkflowLlmResult,
   WorkflowPendingQuestion,
   WorkflowShellOptions,
   WorkflowShellResult,
+  WorkflowSlotId,
   WorkflowStepKind,
   WorkflowStepOptions,
   WorkflowStepRecord,
   WorkflowStepUsage,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
-import { createWorktree, isFinished, jobDiff, startJob, waitForJob } from "../agent/index.ts";
 import { readAgentRole } from "../agent-roles/index.ts";
 import { generateProviderText, quietChatModel } from "../providers/index.ts";
 import { recordTaskSpend } from "../spend/index.ts";
+import { executeAgentStep } from "./context-agent.ts";
 import {
   createFsApi,
   createGitApi,
@@ -30,6 +31,18 @@ import {
 
 const DEFAULT_SHELL_TIMEOUT_MS = 60_000;
 
+export interface SubWorkflowCallRequest {
+  workflowId?: string;
+  slot?: WorkflowSlotId;
+  input?: unknown;
+  projectId?: string;
+  cwd?: string;
+  signal: AbortSignal;
+  parentStepId: string;
+  onStarted(childRun: { id: string; workflowId: string; workflowTitle: string }): void;
+  onStatusChange(status: "running" | "needs-user"): void;
+}
+
 export interface ContextHooks {
   runId: string;
   workflowId: string;
@@ -40,6 +53,9 @@ export interface ContextHooks {
   onStepStart(step: WorkflowStepRecord): void;
   onStepUpdate(stepId: string, patch: Partial<WorkflowStepRecord>): void;
   onAsk(question: WorkflowPendingQuestion): Promise<string>;
+  onRunSubWorkflow(
+    request: SubWorkflowCallRequest,
+  ): Promise<{ runId: string; workflowId: string; output: unknown }>;
 }
 
 export function createWorkflowContext(
@@ -183,63 +199,7 @@ export function createWorkflowContext(
         id,
         label,
         "agent",
-        async (stepId) => {
-          if (!hooks.projectId || !hooks.cwd) {
-            throw new Error("Шаг ctx.agent требует projectId и путь проекта.");
-          }
-          const resolvedRole = options.role
-            ? await readAgentRole(options.role, hooks.projectId)
-            : undefined;
-          if (options.role && !resolvedRole) {
-            throw new Error(`Неизвестная или недоверенная роль агента: "${options.role}".`);
-          }
-          const backend = options.backend ?? resolvedRole?.agent;
-          if (!backend) {
-            throw new Error("Шаг ctx.agent требует backend или chat-роль с выбранным агентом.");
-          }
-          const isolate = options.isolate ?? resolvedRole?.isolate ?? false;
-          const wt = isolate ? await createWorktree(hooks.projectId, hooks.cwd) : undefined;
-          const job = await startJob({
-            projectId: hooks.projectId,
-            cwd: wt?.cwd ?? hooks.cwd,
-            worktree: wt ? { id: wt.id, branch: wt.branch } : undefined,
-            backend,
-            role: resolvedRole ? snapshotOfRole(resolvedRole) : undefined,
-            task: options.task,
-            selection: options.selection ?? resolvedRole?.selection,
-            unattended: options.unattended,
-            origin: `workflow:${hooks.runId}`,
-          });
-          hooks.onStepUpdate(stepId, { jobId: job.id });
-
-          let current = job;
-          while (!isFinished(current.status)) {
-            if (hooks.signal.aborted) throw new Error("Запуск workflow остановлен.");
-            hooks.onStepUpdate(stepId, {
-              status: current.status === "needs-user" ? "needs-user" : "running",
-            });
-            const next = await waitForJob(job.id, current.rev, 30);
-            if (!next) break;
-            current = next.job;
-          }
-
-          if (current.status === "error" || current.status === "stopped") {
-            throw new Error(
-              current.error || `Задание агента завершилось со статусом ${current.status}`,
-            );
-          }
-
-          const diffInfo = await jobDiff(job.id).catch(() => undefined);
-          return {
-            jobId: job.id,
-            status: current.status,
-            result: current.result ?? "",
-            files: current.files ?? [],
-            diff: diffInfo?.patch,
-            stat: diffInfo?.stat,
-            worktree: current.worktree,
-          };
-        },
+        (stepId) => executeAgentStep(hooks, stepId, options),
         { input: { backend: options.backend, role: options.role, task: options.task } },
       );
     },
@@ -363,5 +323,61 @@ export function createWorkflowContext(
         { input: { command, args } },
       );
     },
+
+    workflow<TOutput = unknown>(
+      workflowId: string,
+      input?: unknown,
+      options?: WorkflowCallOptions,
+    ): Promise<TOutput> {
+      return runSubWorkflowStep("workflow", { workflowId }, input, options);
+    },
+
+    slot<TOutput = unknown>(
+      slot: WorkflowSlotId,
+      input?: unknown,
+      options?: WorkflowCallOptions,
+    ): Promise<TOutput> {
+      return runSubWorkflowStep("slot", { slot }, input, options);
+    },
   };
+
+  function runSubWorkflowStep<TOutput>(
+    prefix: "workflow" | "slot",
+    target: { workflowId?: string; slot?: WorkflowSlotId },
+    input: unknown,
+    options?: WorkflowCallOptions,
+  ): Promise<TOutput> {
+    const id = nextId(prefix, options?.id);
+    const label = options?.label ?? target.workflowId ?? target.slot ?? id;
+    return runTrackedStep(
+      id,
+      label,
+      "workflow",
+      async (stepId) => {
+        const signal = options?.timeoutMs
+          ? AbortSignal.any([hooks.signal, AbortSignal.timeout(options.timeoutMs)])
+          : hooks.signal;
+        const result = await hooks.onRunSubWorkflow({
+          ...target,
+          input,
+          projectId: options?.projectId,
+          cwd: options?.cwd,
+          signal,
+          parentStepId: stepId,
+          onStarted(childRun) {
+            hooks.onStepUpdate(stepId, {
+              childRunId: childRun.id,
+              childWorkflowId: childRun.workflowId,
+              ...(options?.label ? {} : { label: childRun.workflowTitle }),
+            });
+          },
+          onStatusChange(status) {
+            hooks.onStepUpdate(stepId, { status });
+          },
+        });
+        return result.output as TOutput;
+      },
+      { input: { ...target, input }, timeoutMs: options?.timeoutMs },
+    );
+  }
 }

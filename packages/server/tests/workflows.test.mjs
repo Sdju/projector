@@ -12,6 +12,7 @@ import {
   runWorkflowAndWait,
   setProjectWorkflowTrust,
   startWorkflow,
+  stopWorkflowRun,
   userWorkflowsDir,
   writeSlotOverride,
 } from "../modules/workflows/index.ts";
@@ -239,5 +240,154 @@ test("enforces project trust for .projector/workflows and supports slot override
     expect(forked.workflowId).toBe("user/my-commit");
     const afterFork = await getWorkflowCatalog(projectId);
     expect(afterFork.workflows.some((w) => w.id === "user/my-commit")).toBe(true);
+  });
+});
+
+test("supports sub-workflows via ctx.workflow and ctx.slot, needs-user bubbling, cycle guard, and cascade stop", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+
+    await writeFile(
+      join(scriptsDir, "child-format.ts"),
+      `import { defineWorkflow, z } from "@ai-projector/workflow-api";
+
+      export default defineWorkflow({
+        id: "user/child-format",
+        title: "Форматирование",
+        input: z.object({ text: z.string() }),
+        output: z.string(),
+        async run(ctx, input) {
+          const prefix = await ctx.ask({ id: "prefix", prompt: "Префикс?" });
+          return prefix + ": " + input.text.toUpperCase();
+        },
+      });\n`,
+    );
+
+    await writeFile(
+      join(scriptsDir, "slot-review.ts"),
+      `import { defineWorkflow } from "@ai-projector/workflow-api";
+
+      export default defineWorkflow({
+        id: "user/slot-review",
+        title: "Слот ревью",
+        slot: "review.diff",
+        async run(ctx, input) {
+          return { ok: true, reviewed: input };
+        },
+      });\n`,
+    );
+
+    await writeFile(
+      join(scriptsDir, "parent.ts"),
+      `import { defineWorkflow } from "@ai-projector/workflow-api";
+
+      export default defineWorkflow({
+        id: "user/parent",
+        title: "Родительский workflow",
+        async run(ctx, input) {
+          const formatted = await ctx.workflow("user/child-format", { text: input.text }, { id: "format" });
+          const review = await ctx.slot("review.diff", { formatted }, { id: "review" });
+          return { formatted, review };
+        },
+      });\n`,
+    );
+
+    await writeSlotOverride("review.diff", "user/slot-review");
+
+    // 1. Start parent -> child enters needs-user -> parent also shows needs-user
+    const started = await startWorkflow({
+      workflowId: "user/parent",
+      projectId,
+      input: { text: "hello" },
+    });
+
+    let parentSnap = started;
+    for (let i = 0; i < 60; i++) {
+      parentSnap = (await readWorkflowRun(started.id)) ?? parentSnap;
+      if (parentSnap.status === "needs-user" && parentSnap.steps[0]?.childRunId) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(parentSnap.status).toBe("needs-user");
+    const formatStep = parentSnap.steps.find((s) => s.id === "format");
+    expect(formatStep?.kind).toBe("workflow");
+    expect(formatStep?.childWorkflowId).toBe("user/child-format");
+    expect(formatStep?.childRunId).toBeTruthy();
+
+    const childSnap = await readWorkflowRun(formatStep.childRunId);
+    expect(childSnap?.parentRunId).toBe(started.id);
+    expect(childSnap?.parentStepId).toBe("format");
+    expect(childSnap?.status).toBe("needs-user");
+
+    // Answer child -> parent finishes both ctx.workflow and ctx.slot
+    await answerWorkflowRun(formatStep.childRunId, "DONE");
+    let finished = parentSnap;
+    for (let i = 0; i < 60; i++) {
+      finished = (await readWorkflowRun(started.id)) ?? finished;
+      if (finished.status === "done") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(finished.status).toBe("done");
+    expect(finished.output).toEqual({
+      formatted: "DONE: HELLO",
+      review: { ok: true, reviewed: { formatted: "DONE: HELLO" } },
+    });
+    const reviewStep = finished.steps.find((s) => s.id === "review");
+    expect(reviewStep?.kind).toBe("workflow");
+    expect(reviewStep?.childWorkflowId).toBe("user/slot-review");
+    expect(reviewStep?.childRunId).toBeTruthy();
+
+    // 2. Resume from "review" step reuses cached output of "format" without asking again
+    const resumed = await runWorkflowAndWait({
+      workflowId: "user/parent",
+      projectId,
+      input: { text: "ignored" },
+      resumeFromRunId: finished.id,
+      fromStepId: "review",
+    });
+    expect(resumed.run.steps.find((s) => s.id === "format")?.cached).toBe(true);
+    expect(resumed.output).toEqual({
+      formatted: "DONE: HELLO",
+      review: { ok: true, reviewed: { formatted: "DONE: HELLO" } },
+    });
+
+    // 3. Cascade stop: stopping parent stops waiting child
+    const toStop = await startWorkflow({
+      workflowId: "user/parent",
+      projectId,
+      input: { text: "cancel" },
+    });
+    let waitSnap = toStop;
+    for (let i = 0; i < 60; i++) {
+      waitSnap = (await readWorkflowRun(toStop.id)) ?? waitSnap;
+      if (waitSnap.status === "needs-user" && waitSnap.steps[0]?.childRunId) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    const childToStopId = waitSnap.steps[0].childRunId;
+    const stoppedParent = await stopWorkflowRun(toStop.id);
+    expect(stoppedParent.status).toBe("stopped");
+    const stoppedChild = await readWorkflowRun(childToStopId);
+    expect(stoppedChild?.status).toBe("stopped");
+
+    // 4. Cycle detection: A -> B -> A fails cleanly
+    await writeFile(
+      join(scriptsDir, "cycle-a.ts"),
+      `export default {
+        id: "user/cycle-a",
+        title: "Cycle A",
+        run: (ctx) => ctx.workflow("user/cycle-b"),
+      };\n`,
+    );
+    await writeFile(
+      join(scriptsDir, "cycle-b.ts"),
+      `export default {
+        id: "user/cycle-b",
+        title: "Cycle B",
+        run: (ctx) => ctx.workflow("user/cycle-a"),
+      };\n`,
+    );
+    await expect(runWorkflowAndWait({ workflowId: "user/cycle-a", projectId })).rejects.toThrow(
+      /циклический вызов workflow/i,
+    );
   });
 });

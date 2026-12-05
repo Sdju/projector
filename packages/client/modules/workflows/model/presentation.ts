@@ -26,6 +26,12 @@ export const workflowKindPresentation: Record<
     icon: "bot",
     description: "Запускает агента с задачей и ролью, затем собирает результат и изменения файлов.",
   },
+  workflow: {
+    label: "Дочерний workflow",
+    icon: "waypoints",
+    description:
+      "Запускает другой workflow по ID или слоту IDE и возвращает его итоговый результат.",
+  },
   parallel: {
     label: "Параллельные ветки",
     icon: "git-branch",

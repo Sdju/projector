@@ -97,7 +97,7 @@ useTabReadout(() => {
     `Запуск: #${current.id} · статус: ${statusLabel(current.status)}`,
     ...current.steps.map(
       (step) =>
-        `- [${step.status}] ${step.label} (${step.kind})${step.cached ? " [cached]" : ""}${step.error ? `: ${step.error}` : ""}`,
+        `- [${step.status}] ${step.label} (${step.kind})${step.childRunId ? ` [run #${step.childRunId.slice(0, 6)}]` : ""}${step.cached ? " [cached]" : ""}${step.error ? `: ${step.error}` : ""}`,
     ),
   ];
   if (current.error) lines.push(`Ошибка: ${current.error}`);
@@ -193,6 +193,17 @@ async function handleDelete(): Promise<void> {
             <h2>{{ run.workflowTitle }}</h2>
             <p class="wf-run-subtitle">
               {{ run.workflowId }}
+              <template v-if="run.parentRunId">
+                · вызван из
+                <button
+                  type="button"
+                  class="wf-inline-link"
+                  @click="emit('openRun', run.parentRunId)"
+                >
+                  #{{ run.parentRunId.slice(0, 6) }}
+                </button>
+                <template v-if="run.parentStepId"> / {{ run.parentStepId }}</template>
+              </template>
               <template v-if="run.resumedFromRunId">
                 · повтор из #{{ run.resumedFromRunId.slice(0, 6) }}
                 <template v-if="run.resumedFromStepId"> / {{ run.resumedFromStepId }}</template>
@@ -324,6 +335,13 @@ async function handleDelete(): Promise<void> {
           </div>
           <div class="wf-tab-actions">
             <UiButton
+              v-if="selectedStep.childRunId"
+              size="sm"
+              @click="emit('openRun', selectedStep.childRunId, selectedStep.label)"
+            >
+              <ProjectorIcon name="waypoints" />Открыть запуск
+            </UiButton>
+            <UiButton
               v-if="selectedStep.jobId"
               size="sm"
               @click="emit('openJob', selectedStep.jobId)"
@@ -353,6 +371,10 @@ async function handleDelete(): Promise<void> {
           <div>
             <dt>Длительность</dt>
             <dd>{{ formatWorkflowDuration(selectedStep.startedAt, selectedStep.endedAt) }}</dd>
+          </div>
+          <div v-if="selectedStep.childWorkflowId">
+            <dt>Workflow</dt>
+            <dd>{{ selectedStep.childWorkflowId }}</dd>
           </div>
           <div v-if="selectedStep.usage?.model">
             <dt>Модель</dt>
@@ -547,6 +569,21 @@ async function handleDelete(): Promise<void> {
   color: var(--muted);
   font: var(--fs-xs) var(--mono);
   overflow-wrap: anywhere;
+}
+
+.wf-inline-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wf-inline-link:hover {
+  opacity: 0.85;
 }
 
 .wf-status-pill {

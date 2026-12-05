@@ -6,6 +6,7 @@ export type {
   WorkflowAgentOptions,
   WorkflowAgentResult,
   WorkflowAskOptions,
+  WorkflowCallOptions,
   WorkflowContext,
   WorkflowDefinition,
   WorkflowFsApi,

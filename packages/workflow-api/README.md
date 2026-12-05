@@ -20,4 +20,11 @@ export default defineWorkflow({
 });
 ```
 
+Из любого workflow можно вызывать другие workflows по ID или по слоту IDE:
+
+```ts
+const summary = await ctx.workflow<string>("user/summarize", { text });
+const commitMsg = await ctx.slot<string>("git.commitMessage", { stageAll: true });
+```
+
 Во время выполнения внутри Projector импорт `@ai-projector/workflow-api` резолвится автоматически без отдельной установки пакета в проект.

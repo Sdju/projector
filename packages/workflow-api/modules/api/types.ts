@@ -124,6 +124,14 @@ export interface WorkflowShellOptions {
   allowFailure?: boolean;
 }
 
+export interface WorkflowCallOptions {
+  id?: string;
+  label?: string;
+  projectId?: string;
+  cwd?: string;
+  timeoutMs?: number;
+}
+
 export interface WorkflowContext {
   readonly runId: string;
   readonly workflowId: string;
@@ -145,6 +153,16 @@ export interface WorkflowContext {
     args?: string[],
     options?: WorkflowShellOptions,
   ): Promise<WorkflowShellResult>;
+  workflow<TOutput = unknown>(
+    workflowId: string,
+    input?: unknown,
+    options?: WorkflowCallOptions,
+  ): Promise<TOutput>;
+  slot<TOutput = unknown>(
+    slot: WorkflowSlotId,
+    input?: unknown,
+    options?: WorkflowCallOptions,
+  ): Promise<TOutput>;
 
   readonly git: WorkflowGitApi;
   readonly fs: WorkflowFsApi;

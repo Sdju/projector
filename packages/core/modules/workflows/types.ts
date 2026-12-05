@@ -7,7 +7,15 @@ import type {
 
 export type WorkflowSource = "builtin" | "user" | "project";
 
-export type WorkflowStepKind = "step" | "llm" | "agent" | "parallel" | "ask" | "git" | "shell";
+export type WorkflowStepKind =
+  | "step"
+  | "llm"
+  | "agent"
+  | "workflow"
+  | "parallel"
+  | "ask"
+  | "git"
+  | "shell";
 
 export type WorkflowStepStatus = "running" | "needs-user" | "done" | "error" | "skipped";
 
@@ -58,6 +66,8 @@ export interface WorkflowStepRecord {
   output?: unknown;
   error?: string;
   jobId?: string;
+  childRunId?: string;
+  childWorkflowId?: string;
   cached?: boolean;
   usage?: WorkflowStepUsage;
 }
@@ -91,6 +101,8 @@ export interface WorkflowRun {
   pending?: WorkflowPendingQuestion;
   resumedFromRunId?: string;
   resumedFromStepId?: string;
+  parentRunId?: string;
+  parentStepId?: string;
 }
 
 export interface WorkflowRunSummary {
@@ -107,6 +119,8 @@ export interface WorkflowRunSummary {
   stepCount: number;
   error?: string;
   pending?: WorkflowPendingQuestion;
+  parentRunId?: string;
+  parentStepId?: string;
 }
 
 export interface StartWorkflowRequest {

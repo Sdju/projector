@@ -5,6 +5,7 @@ import {
   type StartWorkflowRequest,
   type WorkflowPendingQuestion,
   type WorkflowRun,
+  type WorkflowRunStatus,
   type WorkflowRunSummary,
   type WorkflowSlotId,
   type WorkflowStepRecord,
@@ -83,15 +84,33 @@ async function buildCheckpointMap(
   return checkpoints;
 }
 
+const MAX_WORKFLOW_CALL_DEPTH = 10;
+
 export interface StartWorkflowOptions extends StartWorkflowRequest {
   cwd?: string;
   slot?: WorkflowSlotId;
   signal?: AbortSignal;
+  parentRunId?: string;
+  parentStepId?: string;
+  callStack?: readonly string[];
+  onStatusChange?: (status: WorkflowRunStatus) => void;
 }
 
 export async function startWorkflow(options: StartWorkflowOptions): Promise<WorkflowRun> {
   const loaded = await resolveWorkflow(options.workflowId, options.projectId);
   const definition = loaded.definition!;
+  const callStack = options.callStack ?? [];
+  if (callStack.includes(definition.id)) {
+    const chain = [...callStack, definition.id].join(" → ");
+    throw new HttpError(400, `Обнаружен циклический вызов workflow: ${chain}.`);
+  }
+  if (callStack.length >= MAX_WORKFLOW_CALL_DEPTH) {
+    throw new HttpError(
+      400,
+      `Превышена максимальная глубина вложенности workflow (${MAX_WORKFLOW_CALL_DEPTH}).`,
+    );
+  }
+  const nextCallStack = [...callStack, definition.id];
   const cwd = await resolveProjectCwd(options.projectId, options.cwd);
   const checkpoints = await buildCheckpointMap(options.resumeFromRunId, options.fromStepId);
 
@@ -113,6 +132,8 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     steps: [],
     resumedFromRunId: options.resumeFromRunId,
     resumedFromStepId: options.fromStepId,
+    parentRunId: options.parentRunId,
+    parentStepId: options.parentStepId,
   };
 
   const controller = new AbortController();
@@ -121,9 +142,14 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
   }
 
+  let lastNotifiedStatus: WorkflowRunStatus = run.status;
   let persistChain = writeRunRecord(run).catch(() => undefined);
   const persist = () => {
     run.rev += 1;
+    if (run.status !== lastNotifiedStatus) {
+      lastNotifiedStatus = run.status;
+      options.onStatusChange?.(run.status);
+    }
     persistChain = persistChain.then(() => writeRunRecord(run).catch(() => undefined));
     scheduleBroadcast();
   };
@@ -151,10 +177,74 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
       Object.assign(target, patch);
       if (patch.status === "needs-user") {
         run.status = "needs-user";
-      } else if (run.status === "needs-user" && patch.status === "running") {
+      } else if (
+        run.status === "needs-user" &&
+        patch.status === "running" &&
+        !run.pending &&
+        !run.steps.some((item) => item.status === "needs-user")
+      ) {
         run.status = "running";
       }
       persist();
+    },
+    async onRunSubWorkflow(request) {
+      const targetProjectId = request.projectId ?? options.projectId;
+      const targetCwd =
+        request.cwd ??
+        (request.projectId && request.projectId !== options.projectId ? undefined : cwd);
+
+      let targetWorkflowId = request.workflowId;
+      if (request.slot) {
+        const resolved = await resolveSlotWorkflow(request.slot, targetProjectId);
+        if (!resolved) {
+          throw new HttpError(404, `Для слота "${request.slot}" не назначен workflow.`);
+        }
+        targetWorkflowId = resolved.descriptor.id;
+      }
+      if (!targetWorkflowId) {
+        throw new HttpError(400, "Не указан workflowId или слот для запуска дочернего workflow.");
+      }
+
+      const child = await startWorkflow({
+        workflowId: targetWorkflowId,
+        projectId: targetProjectId,
+        cwd: targetCwd,
+        slot: request.slot,
+        input: request.input,
+        signal: request.signal,
+        parentRunId: id,
+        parentStepId: request.parentStepId,
+        callStack: nextCallStack,
+        onStatusChange(status) {
+          if (status === "needs-user" || status === "running") {
+            request.onStatusChange(status);
+          }
+        },
+      });
+      request.onStarted({
+        id: child.id,
+        workflowId: child.workflowId,
+        workflowTitle: child.workflowTitle,
+      });
+
+      const activeChild = state.active.get(child.id);
+      const finalChild = activeChild
+        ? await activeChild.done
+        : ((await readRunRecord(child.id)) ?? child);
+
+      if (finalChild.status === "error") {
+        throw new Error(
+          finalChild.error || `Дочерний workflow "${finalChild.workflowId}" завершился с ошибкой.`,
+        );
+      }
+      if (finalChild.status === "stopped") {
+        throw new Error(`Дочерний workflow "${finalChild.workflowId}" остановлен.`);
+      }
+      return {
+        runId: finalChild.id,
+        workflowId: finalChild.workflowId,
+        output: finalChild.output,
+      };
     },
     onAsk(question: WorkflowPendingQuestion) {
       run.pending = question;
