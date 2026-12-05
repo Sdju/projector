@@ -36,3 +36,4 @@
 - [t3code.md](t3code.md) — разбор `pingdotgg/t3code`: какие фичи и механики забрать, что не брать, оценки и открытые вопросы.
 - [dictation.md](dictation.md) — диктовка в композер реализована: остались живые проверки провайдеров, язык, словарь и дополнительные возможности.
 - [agent-errors.md](agent-errors.md) — реализация обработки ошибок агентов: контракт, классификация, квота и продолжение.
+- [workflow-alternatives.md](workflow-alternatives.md) — развитие workflows по мотивам Orca, DeepSeek Harness, Effect и OpenCode: recovery, checkpoints, Attempt/Dispatch, идемпотентность, scheduler и Crew UI.
