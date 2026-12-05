@@ -59,6 +59,7 @@ export interface WorkflowStepRecord {
   kind: WorkflowStepKind;
   parentId?: string;
   branch?: string;
+  dependsOn?: string[];
   status: WorkflowStepStatus;
   startedAt: number;
   endedAt?: number;

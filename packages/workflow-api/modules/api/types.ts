@@ -1,5 +1,7 @@
 export type WorkflowSlotId = "git.commitMessage" | "review.diff" | "agent.judge" | "pr.description";
 
+export type WorkflowThinkingLevel = "off" | "on" | "minimal" | "low" | "medium" | "high" | "max";
+
 export interface WorkflowSlotSpec {
   id: WorkflowSlotId;
   title: string;
@@ -14,6 +16,7 @@ export interface WorkflowStepUsage {
   costUsd?: number;
   provider?: string;
   model?: string;
+  thinking?: string;
 }
 
 export interface WorkflowQuestionOption {
@@ -27,12 +30,18 @@ export interface WorkflowStepOptions {
   input?: unknown;
   retries?: number;
   timeoutMs?: number;
+  /** Explicit upstream step IDs for DAG visualization and dependency tracking. */
+  after?: string[];
 }
 
 export interface WorkflowLlmOptions {
   id?: string;
   label?: string;
   role?: string;
+  provider?: string;
+  model?: string;
+  thinking?: WorkflowThinkingLevel;
+  thinkingBudget?: number;
   selection?: Record<string, string>;
   system?: string;
   prompt: string;
@@ -40,12 +49,14 @@ export interface WorkflowLlmOptions {
   temperature?: number;
   /** Prefer the active provider's default chat model when no role selection is set. */
   preferDefaultModel?: boolean;
+  after?: string[];
 }
 
 export interface WorkflowLlmResult {
   text: string;
   provider: string;
   model: string;
+  thinking?: string;
   usage?: WorkflowStepUsage;
 }
 
@@ -56,9 +67,14 @@ export interface WorkflowAgentOptions {
   role?: string;
   task: string;
   isolate?: boolean;
+  provider?: string;
+  model?: string;
+  thinking?: WorkflowThinkingLevel;
+  thinkingBudget?: number;
   selection?: Record<string, string>;
   mode?: string;
   unattended?: boolean;
+  after?: string[];
 }
 
 export interface WorkflowAgentResult {
@@ -79,6 +95,7 @@ export interface WorkflowAskOptions {
   defaultValue?: string;
   options?: WorkflowQuestionOption[];
   confirm?: boolean;
+  after?: string[];
 }
 
 export interface WorkflowGitCommitEntry {
@@ -122,6 +139,7 @@ export interface WorkflowShellOptions {
   cwd?: string;
   timeoutMs?: number;
   allowFailure?: boolean;
+  after?: string[];
 }
 
 export interface WorkflowCallOptions {
@@ -130,6 +148,20 @@ export interface WorkflowCallOptions {
   projectId?: string;
   cwd?: string;
   timeoutMs?: number;
+  after?: string[];
+}
+
+export interface WorkflowDagNode<TDeps = Record<string, unknown>, TOutput = unknown> {
+  label?: string;
+  after?: readonly string[];
+  input?: unknown;
+  retries?: number;
+  timeoutMs?: number;
+  run(deps: TDeps, ctx: WorkflowContext): Promise<TOutput> | TOutput;
+}
+
+export interface WorkflowDagOptions {
+  after?: string[];
 }
 
 export interface WorkflowContext {
@@ -142,10 +174,14 @@ export interface WorkflowContext {
   step<T>(id: string, fn: () => Promise<T> | T, options?: WorkflowStepOptions): Promise<T>;
   llm(options: WorkflowLlmOptions): Promise<WorkflowLlmResult>;
   agent(options: WorkflowAgentOptions): Promise<WorkflowAgentResult>;
-  parallel<T extends Record<string, () => Promise<unknown>>>(
+  parallel<T extends Record<string, (ctx: WorkflowContext) => unknown>>(
     branches: T,
-    options?: { id?: string; label?: string },
+    options?: { id?: string; label?: string; after?: string[] },
   ): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }>;
+  dag<TNodes extends Record<string, WorkflowDagNode<Record<string, any>, unknown>>>(
+    nodes: TNodes,
+    options?: WorkflowDagOptions,
+  ): Promise<{ [K in keyof TNodes]: Awaited<ReturnType<TNodes[K]["run"]>> }>;
   ask(options: WorkflowAskOptions): Promise<string>;
   confirm(prompt: string, options?: { id?: string; label?: string }): Promise<boolean>;
   shell(

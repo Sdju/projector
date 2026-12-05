@@ -2,6 +2,7 @@
 import { computed, useId } from "vue";
 import type { WorkflowStepRecord } from "@ai-projector/core/modules/workflows/index.ts";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { computeWorkflowGraphLayout } from "../model/graph-layout.ts";
 import {
   formatWorkflowDuration,
   stepStatusLabel,
@@ -17,102 +18,8 @@ const emit = defineEmits<{
   select: [stepId: string];
 }>();
 
-interface LayoutNode {
-  step: WorkflowStepRecord;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-interface LayoutEdge {
-  id: string;
-  d: string;
-  status: WorkflowStepRecord["status"];
-}
-
-const NODE_W = 224;
-const NODE_H = 78;
-const GAP_X = 56;
-const GAP_Y = 20;
-const PAD = 20;
 const markerId = `wf-arrow-${useId()}`;
-
-const layout = computed(() => {
-  const nodes: LayoutNode[] = [];
-  const edges: LayoutEdge[] = [];
-  const byId = new Map<string, LayoutNode>();
-
-  const topLevel = props.steps.filter((step) => !step.parentId);
-  const childrenByParent = new Map<string, WorkflowStepRecord[]>();
-  for (const step of props.steps) {
-    if (!step.parentId) continue;
-    const list = childrenByParent.get(step.parentId) ?? [];
-    list.push(step);
-    childrenByParent.set(step.parentId, list);
-  }
-
-  let col = 0;
-  let maxRow = 1;
-  let prevTopId: string | undefined;
-
-  for (const step of topLevel) {
-    const x = PAD + col * (NODE_W + GAP_X);
-    const y = PAD;
-    const node: LayoutNode = { step, x, y, width: NODE_W, height: NODE_H };
-    nodes.push(node);
-    byId.set(step.id, node);
-
-    if (prevTopId) {
-      const prev = byId.get(prevTopId);
-      if (prev) {
-        const prevChildren = childrenByParent.get(prevTopId) ?? [];
-        if (prevChildren.length) {
-          for (const child of prevChildren) {
-            const childNode = byId.get(child.id);
-            if (childNode) edges.push(makeEdge(`${child.id}->${step.id}`, childNode, node));
-          }
-        } else {
-          edges.push(makeEdge(`${prev.step.id}->${step.id}`, prev, node));
-        }
-      }
-    }
-
-    const children = childrenByParent.get(step.id) ?? [];
-    if (children.length) {
-      col += 1;
-      maxRow = Math.max(maxRow, children.length);
-      children.forEach((child, idx) => {
-        const cx = PAD + col * (NODE_W + GAP_X);
-        const cy = PAD + idx * (NODE_H + GAP_Y);
-        const childNode: LayoutNode = { step: child, x: cx, y: cy, width: NODE_W, height: NODE_H };
-        nodes.push(childNode);
-        byId.set(child.id, childNode);
-        edges.push(makeEdge(`${step.id}->${child.id}`, node, childNode));
-      });
-    }
-
-    prevTopId = step.id;
-    col += 1;
-  }
-
-  const width = Math.max(360, PAD * 2 + Math.max(1, col) * NODE_W + Math.max(0, col - 1) * GAP_X);
-  const height = Math.max(118, PAD * 2 + maxRow * NODE_H + Math.max(0, maxRow - 1) * GAP_Y);
-  return { nodes, edges, width, height };
-});
-
-function makeEdge(id: string, from: LayoutNode, to: LayoutNode): LayoutEdge {
-  const x1 = from.x + from.width;
-  const y1 = from.y + from.height / 2;
-  const x2 = to.x;
-  const y2 = to.y + to.height / 2;
-  const mid = (x1 + x2) / 2;
-  return {
-    id,
-    status: to.step.status,
-    d: `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`,
-  };
-}
+const layout = computed(() => computeWorkflowGraphLayout(props.steps));
 </script>
 
 <template>

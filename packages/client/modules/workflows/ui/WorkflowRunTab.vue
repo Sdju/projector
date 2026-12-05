@@ -380,6 +380,14 @@ async function handleDelete(): Promise<void> {
             <dt>Модель</dt>
             <dd>{{ selectedStep.usage.model }}</dd>
           </div>
+          <div v-if="selectedStep.usage?.thinking">
+            <dt>Размышления</dt>
+            <dd>{{ selectedStep.usage.thinking }}</dd>
+          </div>
+          <div v-if="selectedStep.dependsOn?.length">
+            <dt>Зависит от</dt>
+            <dd>{{ selectedStep.dependsOn.join(", ") }}</dd>
+          </div>
           <div v-if="selectedStep.usage?.totalTokens">
             <dt>Токены</dt>
             <dd>{{ formatWorkflowTokens(selectedStep.usage.totalTokens) }}</dd>

@@ -4,6 +4,8 @@ import type {
   WorkflowAskOptions,
   WorkflowCallOptions,
   WorkflowContext,
+  WorkflowDagNode,
+  WorkflowDagOptions,
   WorkflowLlmOptions,
   WorkflowLlmResult,
   WorkflowPendingQuestion,
@@ -13,23 +15,18 @@ import type {
   WorkflowStepKind,
   WorkflowStepOptions,
   WorkflowStepRecord,
-  WorkflowStepUsage,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { readAgentRole } from "../agent-roles/index.ts";
-import { generateProviderText, quietChatModel } from "../providers/index.ts";
-import { recordTaskSpend } from "../spend/index.ts";
 import { executeAgentStep } from "./context-agent.ts";
+import { executeDag } from "./context-dag.ts";
+import { executeLlmStep } from "./context-llm.ts";
 import {
   createFsApi,
   createGitApi,
   errorMessage,
-  execFileAsync,
-  MAX_BUFFER,
+  runShellCommand,
   truncatePreview,
   withTimeout,
 } from "./context-io.ts";
-
-const DEFAULT_SHELL_TIMEOUT_MS = 60_000;
 
 export interface SubWorkflowCallRequest {
   workflowId?: string;
@@ -77,10 +74,11 @@ export function createWorkflowContext(
     label: string,
     kind: WorkflowStepKind,
     fn: (stepId: string) => Promise<T> | T,
-    options?: { input?: unknown; retries?: number; timeoutMs?: number },
+    options?: { input?: unknown; retries?: number; timeoutMs?: number; after?: string[] },
   ): Promise<T> => {
     if (hooks.signal.aborted) throw new Error("Запуск workflow остановлен.");
     const scopedId = scope?.branch ? `${scope.branch}/${id}` : id;
+    const dependsOn = options?.after?.length ? [...options.after] : undefined;
 
     if (hooks.checkpoints.has(scopedId)) {
       const cachedOutput = hooks.checkpoints.get(scopedId) as T;
@@ -91,6 +89,7 @@ export function createWorkflowContext(
         kind,
         parentId: scope?.parentId,
         branch: scope?.branch,
+        dependsOn,
         status: "done",
         startedAt: now,
         endedAt: now,
@@ -106,6 +105,7 @@ export function createWorkflowContext(
       kind,
       parentId: scope?.parentId,
       branch: scope?.branch,
+      dependsOn,
       status: "running",
       startedAt: Date.now(),
       input: options?.input !== undefined ? truncatePreview(options.input) : undefined,
@@ -157,39 +157,16 @@ export function createWorkflowContext(
     llm(options: WorkflowLlmOptions): Promise<WorkflowLlmResult> {
       const id = nextId("llm", options.id);
       const label = options.label ?? (options.role ? `LLM (${options.role})` : id);
-      return runTrackedStep(
-        id,
-        label,
-        "llm",
-        async (stepId) => {
-          const role = options.role ? await readAgentRole(options.role) : undefined;
-          const selection = options.selection ?? role?.selection;
-          const quiet = await quietChatModel(selection, options.preferDefaultModel ?? true);
-          const result = await generateProviderText({
-            model: quiet.model,
-            system: options.system ?? role?.prompt,
-            prompt: options.prompt,
-            maxRetries: 0,
-            maxOutputTokens: options.maxOutputTokens,
-            temperature: options.temperature,
-            abortSignal: hooks.signal,
-          });
-          recordTaskSpend(`workflow:${hooks.workflowId}`, result.usage, quiet.price, {
-            provider: quiet.provider,
-            model: quiet.name,
-          });
-          const usage: WorkflowStepUsage = {
-            inputTokens: result.usage?.inputTokens,
-            outputTokens: result.usage?.outputTokens,
-            totalTokens: result.usage?.totalTokens,
-            provider: quiet.provider,
-            model: quiet.name,
-          };
-          hooks.onStepUpdate(stepId, { usage });
-          return { text: result.text, provider: quiet.provider, model: quiet.name, usage };
+      return runTrackedStep(id, label, "llm", (stepId) => executeLlmStep(hooks, stepId, options), {
+        input: {
+          role: options.role,
+          provider: options.provider,
+          model: options.model,
+          thinking: options.thinking,
+          prompt: options.prompt,
         },
-        { input: { role: options.role, prompt: options.prompt } },
-      );
+        after: options.after,
+      });
     },
 
     agent(options: WorkflowAgentOptions): Promise<WorkflowAgentResult> {
@@ -200,50 +177,90 @@ export function createWorkflowContext(
         label,
         "agent",
         (stepId) => executeAgentStep(hooks, stepId, options),
-        { input: { backend: options.backend, role: options.role, task: options.task } },
+        {
+          input: {
+            backend: options.backend,
+            role: options.role,
+            provider: options.provider,
+            model: options.model,
+            thinking: options.thinking,
+            task: options.task,
+          },
+          after: options.after,
+        },
       );
     },
 
-    async parallel<T extends Record<string, () => Promise<unknown>>>(
+    async parallel<T extends Record<string, (ctx: WorkflowContext) => unknown>>(
       branches: T,
-      options?: { id?: string; label?: string },
+      options?: { id?: string; label?: string; after?: string[] },
     ): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
       const id = nextId("parallel", options?.id);
       const label = options?.label ?? `Параллельно (${Object.keys(branches).length})`;
-      return runTrackedStep(id, label, "parallel", async (parentStepId) => {
-        const entries = Object.entries(branches);
-        const results = await Promise.all(
-          entries.map(async ([branchName, fn]) => {
-            const branchStepId = `${parentStepId}/${branchName}`;
-            hooks.onStepStart({
-              id: branchStepId,
-              label: branchName,
-              kind: "step",
-              parentId: parentStepId,
-              branch: branchName,
-              status: "running",
-              startedAt: Date.now(),
-            });
-            try {
-              const value = await fn();
-              hooks.onStepUpdate(branchStepId, {
-                status: "done",
-                endedAt: Date.now(),
-                output: truncatePreview(value),
+      return runTrackedStep(
+        id,
+        label,
+        "parallel",
+        async (parentStepId) => {
+          const entries = Object.entries(branches);
+          const results = await Promise.all(
+            entries.map(async ([branchName, fn]) => {
+              const branchStepId = `${parentStepId}/${branchName}`;
+              hooks.onStepStart({
+                id: branchStepId,
+                label: branchName,
+                kind: "step",
+                parentId: parentStepId,
+                branch: branchName,
+                status: "running",
+                startedAt: Date.now(),
               });
-              return [branchName, value] as const;
-            } catch (error) {
-              hooks.onStepUpdate(branchStepId, {
-                status: "error",
-                endedAt: Date.now(),
-                error: errorMessage(error),
-              });
-              throw error;
-            }
-          }),
-        );
-        return Object.fromEntries(results) as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
-      });
+              try {
+                const branchCtx = createWorkflowContext(hooks, {
+                  parentId: branchStepId,
+                  branch: branchStepId,
+                });
+                const value = await fn(branchCtx);
+                hooks.onStepUpdate(branchStepId, {
+                  status: "done",
+                  endedAt: Date.now(),
+                  output: truncatePreview(value),
+                });
+                return [branchName, value] as const;
+              } catch (error) {
+                hooks.onStepUpdate(branchStepId, {
+                  status: "error",
+                  endedAt: Date.now(),
+                  error: errorMessage(error),
+                });
+                throw error;
+              }
+            }),
+          );
+          return Object.fromEntries(results) as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
+        },
+        { after: options?.after },
+      );
+    },
+
+    dag<TNodes extends Record<string, WorkflowDagNode<Record<string, any>, unknown>>>(
+      nodes: TNodes,
+      options?: WorkflowDagOptions,
+    ): Promise<{ [K in keyof TNodes]: Awaited<ReturnType<TNodes[K]["run"]>> }> {
+      return executeDag(
+        {
+          signal: hooks.signal,
+          scopeBranch: scope?.branch,
+          runTrackedStep,
+          createScopedContext: (parentId, branch) =>
+            createWorkflowContext(hooks, {
+              parentId,
+              branch: scope?.branch ? `${scope.branch}/${branch}` : branch,
+            }),
+        },
+        nodes,
+        options,
+      );
     },
 
     ask(options: WorkflowAskOptions): Promise<string> {
@@ -267,7 +284,7 @@ export function createWorkflowContext(
           hooks.onStepUpdate(stepId, { status: "running" });
           return answer;
         },
-        { input: { prompt: options.prompt } },
+        { input: { prompt: options.prompt }, after: options.after },
       );
     },
 
@@ -296,31 +313,8 @@ export function createWorkflowContext(
         id,
         label,
         "shell",
-        async () => {
-          const targetCwd = options?.cwd ?? hooks.cwd;
-          try {
-            const { stdout, stderr } = await execFileAsync(command, args, {
-              cwd: targetCwd,
-              maxBuffer: MAX_BUFFER,
-              timeout: options?.timeoutMs ?? DEFAULT_SHELL_TIMEOUT_MS,
-              signal: hooks.signal,
-            });
-            return { code: 0, stdout, stderr };
-          } catch (error) {
-            const details = error as { code?: number | string; stdout?: string; stderr?: string };
-            const exitCode = typeof details.code === "number" ? details.code : 1;
-            const result: WorkflowShellResult = {
-              code: exitCode,
-              stdout: String(details.stdout ?? ""),
-              stderr: String(details.stderr ?? errorMessage(error)),
-            };
-            if (options?.allowFailure) return result;
-            throw new Error(
-              `Команда "${command}" завершилась с кодом ${exitCode}: ${result.stderr.trim() || result.stdout.trim()}`,
-            );
-          }
-        },
-        { input: { command, args } },
+        () => runShellCommand(command, args, hooks.cwd, hooks.signal, options),
+        { input: { command, args }, after: options?.after },
       );
     },
 
@@ -377,7 +371,7 @@ export function createWorkflowContext(
         });
         return result.output as TOutput;
       },
-      { input: { ...target, input }, timeoutMs: options?.timeoutMs },
+      { input: { ...target, input }, timeoutMs: options?.timeoutMs, after: options?.after },
     );
   }
 }

@@ -18,6 +18,7 @@ import {
 } from "../modules/workflows/index.ts";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
+import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
 
 test("large step previews preserve their object structure and truncate long strings", () => {
   const input = { role: "commit-message", prompt: "Последние коммиты\n" + "x".repeat(12_000) };
@@ -388,6 +389,138 @@ test("supports sub-workflows via ctx.workflow and ctx.slot, needs-user bubbling,
     );
     await expect(runWorkflowAndWait({ workflowId: "user/cycle-a", projectId })).rejects.toThrow(
       /циклический вызов workflow/i,
+    );
+  });
+});
+
+test("merges role selection with dynamic provider, model, thinking and thinkingBudget overrides", () => {
+  expect(
+    mergeWorkflowSelection(
+      "projector",
+      { provider: "openai:gpt-4.1-mini", thinking: "low", custom: "keep" },
+      { model: "gpt-5", thinking: "high", thinkingBudget: 8192 },
+    ),
+  ).toEqual({
+    provider: "openai:gpt-5",
+    model: "gpt-5",
+    thinking: "high",
+    thinkingBudget: "8192",
+    custom: "keep",
+  });
+
+  expect(
+    mergeWorkflowSelection(
+      "claude-code",
+      { model: "claude-sonnet-4-6" },
+      { model: "claude-opus-4-6", thinking: "high" },
+    ),
+  ).toEqual({
+    model: "claude-opus-4-6",
+    thinking: "high",
+    effort: "high",
+  });
+
+  expect(
+    mergeWorkflowSelection("claude-code", undefined, {
+      thinking: "high",
+      selection: { effort: "max" },
+    }),
+  ).toEqual({
+    thinking: "high",
+    effort: "max",
+  });
+});
+
+test("supports ctx.dag fan-out/fan-in, parallel branchCtx, explicit after, and DAG cycle guard", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+
+    await writeFile(
+      join(scriptsDir, "diamond.ts"),
+      `import { defineWorkflow } from "@ai-projector/workflow-api";
+
+      export default defineWorkflow({
+        id: "user/diamond",
+        title: "Diamond DAG",
+        async run(ctx) {
+          const dag = await ctx.dag({
+            plan: {
+              label: "План",
+              run: () => ({ topic: "auth" }),
+            },
+            tests: {
+              label: "Тесты",
+              after: ["plan"],
+              run: async ({ plan }) => {
+                await new Promise((r) => setTimeout(r, 20));
+                return "tests:" + plan.topic;
+              },
+            },
+            impl: {
+              label: "Реализация",
+              after: ["plan"],
+              run: async ({ plan }) => {
+                await new Promise((r) => setTimeout(r, 20));
+                return "impl:" + plan.topic;
+              },
+            },
+            review: {
+              label: "Ревью",
+              after: ["tests", "impl"],
+              run: ({ tests, impl }) => tests + " + " + impl,
+            },
+          });
+
+          const nested = await ctx.parallel(
+            {
+              left: (bctx) => bctx.step("check-left", () => "L"),
+              right: (bctx) => bctx.step("check-right", () => "R"),
+            },
+            { id: "verify", after: ["review"] },
+          );
+
+          return { review: dag.review, nested };
+        },
+      });\n`,
+    );
+
+    const { run, output } = await runWorkflowAndWait({
+      workflowId: "user/diamond",
+      projectId,
+    });
+    expect(output).toEqual({
+      review: "tests:auth + impl:auth",
+      nested: { left: "L", right: "R" },
+    });
+
+    const testsStep = run.steps.find((s) => s.id === "tests");
+    const implStep = run.steps.find((s) => s.id === "impl");
+    const reviewStep = run.steps.find((s) => s.id === "review");
+    const verifyStep = run.steps.find((s) => s.id === "verify");
+    const nestedLeft = run.steps.find((s) => s.id === "verify/left/check-left");
+
+    expect(testsStep?.dependsOn).toEqual(["plan"]);
+    expect(implStep?.dependsOn).toEqual(["plan"]);
+    expect(reviewStep?.dependsOn).toEqual(["tests", "impl"]);
+    expect(verifyStep?.dependsOn).toEqual(["review"]);
+    expect(nestedLeft?.parentId).toBe("verify/left");
+
+    // Cycle in ctx.dag is rejected cleanly
+    await writeFile(
+      join(scriptsDir, "dag-cycle.ts"),
+      `export default {
+        id: "user/dag-cycle",
+        title: "DAG Cycle",
+        run: (ctx) =>
+          ctx.dag({
+            a: { after: ["b"], run: () => 1 },
+            b: { after: ["a"], run: () => 2 },
+          }),
+      };\n`,
+    );
+    await expect(runWorkflowAndWait({ workflowId: "user/dag-cycle", projectId })).rejects.toThrow(
+      /Обнаружен цикл в ctx\.dag/i,
     );
   });
 });

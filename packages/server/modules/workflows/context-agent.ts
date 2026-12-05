@@ -15,6 +15,46 @@ export interface AgentStepEnv {
   onStepUpdate(stepId: string, patch: Partial<WorkflowStepRecord>): void;
 }
 
+export function mergeWorkflowSelection(
+  backend: string | undefined,
+  roleSelection: Record<string, string> | undefined,
+  overrides: {
+    provider?: string;
+    model?: string;
+    thinking?: string;
+    thinkingBudget?: number;
+    selection?: Record<string, string>;
+  },
+): Record<string, string> | undefined {
+  const merged: Record<string, string> = { ...roleSelection };
+  if (overrides.provider) {
+    merged.provider =
+      overrides.model && !overrides.provider.includes(":")
+        ? `${overrides.provider}:${overrides.model}`
+        : overrides.provider;
+  }
+  if (overrides.model) {
+    merged.model = overrides.model;
+    if ((!backend || backend === "projector") && merged.provider) {
+      const [providerId] = merged.provider.split(":");
+      if (providerId) merged.provider = `${providerId}:${overrides.model}`;
+    }
+  }
+  if (overrides.thinking) {
+    merged.thinking = overrides.thinking;
+    if (backend && backend !== "projector" && !overrides.selection?.effort) {
+      merged.effort = overrides.thinking;
+    }
+  }
+  if (overrides.thinkingBudget !== undefined) {
+    merged.thinkingBudget = String(overrides.thinkingBudget);
+  }
+  if (overrides.selection) {
+    Object.assign(merged, overrides.selection);
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
 export async function executeAgentStep(
   env: AgentStepEnv,
   stepId: string,
@@ -31,6 +71,7 @@ export async function executeAgentStep(
   if (!backend) {
     throw new Error("Шаг ctx.agent требует backend или chat-роль с выбранным агентом.");
   }
+  const selection = mergeWorkflowSelection(backend, resolvedRole?.selection, options);
   const isolate = options.isolate ?? resolvedRole?.isolate ?? false;
   const wt = isolate ? await createWorktree(env.projectId, env.cwd) : undefined;
   const job = await startJob({
@@ -40,11 +81,24 @@ export async function executeAgentStep(
     backend,
     role: resolvedRole ? snapshotOfRole(resolvedRole) : undefined,
     task: options.task,
-    selection: options.selection ?? resolvedRole?.selection,
+    selection,
     unattended: options.unattended,
     origin: `workflow:${env.runId}`,
   });
-  env.onStepUpdate(stepId, { jobId: job.id });
+  const selectedModel = selection?.model ?? selection?.provider?.split(":").slice(1).join(":");
+  const selectedThinking = selection?.thinking ?? selection?.effort;
+  env.onStepUpdate(stepId, {
+    jobId: job.id,
+    ...(selectedModel || selectedThinking
+      ? {
+          usage: {
+            provider: selection?.provider?.split(":")[0] || backend,
+            ...(selectedModel ? { model: selectedModel } : {}),
+            ...(selectedThinking ? { thinking: selectedThinking } : {}),
+          },
+        }
+      : {}),
+  });
 
   let current = job;
   while (!isFinished(current.status)) {

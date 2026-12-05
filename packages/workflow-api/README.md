@@ -27,4 +27,24 @@ const summary = await ctx.workflow<string>("user/summarize", { text });
 const commitMsg = await ctx.slot<string>("git.commitMessage", { stageAll: true });
 ```
 
+Для динамического роутинга моделей и уровней размышлений в `ctx.llm` и `ctx.agent` доступны `provider`, `model`, `thinking` и `thinkingBudget` (мерджатся поверх `role.selection`), а для графов fan-out / fan-in — `ctx.dag(...)` и `after`:
+
+```ts
+const graph = await ctx.dag({
+  plan: { run: (_, c) => c.llm({ prompt: "План", thinking: "low" }) },
+  tests: {
+    after: ["plan"],
+    run: ({ plan }, c) => c.agent({ task: plan.text, model: "claude-sonnet-4-6" }),
+  },
+  impl: {
+    after: ["plan"],
+    run: ({ plan }, c) => c.agent({ task: plan.text, model: "claude-opus-4-6", thinking: "high" }),
+  },
+  review: {
+    after: ["tests", "impl"],
+    run: ({ tests, impl }, c) => c.llm({ prompt: `${tests.result}\n${impl.result}` }),
+  },
+});
+```
+
 Во время выполнения внутри Projector импорт `@ai-projector/workflow-api` резолвится автоматически без отдельной установки пакета в проект.

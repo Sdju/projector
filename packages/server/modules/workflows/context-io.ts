@@ -7,6 +7,8 @@ import type {
   WorkflowGitApi,
   WorkflowGitCommitEntry,
   WorkflowGitStatusEntry,
+  WorkflowShellOptions,
+  WorkflowShellResult,
 } from "@ai-projector/core/modules/workflows/index.ts";
 
 export const execFileAsync = promisify(execFile);
@@ -232,4 +234,36 @@ export function createFsApi(cwd: string | undefined): WorkflowFsApi {
       return readdir(target);
     },
   };
+}
+
+const DEFAULT_SHELL_TIMEOUT_MS = 60_000;
+
+export async function runShellCommand(
+  command: string,
+  args: string[],
+  defaultCwd: string | undefined,
+  signal: AbortSignal,
+  options?: WorkflowShellOptions,
+): Promise<WorkflowShellResult> {
+  try {
+    const { stdout, stderr } = await execFileAsync(command, args, {
+      cwd: options?.cwd ?? defaultCwd,
+      maxBuffer: MAX_BUFFER,
+      timeout: options?.timeoutMs ?? DEFAULT_SHELL_TIMEOUT_MS,
+      signal,
+    });
+    return { code: 0, stdout, stderr };
+  } catch (error) {
+    const details = error as { code?: number | string; stdout?: string; stderr?: string };
+    const code = typeof details.code === "number" ? details.code : 1;
+    const result: WorkflowShellResult = {
+      code,
+      stdout: String(details.stdout ?? ""),
+      stderr: String(details.stderr ?? errorMessage(error)),
+    };
+    if (options?.allowFailure) return result;
+    throw new Error(
+      `Команда "${command}" завершилась с кодом ${code}: ${result.stderr.trim() || result.stdout.trim()}`,
+    );
+  }
 }

@@ -8,6 +8,8 @@ export type {
   WorkflowAskOptions,
   WorkflowCallOptions,
   WorkflowContext,
+  WorkflowDagNode,
+  WorkflowDagOptions,
   WorkflowDefinition,
   WorkflowFsApi,
   WorkflowGitApi,
@@ -23,6 +25,7 @@ export type {
   WorkflowSlotSpec,
   WorkflowStepOptions,
   WorkflowStepUsage,
+  WorkflowThinkingLevel,
 } from "./types.ts";
 
 export const BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID = "builtin/commit-message";
