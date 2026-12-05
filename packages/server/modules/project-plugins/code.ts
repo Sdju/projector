@@ -102,7 +102,7 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
       entry.status === "enabled" &&
       entry.trusted &&
       entry.diagnostics.length === 0 &&
-      (entry.agents.length > 0 || (!!entry.server && entry.http.length > 0)),
+      (entry.agents.length > 0 || !!entry.server),
   );
   const signature = signatureOf(candidates);
   const current = runtimes().get(projectId);

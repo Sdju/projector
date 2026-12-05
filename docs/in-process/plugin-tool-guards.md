@@ -2,7 +2,7 @@
 
 Рабочий документ. Контракт плагинов — [plugins](../plugins.md), устройство агентов — [architecture](../architecture.md), роли — [agent-roles](../agent-roles.md), незакрытые пункты плагинов — [plugin-agents](plugin-agents.md).
 
-> **Реализовано:** базовый реестр и пайплайн `packages/server/modules/agent-guards/` (`registerAgentGuard`, `evaluateAgentGuards`, `api.agents.guards.register`) с приоритетами, `matcher`, `onError: "pass" | "deny"` (fail-closed для охранников), монотонными guard'ами (`monotonic: true`, только `deny | pass`), автоматической очисткой через `PluginScope` и интеграцией в `projector-backend.ts` и ACP `decidePermission`. Ниже — оставшиеся направления (декларативные правила `contributes.policy`, миграция встроенных `guard*` и hosted-процессы).
+> **Реализовано:** базовый реестр и пайплайн `packages/server/modules/agent-guards/` (`registerAgentGuard`, `evaluateAgentGuards`, `api.agents.guards.register`) с приоритетами, `matcher`, `onError: "pass" | "deny"` (fail-closed для охранников), монотонными guard'ами (`monotonic: true`, только `deny | pass`), автоматической очисткой через `PluginScope` и интеграцией в `projector-backend.ts`, ACP `decidePermission` и hosted-раннеры (`projector-runner.ts`, `plugin-runner.ts`). Ниже — оставшиеся направления (миграция встроенных `guard*`, декларативные правила `contributes.policy` и предел для чужих ACP-агентов).
 
 ## Сейчас
 
@@ -34,7 +34,6 @@
 
 ## Чего не хватает
 
-- Подключения реестра `agent-guards` в hosted-процессы (`app/projector-runner.ts`, `app/plugin-runner.ts`): иначе в hosted-ходе реестр пуст.
 - Миграции встроенных проверок (`guardBash`, `guardCommand`, `guardMemory`, `guardWebFetch`, `guardMcpTool`) и `projector-hooks.ts` в единый пайплайн `agent-guards`, чтобы встроенные фичи и плагины сидели на одном seam.
 - Декларативных правил (`contributes.policy`) в манифесте и, при необходимости, переписывания входа (`rewrite`) / `PostToolUse` / `Stop` через тот же реестр.
 - Гейта для ACP: `approve` — запрос к пользователю, а не принудительная проверка; `bypassPermissions`, unattended-задания и агент, который не спрашивает, обходят его.

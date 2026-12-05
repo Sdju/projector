@@ -298,7 +298,11 @@ async function applyPluginCatalog(
   const candidates = plugins
     .filter((plugin) => plugin.status === "enabled" && plugin.trusted)
     .filter(
-      (plugin) => plugin.agents.length > 0 || plugin.balances.length > 0 || plugin.http.length > 0,
+      (plugin) =>
+        plugin.agents.length > 0 ||
+        plugin.balances.length > 0 ||
+        plugin.http.length > 0 ||
+        !!plugin.server,
     )
     .map((plugin) => ({
       plugin: plugin.id,

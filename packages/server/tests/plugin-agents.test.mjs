@@ -211,6 +211,114 @@ test.each(["disable", "remove"])(
   },
 );
 
+test(
+  "hosted rejoin replays live plugin answer and drains cleanly on disable",
+  {
+    skip: process.platform === "win32",
+    timeout: 30000,
+  },
+  async () => {
+    const source = await tempFixture((manifest) => {
+      manifest.projector.server = "server.cjs";
+    });
+    await writeFile(
+      join(source, "server.cjs"),
+      `
+    const fs = require("node:fs");
+    const path = require("node:path");
+    exports.createAgents = (api) => [{
+      id: ${JSON.stringify(agentId)}, label: "Fixture", capabilities: { hosted: true },
+      async run(options) {
+        if (options.run) return api.host.runHosted(options, options.run, ${JSON.stringify(agentId)});
+        options.emit("text", { text: "before-rejoin" });
+        fs.writeFileSync(path.join(options.cwd, "rejoin.ready"), String(process.pid));
+        const timer = setInterval(() => {
+          if (fs.existsSync(path.join(options.cwd, "rejoin.emit"))) {
+            options.emit("text", { text: "after-rejoin" });
+            clearInterval(timer);
+          }
+        }, 25);
+        await new Promise(resolve => options.abort.addEventListener("abort", resolve, { once: true }));
+        clearInterval(timer);
+        fs.writeFileSync(path.join(options.cwd, "rejoin.stopped"), "clean");
+      }
+    }];
+  `,
+    );
+    registerBuiltinAgents();
+    await ensureAgentsReady();
+    await installPlugin(source, { trust: true });
+    onTestFinished(() => removePlugin(pluginId).catch(() => undefined));
+
+    const projectId = "hosted-rejoin-project";
+    const cwd = join(source, "..");
+    const record = {
+      backend: agentId,
+      chat: `${agentId}:${projectId}:rejoin`,
+      projectId,
+      cwd,
+      message: "rejoin-test",
+      history: [],
+    };
+    const run = await createRun(record);
+    onTestFinished(() => stopRun(run));
+
+    const initialEvents = [];
+    const answer = runAgent({
+      ...record,
+      run: { id: run, attach: false },
+      emit(event, data) {
+        initialEvents.push({ event, data });
+      },
+    });
+
+    const runnerPid = await vi.waitFor(
+      async () => Number(await readFile(join(cwd, "rejoin.ready"), "utf8")),
+      { timeout: 8000 },
+    );
+
+    // Rejoin the live hosted run as a second listener (simulating reconnect / server reload).
+    const rejoinedEvents = [];
+    const rejoined = runAgent({
+      ...record,
+      run: { id: run, attach: true },
+      emit(event, data) {
+        rejoinedEvents.push({ event, data });
+      },
+    });
+
+    await vi.waitFor(
+      () => {
+        expect(
+          rejoinedEvents.some(
+            (item) => item.event === "text" && item.data?.text === "before-rejoin",
+          ),
+        ).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+
+    await writeFile(join(cwd, "rejoin.emit"), "go");
+    await vi.waitFor(
+      () => {
+        expect(
+          rejoinedEvents.some(
+            (item) => item.event === "text" && item.data?.text === "after-rejoin",
+          ),
+        ).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+
+    await setPluginEnabled(pluginId, false);
+    await Promise.all([answer, rejoined]);
+
+    expect(await os.processes.identity(runnerPid)).toBeNull();
+    expect(await readFile(join(cwd, "rejoin.stopped"), "utf8")).toBe("clean");
+    expect(initialEvents.some((item) => item.event === "text")).toBe(true);
+  },
+);
+
 test("changed agent plugin content invalidates trust and keeps the plugin from enabling", async () => {
   await installPlugin(await tempFixture());
   onTestFinished(() => removePlugin(pluginId).catch(() => undefined));

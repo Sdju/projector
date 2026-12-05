@@ -11,6 +11,7 @@ import { loadCodeAgents } from "../modules/agents/plugin/index.ts";
 import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
 import { registerBuiltinProviderDrivers } from "./providers.ts";
+import { loadHostedPluginGuards } from "./hosted-guards.ts";
 
 /**
  * Loads the plugin's backends and composes the catalogs this process needs: the feature prompt of
@@ -38,7 +39,10 @@ async function main(): Promise<void> {
   if (!entry || !agentId) throw new Error("Не задан плагин или агент для запуска");
   const hash = process.env.PROJECTOR_PLUGIN_HASH || undefined;
   const backend = await loadPluginAnswer(entry, hash, agentId);
-  runHostedRunner((options) => backend.run(options));
+  runHostedRunner(async (options) => {
+    await loadHostedPluginGuards({ projectId: options.projectId, skipEntry: entry });
+    await backend.run(options);
+  });
 }
 
 // A test imports this module to check the registration without starting an answer; a real host

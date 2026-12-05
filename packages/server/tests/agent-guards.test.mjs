@@ -1,4 +1,9 @@
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, onTestFinished, test } from "vite-plus/test";
+import { dataDir } from "../../core/modules/app-paths/index.ts";
+import { loadHostedPluginGuards } from "../app/hosted-guards.ts";
 import {
   clearAgentGuards,
   evaluateAgentGuards,
@@ -6,6 +11,13 @@ import {
   registerAgentGuard,
 } from "../modules/agent-guards/index.ts";
 import { decidePermission } from "../modules/agents/acp/acp-permission.ts";
+import { clearPluginBalances } from "../modules/agents/plugin/index.ts";
+import {
+  installPlugin,
+  pluginsDirectory,
+  removePlugin,
+  setPluginEnabled,
+} from "../modules/plugins/index.ts";
 
 afterEach(() => {
   clearAgentGuards();
@@ -153,5 +165,100 @@ describe("agent-guards pipeline", () => {
     );
     expect(approveCalls).toBe(0);
     expect(result).toEqual({ outcome: { outcome: "selected", optionId: "reject-1" } });
+  });
+
+  test("loadHostedPluginGuards loads enabled server-only guard plugins and skips disabled or already-loaded entries", async () => {
+    await rm(pluginsDirectory(), { recursive: true, force: true });
+    await rm(join(dataDir(), "plugins.json"), { force: true });
+    const dir = await mkdtemp(join(tmpdir(), "projector-hosted-guard-"));
+    const source = join(dir, "guard-plugin");
+    const pluginId = "@projector-tests/hosted-guard";
+    await rm(source, { recursive: true, force: true });
+    await mkdir(source, { recursive: true });
+    await writeFile(
+      join(source, "package.json"),
+      JSON.stringify(
+        {
+          name: pluginId,
+          version: "0.1.0",
+          projector: {
+            apiVersion: 1,
+            server: "server.cjs",
+            contributes: {
+              http: [{ id: "status", path: "status", methods: ["GET"] }],
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    await writeFile(
+      join(source, "server.cjs"),
+      `exports.createPlugin = (api) => {
+  api.http.register({
+    id: "status",
+    handle(ctx) {
+      ctx.json(200, { ok: true });
+    },
+  });
+  api.agents.guards.register({
+    id: "hosted-block",
+    matcher: "bash",
+    monotonic: true,
+    onError: "deny",
+    check() {
+      return { decision: "deny", reason: "Запрещено в hosted-раннере" };
+    },
+  });
+};
+`,
+    );
+    onTestFinished(async () => {
+      clearPluginBalances(pluginId);
+      clearAgentGuards();
+      await removePlugin(pluginId).catch(() => undefined);
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    const installed = await installPlugin(source, { trust: true });
+    const info = installed.plugins.find((item) => item.id === pluginId);
+    expect(info?.status).toBe("enabled");
+    expect(info?.server).toBeTruthy();
+
+    // Simulate a fresh hosted runner process with an empty guard registry.
+    clearPluginBalances(pluginId);
+    clearAgentGuards();
+    expect(listAgentGuards()).toEqual([]);
+
+    await loadHostedPluginGuards();
+    expect(listAgentGuards()).toEqual([
+      {
+        plugin: pluginId,
+        id: "hosted-block",
+        priority: 0,
+        onError: "deny",
+        monotonic: true,
+      },
+    ]);
+    const verdict = await evaluateAgentGuards({ agent: "projector", tool: "bash", input: {} });
+    expect(verdict).toEqual({
+      decision: "deny",
+      reason: "Запрещено в hosted-раннере",
+      source: `${pluginId}/hosted-block`,
+    });
+
+    // `skipEntry` avoids double-loading the plugin already loaded by `plugin-runner.ts`.
+    clearPluginBalances(pluginId);
+    clearAgentGuards();
+    await loadHostedPluginGuards({ skipEntry: info.server });
+    expect(listAgentGuards()).toEqual([]);
+
+    // Disabled plugins must not register guards in hosted runners.
+    await setPluginEnabled(pluginId, false);
+    clearPluginBalances(pluginId);
+    clearAgentGuards();
+    await loadHostedPluginGuards();
+    expect(listAgentGuards()).toEqual([]);
   });
 });
