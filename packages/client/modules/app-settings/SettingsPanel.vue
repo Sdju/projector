@@ -8,6 +8,9 @@ import {
 import { readoutLines } from "../../common/utilities/tab-readout.ts";
 import { formatBalance, providerOf, providerSection, useProviders } from "../provider/index.ts";
 import { agentOf, agentSection, useAgentModes } from "../agent/index.ts";
+import { agentRolesCatalog, loadAgentRoles, roleOf, roleSection } from "../agent-roles/index.ts";
+import { loadPresetBundle, presetOf, presetSection, presetsOf } from "../agent-presets/index.ts";
+import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 import { clientAgents } from "../agents-integration/catalog/index.ts";
 import { settingsSections } from "./sections.ts";
 const props = defineProps<{ selected?: string; embedded?: boolean }>();
@@ -30,7 +33,11 @@ function select(id: string) {
 // Each provider is a page of its own under "Модели и провайдеры", like scenarios in project settings.
 const { providers, activeProviderId, balances, revision, load, loadBalances } = useProviders();
 const { isEnabled, modeOf } = useAgentModes();
-onMounted(() => void load());
+onMounted(() => {
+  void load();
+  void loadAgentRoles().catch(() => undefined);
+  void loadPresetBundle().catch(() => undefined);
+});
 // Balances follow every load or save, so a freshly saved key shows its balance right away.
 watch(revision, () => void loadBalances());
 const sections = computed(() =>
@@ -58,6 +65,45 @@ const sections = computed(() =>
           };
         }),
       };
+    if (section.id === "agent-roles") {
+      const agents = clientAgents();
+      const agentTitle = (backend: string) =>
+        agents.find((agent) => agent.backend === backend)?.title ?? backend;
+      const chat = agentRolesCatalog.value.filter((role) => role.kind === "chat");
+      const service = agentRolesCatalog.value.filter((role) => role.kind === "service");
+      const ordered = [...chat, ...service];
+      return {
+        ...section,
+        keywords: `${section.keywords} ${ordered
+          .map((role) => `${role.name} ${role.displayName ?? ""}`)
+          .join(" ")}`,
+        props: {
+          roleId: roleOf(current.value),
+          onOpen: (id?: string) => select(id ? roleSection(id) : "agent-roles"),
+        },
+        items: ordered.map((role) => ({
+          id: roleSection(role.id),
+          title: roleDisplayName(role),
+          hint: role.kind === "service" ? "служебная" : agentTitle(role.agent),
+        })),
+      };
+    }
+    if (section.id === "agent-presets") {
+      const list = presetsOf();
+      return {
+        ...section,
+        keywords: `${section.keywords} ${list.map((item) => item.title).join(" ")}`,
+        props: {
+          presetId: presetOf(current.value),
+          onOpen: (id?: string) => select(id ? presetSection(id) : "agent-presets"),
+        },
+        items: list.map((item) => ({
+          id: presetSection(item.id),
+          title: item.title || "Без названия",
+          hint: item.form ? "форма" : "текст",
+        })),
+      };
+    }
     if (section.id !== "agents") return section;
     const agents = clientAgents();
     return {

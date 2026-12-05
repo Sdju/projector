@@ -1,15 +1,24 @@
 <script setup lang="ts">
+import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
 import AgentPresetCard from "./AgentPresetCard.vue";
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useAgentPresetSettings } from "../model/settings.ts";
 import type { AgentPresetDraft } from "@ai-projector/core/modules/agent-preset/index.ts";
 
-const props = defineProps<{ project?: { id: string } }>();
+const props = defineProps<{
+  project?: { id: string };
+  /** Preset selected from SettingsSidebar navigation; absent on the overview page. */
+  presetId?: string;
+  /** Navigates to a preset page or back to the overview in SettingsSidebar. */
+  onOpen?: (id?: string) => void;
+}>();
+
 const isProject = computed(() => !!props.project?.id);
 const {
   presets,
@@ -28,14 +37,33 @@ const {
 } = useAgentPresetSettings({ projectId: () => props.project?.id ?? "" });
 const activate = () => commands.scope.activate();
 
+const localPresetId = ref("");
+const activePresetId = computed(() =>
+  props.onOpen ? (props.presetId ?? "") : localPresetId.value,
+);
+const selectedPreset = computed(() =>
+  presets.value.find((preset) => preset.id === activePresetId.value),
+);
+
+function openPreset(id?: string) {
+  if (props.onOpen) props.onOpen(id);
+  else localPresetId.value = id ?? "";
+}
+
 watch(
   () => props.project?.id,
-  () => void load().catch(() => undefined),
+  () => {
+    localPresetId.value = "";
+    void load().catch(() => undefined);
+  },
   { immediate: true },
 );
 
-async function addPreset() {
-  await create().catch(() => undefined);
+async function addPreset(initial?: AgentPresetDraft) {
+  const before = new Set(presets.value.map((item) => item.id));
+  await create(initial).catch(() => undefined);
+  const created = presets.value.find((item) => !before.has(item.id));
+  if (created) openPreset(created.id);
 }
 
 async function savePreset(id: string, value: AgentPresetDraft) {
@@ -44,6 +72,7 @@ async function savePreset(id: string, value: AgentPresetDraft) {
 
 async function removePreset(id: string) {
   await remove(id).catch(() => undefined);
+  openPreset(undefined);
 }
 
 async function setTrust(value: boolean) {
@@ -53,95 +82,126 @@ async function setTrust(value: boolean) {
 
 <template>
   <UiSettingsSection :activate="activate" :error="error" class="agent-presets">
-    <div class="section-head">
-      <h3>{{ isProject ? "Пресеты проекта" : "Пресеты агента" }}</h3>
-      <p>
-        Готовые первые запросы для любого агента. Пресет показывается на пустом экране чата: обычный
-        текст попадает в поле ввода, а форма открывается для заполнения.
-      </p>
-    </div>
-    <div v-if="isProject" class="head">
-      <UiInline wrap :gap="2">
-        <span class="file">{{ file || ".projector/presets.json" }}</span>
-        <span v-if="trusted" class="trusted">доверено</span>
-        <span v-else-if="exists" class="untrusted">не доверено</span>
-        <span v-else class="untrusted">файла ещё нет</span>
-      </UiInline>
-      <UiInline :gap="2">
-        <UiButton
-          v-if="exists && !trusted"
-          appearance="solid"
-          size="sm"
-          :busy="busy === 'trust'"
-          :disabled="!!problem"
-          @click="setTrust(true)"
-          >Доверять</UiButton
-        >
-        <UiButton
-          v-else-if="trusted"
-          appearance="outline"
-          size="sm"
-          :busy="busy === 'trust'"
-          @click="setTrust(false)"
-          >Отозвать доверие</UiButton
-        >
-      </UiInline>
-    </div>
-    <UiInline v-else>
-      <span class="file">{{ file || "agent/presets.json" }}</span>
-    </UiInline>
-    <UiMessage v-if="problem" tone="danger" size="xs" flush role="alert">{{ problem }}</UiMessage>
-    <UiMessage
-      v-else-if="isProject && exists && !trusted"
-      tone="muted"
-      variant="note"
-      size="xs"
-      flush
-    >
-      Пресеты из этого файла не появляются на стартовом экране. Проверьте файл и выдайте доверие.
-    </UiMessage>
-    <div class="actions">
-      <UiButton
-        appearance="outline"
-        size="sm"
-        :busy="busy === 'new'"
-        :disabled="!!busy"
-        @click="addPreset"
-        >Добавить пресет</UiButton
+    <template v-if="selectedPreset">
+      <div class="crumb-row">
+        <UiButton appearance="quiet" size="sm" @click="openPreset(undefined)">
+          <ProjectorIcon name="arrow-left" class="btn-icon" aria-hidden="true" />
+          {{ isProject ? "Все пресеты проекта" : "Все пресеты" }}
+        </UiButton>
+        <span v-if="isProject && exists && !trusted" class="untrusted">файл не доверен</span>
+      </div>
+      <AgentPresetCard
+        :key="selectedPreset.id"
+        :preset="selectedPreset"
+        :busy="busy === selectedPreset.id"
+        @save="(value) => savePreset(selectedPreset!.id, value)"
+        @duplicate="(value) => addPreset(value)"
+        @remove="removePreset(selectedPreset!.id)"
+      />
+    </template>
+
+    <template v-else>
+      <div class="head">
+        <UiInline wrap :gap="2">
+          <span class="file">{{
+            file || (isProject ? ".projector/presets.json" : "agent/presets.json")
+          }}</span>
+          <template v-if="isProject">
+            <span v-if="trusted" class="trusted">доверено</span>
+            <span v-else-if="exists" class="untrusted">не доверено</span>
+            <span v-else class="untrusted">файла ещё нет</span>
+          </template>
+        </UiInline>
+        <UiInline :gap="2">
+          <template v-if="isProject">
+            <UiButton
+              v-if="exists && !trusted"
+              appearance="solid"
+              size="sm"
+              :busy="busy === 'trust'"
+              :disabled="!!problem"
+              @click="setTrust(true)"
+              >Доверять</UiButton
+            >
+            <UiButton
+              v-else-if="trusted"
+              appearance="outline"
+              size="sm"
+              :busy="busy === 'trust'"
+              @click="setTrust(false)"
+              >Отозвать доверие</UiButton
+            >
+          </template>
+          <UiButton
+            appearance="solid"
+            size="sm"
+            :busy="busy === 'new'"
+            :disabled="!!busy"
+            @click="addPreset()"
+          >
+            <ProjectorIcon name="plus" class="btn-icon" aria-hidden="true" />
+            Добавить пресет
+          </UiButton>
+        </UiInline>
+      </div>
+
+      <UiMessage v-if="problem" tone="danger" size="xs" flush role="alert">{{ problem }}</UiMessage>
+      <UiMessage
+        v-else-if="isProject && exists && !trusted"
+        tone="muted"
+        variant="note"
+        size="xs"
+        flush
       >
-    </div>
-    <p v-if="!presets.length && !problem" class="empty">
-      Пресетов пока нет. Добавьте запрос, который хотите предлагать в начале разговора.
-    </p>
-    <AgentPresetCard
-      v-for="preset in presets"
-      :key="preset.id"
-      :preset="preset"
-      :busy="busy === preset.id"
-      @save="(value) => savePreset(preset.id, value)"
-      @remove="removePreset(preset.id)"
-    />
-    <UiHint>
-      {{
-        isProject
-          ? "Новый файл, созданный здесь или агентом, доверяется автоматически. Правка доверенного файла сохраняет доверие; изменения файла извне требуют выдать его заново."
-          : "Личные пресеты доступны во всех проектах и у всех агентов. Формы выполняются как обычные формы ответа Projector."
-      }}
-    </UiHint>
+        Пресеты из этого файла не появляются на стартовом экране. Проверьте файл и выдайте доверие.
+      </UiMessage>
+
+      <p v-if="!presets.length && !problem" class="empty">
+        Пресетов пока нет. Добавьте готовый запрос или форму — они появятся в навигации слева и на
+        стартовом экране чата.
+      </p>
+
+      <div v-else-if="presets.length" class="preset-grid">
+        <button
+          v-for="preset in presets"
+          :key="preset.id"
+          type="button"
+          class="preset-tile"
+          @click="openPreset(preset.id)"
+        >
+          <span class="tile-icon" :class="{ form: !!preset.form }" aria-hidden="true">
+            <ProjectorIcon :name="preset.form ? 'layout-template' : 'sparkles'" />
+          </span>
+          <span class="tile-copy">
+            <span class="tile-title-row">
+              <span class="tile-title">{{ preset.title || "Без названия" }}</span>
+              <UiBadge :tone="preset.form ? 'info' : 'neutral'">{{
+                preset.form ? "форма" : "текст"
+              }}</UiBadge>
+            </span>
+            <span class="tile-sub">{{ preset.description || preset.prompt || "Форма" }}</span>
+          </span>
+          <ProjectorIcon name="chevron-right" class="tile-chev" aria-hidden="true" />
+        </button>
+      </div>
+
+      <UiHint>
+        {{
+          isProject
+            ? "Новый файл, созданный здесь или агентом, доверяется автоматически. Правка доверенного файла сохраняет доверие; изменения файла извне требуют выдать его заново."
+            : "Личные пресеты доступны во всех проектах и у всех агентов. Формы выполняются как обычные формы ответа Projector."
+        }}
+      </UiHint>
+    </template>
   </UiSettingsSection>
 </template>
 
 <style scoped>
-.section-head h3 {
-  margin: 0 0 var(--sp-1);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-}
-.section-head p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  line-height: var(--lh);
+.crumb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
 }
 .head {
   display: flex;
@@ -149,6 +209,10 @@ async function setTrust(value: boolean) {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--sp-3);
+}
+.btn-icon {
+  width: 13px;
+  height: 13px;
 }
 .file {
   min-width: 0;
@@ -164,16 +228,87 @@ async function setTrust(value: boolean) {
   color: var(--warn);
   font-size: var(--fs-2xs);
 }
-.actions {
-  display: flex;
-  justify-content: flex-start;
-}
 .empty {
   margin: 0;
-  padding: var(--sp-3);
+  padding: var(--sp-4);
   border: 1px dashed var(--line);
   border-radius: var(--r-md);
   color: var(--muted);
   font-size: var(--fs-xs);
+  text-align: center;
+}
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--sp-2);
+}
+.preset-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.preset-tile:hover {
+  border-color: var(--line-strong);
+  background: var(--bg-3);
+}
+.tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-3);
+  color: var(--muted);
+}
+.tile-icon.form {
+  background: color-mix(in srgb, var(--info, #3b82f6) 14%, var(--bg-2));
+  border-color: color-mix(in srgb, var(--info, #3b82f6) 38%, var(--line));
+  color: var(--info, #3b82f6);
+}
+.tile-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.tile-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.tile-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tile-title,
+.tile-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-title {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.tile-sub {
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+.tile-chev {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--faint);
 }
 </style>

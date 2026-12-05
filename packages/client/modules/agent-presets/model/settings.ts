@@ -1,4 +1,4 @@
-import { computed, ref, useId } from "vue";
+import { computed, reactive, ref, useId } from "vue";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import {
   createAgentPreset,
@@ -19,12 +19,36 @@ const NEW_PRESET: AgentPresetDraft = {
   prompt: "Помоги с задачей в этом проекте.",
 };
 
+const GLOBAL_KEY = "__global__";
+const bundles = reactive<Record<string, AgentPresetBundle | undefined>>({});
+
+function bundleKey(projectId?: string): string {
+  return projectId || GLOBAL_KEY;
+}
+
+/** Reactive read-only view of loaded presets for SettingsSidebar navigation. */
+export function presetsOf(projectId?: string): AgentPreset[] {
+  const bundle = bundles[bundleKey(projectId)];
+  return projectId ? (bundle?.project?.presets ?? []) : (bundle?.presets ?? []);
+}
+
+export async function loadPresetBundle(projectId?: string): Promise<AgentPresetBundle> {
+  const loaded = await readAgentPresets(projectId || undefined);
+  bundles[bundleKey(projectId)] = loaded;
+  return loaded;
+}
+
 /**
  * One preset file at a time: the user's settings page edits the global file, the project page
  * edits `.projector/presets.json`. The start screen combines them elsewhere.
  */
 export function useAgentPresetSettings(options: { projectId?: () => string } = {}) {
-  const data = ref<AgentPresetBundle>();
+  const data = computed({
+    get: () => bundles[bundleKey(options.projectId?.())],
+    set: (value) => {
+      bundles[bundleKey(options.projectId?.())] = value;
+    },
+  });
   const busy = ref("");
   const error = ref("");
   const source = computed<AgentPresetSource>(() => (options.projectId?.() ? "project" : "global"));

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import UiPanel from "../../../common/ui/UiPanel.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import {
@@ -10,8 +10,22 @@ import {
 import { readoutLines } from "../../../common/utilities/tab-readout.ts";
 import type { Project } from "../../project/index.ts";
 import { shortcutKey } from "@ai-projector/core/modules/ide/index.ts";
-import { AgentProjectRoles } from "../../agent-roles/index.ts";
-import { AgentPresetsSettings } from "../../agent-presets/index.ts";
+import {
+  AgentProjectRoles,
+  loadProjectRoleState,
+  projectRoleOf,
+  projectRoleSection,
+  projectRolesOf,
+} from "../../agent-roles/index.ts";
+import { clientAgents } from "../../agents-integration/catalog/index.ts";
+import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
+import {
+  AgentPresetsSettings,
+  loadPresetBundle,
+  presetsOf,
+  projectPresetOf,
+  projectPresetSection,
+} from "../../agent-presets/index.ts";
 import { ProjectWidgets } from "../../project-widgets/index.ts";
 import { ProjectPlugins } from "../../project-plugins/index.ts";
 import { ProjectAppearanceSettings } from "../../appearance/index.ts";
@@ -33,6 +47,14 @@ const form = createProjectSettingsForm(() => props.project, {
 });
 const { dirty, busy, error, notice, validation } = form;
 defineExpose({ canLeave: form.canLeave, save: form.save });
+watch(
+  () => props.project.id,
+  (id) => {
+    void loadProjectRoleState(id).catch(() => undefined);
+    void loadPresetBundle(id).catch(() => undefined);
+  },
+  { immediate: true },
+);
 
 /** Новый раздел настроек проекта — одна запись здесь: список, поиск и навигация общие с настройками Projector. */
 const sections = computed<SettingsSection[]>(() => [
@@ -81,7 +103,18 @@ const sections = computed<SettingsSection[]>(() => [
       "Chat-роли из .projector/roles.json: агент, модель и настройки. Файл действует только после доверия.",
     keywords: "роли agent roles проект чат пресет preset модель доверие trust",
     component: AgentProjectRoles,
-    props: { project: props.project },
+    props: {
+      project: props.project,
+      roleId: projectRoleOf(selected.value),
+      onOpen: (id?: string) => {
+        selected.value = id ? projectRoleSection(id) : "roles";
+      },
+    },
+    items: (projectRolesOf(props.project.id)?.roles ?? []).map((role) => ({
+      id: projectRoleSection(role.id),
+      title: roleDisplayName(role),
+      hint: clientAgents().find((agent) => agent.backend === role.agent)?.title ?? role.agent,
+    })),
   },
   {
     id: "presets",
@@ -91,7 +124,18 @@ const sections = computed<SettingsSection[]>(() => [
       "Стартовые запросы из .projector/presets.json: текст или форма для любого агента. Файл действует после доверия.",
     keywords: "пресеты preset старт чипы chips запросы форма prompt доверие trust",
     component: AgentPresetsSettings,
-    props: { project: props.project },
+    props: {
+      project: props.project,
+      presetId: projectPresetOf(selected.value),
+      onOpen: (id?: string) => {
+        selected.value = id ? projectPresetSection(id) : "presets";
+      },
+    },
+    items: presetsOf(props.project.id).map((preset) => ({
+      id: projectPresetSection(preset.id),
+      title: preset.title || "Без названия",
+      hint: preset.form ? "форма" : "текст",
+    })),
   },
   {
     id: "widgets",
