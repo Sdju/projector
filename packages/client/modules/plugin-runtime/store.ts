@@ -9,6 +9,7 @@ import { deviceUrl } from "../../common/utilities/device-url.ts";
 import type {
   AgentClientRegistration,
   AgentPlanReader,
+  OverlayRegistration,
   ThemeSettingsContext,
   ThemeSettingsRegistration,
   LanguageRule,
@@ -69,6 +70,15 @@ export interface ActiveAgent {
   assetUrl(relative: string): string;
 }
 
+export interface ActiveOverlay {
+  instance: number;
+  key: string;
+  packageName: string;
+  id: string;
+  mount: OverlayRegistration["mount"];
+  assetUrl(relative: string): string;
+}
+
 export interface PluginRuntimeIssue {
   plugin: string;
   phase: "load" | "activate" | "contribution" | "cleanup";
@@ -81,6 +91,7 @@ export const runtimeTabs = shallowRef<ActiveTab[]>([]);
 export const runtimeThemeSettings = shallowRef<ActiveThemeSettings[]>([]);
 export const runtimeCommands = shallowRef<ActiveCommand[]>([]);
 export const runtimeAgents = shallowRef<ActiveAgent[]>([]);
+export const runtimeOverlays = shallowRef<ActiveOverlay[]>([]);
 export const runtimeIssues = shallowRef<PluginRuntimeIssue[]>([]);
 /** Bumped whenever language contributions change so editors and the status line re-resolve. */
 export const languageRevision = ref(0);
@@ -270,6 +281,25 @@ export function addAgent(
   runtimeAgents.value = replace(runtimeAgents.value, (item) => item.key, entry);
   return () => {
     runtimeAgents.value = runtimeAgents.value.filter((item) => item !== entry);
+  };
+}
+
+export function addOverlay(
+  packageName: string,
+  contribution: OverlayRegistration,
+  assetUrl: (relative: string) => string,
+): () => void {
+  const entry: ActiveOverlay = {
+    instance: ++nextViewInstance,
+    key: keyOf(packageName, contribution.id),
+    packageName,
+    id: contribution.id,
+    mount: contribution.mount,
+    assetUrl,
+  };
+  runtimeOverlays.value = replace(runtimeOverlays.value, (item) => item.key, entry);
+  return () => {
+    runtimeOverlays.value = runtimeOverlays.value.filter((item) => item !== entry);
   };
 }
 

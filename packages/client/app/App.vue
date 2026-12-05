@@ -21,6 +21,7 @@ import { registerAppUpdateCommands } from "../modules/app-update/index.ts";
 import { registerMediaCommands } from "../modules/media/index.ts";
 import UiMessage from "../common/ui/UiMessage.vue";
 import UiNoticeHost from "../common/ui/UiNoticeHost.vue";
+import { PluginOverlayHost } from "../modules/plugin-runtime/index.ts";
 import AppShell from "./layouts/AppShell.vue";
 
 const { error: commandError, api } = provideIdeCommands();
@@ -143,6 +144,7 @@ onUnmounted(() => {
 <template>
   <CommandPalette />
   <UiNoticeHost />
+  <PluginOverlayHost :on-command="(id, args) => api.executeCommand(id, args)" />
   <UiMessage
     as="div"
     tone="danger"

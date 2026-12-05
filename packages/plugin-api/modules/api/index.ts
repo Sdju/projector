@@ -248,6 +248,60 @@ export interface PluginStorageApi {
   keys(): Promise<string[]>;
 }
 
+/** Plain snapshot of a mounted chat message exposed to browser plugins (no internal reactive state). */
+export interface ChatMessageSnapshot {
+  readonly turnId: string;
+  readonly role: "user" | "assistant";
+  readonly at: number;
+  readonly text: string;
+  readonly streaming: boolean;
+  readonly projectId: string;
+  readonly element: HTMLElement;
+}
+
+/** Event-driven chat message hooks for browser plugins (replaces MutationObserver). */
+export interface PluginChatApi {
+  /** Invoked for each currently mounted message and every new message as it mounts. */
+  onMessageMount(cb: (snapshot: ChatMessageSnapshot) => void): Disposable;
+  /** Invoked when a mounted message's text or streaming state changes. */
+  onMessageUpdate(cb: (snapshot: ChatMessageSnapshot) => void): Disposable;
+  /** Invoked when a mounted message unmounts (chat switch or removal). */
+  onMessageUnmount(cb: (turnId: string) => void): Disposable;
+  /** Snapshot of all currently mounted messages. */
+  getMessages(): readonly ChatMessageSnapshot[];
+}
+
+export interface OverlayMountContext {
+  device: string;
+  signal: AbortSignal;
+  assetUrl(relative: string): string;
+  commands: {
+    run(id: string, args?: unknown): Promise<unknown>;
+  };
+}
+
+export interface OverlayRegistration {
+  id: string;
+  mount(
+    this: void,
+    container: HTMLElement,
+    context: OverlayMountContext,
+  ): DisposableLike | Promise<DisposableLike>;
+}
+
+/** Global `shell.overlay` layer for floating plugin UI (tooltips, mascots, HUDs). */
+export interface PluginOverlayApi {
+  register(contribution: OverlayRegistration): Disposable;
+}
+
+export type PluginHostFeature =
+  | "settings"
+  | "storage"
+  | "http"
+  | "chat.hooks"
+  | "chat.data-attrs"
+  | "overlays.shell";
+
 export interface PluginApi {
   readonly apiVersion: PluginApiVersion;
   readonly packageName: string;
@@ -255,6 +309,8 @@ export interface PluginApi {
   /** The project that keeps this package in `.projector/plugins`, when it is not user-wide. */
   readonly projectId?: string;
   readonly device: string;
+  /** Additive capability probe for evolving `apiVersion: 1` hosts. */
+  has(feature: PluginHostFeature | (string & {})): boolean;
   /** URL relative to the browser entry directory; relative paths only. */
   assetUrl(relative: string): string;
   readonly languages: LanguageApi;
@@ -263,6 +319,8 @@ export interface PluginApi {
   readonly themeSettings: ThemeSettingsApi;
   readonly commands: CommandApi;
   readonly agents: AgentClientApi;
+  readonly chat: PluginChatApi;
+  readonly overlays: PluginOverlayApi;
   readonly storage: PluginStorageApi;
   readonly settings: PluginSettingsApi;
   /**

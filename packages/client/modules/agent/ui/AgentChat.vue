@@ -536,6 +536,7 @@ onBeforeUnmount(() => release());
       :empty="!turns.length"
       :hidden="hidden"
       :zen="zenMode"
+      :chat-key="chatKey"
       @scroll="trackScroll"
       @load-earlier="loadEarlier"
     >
@@ -556,6 +557,7 @@ onBeforeUnmount(() => release());
         :key="turn.id"
         :data-request-id="turn.role === 'user' ? turn.id : undefined"
         :turn="turn"
+        :index="hidden + offset"
         :role="roleSnapshot"
         :chat-usage="chatUsage.get(turn.id)"
         :root="projectRoot"

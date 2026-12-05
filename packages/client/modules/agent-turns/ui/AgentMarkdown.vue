@@ -180,11 +180,18 @@ function openLinkMenu(event: MouseEvent) {
   <div
     ref="root"
     class="md"
+    :data-streaming="streaming ? 'true' : 'false'"
     @click="handleClick"
     @contextmenu="openLinkMenu"
     @error.capture="replaceBrokenImage"
   >
-    <div v-for="block in blocks" :key="block.key" class="md-block" v-html="block.html" />
+    <div
+      v-for="block in blocks"
+      :key="block.key"
+      class="md-block"
+      data-md-block
+      v-html="block.html"
+    />
   </div>
   <ImageModal v-if="preview" :src="preview.src" :alt="preview.alt" @close="preview = undefined" />
   <MermaidModal

@@ -1,5 +1,7 @@
 # Overlay и хуки чата для плагинов
 
+> **Реализовано:** публичные `data-*` атрибуты чата (`data-chat-key`, `data-turn-id`, `data-turn-role`, `data-turn-index`, `data-message-part`, `data-part-key`, `data-md-block`, `data-streaming`), `api.has(feature)`, событийный контракт `api.chat` (`onMessageMount`, `onMessageUpdate`, `onMessageUnmount`, `getMessages`) и глобальный слой `shell.overlay` (`api.overlays.register` + `PluginOverlayHost.vue` с `data-plugin-slot="shell.overlay"`). Ниже — оставшиеся направления (`chat.message.actions`, уведомления в `PluginContext` и открытые вопросы).
+
 ## Сейчас
 
 **Browser-runtime.** `activate(api)` живёт в `packages/client/modules/plugin-runtime/runtime.ts` (`activate`, `identityOf`, `eligible`, `reconcile`), ESM грузится через `import(/* @vite-ignore */ url)` с device-aware пути. `createApi` (`plugin-runtime/api.ts`) отдаёт `apiVersion`, `packageName`, `packageVersion`, `device`, `signal`, `assetUrl`, `onDispose` и реестры `languages`, `panels`, `tabs`, `commands`, `agents`. Версия контракта — `PLUGIN_API_VERSION = 1` в `packages/plugin-api/modules/api/index.ts`; при несовпадении runtime бросает «Плагин собран для другой версии API».

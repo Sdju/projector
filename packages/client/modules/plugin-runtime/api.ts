@@ -17,14 +17,30 @@ import {
   addAgent,
   addCommand,
   addLanguage,
+  addOverlay,
   addPanel,
   addTab,
   addThemeSettings,
   commandIdIsFree,
   compileLanguageRules,
 } from "./store.ts";
+import {
+  getMountedChatMessages,
+  subscribeChatMessageMount,
+  subscribeChatMessageUnmount,
+  subscribeChatMessageUpdate,
+} from "./chat-hooks.ts";
 import type { RuntimePluginInfo } from "./catalog.ts";
 import type { Scope } from "./scope.ts";
+
+const HOST_FEATURES = new Set<string>([
+  "settings",
+  "storage",
+  "http",
+  "chat.hooks",
+  "chat.data-attrs",
+  "overlays.shell",
+]);
 
 /** Package-scoped state on the device that owns the package; the key never becomes a path. */
 function storageUrl(plugin: RuntimePluginInfo): string {
@@ -62,6 +78,7 @@ export function createApi(plugin: RuntimePluginInfo, scope: Scope): PluginApi {
   const registeredThemeSettings = new Set<string>();
   const registeredCommands = new Set<string>();
   const registeredAgents = new Set<string>();
+  const registeredOverlays = new Set<string>();
 
   const assertActive = () => {
     if (scope.disposed) throw new Error("Плагин уже выключен");
@@ -114,6 +131,9 @@ export function createApi(plugin: RuntimePluginInfo, scope: Scope): PluginApi {
     packageVersion: plugin.version ?? "0.0.0",
     ...(plugin.projectId ? { projectId: plugin.projectId } : {}),
     device: deviceBase().split("/")[2] ?? "",
+    has(feature) {
+      return typeof feature === "string" && HOST_FEATURES.has(feature);
+    },
     signal: scope.signal,
     assetUrl,
     onDispose(dispose) {
@@ -231,6 +251,47 @@ export function createApi(plugin: RuntimePluginInfo, scope: Scope): PluginApi {
           { ...contribution, id: scopedAgentId(contribution.id) },
           assetUrl,
         );
+        scope.add(remove);
+        return { dispose: remove };
+      },
+    },
+    chat: {
+      onMessageMount(cb) {
+        assertActive();
+        if (typeof cb !== "function") throw new Error("onMessageMount ожидает функцию");
+        const remove = subscribeChatMessageMount(cb);
+        scope.add(remove);
+        return { dispose: remove };
+      },
+      onMessageUpdate(cb) {
+        assertActive();
+        if (typeof cb !== "function") throw new Error("onMessageUpdate ожидает функцию");
+        const remove = subscribeChatMessageUpdate(cb);
+        scope.add(remove);
+        return { dispose: remove };
+      },
+      onMessageUnmount(cb) {
+        assertActive();
+        if (typeof cb !== "function") throw new Error("onMessageUnmount ожидает функцию");
+        const remove = subscribeChatMessageUnmount(cb);
+        scope.add(remove);
+        return { dispose: remove };
+      },
+      getMessages() {
+        assertActive();
+        return getMountedChatMessages();
+      },
+    },
+    overlays: {
+      register(contribution) {
+        assertActive();
+        if (!contribution || typeof contribution.id !== "string" || !contribution.id.trim())
+          throw new Error("Оверлей плагина должен указать непустой id");
+        const id = contribution.id.trim();
+        if (registeredOverlays.has(id)) throw new Error(`Оверлей ${id} уже зарегистрирован`);
+        if (typeof contribution.mount !== "function") throw new Error(`Оверлей ${id}: нужен mount`);
+        registeredOverlays.add(id);
+        const remove = addOverlay(plugin.id, { id, mount: contribution.mount }, assetUrl);
         scope.add(remove);
         return { dispose: remove };
       },

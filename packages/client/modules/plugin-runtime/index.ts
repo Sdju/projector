@@ -14,6 +14,7 @@ export {
   runtimeCommands,
   runtimeIssues,
   runtimeLanguages,
+  runtimeOverlays,
   runtimePanels,
   runtimeTabs,
   runtimeThemeSettings,
@@ -23,12 +24,21 @@ export {
   type ActiveAgent,
   type ActiveCommand,
   type ActiveLanguage,
+  type ActiveOverlay,
   type ActivePanel,
   type ActiveTab,
   type PluginRuntimeIssue,
 } from "./store.ts";
+export {
+  clearChatMessageHooks,
+  getMountedChatMessages,
+  notifyChatMessageMount,
+  notifyChatMessageUnmount,
+  notifyChatMessageUpdate,
+} from "./chat-hooks.ts";
 export { mountThemeSettings } from "./mount.ts";
 export { default as PluginContributionMount } from "./ui/PluginMount.vue";
+export { default as PluginOverlayHost } from "./ui/PluginOverlayHost.vue";
 export { default as PluginUsageMount } from "./ui/PluginUsageMount.vue";
 
 export function pluginPanelKind(packageName: string, id: string): string {

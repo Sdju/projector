@@ -2,7 +2,13 @@
 import { ref } from "vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 
-defineProps<{ loading: boolean; empty: boolean; hidden: number; zen: boolean }>();
+defineProps<{
+  loading: boolean;
+  empty: boolean;
+  hidden: number;
+  zen: boolean;
+  chatKey?: string;
+}>();
 const emit = defineEmits<{ scroll: []; loadEarlier: [] }>();
 const element = ref<HTMLElement>();
 defineExpose({ element });
@@ -10,7 +16,12 @@ defineExpose({ element });
 
 <template>
   <div class="chat-area" :class="{ zen }">
-    <div ref="element" class="chat-log" @scroll.passive="emit('scroll')">
+    <div
+      ref="element"
+      class="chat-log"
+      :data-chat-key="chatKey || undefined"
+      @scroll.passive="emit('scroll')"
+    >
       <div v-if="loading" class="chat-loading">
         <UiLoader label="Загружаю чат…" align="center" />
       </div>
@@ -18,6 +29,7 @@ defineExpose({ element });
       <div
         v-else
         class="conversation"
+        :data-chat-key="chatKey || undefined"
         role="log"
         aria-label="Сообщения"
         aria-live="polite"

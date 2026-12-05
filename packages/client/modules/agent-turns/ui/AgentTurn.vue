@@ -2,7 +2,12 @@
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import { computed, inject } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  notifyChatMessageMount,
+  notifyChatMessageUnmount,
+  notifyChatMessageUpdate,
+} from "../../plugin-runtime/index.ts";
 import { zenMode } from "../../../common/utilities/zen-mode.ts";
 import { chatProjectKey } from "../../chat-images/index.ts";
 import { type ForkMode } from "../../agent-core/index.ts";
@@ -28,6 +33,8 @@ import AgentUsageInfo from "./AgentUsageInfo.vue";
 const projectId = inject(chatProjectKey, "");
 const props = defineProps<{
   turn: AgentTurn;
+  /** Zero-based position of the turn in the conversation (for `[data-turn-index]`). */
+  index?: number;
   /** Role snapshot of the chat, to show its persona name and avatar on assistant turns. */
   role?: AgentRoleSnapshot;
   /** Tokens and cost of the chat up to this answer. */
@@ -127,10 +134,50 @@ const currentWork = computed(() => {
 const lastWork = computed(
   () => segments.value.findLast((segment) => segment.type === "work")?.key ?? "",
 );
+
+const turnEl = ref<HTMLElement>();
+const streaming = computed(
+  () => props.turn.role === "assistant" && flags.value.busy && flags.value.last,
+);
+const messageSnapshot = () =>
+  turnEl.value
+    ? {
+        turnId: props.turn.id,
+        role: props.turn.role,
+        at: props.turn.at ?? 0,
+        text: props.turn.text,
+        streaming: streaming.value,
+        projectId,
+        element: turnEl.value,
+      }
+    : undefined;
+
+onMounted(() => {
+  const snapshot = messageSnapshot();
+  if (snapshot) notifyChatMessageMount(snapshot);
+});
+watch(
+  () => [props.turn.text, streaming.value] as const,
+  () => {
+    const snapshot = messageSnapshot();
+    if (snapshot) notifyChatMessageUpdate(snapshot);
+  },
+  { flush: "post" },
+);
+onBeforeUnmount(() => {
+  notifyChatMessageUnmount(props.turn.id, turnEl.value);
+});
 </script>
 
 <template>
-  <article class="turn" :class="[turn.role, { faded: flags.faded, zen: zenMode }]">
+  <article
+    ref="turnEl"
+    class="turn"
+    :class="[turn.role, { faded: flags.faded, zen: zenMode }]"
+    :data-turn-id="turn.id"
+    :data-turn-role="turn.role"
+    :data-turn-index="index"
+  >
     <AgentUserTurn
       v-if="turn.role === 'user'"
       :turn="turn"
@@ -155,15 +202,26 @@ const lastWork = computed(
       <template v-for="segment in segments" :key="segment.key">
         <AgentMessage
           v-if="segment.type === 'text'"
+          data-message-part="text"
+          :data-part-key="segment.key"
           :text="segment.text"
           :streaming="flags.busy && flags.last && segment === segments.at(-1)"
           :promoted="promotedForm"
           :answered="flags.formAnswered"
           :project-id="projectId"
         />
-        <p v-else-if="segment.type === 'note'" class="user-message note">{{ segment.text }}</p>
+        <p
+          v-else-if="segment.type === 'note'"
+          class="user-message note"
+          data-message-part="note"
+          :data-part-key="segment.key"
+        >
+          {{ segment.text }}
+        </p>
         <AgentWork
           v-else-if="!zenMode"
+          data-message-part="work"
+          :data-part-key="segment.key"
           :items="segment.items"
           :busy="flags.busy"
           :last="flags.last"
