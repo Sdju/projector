@@ -65,6 +65,7 @@ const layout = computed(() => computeWorkflowGraphLayout(props.steps));
         :aria-label="`${node.step.label}: ${stepStatusLabel(node.step.status)}`"
         :data-step-id="node.step.id"
         :aria-pressed="node.step.id === selectedStepId"
+        @pointerdown.stop
         @click="emit('select', node.step.id)"
         @keydown.enter.prevent="emit('select', node.step.id)"
         @keydown.space.prevent="emit('select', node.step.id)"

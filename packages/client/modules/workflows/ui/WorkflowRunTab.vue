@@ -5,6 +5,7 @@ import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
 import UiStat from "../../../common/ui/UiStat.vue";
+import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
 import {
   answerWorkflowRun,
@@ -27,6 +28,7 @@ import {
 import { refreshWorkflowsBucket, statusLabel, useWorkflowRunLive } from "../model/store.ts";
 import WorkflowDataView from "./WorkflowDataView.vue";
 import WorkflowGraph from "./WorkflowGraph.vue";
+import WorkflowGraphModal from "./WorkflowGraphModal.vue";
 
 const props = defineProps<{
   projectId?: string;
@@ -45,6 +47,18 @@ const selectedStepId = ref<string | undefined>(undefined);
 const answerInput = ref("");
 const actionError = ref("");
 const busy = ref(false);
+const graphExpanded = ref(false);
+const commands = useCommandScope(`workflow-run:${props.runId}`, () => ({
+  surface: "workflow-run",
+  projectId: props.projectId ?? null,
+  runId: props.runId,
+}));
+commands.scope.registerCommand({
+  id: "ide.workflow.graph.expand",
+  title: "Развернуть схему Workflow",
+  description: "Открывает или закрывает схему нод запуска с масштабированием и перемещением.",
+  run: () => (graphExpanded.value = !graphExpanded.value),
+});
 
 watch(
   run,
@@ -311,7 +325,20 @@ async function handleDelete(): Promise<void> {
             <span class="wf-eyebrow">Поток выполнения</span>
             <h3>Схема нод</h3>
           </div>
-          <span class="wf-section-hint">Выберите ноду, чтобы увидеть детали</span>
+          <div class="wf-graph-actions">
+            <span class="wf-section-hint">Выберите ноду, чтобы увидеть детали</span>
+            <UiButton
+              v-if="run.steps.length"
+              shape="icon"
+              size="sm"
+              class="wf-graph-expand"
+              aria-label="Развернуть схему"
+              title="Развернуть схему для обзора"
+              @click="commands.run('ide.workflow.graph.expand')"
+            >
+              <ProjectorIcon name="maximize-2" aria-hidden="true" />
+            </UiButton>
+          </div>
         </div>
         <WorkflowGraph
           :steps="run.steps"
@@ -319,6 +346,14 @@ async function handleDelete(): Promise<void> {
           @select="selectedStepId = $event"
         />
       </section>
+      <WorkflowGraphModal
+        v-if="graphExpanded"
+        :title="`${run.workflowTitle} · Схема нод`"
+        :steps="run.steps"
+        :selected-step-id="selectedStepId"
+        @select="selectedStepId = $event"
+        @close="commands.run('ide.workflow.graph.expand')"
+      />
 
       <section v-if="selectedStep && selectedKind" class="wf-card wf-inspector">
         <div class="wf-inspector-head">
@@ -521,6 +556,7 @@ async function handleDelete(): Promise<void> {
 .wf-run-main,
 .wf-run-kicker,
 .wf-tab-actions,
+.wf-graph-actions,
 .wf-inspector-title-row,
 .wf-ask-row,
 .wf-section-head,

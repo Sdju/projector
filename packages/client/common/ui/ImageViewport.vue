@@ -11,6 +11,8 @@ const props = withDefaults(
     src?: string;
     svg?: string;
     alt: string;
+    label?: string;
+    regionLabel?: string;
     width?: number;
     height?: number;
     identity?: string;
@@ -214,7 +216,7 @@ defineExpose({ reset });
   <UiPanel
     class="image-viewport"
     :class="{ floating }"
-    aria-label="Просмотр изображения"
+    :aria-label="label ?? 'Просмотр изображения'"
     data-swipe-ignore
   >
     <div
@@ -223,7 +225,7 @@ defineExpose({ reset });
       :class="[canvasBackground, { panning }]"
       :style="canvasBackground === 'custom' ? { background: canvasBackgroundColor } : undefined"
       role="region"
-      aria-label="Область изображения"
+      :aria-label="regionLabel ?? 'Область изображения'"
       tabindex="0"
       @wheel.prevent="wheel"
       @pointerdown="startPan"
@@ -239,7 +241,16 @@ defineExpose({ reset });
         {{ error || "Браузер не смог отобразить это изображение." }}
       </p>
       <div
-        v-if="svg"
+        v-if="$slots.default"
+        class="image-svg image-slot"
+        :style="imageStyle"
+        role="group"
+        :aria-label="alt"
+      >
+        <slot />
+      </div>
+      <div
+        v-else-if="svg"
         class="image-svg"
         :style="imageStyle"
         role="img"
@@ -341,6 +352,9 @@ defineExpose({ reset });
   display: block;
   width: 100%;
   height: 100%;
+}
+.image-canvas .image-slot {
+  pointer-events: auto;
 }
 .view-controls {
   display: flex;

@@ -15,7 +15,9 @@ const html = `<!doctype html>
   <div id="slots" class="host" hidden></div>
   <script type="module">
     import "/packages/client/app/styles.css";
-    import { createApp, nextTick } from "vue";
+    import { createApp, nextTick, ref } from "vue";
+    import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+    import { createCommandService } from "/packages/core/modules/ide/index.ts";
     import WorkflowRunTab from "/packages/client/modules/workflows/ui/WorkflowRunTab.vue";
     import WorkflowDetailTab from "/packages/client/modules/workflows/ui/WorkflowDetailTab.vue";
     import WorkflowSlotsTab from "/packages/client/modules/workflows/ui/WorkflowSlotsTab.vue";
@@ -96,7 +98,14 @@ const html = `<!doctype html>
       throw new Error("Unexpected request: " + url);
     };
 
-    createApp(WorkflowRunTab, { projectId: "project", runId: run.id }).mount("#run");
+    const commandService = createCommandService();
+    const runApp = createApp(WorkflowRunTab, { projectId: "project", runId: run.id });
+    runApp.provide(commandHostKey, {
+      revision: ref(0),
+      createScope: (id, context) => commandService.createScope(id, context),
+      reportError: (error) => { throw error; }
+    });
+    runApp.mount("#run");
     createApp(WorkflowDetailTab, { projectId: "project", workflowId: builtin.id }).mount("#detail");
     createApp(WorkflowSlotsTab, { projectId: "project" }).mount("#slots");
     window.fixture = {
@@ -149,6 +158,39 @@ test(
         await browser.evaluate('document.querySelector("#run .wf-io-empty").textContent'),
       ).toContain("Сначала ответьте на вопрос");
       expect(await browser.evaluate('document.querySelector("#run input")?.value')).toBe("да");
+
+      await browser.click("#run .wf-graph-expand");
+      await wait('document.querySelector("#run dialog[open] .workflow-graph-expanded") !== null');
+      expect(
+        await browser.evaluate('document.querySelectorAll("#run dialog .wf-graph-node").length'),
+      ).toBe(3);
+      expect(
+        await browser.evaluate(
+          'getComputedStyle(document.querySelector("#run dialog .image-canvas")).backgroundImage',
+        ),
+      ).toContain("radial-gradient");
+      expect(
+        await browser.evaluate(
+          'getComputedStyle(document.querySelector("#run dialog .workflow-graph-expanded")).backgroundImage',
+        ),
+      ).toBe("none");
+      await browser.click('#run dialog .wf-graph-node[data-step-id="generate"]');
+      await wait(
+        'document.querySelector("#run .wf-inspector h3")?.textContent === "Сформировать ревью"',
+      );
+      expect(
+        await browser.evaluate(
+          'document.querySelector(\'#run dialog .wf-graph-node[data-step-id="generate"]\').getAttribute("aria-pressed")',
+        ),
+      ).toBe("true");
+      await browser.click("#run dialog .view-controls .btn");
+      expect(
+        await browser.evaluate(
+          'document.querySelector("#run dialog .view-controls .zoom").textContent',
+        ),
+      ).toBe("100%");
+      await browser.key("Escape");
+      await wait('document.querySelector("#run dialog[open]") === null');
 
       await browser.click("#run .wf-ask-row .btn.solid");
       await wait('document.querySelector("#run .wf-final-result") !== null');
@@ -234,6 +276,15 @@ test(
       expect(
         await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
       ).toBe(true);
+      await browser.click("#run .wf-graph-expand");
+      await wait('document.querySelector("#run dialog[open]") !== null');
+      const expanded = await browser.evaluate(`(() => {
+        const rect = document.querySelector("#run dialog[open]").getBoundingClientRect();
+        return { width: rect.width, height: rect.height, top: rect.top, left: rect.left };
+      })()`);
+      expect(expanded).toEqual({ width: 560, height: 900, top: 0, left: 0 });
+      await browser.key("Escape");
+      await wait('document.querySelector("#run dialog[open]") === null');
       expect(browser.errors).toEqual([]);
     } finally {
       await browser.close();
