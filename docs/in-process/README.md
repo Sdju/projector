@@ -18,15 +18,15 @@
 - [delivery.md](delivery.md) — npm как единственный канал: проверка registry, предложение обновиться, HTTPS/QR для LAN и телефон.
 - [cursor-acp.md](cursor-acp.md) — оставшиеся пункты ACP Cursor: форк и подпись модели; ограничения CLI (`--trust`, Team MCP) описаны в [usage](../usage.md).
 - [agent-roadmap.md](agent-roadmap.md) — открытые пункты штатного агента Projector и проверки Судьи в браузере.
-- [plugin-agents.md](plugin-agents.md) — что осталось у агентов-плагинов: перенос OpenCode/Cursor/Codex, пресеты диалектов, статус «чат без данных» в аналитике и изолированный runtime.
-- [plugin-concept/concept.md](plugin-concept/concept.md) — открытые пункты концепта: тема редактора, расширение `PluginContext` и изолированный runtime; текущие вклады и доверие — [plugins](../plugins.md).
-- [plugin-server-routes.md](plugin-server-routes.md) — маршруты плагинов: вариант A с `contributes.http` и rou3-шаблонами реализован; остались изоляция, стриминг и внешние webhook.
-- [plugin-provider-usage.md](plugin-provider-usage.md) — расход и квоты провайдеров из плагина: `registerUsageResolver` против декларативного HTTP-маппинга, адаптеры Zen и Z.AI.
-- [plugin-subagent-spawn.md](plugin-subagent-spawn.md) — запуск субагентов из плагина: `api.jobs` поверх agent-jobs против workflow-вклада и оркестратора в ядре.
-- [plugin-tool-guards.md](plugin-tool-guards.md) — перехват тул-вызовов: policy-engine в ядре, `api.agents.guards`, декларативные правила и предел для чужих ACP-агентов.
-- [plugin-ui-overlay.md](plugin-ui-overlay.md) — overlay и хуки чата для browser-плагинов: `shell.overlay`, стабильные `data-*` и подписка на сообщения вместо MutationObserver.
-- [plugin-storage-settings.md](plugin-storage-settings.md) — настройки и файлы плагина: декларативная схема в манифесте, автоформа в карточке и возможный `api.files` для изменяемых файлов; `api.storage` уже реализован.
-- [plugin-distribution-trust.md](plugin-distribution-trust.md) — поставка, доверие и проектные плагины: публикация `plugin-api` и единый scope, обновления с откатом, кэш `hashPackage`, картинки в превью README, lock/integrity в `deps.ts`, подписи/отзыв, а также зависимости, очистка кэша, сборка и карточка `.projector/plugins`.
+- [plugin-agents.md](plugin-agents.md) — что осталось у агентов-плагинов: тест выключения/rejoin, перенос OpenCode/Cursor/Codex, пресеты диалектов и статус «чат без данных» в аналитике (in-process доверенный runtime).
+- [plugin-concept/concept.md](plugin-concept/concept.md) — открытые пункты концепта в выбранной in-process модели (seams без DI-контейнера и без песочницы): тема редактора, UI-контракт чата, общие seams и поставка.
+- [plugin-server-routes.md](plugin-server-routes.md) — маршруты плагинов: вариант A с `contributes.http` и rou3-шаблонами реализован in-process; остались стриминг и helper аутентификации для внешних webhook.
+- [plugin-provider-usage.md](plugin-provider-usage.md) — расход и квоты провайдеров из плагина: `api.providers.registerUsageResolver` на общем `usage-registry.ts`, кэш/нормализация и адаптеры Zen и Z.AI.
+- [plugin-subagent-spawn.md](plugin-subagent-spawn.md) — запуск субагентов из плагина: `selection`/`model` в `ide.agent.job.start`, оркестратор в ядре и опциональный `api.jobs` поверх agent-jobs.
+- [plugin-tool-guards.md](plugin-tool-guards.md) — перехват тул-вызовов: `api.agents.guards` с монотонными fail-closed охранниками реализован; остались hosted-процессы, миграция встроенных `guard*`, декларативные правила и предел для чужих ACP-агентов.
+- [plugin-ui-overlay.md](plugin-ui-overlay.md) — overlay и хуки чата для browser-плагинов: `shell.overlay`, стабильные `data-*`, подписка на сообщения и `api.has(feature)` вместо `MutationObserver`.
+- [plugin-storage-settings.md](plugin-storage-settings.md) — настройки и файлы плагина: `api.storage`, `contributes.settings` и секреты через `vault` уже реализованы; остался возможный `api.files` для изменяемых файлов.
+- [plugin-distribution-trust.md](plugin-distribution-trust.md) — поставка, доверие и проектные плагины: публикация `plugin-api`, транзакционные обновления с откатом, статический `catalog.json`, `blocked`-список, перенос доверия, lock/integrity в `deps.ts`, а также очистка `api.storage`, `rebuild` и карточка `.projector/plugins`.
 - [analytics-agent-logs.md](analytics-agent-logs.md) — расход по нативным журналам Codex, OpenCode, Kimi и Cursor: читатели журналов, нормализация, дедупликация, цена и покрытие.
 - [file-views.md](file-views.md) — что осталось у файловых снимков: произвольные папки, union-дерево, индекс, поиск по снимку и переименования.
 - [gitlab-client-roadmap.md](gitlab-client-roadmap.md) — что осталось у GitLab после паритета с GitHub: Snippets, Wiki, несколько инстансов и проверки.

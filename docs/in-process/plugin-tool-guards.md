@@ -34,12 +34,13 @@
 
 ## Чего не хватает
 
-- Регистрации: событие хука приходит только shell-команде из файла; ни манифест, ни API не дают плагину объявить `PreToolUse`/`PostToolUse`/`Stop`.
-- Структурного решения: нет `allow`/`ask`/`rewrite`, причины отдельно от текста, привязки к пакету и его жизненному циклу.
-- Единой точки: `withHooks` приватна для `projector`, `guard*` разбросаны по инструментам, MCP проверяется отдельно.
-- Гейта для ACP: `approve` — запрос к пользователю, а не проверка; `bypassPermissions`, unattended-задания и агент, который не спрашивает, обходят его.
+- Подключения реестра `agent-guards` в hosted-процессы (`app/projector-runner.ts`, `app/plugin-runner.ts`): иначе в hosted-ходе реестр пуст.
+- Миграции встроенных проверок (`guardBash`, `guardCommand`, `guardMemory`, `guardWebFetch`, `guardMcpTool`) и `projector-hooks.ts` в единый пайплайн `agent-guards`, чтобы встроенные фичи и плагины сидели на одном seam.
+- Декларативных правил (`contributes.policy`) в манифесте и, при необходимости, переписывания входа (`rewrite`) / `PostToolUse` / `Stop` через тот же реестр.
+- Гейта для ACP: `approve` — запрос к пользователю, а не принудительная проверка; `bypassPermissions`, unattended-задания и агент, который не спрашивает, обходят его.
 - Сервиса «судьи по запросу»: `judgeAction` недоступен ни по HTTP, ни из CLI (`packages/cli/commands` — server/logs/search/open/projects/run/status), ни плагину.
-- Изоляции: guard плагина — код в процессе сервера, он видит аргументы и может молча разрешать.
+
+In-process исполнение guard-плагина — осознанная модель доверия; вместо песочницы используется `monotonic: true` (плагин не может отменить запрет или выдать `allow`) и `onError: "deny"` (fail-closed при сбое).
 
 ## Варианты
 
@@ -91,7 +92,7 @@
 - Доверие: guard плагина — код в процессе сервера (`docs/plugins.md` 210), он уже может всё; новый риск — подавление карточки подтверждения. Ограничение: только `deny`/`ask`, снятие встроенного guard'а и `allow` запрещены; `ask` — после явного разрешения пакету; каждое автоматическое решение видно в «Работе».
 - Fail-open: протокол хуков пропускает при любом коде кроме 2 и при `spawn` error; переиспользовать его для guard'а нельзя без явного `fail-closed` для `ask`.
 - Hosted-процессы: ответ Projector и плагина идут отдельно (`app/projector-runner.ts`, `app/plugin-runner.ts`); реестр нужно регистрировать там же, иначе в hosted-ходе он пуст (та же ловушка, что с каталогом возможностей, `docs/agent-features.md` 37).
-- Жизненный цикл и HMR: dispose при disable/remove/смене хеша, без двойной регистрации; открытые пункты — `docs/in-process/plugin-agents.md` 12–25.
+- Жизненный цикл и HMR: `PluginScope` уже снимает guard'ы при disable/remove/смене хеша; осталось покрыть hosted rejoin и выключение во время хода ([plugin-agents.md](plugin-agents.md)).
 - Секреты: аргументы могут содержать значения (`request_secret`, MCP, env); guard получает усечённый и маскированный вход, логи не хранят значения.
 - Проверки: `packages/server/tests/agent-hooks.test.mjs` (протокол), `packages/core/tests/agent-judge.cases.mjs`, `packages/server/tests/plugin-agent.test.mjs`, `packages/server/tests/plugin-agents.test.mjs`, `packages/server/tests/agent-catalog.cases.mjs`, `evals/judge.test.mjs`; новый тест ворот. Вручную: карточка ACP-агента, `bypassPermissions`, unattended-задание, `/btw`, HMR и hosted-ход.
 
