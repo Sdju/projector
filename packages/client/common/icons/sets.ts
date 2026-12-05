@@ -131,6 +131,7 @@ import LucideType from "~icons/lucide/type";
 import LucideUndo2 from "~icons/lucide/undo-2";
 import LucideUnfoldVertical from "~icons/lucide/unfold-vertical";
 import LucideWallet from "~icons/lucide/wallet";
+import LucideWaypoints from "~icons/lucide/waypoints";
 import LucideWholeWord from "~icons/lucide/whole-word";
 import LucideWorkflow from "~icons/lucide/workflow";
 import LucideX from "~icons/lucide/x";
@@ -275,6 +276,7 @@ export const lucideIcons: Record<string, Component> = {
   "undo-2": LucideUndo2,
   "unfold-vertical": LucideUnfoldVertical,
   wallet: LucideWallet,
+  waypoints: LucideWaypoints,
   "whole-word": LucideWholeWord,
   workflow: LucideWorkflow,
   x: LucideX,

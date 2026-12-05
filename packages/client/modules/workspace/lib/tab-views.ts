@@ -43,7 +43,7 @@ import {
 import { ReviewTab } from "../modules/review/index.ts";
 import { PluginContributionMount, pluginTabKind, runtimeTabs } from "../../plugin-runtime/index.ts";
 import { MediaPanel } from "../../media/index.ts";
-import { WorkflowsPanel } from "../../workflows/index.ts";
+import { workflowTabViews } from "./workflow-tab-views.ts";
 import { AgentTrajectoryTab } from "../../agent-trajectory/index.ts";
 
 /** How a tab kind is drawn; the owner of the kind supplies it, the workspace only mounts it. */
@@ -162,15 +162,7 @@ export function baseTabViews(): TabViews {
   return {
     keybindings: { component: KeybindingsEditor, ownKeys: true, keepAlive: true },
     media: { component: MediaPanel, keepAlive: true, scroll: true },
-    workflows: {
-      component: WorkflowsPanel,
-      keepAlive: true,
-      props: (_tab, host) => ({
-        projectId: host.projectId,
-        onOpenFile: (path: string) => host.openFile(path),
-        onOpenJob: (jobId: string) => host.openTab("job", { job: jobId }),
-      }),
-    },
+    ...workflowTabViews(),
     analytics: { component: AnalyticsSettings, keepAlive: true, scroll: true },
     network: { component: LanInfoPanel, ownKeys: true, keepAlive: true },
     docker: { component: DockerPanel, keepAlive: true },

@@ -31,7 +31,7 @@ test("the local profile offers the inbox tab, the utility sections and the right
   expect(profile.utility).toBe(workspaceUtility);
   expect(profile.tabs?.some((tab) => tab.id === "inbox")).toBe(true);
   expect(profile.aside).toBe(workspaceAside);
-  expect(workspaceAside.map((type) => type.id)).toEqual(["terminals", "trajectory"]);
+  expect(workspaceAside.map((type) => type.id)).toEqual(["terminals", "trajectory", "workflows"]);
 });
 
 test("the session remembers the last launched program", () => {

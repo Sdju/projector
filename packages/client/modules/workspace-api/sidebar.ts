@@ -46,6 +46,7 @@ export const workspaceUtility: readonly SidebarType[] = [
 export const workspaceAside: readonly SidebarType[] = [
   { id: "terminals", title: "Терминалы" },
   { id: "trajectory", title: "Траектория" },
+  { id: "workflows", title: "Workflows" },
 ];
 
 /** Later groups win by id; sections whose capability is off are left out. */

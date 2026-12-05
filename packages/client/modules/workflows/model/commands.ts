@@ -11,13 +11,14 @@ import {
 } from "../api/client.ts";
 
 export interface WorkflowCommandHandlers {
+  scopeId?: string;
   projectId: () => string | undefined;
   refresh: () => Promise<void>;
   selectRun: (runId: string) => Promise<void>;
 }
 
 export function registerWorkflowCommands(handlers: WorkflowCommandHandlers): void {
-  const { scope } = useCommandScope("workflows:panel", () => ({
+  const { scope } = useCommandScope(handlers.scopeId ?? "workflows:panel", () => ({
     surface: "workflows",
     projectId: handlers.projectId() ?? null,
   }));

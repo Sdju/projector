@@ -21,6 +21,7 @@ import { registerRightPanelCommands, type RegisterWorkspaceCommand } from "./rig
 import { asideSections, type SidebarViews } from "./sidebar-views.ts";
 import TerminalsAside from "../ui/TerminalsAside.vue";
 import { AgentTrajectoryAside } from "../../agent-trajectory/index.ts";
+import { WorkflowsAside, workflowsAttentionCount } from "../../workflows/index.ts";
 
 export interface WorkspaceAsidePanelContext {
   profile: WorkspaceProfile;
@@ -75,6 +76,22 @@ export function useWorkspaceAsidePanel(ctx: WorkspaceAsidePanelContext) {
       icon: "list-tree",
       component: AgentTrajectoryAside,
       props: (host) => ({
+        onOpenFile: (path: string) => host.openFile(path),
+      }),
+    },
+    workflows: {
+      icon: "waypoints",
+      component: WorkflowsAside,
+      refreshGutter: true,
+      badge: (host) => workflowsAttentionCount(host.projectId),
+      refresh: (_host, panel) => panel?.refresh?.(),
+      props: (host) => ({
+        projectId: host.projectId,
+        onOpenWorkflow: (workflowId: string, title?: string) =>
+          host.openTab("workflow", { workflowId, ...(title ? { title } : {}) }, { preview: false }),
+        onOpenRun: (runId: string, title?: string) =>
+          host.openTab("workflow-run", { runId, ...(title ? { title } : {}) }, { preview: false }),
+        onOpenSlots: () => host.openTab("workflow-slots", undefined, { preview: false }),
         onOpenFile: (path: string) => host.openFile(path),
       }),
     },

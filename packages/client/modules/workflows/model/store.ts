@@ -1,0 +1,190 @@
+import { computed, onBeforeUnmount, reactive, ref, watch, type Ref } from "vue";
+import type {
+  WorkflowCatalog,
+  WorkflowRun,
+  WorkflowRunStatus,
+  WorkflowRunSummary,
+} from "@ai-projector/core/modules/workflows/index.ts";
+import { fetchWorkflowCatalog, fetchWorkflowRun, fetchWorkflowRuns } from "../api/client.ts";
+
+interface ProjectWorkflowBucket {
+  catalog: WorkflowCatalog | null;
+  runs: WorkflowRunSummary[];
+  loading: boolean;
+  error: string;
+  loaded: boolean;
+}
+
+const buckets = reactive(new Map<string, ProjectWorkflowBucket>());
+const listeners = new Set<() => void>();
+let eventSource: EventSource | null = null;
+let subscribers = 0;
+
+function keyOf(projectId?: string): string {
+  return projectId || "__global__";
+}
+
+function getBucket(projectId?: string): ProjectWorkflowBucket {
+  const key = keyOf(projectId);
+  let bucket = buckets.get(key);
+  if (!bucket) {
+    bucket = reactive({
+      catalog: null,
+      runs: [],
+      loading: false,
+      error: "",
+      loaded: false,
+    });
+    buckets.set(key, bucket);
+  }
+  return bucket;
+}
+
+function attachEvents(): void {
+  subscribers += 1;
+  if (eventSource || typeof EventSource === "undefined") return;
+  eventSource = new EventSource("/api/events");
+  eventSource.addEventListener("workflows-changed", () => {
+    for (const listener of listeners) listener();
+  });
+}
+
+function detachEvents(): void {
+  subscribers = Math.max(0, subscribers - 1);
+  if (subscribers === 0 && eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+}
+
+export async function refreshWorkflowsBucket(projectId?: string): Promise<void> {
+  const bucket = getBucket(projectId);
+  bucket.loading = true;
+  bucket.error = "";
+  try {
+    const [catalog, runs] = await Promise.all([
+      fetchWorkflowCatalog(projectId),
+      fetchWorkflowRuns({ projectId }),
+    ]);
+    bucket.catalog = catalog;
+    bucket.runs = runs;
+    bucket.loaded = true;
+  } catch (error) {
+    bucket.error = error instanceof Error ? error.message : String(error);
+  } finally {
+    bucket.loading = false;
+  }
+}
+
+export function workflowsAttentionCount(projectId?: string): number {
+  const bucket = buckets.get(keyOf(projectId));
+  if (!bucket) return 0;
+  let count = 0;
+  for (const run of bucket.runs) {
+    if (run.status === "running" || run.status === "needs-user" || run.status === "queued") {
+      count += 1;
+    }
+  }
+  if (bucket.catalog?.projectTrust?.present && !bucket.catalog.projectTrust.trusted) {
+    count += 1;
+  }
+  return count;
+}
+
+export function statusDotTone(
+  status: WorkflowRunStatus,
+): "success" | "danger" | "warning" | "muted" | "faint" {
+  if (status === "done") return "success";
+  if (status === "error") return "danger";
+  if (status === "needs-user") return "warning";
+  if (status === "running" || status === "queued") return "muted";
+  return "faint";
+}
+
+export function statusLabel(status: WorkflowRunStatus): string {
+  switch (status) {
+    case "queued":
+      return "в очереди";
+    case "running":
+      return "выполняется";
+    case "needs-user":
+      return "ждёт ответа";
+    case "done":
+      return "готово";
+    case "error":
+      return "ошибка";
+    case "stopped":
+      return "остановлен";
+  }
+}
+
+export function relativeProjectPath(filePath?: string): string | undefined {
+  if (!filePath) return undefined;
+  const idx = filePath.indexOf(".projector/");
+  return idx >= 0 ? filePath.slice(idx) : undefined;
+}
+
+export function useWorkflowsStore(projectId: () => string | undefined) {
+  const bucket = computed(() => getBucket(projectId()));
+  const refresh = () => refreshWorkflowsBucket(projectId());
+
+  const onEvent = () => {
+    void refresh();
+  };
+
+  attachEvents();
+  listeners.add(onEvent);
+  watch(projectId, () => void refresh(), { immediate: true });
+
+  onBeforeUnmount(() => {
+    listeners.delete(onEvent);
+    detachEvents();
+  });
+
+  return {
+    catalog: computed(() => bucket.value.catalog),
+    runs: computed(() => bucket.value.runs),
+    loading: computed(() => bucket.value.loading),
+    error: computed(() => bucket.value.error),
+    loaded: computed(() => bucket.value.loaded),
+    refresh,
+  };
+}
+
+export function useWorkflowRunLive(runId: Ref<string>) {
+  const run = ref<WorkflowRun | null>(null);
+  const loading = ref(false);
+  const error = ref("");
+
+  const refresh = async () => {
+    const id = runId.value;
+    if (!id) {
+      run.value = null;
+      return;
+    }
+    loading.value = !run.value;
+    error.value = "";
+    try {
+      run.value = await fetchWorkflowRun(id);
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      loading.value = false;
+    }
+  };
+
+  const onEvent = () => {
+    void refresh();
+  };
+
+  attachEvents();
+  listeners.add(onEvent);
+  watch(runId, () => void refresh(), { immediate: true });
+
+  onBeforeUnmount(() => {
+    listeners.delete(onEvent);
+    detachEvents();
+  });
+
+  return { run, loading, error, refresh };
+}
