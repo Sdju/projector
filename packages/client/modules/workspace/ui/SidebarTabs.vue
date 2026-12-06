@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import ContextMenu from "../../../common/ui/ContextMenu.vue";
 import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
 import { useHiddenActions } from "../lib/hidden-actions.ts";
-import { useActionDrag } from "../lib/action-drag.ts";
 import type { SidebarAlign, SidebarLayout, SidebarSide } from "../lib/sidebar-layout.ts";
 import { groupSidebar } from "../../workspace-api/index.ts";
 
@@ -53,39 +52,96 @@ const dragging = computed({
     props.layout.drag.value = value;
   },
 });
-const { dropTarget, dragStart, dragOver, dragLeave, drop, endDrag } = useActionDrag<
-  { id: string; side: SidebarSide },
-  string | undefined
->({
-  dragging,
-  axis: "y",
-  mime: "application/x-projector-sidebar-section",
-  sourceFor: (id) => ({ id, side: props.side }),
-  canDrop: (from, to) => props.layout.canMove(from.id, props.side, to),
-  move: (from, to, after) =>
-    emit("command", "ide.workbench.section.move", { from: from.id, side: props.side, to, after }),
-});
+type RailDrop =
+  | { kind: "group"; id: string; align: SidebarAlign; after: boolean }
+  | { kind: "edge"; align: SidebarAlign };
+
+const SIDEBAR_MIME = "application/x-projector-sidebar-section";
+const rail = ref<HTMLElement>();
+const dropState = ref<RailDrop>();
+watch(dragging, () => (dropState.value = undefined), { flush: "sync" });
 const oppositeSide = computed(() => (props.side === "left" ? "right" : "left"));
-const emptyDrop = computed(
-  () =>
-    dragging.value &&
-    props.layout.canMove(dragging.value.id, props.side) &&
-    !groups.value.some(({ id }) => props.layout.canMove(dragging.value!.id, props.side, id)),
-);
-function canAlignDrop(align: SidebarAlign): boolean {
-  const item = dragging.value;
-  return !!item && props.layout.canAlign(item.id) && props.layout.alignOf(item.id) !== align;
+
+function endDrag() {
+  dragging.value = undefined;
+  dropState.value = undefined;
 }
-function alignDragOver(event: DragEvent, align: SidebarAlign) {
-  if (!canAlignDrop(align)) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+function dragStart(event: DragEvent, id: string) {
+  dragging.value = { id, side: props.side };
+  if (event.dataTransfer) {
+    event.dataTransfer.setData(SIDEBAR_MIME, id);
+    event.dataTransfer.effectAllowed = "move";
+  }
 }
-function alignDrop(event: DragEvent, align: SidebarAlign) {
+function resolveDrop(clientY: number): RailDrop | undefined {
   const item = dragging.value;
-  if (!item || !canAlignDrop(align)) return;
+  const container = rail.value;
+  if (!item || !container) return;
+  const nodes = [...container.querySelectorAll<HTMLElement>("[data-group-id]")];
+  const startNodes = nodes.filter((node) => node.dataset.align === "start");
+  const endNodes = nodes.filter((node) => node.dataset.align === "end");
+  const railRect = container.getBoundingClientRect();
+  const startBottom = startNodes.at(-1)?.getBoundingClientRect().bottom ?? railRect.top;
+  const endTop = endNodes[0]?.getBoundingClientRect().top ?? railRect.bottom;
+  const splitY =
+    endNodes.length === 0
+      ? Math.min((startBottom + endTop) / 2, railRect.bottom - 8)
+      : (startBottom + endTop) / 2;
+  const targetAlign: SidebarAlign = clientY < splitY ? "start" : "end";
+  const zoneNodes = targetAlign === "start" ? startNodes : endNodes;
+  if (zoneNodes.length) {
+    for (const node of zoneNodes) {
+      const rect = node.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) {
+        const id = node.dataset.groupId!;
+        return id !== item.id && props.layout.canMove(item.id, props.side, id, targetAlign)
+          ? { kind: "group", id, align: targetAlign, after: false }
+          : undefined;
+      }
+    }
+    const id = zoneNodes.at(-1)!.dataset.groupId!;
+    return id !== item.id && props.layout.canMove(item.id, props.side, id, targetAlign)
+      ? { kind: "group", id, align: targetAlign, after: true }
+      : undefined;
+  }
+  return props.layout.canMove(item.id, props.side, undefined, targetAlign)
+    ? { kind: "edge", align: targetAlign }
+    : undefined;
+}
+function railDragOver(event: DragEvent) {
+  if (!dragging.value || !event.dataTransfer?.types.includes(SIDEBAR_MIME)) {
+    dropState.value = undefined;
+    return;
+  }
+  const target = resolveDrop(event.clientY);
+  dropState.value = target;
+  if (!target) return;
   event.preventDefault();
-  emit("command", "ide.workbench.section.align", { section: item.id, align });
+  event.dataTransfer.dropEffect = "move";
+}
+function railDragLeave(event: DragEvent) {
+  if (!(event.relatedTarget instanceof Node) || !rail.value?.contains(event.relatedTarget))
+    dropState.value = undefined;
+}
+function railDrop(event: DragEvent) {
+  const item = dragging.value;
+  if (!item || !event.dataTransfer?.types.includes(SIDEBAR_MIME)) return;
+  const target = resolveDrop(event.clientY);
+  if (!target) return;
+  event.preventDefault();
+  emit(
+    "command",
+    "ide.workbench.section.move",
+    target.kind === "group"
+      ? {
+          from: item.id,
+          side: props.side,
+          align: target.align,
+          to: target.id,
+          after: target.after,
+        }
+      : { from: item.id, side: props.side, align: target.align },
+  );
   endDrag();
 }
 const keyFor = (id: string) => `sidebar:${id}`;
@@ -230,33 +286,37 @@ function runPickerCommand(id: string) {
     @choose="choose"
     @command="runPickerCommand"
   />
-  <nav v-else class="side-tabs vertical" :aria-label="label ?? 'Разделы проекта'">
-    <div
-      v-if="dragging && canAlignDrop('start')"
-      class="rail-align-drop"
+  <nav
+    v-else
+    ref="rail"
+    class="side-tabs vertical"
+    :aria-label="label ?? 'Разделы проекта'"
+    @dragover="railDragOver"
+    @dragleave="railDragLeave"
+    @drop.stop="railDrop"
+  >
+    <i
+      v-if="dropState?.kind === 'edge' && dropState.align === 'start'"
+      class="rail-drop-line"
       data-align="start"
-      title="Переместить наверх"
-      @dragover="alignDragOver($event, 'start')"
-      @drop.stop="alignDrop($event, 'start')"
-    >
-      <ProjectorIcon name="arrow-up" aria-hidden="true" />
-    </div>
+      aria-hidden="true"
+    />
     <template v-for="group in groups" :key="group.id">
       <i v-if="group === firstEnd" class="rail-divider" aria-hidden="true" />
       <div
         class="side-group"
+        :data-group-id="group.id"
+        :data-align="group.align"
         :class="{
           grouped: group.items.length > 1,
           dragging: dragging?.id === group.id && dragging.side === side,
-          'drop-before': dropTarget?.id === group.id && !dropTarget.after,
-          'drop-after': dropTarget?.id === group.id && dropTarget.after,
+          'drop-before':
+            dropState?.kind === 'group' && dropState.id === group.id && !dropState.after,
+          'drop-after': dropState?.kind === 'group' && dropState.id === group.id && dropState.after,
         }"
         draggable="true"
         @dragstart="dragStart($event, group.id)"
         @dragend="endDrag"
-        @dragover="dragOver($event, group.id)"
-        @dragleave="dragLeave"
-        @drop.stop="drop($event, group.id)"
       >
         <template v-for="(item, index) in group.items" :key="item.id">
           <i v-if="index" class="side-separator" aria-hidden="true" />
@@ -279,15 +339,13 @@ function runPickerCommand(id: string) {
         </template>
       </div>
     </template>
-    <div
-      v-if="emptyDrop"
-      class="side-group empty-drop"
-      :class="{ 'drop-before': dropTarget && !dropTarget.id }"
-      @dragover="dragOver($event, undefined)"
-      @dragleave="dragLeave"
-      @drop.stop="drop($event, undefined)"
-    />
     <i v-if="!firstEnd" class="rail-divider" aria-hidden="true" />
+    <i
+      v-if="dropState?.kind === 'edge' && dropState.align === 'end'"
+      class="rail-drop-line"
+      data-align="end"
+      aria-hidden="true"
+    />
     <div
       v-if="projectSettings && !visibility.hidden.value.includes(keyFor(settingsItem.id))"
       class="side-actions"
@@ -303,16 +361,6 @@ function runPickerCommand(id: string) {
       >
         <ProjectorIcon name="sliders-horizontal" aria-hidden="true" />
       </UiButton>
-    </div>
-    <div
-      v-if="dragging && canAlignDrop('end')"
-      class="rail-align-drop"
-      data-align="end"
-      title="Переместить вниз"
-      @dragover="alignDragOver($event, 'end')"
-      @drop.stop="alignDrop($event, 'end')"
-    >
-      <ProjectorIcon name="arrow-down" aria-hidden="true" />
     </div>
   </nav>
   <ContextMenu ref="sectionMenu" :items="menuItems" label="Действия раздела" />
@@ -341,25 +389,13 @@ function runPickerCommand(id: string) {
   bottom: -3px;
 }
 
-.side-group.empty-drop {
-  min-height: 28px;
+.rail-drop-line {
+  width: 28px;
+  height: 2px;
   flex-shrink: 0;
-  border: 1px dashed var(--line-strong);
-}
-.rail-align-drop {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  min-height: 28px;
-  flex-shrink: 0;
-  border: 1px dashed var(--focus);
-  border-radius: var(--r-md);
-  color: var(--focus);
-}
-.rail-align-drop svg {
-  width: 14px;
-  height: 14px;
+  border-radius: 2px;
+  background: var(--focus);
+  pointer-events: none;
 }
 .side-group.dragging {
   opacity: 0.4;

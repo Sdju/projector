@@ -89,7 +89,6 @@ export {
   createTabRegistry,
   defineTab,
   idTab,
-  inboxTab,
   numberedTab,
   singletonTab,
   tabRecordId,

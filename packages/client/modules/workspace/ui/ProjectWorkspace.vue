@@ -113,7 +113,8 @@ const registerEditor = (
     run,
     enabled: (args) => (!requires || capabilities[requires]) && enabled(args),
   });
-const dockWorkspace = useDockWorkspace(registerEditor, () => tabTypes.has("inbox"));
+const hasInbox = () => sidebarSections(profile, capabilities).has("inbox");
+const dockWorkspace = useDockWorkspace(registerEditor, hasInbox);
 registerAgentCommands(registerEditor, props.projectId);
 registerProjectWidgetCommands(editorCommands.scope, () => props.projectId);
 function treeChanged() {
@@ -204,6 +205,10 @@ const {
   currentPreset,
   presetsAvailable,
 } = workbench;
+const refreshSection = (id: string) =>
+  !mobile.value && asideRegistry.has(id)
+    ? asidePanel.value?.refreshSection(id)
+    : sidebar.value?.refreshSection(id);
 const {
   hidden: asideHidden,
   middle: asideBottom,
@@ -224,10 +229,7 @@ const {
   register: registerEditor,
   views: props.asideViews,
   addedSections: () => movedSections.value,
-  refresh: (id = asideSection.value) =>
-    asideRegistry.has(id)
-      ? asidePanel.value?.refreshSection(id)
-      : sidebar.value?.refreshSection(id),
+  refresh: (id = asideSection.value) => refreshSection(id),
 });
 const {
   layout: sidebarLayout,
@@ -243,7 +245,7 @@ const {
   asideSection,
   showSidebar,
   showAside,
-  rightAvailable: () => asideVisible.value,
+  rightAvailable: () => asideShown.value,
   includeAsideOnLeft: () => mobile.value,
   canTransfer: () => asideShown.value && !asideBottom.value && !zenMode.value,
   register: registerEditor,
@@ -281,7 +283,7 @@ const allSidebarItems = computed<SidebarElementItem[]>(() => {
 const releaseElementsDelegate = dockWorkspace.registerDelegate("elements", {
   component: DockElementsMenu,
   props: () => ({
-    inbox: tabTypes.has("inbox"),
+    inbox: hasInbox(),
     sidebarItems: allSidebarItems.value,
     openSection: showSection,
   }),
@@ -375,7 +377,7 @@ const panelHosts = createPanelHosts();
 registerEditor(
   "ide.workbench.sidebar.refresh",
   "Обновить раздел боковой панели",
-  () => sidebar.value?.refreshSection(),
+  () => refreshSection(section.value),
   () => true,
 );
 registerTreeCommands({
@@ -537,7 +539,7 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
           :layout-groups="layoutGroups"
           :preset="currentPreset"
           :presets-available="presetsAvailable"
-          :inbox="tabTypes.has('inbox')"
+          :inbox="hasInbox()"
           @command="(id, args) => editorCommands.run(id, args)"
         >
           <template v-if="$slots['project-run']" #project-run><slot name="project-run" /></template>
@@ -557,9 +559,13 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
         :capabilities="capabilities"
         :sections="leftSidebarSections"
         :layout="sidebarLayout"
-        :right-target="asidePanel?.panelTarget"
-        :right-section="asideSection"
-        :views="mobile ? rightViews : mergedSidebarViews"
+        :owned-sections="mobile ? leftSidebarSections : sections"
+        :opposite-target="asidePanel?.panelTarget"
+        :opposite-section="asideSection"
+        :views="rightViews"
+        :external-refreshing="
+          !mobile && asideRegistry.has(section) && asidePanel?.sectionRefreshing(section)
+        "
         :hidden="sidebarInvisible"
         :rail="!mobile"
         :active="active"
@@ -570,10 +576,7 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
         :files="files"
         :git-sync="gitSync"
         :execute-command="(id, args) => editorCommands.scope.executeCommand(id, args)"
-        @command="
-          (id, args) =>
-            (id.startsWith('ide.docker.') ? docker.commands : editorCommands).run(id, args)
-        "
+        @command="runWorkspaceCommand"
         @navigate="mobileSidebarOpen = false"
         @open-commit-tree="openCommitTree"
         @open-search="openSearch"
@@ -595,6 +598,8 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
         :sections="rightSections"
         :layout="sidebarLayout"
         :owned-sections="asideRegistry"
+        :opposite-target="sidebar?.panelTarget"
+        :opposite-section="section"
         :views="rightViews"
         :external-refreshing="
           !asideRegistry.has(asideSection) && sidebar?.sectionRefreshing(asideSection)
@@ -616,10 +621,7 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
             ? 'ide.workbench.aside.section.close'
             : 'ide.workbench.section.close'
         "
-        @command="
-          (id, args) =>
-            (id.startsWith('ide.docker.') ? docker.commands : editorCommands).run(id, args)
-        "
+        @command="runWorkspaceCommand"
         @open-commit-tree="openCommitTree"
         @open-search="openSearch"
         @refresh="refresh"
@@ -663,13 +665,13 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
       :terminals="capabilities.terminals"
       :surface="mobileSurface"
       :menu-open="mobileMenuOpen"
-      :inbox="tabTypes.has('inbox')"
+      :inbox="hasInbox()"
       @command="(id, args) => editorCommands.run(id, args)"
     />
     <MobileDockSheet
       v-if="mobile && !zenMode"
       v-model:open="mobileMenuOpen"
-      :inbox="tabTypes.has('inbox')"
+      :inbox="hasInbox()"
       @command="(id, args) => editorCommands.run(id, args)"
     />
     <TerminalCloseDialog
@@ -682,11 +684,11 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
       v-if="!mobile"
       v-show="!zenMode"
       :inert="zenMode"
-      :inbox="tabTypes.has('inbox')"
+      :inbox="hasInbox()"
       class="workspace-status"
       @command="(id, args) => editorCommands.run(id, args)"
     />
-    <DockWidgets :inbox="tabTypes.has('inbox')" :mobile="mobile" @command="runWorkspaceCommand" />
+    <DockWidgets :inbox="hasInbox()" :mobile="mobile" @command="runWorkspaceCommand" />
     <UiButton
       v-if="zenMode"
       shape="icon"

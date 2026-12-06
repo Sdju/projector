@@ -2,7 +2,7 @@ import { deviceUrl } from "../../common/utilities/device-url.ts";
 import { newId } from "../../common/utilities/new-id.ts";
 import type { ClientAgent } from "../agents-integration/catalog/index.ts";
 import type { FileWrite, GitWrite, WorkspaceProfile } from "./profile.ts";
-import { defineTab, inboxTab, singletonTab } from "./tabs.ts";
+import { defineTab, singletonTab } from "./tabs.ts";
 import { localWorkspaceWatch } from "./local-watch.ts";
 import { workspaceAside, workspaceUtility } from "./sidebar.ts";
 
@@ -60,7 +60,6 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
     utility: workspaceUtility,
     aside: workspaceAside,
     tabs: [
-      inboxTab,
       // The Projector agent: the tab without a chat id is the project's original conversation.
       defineTab<{ backend?: string; chatId?: string; title?: string; role?: string }>({
         id: "agent",

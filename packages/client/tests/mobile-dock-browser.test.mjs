@@ -15,7 +15,7 @@ const html = `<!doctype html>
   import { registerBuiltinClientAgents } from "/packages/client/app/agents.ts";
   import AppShell from "/packages/client/app/layouts/AppShell.vue";
   import { ProjectWorkspace, registerDockItem } from "/packages/client/modules/workspace/index.ts";
-  import { inboxTab, registerWorkspaceProfile, workspaceAside } from "/packages/client/modules/workspace-api/index.ts";
+  import { registerWorkspaceProfile, workspaceAside, workspaceUtility } from "/packages/client/modules/workspace-api/index.ts";
 
   registerBuiltinClientAgents();
   const projectId = "mobile-dock-test";
@@ -23,7 +23,8 @@ const html = `<!doctype html>
     id: "mobile-dock-test",
     layout: "full",
     aside: workspaceAside,
-    tabs: [inboxTab],
+    utility: workspaceUtility,
+    tabs: [],
     features: { terminals: true, agent: true, settings: true, persist: false },
     providers: {
       files: {

@@ -3,7 +3,6 @@ import type { GithubRepository, GithubEntry } from "@ai-projector/core/modules/g
 import {
   connectionFilesProvider,
   createLocalWorkspaceProfile,
-  inboxTab,
   numberedReadProvider,
   readonlyFileContent,
   readonlyWorkspaceFeatures,
@@ -328,7 +327,6 @@ export function createGithubWorkspaceProfile(
       { id: "releases", title: "Releases", requires: "releases" },
     ],
     tabs: [
-      inboxTab,
       connectionTab,
       singletonTab(
         "repository",

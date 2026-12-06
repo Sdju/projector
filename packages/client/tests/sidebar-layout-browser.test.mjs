@@ -119,6 +119,7 @@ test(
       pages: { "/__sidebar": html },
       responses: [
         { equals: "/api/launcher/settings", type: "application/json", body: '{"rightPanel":true}' },
+        { equals: "/api/events", type: "text/event-stream", body: "" },
         { startsWith: "/api/", type: "application/json", body: "{}" },
       ],
     });
@@ -171,13 +172,18 @@ test(
     ).toBe(true);
     expect(await browser.evaluate(exists(filesLeft))).toBe(false);
 
-    // Utility has no compatible neighbor on the right, so the insertion area accepts the drop.
+    // Utility moves to the bottom of the right rail directly when hovered near its bottom edge.
     await startDrag(section(left, "Utility"));
-    const emptyTarget = await point(`${right} .empty-drop`);
-    await mouse("mouseMoved", emptyTarget);
-    await mouse("mouseMoved", { ...emptyTarget, y: emptyTarget.y + 1 });
-    await waitFor(browser, exists(`${right} .empty-drop.drop-before`));
-    await mouse("mouseReleased", emptyTarget);
+    expect(
+      await browser.evaluate(
+        exists(".rail-drop-line, .rail-align-drop, .empty-drop, .rail-drop-target"),
+      ),
+    ).toBe(false);
+    const rightBottom = await point(`${right} nav`, 0.98);
+    await mouse("mouseMoved", rightBottom);
+    await mouse("mouseMoved", { ...rightBottom, y: rightBottom.y + 1 });
+    await waitFor(browser, exists(`${right} .rail-drop-line[data-align="end"]`));
+    await mouse("mouseReleased", rightBottom);
     await waitFor(browser, exists(section(right, "Utility")));
 
     await browser.open(fixture.url("/__sidebar"));
@@ -375,10 +381,11 @@ test(
     await waitFor(browser, `${exists(settings)} && ${precedes(".toolbar-spacer", settings)}`);
 
     await startDrag(last);
-    const alignEnd = await point(`${left} .rail-align-drop[data-align="end"]`);
-    await mouse("mouseMoved", alignEnd);
-    await mouse("mouseMoved", { ...alignEnd, y: alignEnd.y + 1 });
-    await mouse("mouseReleased", alignEnd);
+    const leftBottom = await point(`${left} nav`, 0.95);
+    await mouse("mouseMoved", leftBottom);
+    await mouse("mouseMoved", { ...leftBottom, y: leftBottom.y + 1 });
+    await waitFor(browser, exists(`${left} .side-group.drop-after`));
+    await mouse("mouseReleased", leftBottom);
     await waitFor(
       browser,
       'JSON.parse(sessionStorage.getItem("order-fixture"))["sidebar-align:sidebar-test"]?.includes("end:last-test")',
@@ -387,16 +394,42 @@ test(
     await waitFor(browser, `${exists(last)} && ${precedes(`${left} .rail-divider`, last)}`);
 
     await startDrag(last);
-    const alignStart = await point(`${left} .rail-align-drop[data-align="start"]`);
-    await mouse("mouseMoved", alignStart);
-    await mouse("mouseMoved", { ...alignStart, y: alignStart.y + 1 });
-    await mouse("mouseReleased", alignStart);
+    const leftTop = await point(anchor, 0.2);
+    await mouse("mouseMoved", leftTop);
+    await mouse("mouseMoved", { ...leftTop, y: leftTop.y + 1 });
+    await waitFor(browser, exists(`${left} .side-group.drop-before`));
+    await mouse("mouseReleased", leftTop);
     await waitFor(
       browser,
       'JSON.parse(sessionStorage.getItem("order-fixture"))["sidebar-align:sidebar-test"]?.includes("start:last-test")',
     );
     await browser.open(fixture.url("/__sidebar"));
-    await waitFor(browser, `${exists(last)} && ${precedes(last, `${left} .rail-divider`)}`);
+    await waitFor(browser, `${exists(last)} && ${precedes(last, anchor)}`);
+
+    // Right-rail sections can be dragged directly into an exact position on the left rail.
+    const terminalsLeft = section(left, "Терминалы");
+    await waitFor(browser, exists(terminals));
+    await startDrag(terminals);
+    const beforeAnchor = await point(anchor, 0.2);
+    await mouse("mouseMoved", beforeAnchor);
+    await mouse("mouseMoved", { ...beforeAnchor, y: beforeAnchor.y + 1 });
+    await waitFor(browser, exists(`${left} .side-group.drop-before`));
+    await mouse("mouseReleased", beforeAnchor);
+    await waitFor(browser, `${exists(terminalsLeft)} && ${precedes(terminalsLeft, anchor)}`);
+    expect(await browser.evaluate(exists(terminals))).toBe(false);
+
+    // Dropping near the bottom of the opposite rail transfers side AND sets alignment in one step.
+    await startDrag(last);
+    const rightEnd = await point(`${right} nav`, 0.98);
+    await mouse("mouseMoved", rightEnd);
+    await mouse("mouseMoved", { ...rightEnd, y: rightEnd.y + 1 });
+    await waitFor(browser, exists(`${right} .rail-drop-line[data-align="end"]`));
+    await mouse("mouseReleased", rightEnd);
+    await waitFor(browser, exists(section(right, "Last")));
+    await waitFor(
+      browser,
+      'JSON.parse(sessionStorage.getItem("order-fixture"))["sidebar-align:sidebar-test"]?.includes("end:last-test")',
+    );
     expect(browser.errors.filter((error) => "exception" in error)).toEqual([]);
   },
 );

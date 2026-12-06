@@ -158,8 +158,10 @@ test("the readonly GitLab source reads tree, files, history, issues and merge re
       "pipelines",
       "releases",
     ]);
+    expect(profile.utility?.map((section) => section.id)).toEqual(
+      expect.arrayContaining(["inbox", "hub"]),
+    );
     expect(profile.tabs.map((tab) => tab.id)).toStrictEqual([
-      "inbox",
       "gitlab-integration",
       "repository",
       "issue",

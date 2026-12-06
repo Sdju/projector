@@ -8,8 +8,7 @@ import { useAgentInbox } from "../model/inbox.ts";
 
 /**
  * The one counter of work that waits for the user on every project and connected device.
- * The bell always opens the «Работы» tab: panels do not stack over the workspace, and the tab
- * carries its own close action on every screen size.
+ * The bell opens the «Работы» utility section of the left rail (`ide.workbench.inbox.open`).
  */
 const props = withDefaults(defineProps<{ scopeId?: string }>(), { scopeId: "inbox" });
 const emit = defineEmits<{ open: [] }>();
@@ -26,7 +25,7 @@ commands.scope.registerCommand({
   id: "ide.inbox.open",
   title: "Открыть работы и уведомления",
   description:
-    "Открывает вкладку «Работы»: фоновые задания, живые ходы, завершения и запросы агентов всех проектов и подключённых устройств Hub.",
+    "Открывает раздел «Работы» в боковой панели: фоновые задания, живые ходы, завершения и запросы агентов всех проектов и подключённых устройств Hub.",
   run: () => emit("open"),
 });
 const summary = () => {

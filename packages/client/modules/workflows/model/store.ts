@@ -66,8 +66,8 @@ export async function refreshWorkflowsBucket(projectId?: string): Promise<void> 
       fetchWorkflowCatalog(projectId),
       fetchWorkflowRuns({ projectId }),
     ]);
-    bucket.catalog = catalog;
-    bucket.runs = runs;
+    bucket.catalog = catalog && Array.isArray(catalog.workflows) ? catalog : null;
+    bucket.runs = Array.isArray(runs) ? runs : [];
     bucket.loaded = true;
   } catch (error) {
     bucket.error = error instanceof Error ? error.message : String(error);

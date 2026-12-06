@@ -2,34 +2,30 @@ import { expect, test } from "vite-plus/test";
 import {
   createLocalWorkspaceProfile,
   createSidebarRegistry,
-  createTabRegistry,
-  inboxTab,
   workspaceAside,
   workspaceUtility,
 } from "../modules/workspace-api/index.ts";
 import { workspaceSessionSchema } from "../modules/workspace/session.ts";
 
 test("service sections are marked as the utility group and the trash needs write access", () => {
-  expect(workspaceUtility.map((type) => type.id)).toEqual(["hub", "trash"]);
+  expect(workspaceUtility.map((type) => type.id)).toEqual(["inbox", "hub", "trash"]);
   expect(workspaceUtility.every((type) => type.utility)).toBe(true);
   const writable = createSidebarRegistry(() => true, workspaceUtility);
-  expect(writable.list().map((type) => type.id)).toEqual(["hub", "trash"]);
+  expect(writable.list().map((type) => type.id)).toEqual(["inbox", "hub", "trash"]);
   const readonly = createSidebarRegistry((capability) => capability !== "write", workspaceUtility);
-  expect(readonly.list().map((type) => type.id)).toEqual(["hub"]);
+  expect(readonly.list().map((type) => type.id)).toEqual(["inbox", "hub"]);
 });
 
-test("the work inbox is a singleton tab with its own command, not a right-rail section", () => {
-  expect(workspaceUtility.some((type) => type.id === "inbox")).toBe(false);
-  const tabs = createTabRegistry([inboxTab]);
-  const type = tabs.get("inbox");
-  expect(type?.command?.id).toBe("ide.workbench.inbox.open");
-  expect(tabs.keyOf("inbox")).toBe("inbox:works");
+test("the work inbox is a utility sidebar section with its own open command, not a dock tab", () => {
+  expect(workspaceUtility.some((type) => type.id === "inbox")).toBe(true);
+  const profile = createLocalWorkspaceProfile("project");
+  expect(profile.tabs?.some((tab) => tab.id === "inbox")).toBe(false);
+  expect(profile.utility?.some((type) => type.id === "inbox")).toBe(true);
 });
 
-test("the local profile offers the inbox tab, the utility sections and the right-rail panels", () => {
+test("the local profile offers the inbox panel, the utility sections and the right-rail panels", () => {
   const profile = createLocalWorkspaceProfile("project");
   expect(profile.utility).toBe(workspaceUtility);
-  expect(profile.tabs?.some((tab) => tab.id === "inbox")).toBe(true);
   expect(profile.aside).toBe(workspaceAside);
   expect(workspaceAside.map((type) => type.id)).toEqual(["terminals", "trajectory", "workflows"]);
 });

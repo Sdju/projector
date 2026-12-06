@@ -3,7 +3,6 @@ import type { GitlabEntry, GitlabRepository } from "@ai-projector/core/modules/g
 import {
   connectionFilesProvider,
   createLocalWorkspaceProfile,
-  inboxTab,
   numberedReadProvider,
   readonlyFileContent,
   readonlyWorkspaceFeatures,
@@ -344,16 +343,7 @@ export function createGitlabWorkspaceProfile(
       { id: "pipelines", title: "Pipelines", requires: "pipelines" },
       { id: "releases", title: "Releases", requires: "releases" },
     ],
-    tabs: [
-      inboxTab,
-      integrationTab,
-      repositoryTab,
-      issueTab,
-      pullTab,
-      pipelineTab,
-      jobTab,
-      releaseTab,
-    ],
+    tabs: [integrationTab, repositoryTab, issueTab, pullTab, pipelineTab, jobTab, releaseTab],
     features: readonlyWorkspaceFeatures,
     providers: {
       files,

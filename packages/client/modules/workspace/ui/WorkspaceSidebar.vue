@@ -26,10 +26,10 @@ const props = defineProps<{
   capabilities: Readonly<WorkspaceCapabilities>;
   sections: SidebarRegistry;
   layout: SidebarLayout;
-  /** The right rail displays moved sections owned by the left sidebar. */
+  /** Sections owned (mounted) by this sidebar; moved sections teleport to the opposite panel. */
   ownedSections?: SidebarRegistry;
-  rightTarget?: HTMLElement;
-  rightSection?: string;
+  oppositeTarget?: HTMLElement;
+  oppositeSection?: string;
   externalRefreshing?: boolean;
   hidden: boolean;
   active?: OpenFile;
@@ -104,6 +104,7 @@ const host: SidebarHost = {
     props.files.openTab(id, params, options);
     emit("navigate");
   },
+  navigated: () => emit("navigate"),
   openCommitTree: (hash) => emit("openCommitTree", hash),
   openSearch: (scope) => emit("openSearch", scope),
   openPullFile: (number, path, head, pinned, base) =>
@@ -149,7 +150,7 @@ const items = computed(() => {
   return result;
 });
 const viewOf = (id: string) => {
-  const type = props.sections.get(id);
+  const type = (props.ownedSections ?? props.sections).get(id) ?? props.sections.get(id);
   return views.value[type?.kind ?? id];
 };
 const activeType = computed(() => props.sections.get(section.value));
@@ -168,7 +169,10 @@ const mountedSections = computed(() =>
     return view ? [{ type, view }] : [];
   }),
 );
-const goesRight = (id: string) => side.value === "left" && props.layout.sideOf(id) === "right";
+const goesOpposite = (id: string) => props.layout.sideOf(id) !== side.value;
+const oppositeRefreshCommand = computed(() =>
+  side.value === "left" ? "ide.workbench.aside.refresh" : "ide.workbench.sidebar.refresh",
+);
 async function refresh(id = section.value) {
   if (localRefreshing.has(id)) return;
   const view = viewOf(id);
@@ -284,21 +288,23 @@ defineExpose({
       <Teleport
         v-for="{ type, view } in mountedSections"
         :key="type.id"
-        :to="rightTarget ?? panelTarget"
-        :disabled="!goesRight(type.id) || !rightTarget"
+        :to="oppositeTarget ?? panelTarget"
+        :disabled="!goesOpposite(type.id) || !oppositeTarget"
       >
         <SidebarSection
           :type="type"
           :view="view"
           :host="host"
           :selected="
-            goesRight(type.id) ? !!rightTarget && rightSection === type.id : section === type.id
+            goesOpposite(type.id)
+              ? !!oppositeTarget && oppositeSection === type.id
+              : section === type.id
           "
           :refreshing="sectionRefreshing(type.id)"
-          :refresh-command="goesRight(type.id) ? 'ide.workbench.aside.refresh' : refreshCommandId"
+          :refresh-command="goesOpposite(type.id) ? oppositeRefreshCommand : refreshCommandId"
           @panel="setPanel(type.id, $event)"
           @refresh="
-            emit('command', goesRight(type.id) ? 'ide.workbench.aside.refresh' : refreshCommandId, {
+            emit('command', goesOpposite(type.id) ? oppositeRefreshCommand : refreshCommandId, {
               section: type.id,
             })
           "

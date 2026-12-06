@@ -4,10 +4,11 @@ import { computed, inject, ref } from "vue";
 import { useRouter } from "vue-router";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
 import UiLoader from "../../../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiSectionRefresh, { sectionRefreshKey } from "../../../../../common/ui/UiSectionRefresh.vue";
+import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
+import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
+import { sectionRefreshKey } from "../../../../../common/ui/UiSectionRefresh.vue";
 import { useCommandScope, commandArgs } from "../../../../../common/utilities/commands.ts";
 import { notify, reportError } from "../../../../../common/utilities/notice.ts";
 import { cancelAgentRun, requestNotifications, stopJob } from "../../../../agent-core/index.ts";
@@ -17,7 +18,7 @@ import { useAgentInbox, type InboxGroup, type InboxItem } from "../model/inbox.t
 import AgentInboxNotice from "./AgentInboxNotice.vue";
 import AgentInboxRow from "./AgentInboxRow.vue";
 
-const props = withDefaults(defineProps<{ scopeId?: string }>(), {
+const props = withDefaults(defineProps<{ scopeId?: string; onNavigate?: () => void }>(), {
   scopeId: "agent-inbox",
 });
 const hostRefresh = inject(sectionRefreshKey, null);
@@ -145,6 +146,7 @@ function followLink(event: MouseEvent, command: string, key: string): void {
 function navigate(link: string): void {
   const route = deviceRoute(link);
   emit("navigate");
+  props.onNavigate?.();
   if (route) void router.push(route);
   else location.assign(link);
 }
@@ -295,37 +297,28 @@ const groupBadge = (group: InboxGroup) =>
 </script>
 
 <template>
-  <div class="inbox">
-    <header class="head">
-      <UiInline justify="between" align="center">
-        <h3 class="title">Работы</h3>
-        <UiInline :gap="1" align="center">
-          <UiButton
-            v-if="hasAcknowledgeable"
-            shape="icon"
-            size="sm"
-            title="Прочитать всё"
-            aria-label="Прочитать всё"
-            data-command="ide.inbox.read.all"
-            @click="commands.run('ide.inbox.read.all')"
-          >
-            <ProjectorIcon name="check-check" aria-hidden="true" />
-          </UiButton>
-          <UiSectionRefresh />
-          <UiButton
-            v-if="!hostRefresh"
-            shape="icon"
-            size="sm"
-            title="Обновить работы"
-            aria-label="Обновить работы"
-            data-command="ide.inbox.refresh"
-            :busy="pending"
-            @click="commands.run('ide.inbox.refresh')"
-          >
-            <ProjectorIcon name="rotate-cw" aria-hidden="true" />
-          </UiButton>
-        </UiInline>
-      </UiInline>
+  <UiScrollArea
+    class="inbox"
+    @focusin="commands.scope.activate()"
+    @pointerdown="commands.scope.activate()"
+    @keydown="commands.keydown"
+  >
+    <UiSidebarHeader title="Работы" :count="waiting || undefined">
+      <template #actions>
+        <UiButton
+          v-if="hasAcknowledgeable"
+          shape="icon"
+          size="sm"
+          title="Прочитать всё"
+          aria-label="Прочитать всё"
+          data-command="ide.inbox.read.all"
+          @click="commands.run('ide.inbox.read.all')"
+        >
+          <ProjectorIcon name="check-check" aria-hidden="true" />
+        </UiButton>
+      </template>
+    </UiSidebarHeader>
+    <div v-if="summary.length || footnote" class="status-bar">
       <p v-if="summary.length" class="counts">
         <template v-for="(part, index) in summary" :key="part.key">
           <span v-if="index">·</span>
@@ -333,7 +326,7 @@ const groupBadge = (group: InboxGroup) =>
         </template>
       </p>
       <p v-if="footnote" class="footnote">{{ footnote }}</p>
-    </header>
+    </div>
 
     <UiLoader
       v-if="!hostRefresh && loading && !items.length && !notices.length && !appUpdateInboxPending()"
@@ -424,31 +417,23 @@ const groupBadge = (group: InboxGroup) =>
         />
       </details>
     </section>
-  </div>
+  </UiScrollArea>
 </template>
 
 <style scoped>
 .inbox {
-  display: grid;
-  align-content: start;
-  /* In a wide tab the list stays a readable column instead of stretching over the dock. */
-  width: min(100%, 760px);
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  margin-inline: auto;
-  padding: var(--sp-3) 0;
+  padding-bottom: var(--sp-3);
   color: var(--text);
   font-size: var(--fs-xs);
 }
-.head {
+.status-bar {
   display: grid;
   gap: 2px;
   min-width: 0;
-  padding: 0 var(--sp-3) var(--sp-2);
-}
-.title {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  padding: var(--sp-2) var(--sp-3);
 }
 .counts {
   display: flex;

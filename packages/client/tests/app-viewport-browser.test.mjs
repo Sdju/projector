@@ -106,15 +106,15 @@ const chatHtml = `<!doctype html>
       import { provideIdeCommands } from "/packages/client/modules/ide/index.ts";
       import AppShell from "/packages/client/app/layouts/AppShell.vue";
       import ProjectWorkspace from "/packages/client/modules/workspace/ui/ProjectWorkspace.vue";
-      import { defineTab, inboxTab, registerWorkspaceProfile } from "/packages/client/modules/workspace-api/index.ts";
+      import { defineTab, registerWorkspaceProfile, workspaceUtility } from "/packages/client/modules/workspace-api/index.ts";
       import { syncAppViewport } from "/packages/client/common/utilities/app-viewport.ts";
 
       registerBuiltinClientAgents();
       registerWorkspaceProfile(${JSON.stringify(projectId)}, {
         id: "phone-chat-test",
         layout: "full",
+        utility: workspaceUtility,
         tabs: [
-          inboxTab,
           defineTab({
             id: "agent",
             key: (params) => (params.chatId ? "agent:chat:" + params.chatId : "agent:chat"),
@@ -347,23 +347,26 @@ test(
       expect(covered.bottom).toBeGreaterThan(440);
       expect(covered.top).toBeLessThan(covered.bottom);
 
-      // The bell opens the works as a dock tab: no overlay above the workspace, the tab closes itself.
+      // The bell opens «Работы» as the utility sidebar section on the files surface.
       await browser.evaluate("window.fixture.keyboard(844)");
       await browser.evaluate("window.fixture.showSurface('terminal')");
       await waitFor(browser, "!!document.querySelector('.surface.terminal .bell')");
       await browser.evaluate("document.querySelector('.surface.terminal .bell').click()");
       await waitFor(
         browser,
-        "document.querySelector('.workspace-tabs .tab-close') && !!document.querySelector('.inbox')",
+        "!!document.querySelector('.inbox') && document.querySelector('.inbox').getClientRects().length > 0",
       );
       expect(await browser.evaluate("document.querySelectorAll('dialog[open]').length")).toBe(0);
       expect(
         await browser.evaluate(
-          "document.querySelector('.workspace-tabs .workspace-tab.selected .tab-label').textContent.trim()",
+          "document.querySelector('.inbox .ui-sidebar-header .title-text')?.textContent.trim()",
         ),
       ).toBe("Работы");
-      await browser.evaluate("document.querySelector('.workspace-tabs .tab-close').click()");
-      await waitFor(browser, "!document.querySelector('.inbox')");
+      await browser.evaluate("window.fixture.showSurface('editor')");
+      await waitFor(
+        browser,
+        "!document.querySelector('.inbox') || document.querySelector('.inbox').getClientRects().length === 0",
+      );
     } finally {
       await browser.close();
       await fixture.close();

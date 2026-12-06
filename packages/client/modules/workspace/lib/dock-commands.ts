@@ -120,6 +120,9 @@ export function useDockWorkspace(register: DockCommandRegistrar, inbox: () => bo
       const to = itemArg(value.to);
       const edge = parseDockEdge(value.edge) ?? catalog.edgeOfItem(from);
       const align = parseDockAlign(value.align) ?? catalog.alignOfItem(from);
+      if (catalog.edgeOfItem(from) !== edge || catalog.alignOfItem(from) !== align) {
+        await catalog.layout.place(from, edge, align);
+      }
       await catalog.layout.move(
         catalog.idsFor(edge, { align, inbox: dockInbox.value, includeUnavailable: true }),
         catalog.allIds({ inbox: dockInbox.value }),

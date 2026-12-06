@@ -42,7 +42,7 @@ const props = defineProps<{
   layoutGroups: { id: string; role?: string; label: string; hidden: boolean }[];
   preset?: LayoutPreset;
   presetsAvailable: boolean;
-  /** The profile has the global work inbox tab: the bell opens it. */
+  /** The profile has the global work inbox panel: the bell opens it. */
   inbox?: boolean;
 }>();
 const emit = defineEmits<{

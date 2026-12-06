@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import ContextMenu from "../../../common/ui/ContextMenu.vue";
 import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { useActionDrag } from "../lib/action-drag.ts";
 import {
   DOCK_MIME,
@@ -65,12 +64,8 @@ const items = computed(() =>
 );
 
 const dragging = dockDragging;
-const alignmentTarget = computed(() => {
-  const item = dragging.value;
-  return (
-    !!item && (catalog.edgeOfItem(item) !== props.edge || catalog.alignOfItem(item) !== props.align)
-  );
-});
+const containerHover = ref(false);
+watch(dragging, () => (containerHover.value = false), { flush: "sync" });
 const { dropTarget, dragStart, dragOver, dragLeave, drop, endDrag } = useActionDrag<string, string>(
   {
     dragging,
@@ -79,14 +74,6 @@ const { dropTarget, dragStart, dragOver, dragLeave, drop, endDrag } = useActionD
     sourceFor: (id) => id,
     canDrop: (from, to) => from !== to,
     move: (from, to, after) => {
-      if (catalog.edgeOfItem(from) !== props.edge || catalog.alignOfItem(from) !== props.align) {
-        emit("command", "ide.workbench.dock.item.place", {
-          item: from,
-          edge: props.edge,
-          align: props.align,
-        });
-        return;
-      }
       emit("command", "ide.workbench.dock.item.move", {
         edge: props.edge,
         align: props.align,
@@ -102,9 +89,18 @@ function containerDragOver(event: DragEvent) {
   if (!dragging.value) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  containerHover.value = !dropTarget.value;
+}
+function containerDragLeave(event: DragEvent) {
+  if (
+    !(event.relatedTarget instanceof Node) ||
+    !(event.currentTarget as HTMLElement).contains(event.relatedTarget)
+  )
+    containerHover.value = false;
 }
 function containerDrop(event: DragEvent) {
   const item = dragging.value;
+  containerHover.value = false;
   if (!item) return;
   event.preventDefault();
   emit("command", "ide.workbench.dock.item.place", {
@@ -158,20 +154,19 @@ const contextItems = computed<ContextMenuItem[]>(() => {
 <template>
   <div
     class="dock-items"
-    :class="{ 'edge-top': edge === 'top', 'alignment-target': alignmentTarget }"
+    :class="{
+      'edge-top': edge === 'top',
+      empty: !items.length,
+      'accept-drop': !!dragging,
+      'drop-end': containerHover && !dropTarget,
+    }"
     :data-edge="edge"
     :data-align="align"
-    :title="alignmentTarget ? `Переместить ${align === 'start' ? 'влево' : 'вправо'}` : undefined"
     aria-label="Элементы панели"
     @dragover="containerDragOver"
+    @dragleave="containerDragLeave"
     @drop.stop="containerDrop"
   >
-    <ProjectorIcon
-      v-if="alignmentTarget"
-      class="alignment-icon"
-      :name="align === 'start' ? 'arrow-left' : 'arrow-right'"
-      aria-hidden="true"
-    />
     <span
       v-for="item in items"
       :key="item.id"
@@ -198,24 +193,24 @@ const contextItems = computed<ContextMenuItem[]>(() => {
 
 <style scoped>
 .dock-items {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
 }
-.dock-items.alignment-target {
+.dock-items.accept-drop.empty {
   min-width: 28px;
-  min-height: 26px;
-  justify-content: center;
-  padding-inline: 3px;
-  border: 1px dashed var(--focus);
-  border-radius: var(--r-md);
-  color: var(--focus);
+  min-height: 24px;
 }
-.alignment-icon {
-  width: 14px;
-  height: 14px;
+.dock-items.drop-end::after {
+  content: "";
+  width: 2px;
+  height: 20px;
   flex-shrink: 0;
+  background: var(--focus);
+  border-radius: 2px;
+  pointer-events: none;
 }
 .dock-item {
   position: relative;

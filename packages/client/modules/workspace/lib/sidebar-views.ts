@@ -25,7 +25,7 @@ import {
 import { PipelinesPanel } from "../modules/pipelines/index.ts";
 import { ReleasesPanel } from "../modules/releases/index.ts";
 import { DockerSidebar } from "../../docker/index.ts";
-import { inboxRemoteAttention } from "../../agent/index.ts";
+import { AgentInbox, inboxBadge, inboxRemoteAttention } from "../../agent/index.ts";
 import HubPanel from "../ui/HubPanel.vue";
 import RolesPanel from "../ui/RolesPanel.vue";
 import SearchPanel from "../ui/SearchPanel.vue";
@@ -93,6 +93,8 @@ export interface SidebarHost {
   changed(): void;
   deleted(path: string): void;
   moved(source: string, destination: string): void;
+  /** Closes the mobile sidebar after a panel navigates away (inbox links, etc.). */
+  navigated?(): void;
 }
 
 /** How a section is drawn; the sidebar only mounts it and wires its button. */
@@ -118,6 +120,17 @@ export interface SidebarView {
 export type SidebarViews = Record<string, SidebarView>;
 
 export const baseSidebarViews: SidebarViews = {
+  inbox: {
+    icon: "bell",
+    component: AgentInbox,
+    props: (host) => ({
+      scopeId: "agent-inbox:panel",
+      onNavigate: () => host.navigated?.(),
+    }),
+    badge: () => inboxBadge(),
+    refreshGutter: true,
+    refresh: (_, panel) => panel?.refresh?.(),
+  },
   hub: {
     icon: "network",
     component: HubPanel,

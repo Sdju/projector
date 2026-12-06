@@ -31,10 +31,11 @@ export interface SidebarRegistry {
 }
 
 /**
- * Standard service sections of a Projector workspace: the Hub devices and the project trash.
- * They sit in the bottom group of the left rail; the work inbox is a tab (`inboxTab`).
+ * Standard service sections of a Projector workspace: the work inbox, Hub devices and trash.
+ * They sit in the bottom group of the left rail; the header bell opens «Работы».
  */
 export const workspaceUtility: readonly SidebarType[] = [
+  { id: "inbox", title: "Работы", utility: true },
   { id: "hub", title: "Hub", utility: true },
   { id: "trash", title: "Корзина", requires: "write", utility: true },
 ];

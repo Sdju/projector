@@ -36,6 +36,17 @@ export function registerTreeCommands(ctx: TreeCommandsContext) {
           "Открывает раздел «Роли» в боковой панели проекта со списком ролей и их чатами.",
       },
     );
+    ctx.register(
+      "ide.workbench.inbox.open",
+      "Открыть работы и уведомления",
+      () => openSection("inbox"),
+      () => true,
+      undefined,
+      {
+        description:
+          "Открывает раздел «Работы» в боковой панели: фоновые задания, живые ходы, завершения и запросы агентов всех проектов и устройств Hub. Повторный вызов снова показывает панель.",
+      },
+    );
   }
   ctx.register(
     "ide.workbench.tree.search",

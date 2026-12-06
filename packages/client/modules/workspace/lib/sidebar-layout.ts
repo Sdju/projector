@@ -15,6 +15,7 @@ export type SidebarAlign = "start" | "end";
 interface SidebarMove {
   from: string;
   side?: SidebarSide;
+  align?: SidebarAlign;
   to?: string;
   after?: boolean;
 }
@@ -61,48 +62,54 @@ function createSidebarLayout(options: {
   }
   const entry = (side: SidebarSide, id: string) => `${side}:${id}`;
   function assigned(id: string, order = saved.order.value): SidebarSide {
-    return options.right.has(id) || order.includes(entry("right", id)) ? "right" : "left";
+    if (order.includes(entry("right", id))) return "right";
+    if (order.includes(entry("left", id))) return "left";
+    return options.right.has(id) ? "right" : "left";
   }
   function sideOf(id: string): SidebarSide {
     const root = groupOf(id)?.id ?? id;
-    if (!options.rightAvailable() && (options.left.has(root) || options.includeAsideOnLeft?.()))
-      return "left";
+    if (!options.rightAvailable()) {
+      if (options.left.has(root)) return "left";
+      return options.includeAsideOnLeft?.() ? "left" : "right";
+    }
     return assigned(root);
   }
   function sort<T extends { id: string }>(items: T[]) {
     const ordered = legacy.sort(items, (item) => item.id);
     return saved.sort(ordered, (item) => entry(assigned(item.id), item.id));
   }
-  function canMove(from: string, side: SidebarSide, to?: string) {
+  function canMove(from: string, side: SidebarSide, to?: string, targetAlign?: SidebarAlign) {
     const source = groupOf(from);
     if (!source || !visible(source)) return false;
     const cross = sideOf(from) !== side;
-    if (cross && (!options.canTransfer() || !options.left.has(source.id))) return false;
-    if (!to) return cross;
+    if (cross && !options.canTransfer()) return false;
+    if (!to) return cross || (targetAlign !== undefined && alignOf(source.id) !== targetAlign);
     const target = groupOf(to);
-    if (
-      !target ||
-      !visible(target) ||
-      source === target ||
-      sideOf(to) !== side ||
-      source.utility !== target.utility
-    )
-      return false;
+    if (!target || !visible(target) || source === target || sideOf(to) !== side) return false;
     // A fallback rail can show both sets, but reordering it must retain their desktop sides.
     return options.rightAvailable() || assigned(source.id) === assigned(target.id);
   }
-  async function move({ from, side: requestedSide, to, after }: SidebarMove) {
+  async function move({
+    from,
+    side: requestedSide,
+    align: requestedAlign,
+    to,
+    after,
+  }: SidebarMove) {
     await saved.load();
     const side = requestedSide ?? sideOf(from);
-    if (!canMove(from, side, to)) return false;
-    const source = groupOf(from)!;
     const target = to ? groupOf(to) : undefined;
+    const targetAlign = requestedAlign ?? (target ? alignOf(target.id) : alignOf(from));
+    if (!canMove(from, side, to, targetAlign)) return false;
+    const source = groupOf(from)!;
     const cross = sideOf(from) !== side;
-    if (!cross && target && !saved.order.value.length) {
+    const alignChanged = alignOf(source.id) !== targetAlign;
+    if (alignChanged) await align(source.id, targetAlign);
+    if (!cross && !alignChanged && target && !saved.order.value.length) {
       const all = sort(groups.value.filter((group) => sideOf(group.id) === side));
       await legacy.move(
         all
-          .filter((group) => visible(group) && group.utility === source.utility)
+          .filter((group) => visible(group) && alignOf(group.id) === targetAlign)
           .map((group) => group.id),
         source.id,
         target.id,
@@ -111,19 +118,20 @@ function createSidebarLayout(options: {
       );
       return false;
     }
+    if (!cross && !target) return false;
     let transferred = false;
     await saved.update((order) => {
-      if (!canMove(from, side, to)) return;
+      if (!canMove(from, side, to, targetAlign)) return;
       const current = assigned(source.id, order);
       const destination = cross ? side : current;
       const ids = legacy.sort(groups.value, (group) => group.id);
       const entries = new Set([...order, ...ids.map(({ id }) => entry(assigned(id, order), id))]);
-      if (!cross && target) {
+      if (!cross && !alignChanged && target) {
         const visibleIds = ids
           .filter(
             (group) =>
               visible(group) &&
-              group.utility === source.utility &&
+              alignOf(group.id) === targetAlign &&
               assigned(group.id, order) === destination,
           )
           .map((group) => entry(destination, group.id));
@@ -188,6 +196,9 @@ export function useWorkspaceSidebarLayout(options: {
   const movedSections = computed(() =>
     sections.value.list().filter((type) => layout.sideOf(type.id) === "right"),
   );
+  const movedToLeft = computed(() =>
+    asideRegistry.list().filter((type) => layout.sideOf(type.id) === "left"),
+  );
   const rightSections = extendSidebarRegistry(asideRegistry, () => movedSections.value);
   /** На узком экране правая полоса скрыта: её разделы (кроме терминалов) доступны в общем списке слева. */
   const leftSidebarSections = computed<SidebarRegistry>(() =>
@@ -195,17 +206,20 @@ export function useWorkspaceSidebarLayout(options: {
       ? extendSidebarRegistry(sections.value, () =>
           asideRegistry.list().filter((type) => type.id !== "terminals"),
         )
-      : sections.value,
+      : extendSidebarRegistry(sections.value, () => movedToLeft.value),
   );
   const leftSections = computed(() =>
     leftSidebarSections.value.list().filter((type) => layout.sideOf(type.id) === "left"),
+  );
+  const activeRightSections = computed(() =>
+    rightSections.list().filter((type) => layout.sideOf(type.id) === "right"),
   );
   watch([leftSections, section], ([types, selected]) => {
     if (!types.some((type) => type.id === selected))
       section.value = types.find((type) => type.id === "files")?.id ?? types[0]?.id ?? "";
   });
-  watch([movedSections, asideSection], ([, selected]) => {
-    if (!rightSections.has(selected)) asideSection.value = rightSections.list()[0]?.id ?? "";
+  watch([activeRightSections, asideSection], ([types, selected]) => {
+    if (!types.some((type) => type.id === selected)) asideSection.value = types[0]?.id ?? "";
   });
   function showSection(id: string) {
     if (layout.sideOf(id) === "right") {
@@ -242,24 +256,27 @@ export function useWorkspaceSidebarLayout(options: {
     "ide.workbench.section.move",
     "Переместить раздел боковой панели",
     async (value) => {
-      const { from, side, to, after } = commandArgs(value);
+      const { from, side, align, to, after } = commandArgs(value);
       if (
         typeof from !== "string" ||
         (side !== undefined && side !== "left" && side !== "right") ||
+        (align !== undefined && align !== "start" && align !== "end") ||
         (to !== undefined && typeof to !== "string") ||
         (after !== undefined && typeof after !== "boolean") ||
-        (side === undefined && to === undefined)
+        (side === undefined && align === undefined && to === undefined)
       )
-        throw new Error("Укажите from и сторону или соседний раздел");
-      if (await layout.move({ from, side, to, after })) showSection(from);
+        throw new Error("Укажите from и сторону, выравнивание или соседний раздел");
+      if (await layout.move({ from, side, align, to, after })) showSection(from);
     },
     () => true,
     undefined,
     {
-      description: "Меняет сторону или порядок группы разделов и сохраняет раскладку.",
+      description:
+        "Меняет сторону, выравнивание или порядок группы разделов и сохраняет раскладку.",
       arguments: {
         from: "Идентификатор перемещаемого раздела",
         side: "Сторона назначения (left или right). Без стороны сортирует текущую панель.",
+        align: "Выравнивание назначения: start (сверху) или end (снизу).",
         to: "Идентификатор соседней группы. Без него переносит в конец.",
         after: "Поместить после соседней группы",
       },
