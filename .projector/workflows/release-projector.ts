@@ -120,9 +120,17 @@ export default defineWorkflow({
 
       ghCi: {
         label: "Статус GitHub Actions",
-        run: async () => {
-          const res = await ctx.shell(
-            "gh run list --limit 5 --json databaseId,workflowName,status,conclusion,headBranch,displayTitle,url",
+        run: async (_deps, nodeCtx) => {
+          const res = await nodeCtx.shell(
+            "gh",
+            [
+              "run",
+              "list",
+              "--limit",
+              "5",
+              "--json",
+              "databaseId,workflowName,status,conclusion,headBranch,displayTitle,url",
+            ],
             { allowFailure: true, timeoutMs: 30_000 },
           );
           if (res.code !== 0) {
@@ -179,7 +187,7 @@ export default defineWorkflow({
         after: [lastAnchor],
         initial: { fixJobId: undefined as string | undefined },
         async run(state, iterCtx, iteration) {
-          const gate = await iterCtx.shell("vp run check", {
+          const gate = await iterCtx.shell("vp", ["run", "check"], {
             id: "check-gate",
             label: "Полный gate (vp run check)",
             allowFailure: true,
@@ -187,7 +195,15 @@ export default defineWorkflow({
           });
 
           const ghCheck = await iterCtx.shell(
-            "gh run list --limit 5 --json databaseId,workflowName,status,conclusion,headBranch,displayTitle",
+            "gh",
+            [
+              "run",
+              "list",
+              "--limit",
+              "5",
+              "--json",
+              "databaseId,workflowName,status,conclusion,headBranch,displayTitle",
+            ],
             {
               id: "gh-runs",
               label: "Проверка джобов GitHub Actions",
@@ -297,7 +313,7 @@ export default defineWorkflow({
       });
       lastAnchor = "bump-version-changelog";
 
-      const distCheck = await ctx.shell("vp run build:distribution", {
+      const distCheck = await ctx.shell("vp", ["run", "build:distribution"], {
         id: "verify-distribution",
         label: "Сборка и самопроверка дистрибуции",
         after: [lastAnchor],
