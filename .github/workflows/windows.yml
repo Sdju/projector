@@ -26,7 +26,20 @@ jobs:
           cache: true
           run-install: false
       - name: Install ripgrep
-        run: choco install ripgrep -y --no-progress
+        run: |
+          $release = "ripgrep-15.1.0-x86_64-pc-windows-msvc"
+          $archive = Join-Path $env:RUNNER_TEMP "$release.zip"
+          $expectedHash = "124510b94b6baa3380d051fdf4650eaa80a302c876d611e9dba0b2e18d87493a"
+          curl.exe --fail --location --retry 3 --output $archive "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/$release.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $archive).Hash -ne $expectedHash) {
+            throw "Unexpected ripgrep archive checksum"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP
+          $bin = Join-Path $env:RUNNER_TEMP $release
+          & (Join-Path $bin "rg.exe") --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Install locked dependencies
         run: vp install --frozen-lockfile
       - name: Architecture

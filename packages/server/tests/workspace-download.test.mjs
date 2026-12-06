@@ -154,6 +154,7 @@ test("packs multiple selected paths and preserves relative paths on basename col
 test("streams files and folders from a committed Git snapshot", async () => {
   const root = await makeTempDir();
   await exec("git", ["init", "-q"], { cwd: root });
+  await exec("git", ["config", "core.autocrlf", "true"], { cwd: root });
   await exec("git", ["config", "user.email", "test@example.com"], { cwd: root });
   await exec("git", ["config", "user.name", "Test"], { cwd: root });
   await mkdir(join(root, "src"), { recursive: true });

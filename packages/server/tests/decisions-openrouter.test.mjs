@@ -12,6 +12,7 @@ import {
 import { openRouterDecisionsUrl } from "../modules/decisions-openrouter/index.ts";
 import { saveProviders, useProviderVault } from "../modules/providers/index.ts";
 import { createVault } from "../modules/secrets/index.ts";
+import { closeSpendStore } from "../modules/spend/index.ts";
 import { createWorkflowContext } from "../modules/workflows/context.ts";
 
 registerBuiltinDecisionAdapters();
@@ -44,6 +45,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  closeSpendStore();
   globalThis.fetch = previousFetch;
   if (previousXdg === undefined) delete process.env.XDG_DATA_HOME;
   else process.env.XDG_DATA_HOME = previousXdg;

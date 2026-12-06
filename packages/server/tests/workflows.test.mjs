@@ -19,7 +19,8 @@ import {
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
 import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
-import { registerAgentBackend } from "../modules/agent/index.ts";
+import { closeHistoryStore, registerAgentBackend } from "../modules/agent/index.ts";
+import { closeSpendStore } from "../modules/spend/index.ts";
 
 test("large step previews preserve their object structure and truncate long strings", () => {
   const input = { role: "commit-message", prompt: "Последние коммиты\n" + "x".repeat(12_000) };
@@ -65,6 +66,8 @@ async function withTempEnv(fn) {
   try {
     await fn({ xdg, repo, projectId, git });
   } finally {
+    closeHistoryStore();
+    closeSpendStore();
     if (previousXdg === undefined) delete process.env.XDG_DATA_HOME;
     else process.env.XDG_DATA_HOME = previousXdg;
     await rm(xdg, { recursive: true, force: true });

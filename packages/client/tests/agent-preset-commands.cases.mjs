@@ -123,5 +123,5 @@ test("create requires a title and something to send", async () => {
   ).rejects.toThrow(/title/);
   await expect(
     commands.get("ide.agent.preset.create").run({ title: "Пусто", prompt: " " }),
-  ).rejects.toThrow(/prompt или form/);
+  ).rejects.toThrow(/prompt, form или workflowId/);
 });

@@ -211,7 +211,7 @@ test("rejects local paths, flags and credentials instead of treating them as rem
   );
 });
 
-test("searches official scope and keyword-opted community packages", async () => {
+test("searches official scope and keyword-opted community packages when the static catalog is unavailable", async () => {
   const themeBase64 = Buffer.from(
     await readFile(new URL("fixtures/theme-plugin/themes/paper.json", import.meta.url), "utf8"),
   ).toString("base64");
@@ -219,6 +219,10 @@ test("searches official scope and keyword-opted community packages", async () =>
   let githubListings = 0;
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/catalog.json") {
+      res.writeHead(503).end();
+      return;
+    }
     if (url.pathname === "/repos/Sdju/projector/contents/plugins") {
       githubListings += 1;
       res.writeHead(200, { "content-type": "application/json" });
@@ -299,13 +303,17 @@ test("searches official scope and keyword-opted community packages", async () =>
   await once(server, "listening");
   const previousRegistry = process.env.NPM_CONFIG_REGISTRY;
   const previousGitHub = process.env.PROJECTOR_GITHUB_API;
+  const previousCatalog = process.env.PROJECTOR_PLUGIN_CATALOG_URL;
   process.env.NPM_CONFIG_REGISTRY = `http://127.0.0.1:${server.address().port}`;
   process.env.PROJECTOR_GITHUB_API = process.env.NPM_CONFIG_REGISTRY;
+  process.env.PROJECTOR_PLUGIN_CATALOG_URL = `${process.env.NPM_CONFIG_REGISTRY}/catalog.json`;
   onTestFinished(async () => {
     if (previousRegistry === undefined) delete process.env.NPM_CONFIG_REGISTRY;
     else process.env.NPM_CONFIG_REGISTRY = previousRegistry;
     if (previousGitHub === undefined) delete process.env.PROJECTOR_GITHUB_API;
     else process.env.PROJECTOR_GITHUB_API = previousGitHub;
+    if (previousCatalog === undefined) delete process.env.PROJECTOR_PLUGIN_CATALOG_URL;
+    else process.env.PROJECTOR_PLUGIN_CATALOG_URL = previousCatalog;
     await new Promise((resolve) => server.close(resolve));
   });
 

@@ -224,7 +224,7 @@ async function sendCommitDownload(
     await streamGitCommand(
       res,
       root,
-      ["archive", "--format=zip", commit, "--", rel],
+      ["-c", "core.autocrlf=false", "archive", "--format=zip", commit, "--", rel],
       archiveNameFor(paths),
       "application/zip",
     );
@@ -240,7 +240,7 @@ async function sendCommitDownload(
   await streamGitCommand(
     res,
     root,
-    ["archive", "--format=zip", commit, "--", ...paths],
+    ["-c", "core.autocrlf=false", "archive", "--format=zip", commit, "--", ...paths],
     archiveNameFor(paths),
     "application/zip",
   );

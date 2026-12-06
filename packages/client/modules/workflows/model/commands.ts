@@ -1,4 +1,5 @@
 import type { WorkflowSlotId } from "@ai-projector/core/modules/workflows/index.ts";
+import { useId } from "vue";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import {
   answerWorkflowRun,
@@ -18,7 +19,7 @@ export interface WorkflowCommandHandlers {
 }
 
 export function registerWorkflowCommands(handlers: WorkflowCommandHandlers): void {
-  const { scope } = useCommandScope(handlers.scopeId ?? "workflows:panel", () => ({
+  const { scope } = useCommandScope(`${handlers.scopeId ?? "workflows:panel"}:${useId()}`, () => ({
     surface: "workflows",
     projectId: handlers.projectId() ?? null,
   }));

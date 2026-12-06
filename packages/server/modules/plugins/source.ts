@@ -127,9 +127,11 @@ async function downloadNpm(spec: string, root: string): Promise<PluginInstallOri
   const content = join(root, "content");
   await mkdir(archiveDir);
   await mkdir(content);
+  // cmd would consume the caret in semver ranges and interpret comparison operators.
+  const npmSpec = process.platform === "win32" ? `"${spec}"` : spec;
   await execute(
     npmCommand,
-    ["pack", "--ignore-scripts", "--json", "--pack-destination", archiveDir, "--", spec],
+    ["pack", "--ignore-scripts", "--json", "--pack-destination", ".", "--", npmSpec],
     {
       cwd: archiveDir,
       timeout: 120_000,

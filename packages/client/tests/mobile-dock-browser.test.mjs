@@ -123,6 +123,7 @@ test.skipIf(!chromium)(
     const fixture = await createBrowserFixture({
       pages: { "/__mobile-dock": html },
       responses: [
+        { equals: "/api/events", type: "text/event-stream", body: "" },
         { equals: "/api/launcher/settings", type: "application/json", body: '{"rightPanel":true}' },
         { startsWith: "/api/", type: "application/json", body: "{}" },
       ],
@@ -136,7 +137,8 @@ test.skipIf(!chromium)(
         if (await browser.evaluate(`Boolean(${expr})`)) return;
         await new Promise((resolve) => setTimeout(resolve, 40));
       }
-      throw new Error(`Timed out waiting for: ${expr}`);
+      const errors = browser.errors.map((error) => error.exception?.description ?? error.text);
+      throw new Error(`Timed out waiting for: ${expr}\n${errors.join("\n")}`);
     };
     try {
       await waitFor("window.fixture?.ready && document.querySelector('.status-bar') !== null");

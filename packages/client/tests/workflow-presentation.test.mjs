@@ -10,9 +10,18 @@ import {
 } from "../modules/workflows/model/presentation.ts";
 
 test("workflow presentation explains every node kind and its real input contract", () => {
-  expect(Object.keys(workflowKindPresentation).sort()).toEqual(
-    ["agent", "ask", "git", "llm", "parallel", "shell", "step"].sort(),
-  );
+  expect(Object.keys(workflowKindPresentation).sort()).toEqual([
+    "agent",
+    "ask",
+    "decision",
+    "git",
+    "llm",
+    "loop",
+    "parallel",
+    "shell",
+    "step",
+    "workflow",
+  ]);
   expect(missingInputHint({ kind: "step", status: "done", label: "step", startedAt: 1 })).toContain(
     "options.input",
   );

@@ -69,7 +69,7 @@ test("edit opens Projector settings for a global chat role", async () => {
   stubRoles();
   const result = await commands.get("ide.agent.role.edit").run({ role: "role-g" });
   expect(result).toMatchObject({ role: "role-g", source: "global" });
-  expect(appSettingsSection.value).toBe("agent-roles");
+  expect(appSettingsSection.value).toBe("agent-role:role-g");
   expect(focusedRoleId.value).toBe("role-g");
   expect(opened).toEqual([["ide.workbench.settings.open", undefined, { scope: "editor:p1" }]]);
 });
@@ -78,7 +78,7 @@ test("edit opens project settings for a trusted project role", async () => {
   stubRoles({ project: [projectRole], trusted: true });
   const result = await commands.get("ide.agent.role.edit").run({ role: "role-p" });
   expect(result).toMatchObject({ role: "role-p", source: "project" });
-  expect(projectSettingsSection.value).toBe("roles");
+  expect(projectSettingsSection.value).toBe("project-role:role-p");
   expect(focusedRoleId.value).toBe("role-p");
   expect(opened).toEqual([
     ["ide.workbench.project.settings.open", undefined, { scope: "editor:p1" }],
