@@ -7,7 +7,10 @@ import type {
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
+import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
+import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
+import UiSidebarSection from "../../../common/ui/UiSidebarSection.vue";
 import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import {
   forkWorkflowScript,
@@ -37,6 +40,16 @@ const emit = defineEmits<{
 const query = ref("");
 const busyId = ref<string | null>(null);
 const localError = ref("");
+const collapsed = ref<Record<string, boolean>>({});
+
+function isSectionOpen(key: string): boolean {
+  if (query.value.trim()) return true;
+  return !collapsed.value[key];
+}
+
+function toggleSection(key: string): void {
+  collapsed.value = { ...collapsed.value, [key]: !collapsed.value[key] };
+}
 
 const { catalog, runs, loading, error, refresh } = useWorkflowsStore(() => props.projectId);
 
@@ -156,39 +169,26 @@ registerWorkflowCommands({
   },
 });
 
-defineExpose({ refresh });
+defineExpose({ refresh, refreshing: loading });
 </script>
 
 <template>
   <div class="wf-aside">
-    <div class="wf-aside-toolbar">
-      <UiControl
-        v-model="query"
-        appearance="inset"
-        grow
-        placeholder="Поиск workflows…"
-        aria-label="Поиск workflows"
-      />
-      <UiButton
-        shape="icon"
-        size="sm"
-        title="Слоты IDE"
-        aria-label="Открыть слоты Workflows"
-        @click="emit('openSlots')"
-      >
-        <ProjectorIcon name="zap" :size="14" />
-      </UiButton>
-      <UiButton
-        shape="icon"
-        size="sm"
-        :busy="loading"
-        title="Обновить"
-        aria-label="Обновить список Workflows"
-        @click="refresh"
-      >
-        <ProjectorIcon name="refresh" :size="14" />
-      </UiButton>
-    </div>
+    <UiSidebarHeader title="Workflows" :count="catalog?.workflows.length || undefined">
+      <template #actions>
+        <UiButton
+          shape="icon"
+          size="sm"
+          title="Слоты IDE"
+          aria-label="Открыть слоты Workflows"
+          @click="emit('openSlots')"
+        >
+          <ProjectorIcon name="zap" aria-hidden="true" />
+        </UiButton>
+      </template>
+    </UiSidebarHeader>
+
+    <UiSidebarSearch v-model="query" placeholder="Поиск workflows…" aria-label="Поиск workflows" />
 
     <div v-if="localError || error" class="wf-aside-error">{{ localError || error }}</div>
 
@@ -206,12 +206,14 @@ defineExpose({ refresh });
       <UiButton appearance="solid" size="sm" @click="handleTrust">Доверять</UiButton>
     </div>
 
-    <div class="wf-aside-scroll">
-      <section v-if="activeRuns.length" class="wf-aside-section">
-        <div class="wf-aside-heading">
-          <span>Активные запуски</span>
-          <UiBadge tone="info" mono>{{ activeRuns.length }}</UiBadge>
-        </div>
+    <UiScrollArea class="wf-aside-scroll">
+      <UiSidebarSection
+        v-if="activeRuns.length"
+        title="Активные запуски"
+        :count="activeRuns.length"
+        :open="isSectionOpen('active')"
+        @toggle="toggleSection('active')"
+      >
         <div
           v-for="run in activeRuns"
           :key="run.id"
@@ -231,13 +233,17 @@ defineExpose({ refresh });
             <ProjectorIcon name="square" :size="12" />
           </UiButton>
         </div>
-      </section>
+      </UiSidebarSection>
 
-      <section v-for="group in groupedWorkflows" :key="group.key" class="wf-aside-section">
-        <div class="wf-aside-heading">
-          <span>{{ group.label }}</span>
-          <UiBadge mono>{{ group.items.length }}</UiBadge>
-        </div>
+      <UiSidebarSection
+        v-for="(group, index) in groupedWorkflows"
+        :key="group.key"
+        :title="group.label"
+        :count="group.items.length"
+        :bordered="index > 0 || activeRuns.length > 0"
+        :open="isSectionOpen(`group:${group.key}`)"
+        @toggle="toggleSection(`group:${group.key}`)"
+      >
         <div
           v-for="wf in group.items"
           :key="wf.id"
@@ -247,7 +253,7 @@ defineExpose({ refresh });
           <ProjectorIcon name="waypoints" :size="14" class="wf-aside-icon" />
           <div class="wf-aside-row-main">
             <div class="wf-aside-row-title">
-              <span>{{ wf.title }}</span>
+              <span class="wf-aside-row-title-text">{{ wf.title }}</span>
               <UiBadge v-if="boundSlotFor(wf.id)" tone="info" mono>
                 {{ boundSlotFor(wf.id) }}
               </UiBadge>
@@ -278,13 +284,16 @@ defineExpose({ refresh });
             </UiButton>
           </div>
         </div>
-      </section>
+      </UiSidebarSection>
 
-      <section v-if="recentRuns.length" class="wf-aside-section">
-        <div class="wf-aside-heading">
-          <span>Недавние запуски</span>
-          <UiBadge mono>{{ recentRuns.length }}</UiBadge>
-        </div>
+      <UiSidebarSection
+        v-if="recentRuns.length"
+        title="Недавние запуски"
+        :count="recentRuns.length"
+        :bordered="groupedWorkflows.length > 0 || activeRuns.length > 0"
+        :open="isSectionOpen('recent')"
+        @toggle="toggleSection('recent')"
+      >
         <div
           v-for="run in recentRuns"
           :key="run.id"
@@ -301,13 +310,19 @@ defineExpose({ refresh });
             </div>
           </div>
         </div>
-      </section>
+      </UiSidebarSection>
 
-      <section v-if="catalog?.slots.length" class="wf-aside-section">
-        <div class="wf-aside-heading">
-          <span>Слоты IDE</span>
+      <UiSidebarSection
+        v-if="catalog?.slots.length"
+        title="Слоты IDE"
+        :count="catalog.slots.length"
+        :bordered="groupedWorkflows.length > 0 || activeRuns.length > 0 || recentRuns.length > 0"
+        :open="isSectionOpen('slots')"
+        @toggle="toggleSection('slots')"
+      >
+        <template #actions>
           <UiButton appearance="quiet" size="sm" @click="emit('openSlots')">Настроить</UiButton>
-        </div>
+        </template>
         <div
           v-for="slot in catalog.slots"
           :key="slot.id"
@@ -322,8 +337,8 @@ defineExpose({ refresh });
             </div>
           </div>
         </div>
-      </section>
-    </div>
+      </UiSidebarSection>
+    </UiScrollArea>
   </div>
 </template>
 
@@ -333,53 +348,22 @@ defineExpose({ refresh });
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  gap: 8px;
-  padding: 8px;
-}
-
-.wf-aside-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  overflow: hidden;
 }
 
 .wf-aside-scroll {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  overflow: auto;
   min-height: 0;
   flex: 1;
-}
-
-.wf-aside-section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.wf-aside-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 4px;
-  font-size: var(--fs-2xs);
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .wf-aside-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
-  transition:
-    background 120ms ease,
-    border-color 120ms ease;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  transition: background var(--t-fast);
 }
 
 .wf-aside-row.is-clickable {
@@ -387,8 +371,7 @@ defineExpose({ refresh });
 }
 
 .wf-aside-row.is-clickable:hover {
-  background: var(--bg-2, rgba(128, 128, 128, 0.1));
-  border-color: var(--line);
+  background: var(--hover);
 }
 
 .wf-aside-icon {
@@ -408,11 +391,16 @@ defineExpose({ refresh });
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   font-size: var(--fs-xs);
   font-weight: 500;
-  white-space: nowrap;
+  color: var(--text);
+}
+
+.wf-aside-row-title-text {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wf-aside-row-sub {
@@ -434,6 +422,7 @@ defineExpose({ refresh });
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin: var(--sp-2) var(--sp-3) 0;
   padding: 8px;
   border-radius: var(--r-sm);
   border: 1px solid var(--warn, #d97706);
@@ -444,6 +433,6 @@ defineExpose({ refresh });
 .wf-aside-error {
   color: var(--danger, #f87171);
   font-size: var(--fs-xs);
-  padding: 0 4px;
+  padding: var(--sp-2) var(--sp-3) 0;
 }
 </style>

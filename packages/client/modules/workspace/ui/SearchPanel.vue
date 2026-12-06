@@ -12,7 +12,7 @@ import type {
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { isLiveScope, SEARCH_QUERY_MAX } from "@ai-projector/core/modules/workspace/index.ts";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiSectionRefresh from "../../../common/ui/UiSectionRefresh.vue";
+import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
 import { findWorkspacePaths, searchWorkspace } from "../../workspace-api/index.ts";
 import { FileIcon, useFileIconTheme } from "../../file-icons/index.ts";
 
@@ -206,13 +206,17 @@ defineExpose({ search, refresh, refreshing: searching });
 
 <template>
   <UiScrollArea class="side-content search-panel">
+    <UiSidebarHeader
+      title="Поиск"
+      :count="kind === 'content' ? hits.length || undefined : paths.length || undefined"
+    />
     <form
       class="search-form"
       @submit.prevent="search"
       @keydown.ctrl.enter.prevent="search"
       @keydown.meta.enter.prevent="search"
     >
-      <UiInline class="search-toolbar" :gap="0.5" justify="between">
+      <UiInline class="search-toolbar" :gap="0.5" justify="start">
         <UiInline :gap="0.5" align="normal" justify="normal">
           <UiInline
             :gap="0.5"
@@ -289,7 +293,6 @@ defineExpose({ search, refresh, refreshing: searching });
             </UiButton>
           </UiInline>
         </UiInline>
-        <UiSectionRefresh />
       </UiInline>
       <UiControl
         mono
@@ -376,7 +379,8 @@ defineExpose({ search, refresh, refreshing: searching });
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  margin: 2px 10px var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
 }
 .search-panel form :deep(textarea) {
   display: block;
@@ -396,7 +400,7 @@ defineExpose({ search, refresh, refreshing: searching });
 }
 
 .notice {
-  padding: 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3) 0;
 }
 .result-group {
   border-bottom: 1px solid var(--line);
@@ -435,13 +439,8 @@ defineExpose({ search, refresh, refreshing: searching });
 }
 .result-count {
   flex-shrink: 0;
-  min-width: 18px;
-  padding: 1px 5px;
-  text-align: center;
   font: var(--fs-2xs) var(--mono);
-  color: var(--text);
-  background: var(--bg-4);
-  border-radius: var(--r-lg);
+  color: var(--faint);
 }
 .result {
   display: flex;

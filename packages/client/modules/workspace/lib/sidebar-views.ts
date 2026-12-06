@@ -281,6 +281,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (issue: { number: number; title: string }, pinned?: boolean) =>
         host.openTab("issue", issue, { preview: !pinned }),
     }),
+    refreshGutter: true,
     refresh: (_, panel) => panel?.refresh?.(),
   },
   pulls: {
@@ -292,6 +293,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (pull: { number: number; title: string }, pinned?: boolean) =>
         host.openTab("pull", pull, { preview: !pinned }),
     }),
+    refreshGutter: true,
     refresh: (_, panel) => panel?.refresh?.(),
   },
   "merge-requests": {
@@ -309,6 +311,7 @@ export const baseSidebarViews: SidebarViews = {
       host: "GitLab",
       action: "pulls",
     }),
+    refreshGutter: true,
     refresh: (_, panel) => panel?.refresh?.(),
   },
   "merge-request-files": {
@@ -337,6 +340,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (pipeline: { id: number; number?: number; title?: string }, pinned?: boolean) =>
         host.openTab("pipeline", ciTabParams(pipeline), { preview: !pinned }),
     }),
+    refreshGutter: true,
     refresh: (_, panel) => panel?.refresh?.(),
   },
   releases: {
@@ -348,6 +352,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (release: { tag: string; title?: string }, pinned?: boolean) =>
         host.openTab("release", release, { preview: !pinned }),
     }),
+    refreshGutter: true,
     refresh: (_, panel) => panel?.refresh?.(),
   },
   discussions: {
@@ -359,6 +364,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (discussion: { number: number; title: string }, pinned?: boolean) =>
         host.openTab("discussion", discussion, { preview: !pinned }),
     }),
+    refreshGutter: true,
     refresh: (_, panel) => panel?.refresh?.(),
   },
   docker: {

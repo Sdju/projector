@@ -4,13 +4,11 @@ import { computed, ref, watch } from "vue";
 import type { TrashEntry, TrashMutation } from "@ai-projector/core/modules/workspace/index.ts";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiEmpty from "../../../../../common/ui/UiEmpty.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
 import UiLoader from "../../../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../../../common/ui/UiMessage.vue";
 import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiSectionRefresh from "../../../../../common/ui/UiSectionRefresh.vue";
+import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
 import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
-import UiToolbar from "../../../../../common/ui/UiToolbar.vue";
 import EntryDialog from "../../../../../common/ui/EntryDialog.vue";
 import MiddleTruncate from "../../../../../common/ui/MiddleTruncate.vue";
 import { absoluteTime, relativeTime } from "../../../../../common/utilities/commit-format.ts";
@@ -215,32 +213,25 @@ defineExpose({ refresh: () => list.refresh() });
 
 <template>
   <UiScrollArea class="trash-panel">
-    <UiToolbar as="header" justify="between" text="xs">
-      <span class="heading">
-        Корзина
-        <span v-if="list.entries.value.length" class="count">{{ list.entries.value.length }}</span>
-      </span>
-      <UiInline :gap="2">
+    <UiSidebarHeader title="Корзина" :count="list.entries.value.length || undefined">
+      <template #actions>
         <span v-if="totalLabel" class="total" title="Суммарный размер корзины">{{
           totalLabel
         }}</span>
-        <UiInline :gap="1">
-          <UiButton
-            shape="icon"
-            size="sm"
-            tone="danger"
-            title="Удалить все записи корзины навсегда"
-            aria-label="Очистить корзину"
-            :disabled="!list.entries.value.length || list.busy.value"
-            data-command="ide.trash.empty"
-            @click="empty"
-          >
-            <ProjectorIcon name="eraser" aria-hidden="true" />
-          </UiButton>
-          <UiSectionRefresh />
-        </UiInline>
-      </UiInline>
-    </UiToolbar>
+        <UiButton
+          shape="icon"
+          size="sm"
+          tone="danger"
+          title="Удалить все записи корзины навсегда"
+          aria-label="Очистить корзину"
+          :disabled="!list.entries.value.length || list.busy.value"
+          data-command="ide.trash.empty"
+          @click="empty"
+        >
+          <ProjectorIcon name="eraser" aria-hidden="true" />
+        </UiButton>
+      </template>
+    </UiSidebarHeader>
     <UiMessage v-if="list.error.value" variant="note" tone="danger" role="alert">{{
       list.error.value
     }}</UiMessage>

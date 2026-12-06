@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import UiToolbar from "../../../common/ui/UiToolbar.vue";
 import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
 import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import UiSectionRefresh from "../../../common/ui/UiSectionRefresh.vue";
+import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import DockerDaemonNotice from "./DockerDaemonNotice.vue";
 import { useDockerState } from "../model.ts";
 const {
@@ -20,13 +19,16 @@ defineExpose({ refresh, refreshing: refreshPending });
 </script>
 <template>
   <UiScrollArea class="docker-sidebar" @pointerdown="commands.scope.activate()">
-    <UiToolbar as="header" justify="between" text="xs">
-      <span>{{ snapshot?.binding?.name || "Docker" }}</span>
-      <UiInline :gap="1">
-        <UiButton size="sm" @click="commands.run('ide.docker.open')">открыть</UiButton>
-        <UiSectionRefresh />
-      </UiInline>
-    </UiToolbar>
+    <UiSidebarHeader
+      :title="snapshot?.binding?.name || 'Docker'"
+      :count="containers.length || undefined"
+    >
+      <template #actions>
+        <UiButton size="sm" appearance="quiet" @click="commands.run('ide.docker.open')"
+          >Открыть</UiButton
+        >
+      </template>
+    </UiSidebarHeader>
     <DockerDaemonNotice
       v-if="error || snapshot?.error"
       :message="error || snapshot?.error || ''"
@@ -47,14 +49,15 @@ defineExpose({ refresh, refreshing: refreshPending });
       class="row"
       @click="commands.run('ide.docker.open', { containerId: item.id })"
     >
-      <span
-        class="dot"
-        :class="{
-          running: item.state === 'running',
-          failed: item.health === 'unhealthy' || (item.state === 'exited' && item.exitCode !== 0),
-        }"
-        >●</span
-      >
+      <UiStatusDot
+        :tone="
+          item.state === 'running'
+            ? 'success'
+            : item.health === 'unhealthy' || (item.state === 'exited' && item.exitCode !== 0)
+              ? 'danger'
+              : 'faint'
+        "
+      />
       <span class="name">{{ item.service || item.name }}</span>
       <span class="status"
         >{{ item.health || item.state
@@ -74,7 +77,7 @@ defineExpose({ refresh, refreshing: refreshPending });
   font-size: var(--fs-xs);
 }
 .row:hover {
-  background: var(--bg-2);
+  background: var(--hover);
 }
 .name {
   overflow: hidden;
@@ -84,14 +87,5 @@ defineExpose({ refresh, refreshing: refreshPending });
   margin-left: auto;
   color: var(--muted);
   font-size: var(--fs-2xs);
-}
-.dot {
-  color: var(--faint);
-}
-.running {
-  color: var(--run);
-}
-.failed {
-  color: var(--err);
 }
 </style>

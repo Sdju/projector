@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
 import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiToolbar from "../../../../../common/ui/UiToolbar.vue";
+import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
 import { computed, inject, ref } from "vue";
 import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiSectionRefresh from "../../../../../common/ui/UiSectionRefresh.vue";
 import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
 import { toastErrors } from "../../../../../common/utilities/notice.ts";
 import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
@@ -209,14 +207,8 @@ defineExpose({
     @focusin="gitCommands.scope.activate()"
     @keydown="gitCommands.keydown($event)"
   >
-    <UiToolbar as="header" justify="between" text="xs" class="git-header">
-      <span class="git-title">
-        Git
-        <span v-if="git.available && git.changes.length" class="git-count">{{
-          git.changes.length
-        }}</span>
-      </span>
-      <UiInline :gap="1">
+    <UiSidebarHeader title="Git" :count="git.available ? git.changes.length : undefined">
+      <template #actions>
         <UiButton
           v-if="review && writable && git.available"
           size="sm"
@@ -231,9 +223,8 @@ defineExpose({
           <span>Ревью</span>
           <span v-if="reviewCount" class="review-badge">{{ reviewCount }}</span>
         </UiButton>
-        <UiSectionRefresh />
-      </UiInline>
-    </UiToolbar>
+      </template>
+    </UiSidebarHeader>
     <GitBranchBar
       v-if="git.available && writable"
       v-model:open="branchOpen"
@@ -404,25 +395,6 @@ defineExpose({
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-.git-header {
-  flex-shrink: 0;
-  padding: 4px var(--sp-2) 4px var(--sp-3);
-}
-.git-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-2xs);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--muted);
-}
-.git-count {
-  font: var(--fs-2xs) var(--mono);
-  letter-spacing: 0;
-  color: var(--faint);
 }
 .review-trigger {
   min-height: 24px;

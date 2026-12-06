@@ -1,9 +1,9 @@
 <script setup lang="ts" generic="T extends string">
-import ProjectorIcon from "../icons/ProjectorIcon.vue";
 import UiEmpty from "./UiEmpty.vue";
 import UiLoader from "./UiLoader.vue";
 import UiMessage from "./UiMessage.vue";
 import UiScrollArea from "./UiScrollArea.vue";
+import UiSidebarHeader from "./UiSidebarHeader.vue";
 
 /**
  * Collapsible sidebar list: title with count, status filter, async states and the next-page button.
@@ -31,33 +31,25 @@ const emit = defineEmits<{ toggle: []; filter: [value: T]; more: [] }>();
 
 <template>
   <UiScrollArea class="side-content list-section">
-    <button
-      class="block-toggle"
-      type="button"
-      :aria-expanded="open"
-      :data-command="toggleCommand"
-      @click="emit('toggle')"
-    >
-      <ProjectorIcon name="chevron-right" class="chevron" :class="{ open }" aria-hidden="true" />
-      <h3>{{ title }} <span v-if="count" class="count">{{ count }}</span></h3>
-    </button>
+    <UiSidebarHeader :title="title" :count="count" />
     <UiScrollArea v-show="open" class="block-body">
-      <div
-        v-if="filters?.length"
-        class="state-filter"
-        role="group"
-        :aria-label="`${filterLabel ?? 'Состояние'}: ${noun}`"
-      >
-        <button
-          v-for="option in filters"
-          :key="option.value"
-          type="button"
-          :class="{ active: current === option.value }"
-          :aria-pressed="current === option.value"
-          @click="emit('filter', option.value)"
+      <div v-if="filters?.length" class="state-filter-bar">
+        <div
+          class="state-filter"
+          role="group"
+          :aria-label="`${filterLabel ?? 'Состояние'}: ${noun}`"
         >
-          {{ option.label }}
-        </button>
+          <button
+            v-for="option in filters"
+            :key="option.value"
+            type="button"
+            :class="{ active: current === option.value }"
+            :aria-pressed="current === option.value"
+            @click="emit('filter', option.value)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
       </div>
       <UiLoader v-if="loading" class="list-loader">загрузка: {{ noun }}…</UiLoader>
       <UiMessage v-else-if="error" variant="note" tone="danger" role="alert">{{ error }}</UiMessage>
@@ -86,56 +78,33 @@ const emit = defineEmits<{ toggle: []; filter: [value: T]; more: [] }>();
 .list-loader {
   padding: var(--sp-2) var(--sp-3);
 }
-.block-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  width: 100%;
+.state-filter-bar {
   padding: var(--sp-2) var(--sp-3);
-  text-align: left;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-}
-.block-toggle:hover {
-  color: var(--text);
-}
-.chevron {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  transition: transform var(--t-fast);
-}
-.chevron.open {
-  transform: rotate(90deg);
-}
-h3 {
-  margin: 0;
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  color: inherit;
-}
-.count {
-  color: var(--faint);
-  font: var(--fs-2xs) var(--mono);
 }
 .state-filter {
   display: flex;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-2);
 }
 .state-filter button {
   flex: 1;
-  padding: 2px var(--sp-2);
-  border: 1px solid var(--line);
+  min-width: 0;
+  padding: 3px var(--sp-2);
+  border: 0;
   border-radius: var(--r-sm);
   color: var(--muted);
   font-size: var(--fs-2xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .state-filter button:hover {
   color: var(--text);
 }
 .state-filter button.active {
-  border-color: var(--focus);
   color: var(--text);
   background: var(--active);
 }

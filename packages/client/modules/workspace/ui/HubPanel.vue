@@ -4,9 +4,8 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiSectionRefresh from "../../../common/ui/UiSectionRefresh.vue";
+import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
 import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import { deviceBase } from "../../../common/utilities/device-url.ts";
@@ -222,11 +221,8 @@ commands.scope.registerCommand({
     @pointerdown="commands.scope.activate()"
     @keydown="commands.keydown"
   >
-    <header class="head">
-      <UiInline justify="between" align="center">
-        <h3 class="title">Hub</h3>
-        <UiSectionRefresh />
-      </UiInline>
+    <UiSidebarHeader title="Hub" :count="online || undefined" />
+    <div class="status-bar">
       <p class="status">
         <UiStatusDot
           :tone="hub.online === false || setupNeeded ? 'muted' : online ? 'success' : 'warning'"
@@ -234,7 +230,7 @@ commands.scope.registerCommand({
         <span>{{ summary }}</span>
       </p>
       <p v-if="updated" class="updated">{{ updated }}</p>
-    </header>
+    </div>
 
     <UiMessage v-if="error" tone="danger" size="xs" role="alert" class="message">
       {{ error }}
@@ -370,20 +366,15 @@ commands.scope.registerCommand({
   display: grid;
   align-content: start;
   min-width: 0;
-  padding: var(--sp-3) 0;
+  padding-bottom: var(--sp-3);
   color: var(--text);
   font-size: var(--fs-xs);
 }
-.head {
+.status-bar {
   display: grid;
   gap: 2px;
   min-width: 0;
-  padding: 0 var(--sp-3) var(--sp-2);
-}
-.title {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  padding: var(--sp-2) var(--sp-3);
 }
 .status {
   display: flex;
@@ -416,7 +407,6 @@ commands.scope.registerCommand({
 .devices {
   display: grid;
   min-width: 0;
-  margin-top: var(--sp-2);
 }
 .device {
   display: grid;

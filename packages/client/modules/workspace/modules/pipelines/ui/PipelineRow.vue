@@ -21,7 +21,6 @@ defineProps<{ pipeline: Pipeline }>();
       <UiStatusDot
         :tone="PIPELINE_STATUS_TONE[pipeline.status]"
         :title="PIPELINE_STATUS_LABEL[pipeline.status]"
-        shrink
       />
       <span class="name">{{
         pipeline.title || refLabel(pipeline.ref) || pipeline.name || "Pipeline"

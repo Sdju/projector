@@ -3,9 +3,10 @@ import { computed, onMounted, ref, watch } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
+import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
 import {
   chatTabCommand,
   fetchRecentChats,
@@ -219,9 +220,8 @@ defineExpose({ refresh, refreshing: loading });
 
 <template>
   <div class="roles-panel">
-    <div class="panel-bar">
-      <span class="panel-title">Роли</span>
-      <div class="panel-actions">
+    <UiSidebarHeader title="Роли" :count="roles.length || undefined">
+      <template #actions>
         <UiButton
           shape="icon"
           size="sm"
@@ -231,27 +231,15 @@ defineExpose({ refresh, refreshing: loading });
         >
           <ProjectorIcon name="settings" aria-hidden="true" />
         </UiButton>
-        <UiButton
-          shape="icon"
-          size="sm"
-          title="Обновить список ролей и чатов"
-          aria-label="Обновить список ролей и чатов"
-          :disabled="loading"
-          @click="refresh"
-        >
-          <ProjectorIcon name="rotate-cw" aria-hidden="true" />
-        </UiButton>
-      </div>
-    </div>
+      </template>
+    </UiSidebarHeader>
 
-    <div v-if="roles.length > 3 || recentChats.length > 5" class="search-box">
-      <UiControl
-        v-model="query"
-        type="search"
-        placeholder="Поиск ролей и чатов…"
-        aria-label="Поиск ролей и чатов"
-      />
-    </div>
+    <UiSidebarSearch
+      v-if="roles.length > 3 || recentChats.length > 5"
+      v-model="query"
+      placeholder="Поиск ролей и чатов…"
+      aria-label="Поиск ролей и чатов"
+    />
 
     <UiMessage v-if="error" tone="danger" size="xs" flush class="error-box" role="alert">
       {{ error }}
@@ -464,30 +452,6 @@ defineExpose({ refresh, refreshing: loading });
   min-height: 0;
   overflow: hidden;
 }
-.panel-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  min-height: 36px;
-  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
-  border-bottom: 1px solid var(--line);
-  flex-shrink: 0;
-}
-.panel-title {
-  color: var(--text);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.search-box {
-  padding: var(--sp-2) var(--sp-2) 0;
-  flex-shrink: 0;
-}
 .error-box {
   margin: var(--sp-2);
 }
@@ -518,7 +482,7 @@ defineExpose({ refresh, refreshing: loading });
   display: grid;
   gap: 2px;
 }
-.plain-group {
+.plain-group:not(:first-child) {
   margin-top: var(--sp-2);
   padding-top: var(--sp-2);
   border-top: 1px solid var(--line);

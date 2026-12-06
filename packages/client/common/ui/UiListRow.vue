@@ -7,7 +7,7 @@ defineProps<{ label?: string }>();
 
 <template>
   <button type="button" class="list-row" :title="label">
-    <UiInline as="span" class="title" :gap="1" align="normal" justify="normal"
+    <UiInline as="span" class="title" :gap="1.5" align="center" justify="normal"
       ><slot name="title"
     /></UiInline>
     <UiInline as="span" class="meta" wrap justify="normal"><slot name="meta" /></UiInline>
