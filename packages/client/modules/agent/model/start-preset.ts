@@ -17,6 +17,8 @@ export function useStartPreset(options: {
     chips?: MessagePart[],
     options?: { form?: AgentFormAnswer },
   ) => Promise<void>;
+  /** Launches a workflow-backed starter preset instead of sending a chat message. */
+  runWorkflow?: (preset: AgentPresetView, formData?: unknown) => Promise<void> | void;
   /** Sends a form that did not come from a starter preset. */
   submitAnswerForm: (
     text: string,
@@ -44,6 +46,10 @@ export function useStartPreset(options: {
       return;
     }
     preset.value = undefined;
+    if (active.workflowId && options.runWorkflow) {
+      void options.runWorkflow(active, data);
+      return;
+    }
     const prompt = active.prompt.trim();
     const message = prompt ? `${prompt}\n\n${text}` : text;
     options.toBottom();

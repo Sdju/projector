@@ -172,13 +172,15 @@ export function useAgentPresetSettings(options: { projectId?: () => string } = {
     palette: false,
     title: "Сохранить пресет",
     description:
-      "Меняет пресет открытой страницы: название, описание, prompt и необязательную Vue-разметку формы. Пустая строка form убирает форму. Любая запись в файл проекта отзывает доверие к нему.",
+      "Меняет пресет открытой страницы: название, описание, prompt, форму и необязательный workflow-исполнитель. Пустая строка form убирает форму, пустая workflowId возвращает к агенту.",
     arguments: {
       preset: "string: id пресета",
       title: "string: название",
       prompt: "string: текст запроса",
       description: "string: описание",
       form: "string: Vue-разметка формы; пустая строка убирает",
+      workflowId: "string: id workflow-исполнителя; пустая строка возвращает к агенту",
+      workflowInput: "object: базовый input для workflow (необязательно)",
     },
     enabled: () => !busy.value,
     run: (value) => {
@@ -187,6 +189,18 @@ export function useAgentPresetSettings(options: { projectId?: () => string } = {
       if (!id) throw new Error("preset: id пресета");
       const known = presets.value.find((preset) => preset.id === id);
       if (!known) throw new Error(`Неизвестный пресет: ${id}`);
+      const nextWorkflowId =
+        typeof args.workflowId === "string" ? args.workflowId.trim() : (known.workflowId ?? "");
+      const nextWorkflowInput =
+        nextWorkflowId && args.workflowInput !== undefined
+          ? args.workflowInput &&
+            typeof args.workflowInput === "object" &&
+            !Array.isArray(args.workflowInput)
+            ? (args.workflowInput as Record<string, unknown>)
+            : undefined
+          : nextWorkflowId
+            ? known.workflowInput
+            : undefined;
       return save(id, {
         title: typeof args.title === "string" ? args.title : known.title,
         prompt: typeof args.prompt === "string" ? args.prompt : known.prompt,
@@ -202,6 +216,8 @@ export function useAgentPresetSettings(options: { projectId?: () => string } = {
           : known.form
             ? { form: known.form }
             : {}),
+        ...(nextWorkflowId ? { workflowId: nextWorkflowId } : {}),
+        ...(nextWorkflowInput ? { workflowInput: nextWorkflowInput } : {}),
       });
     },
   });

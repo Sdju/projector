@@ -9,14 +9,22 @@ import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import PresetFormBuilder from "./PresetFormBuilder.vue";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, useId, watch } from "vue";
 import {
   AGENT_PRESET_LIMITS,
   type AgentPreset,
   type AgentPresetDraft,
 } from "@ai-projector/core/modules/agent-preset/index.ts";
+import type { PresetWorkflowOption } from "../api.ts";
 
-const props = defineProps<{ preset: AgentPreset; busy: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    preset: AgentPreset;
+    busy: boolean;
+    workflows?: PresetWorkflowOption[];
+  }>(),
+  { workflows: () => [] },
+);
 const emit = defineEmits<{
   save: [value: AgentPresetDraft];
   duplicate: [value: AgentPresetDraft];
@@ -24,37 +32,79 @@ const emit = defineEmits<{
 }>();
 
 type PresetTab = "prompt" | "form";
+type ExecutorKind = "agent" | "workflow";
 
+const workflowListId = `preset-wf-${useId()}`;
 const activeTab = ref<PresetTab>("prompt");
 const error = ref("");
-const draft = reactive({ title: "", description: "", prompt: "", form: "" });
+const draft = reactive({
+  title: "",
+  description: "",
+  prompt: "",
+  form: "",
+  executor: "agent" as ExecutorKind,
+  workflowId: "",
+  workflowInputJson: "",
+});
+
+function formatWorkflowInput(value?: Record<string, unknown>): string {
+  if (!value || !Object.keys(value).length) return "";
+  return JSON.stringify(value, null, 2);
+}
 
 function adopt(preset: AgentPreset) {
   draft.title = preset.title;
   draft.description = preset.description ?? "";
   draft.prompt = preset.prompt;
   draft.form = preset.form ?? "";
+  draft.executor = preset.workflowId ? "workflow" : "agent";
+  draft.workflowId = preset.workflowId ?? "";
+  draft.workflowInputJson = formatWorkflowInput(preset.workflowInput);
   error.value = "";
 }
 
 watch(() => props.preset, adopt, { immediate: true });
 
 const hasForm = computed(() => draft.form.trim().length > 0);
+const isWorkflow = computed(() => draft.executor === "workflow");
 
 const dirty = computed(
   () =>
     draft.title.trim() !== props.preset.title ||
     draft.description.trim() !== (props.preset.description ?? "") ||
     draft.prompt.trim() !== props.preset.prompt ||
-    draft.form.trim() !== (props.preset.form ?? ""),
+    draft.form.trim() !== (props.preset.form ?? "") ||
+    (isWorkflow.value ? draft.workflowId.trim() : "") !== (props.preset.workflowId ?? "") ||
+    (isWorkflow.value ? draft.workflowInputJson.trim() : "") !==
+      formatWorkflowInput(props.preset.workflowInput).trim(),
 );
 
+function parseWorkflowInput(): Record<string, unknown> | undefined {
+  const raw = draft.workflowInputJson.trim();
+  if (!raw) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("Базовый вход workflow должен быть корректным JSON-объектом");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error('Базовый вход workflow должен быть JSON-объектом (например, {"mode": "fast"})');
+  }
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 function payloadOfDraft(): AgentPresetDraft {
+  const workflowId = isWorkflow.value ? draft.workflowId.trim() : "";
+  const workflowInput = workflowId ? parseWorkflowInput() : undefined;
   return {
     title: draft.title.trim(),
     prompt: draft.prompt.trim(),
     ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
     ...(draft.form.trim() ? { form: draft.form.trim() } : {}),
+    ...(workflowId ? { workflowId } : {}),
+    ...(workflowInput ? { workflowInput } : {}),
   };
 }
 
@@ -64,21 +114,36 @@ function save() {
     activeTab.value = "prompt";
     return;
   }
-  if (!draft.prompt.trim() && !draft.form.trim()) {
+  if (isWorkflow.value && !draft.workflowId.trim()) {
+    error.value = "Укажите id workflow для запуска";
+    activeTab.value = "prompt";
+    return;
+  }
+  if (!isWorkflow.value && !draft.prompt.trim() && !draft.form.trim()) {
     error.value = "Заполните текст запроса или добавьте форму";
     activeTab.value = "prompt";
     return;
   }
-  error.value = "";
-  emit("save", payloadOfDraft());
+  try {
+    const payload = payloadOfDraft();
+    error.value = "";
+    emit("save", payload);
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Некорректные параметры workflow";
+    activeTab.value = "prompt";
+  }
 }
 
 function duplicate() {
-  const base = payloadOfDraft();
-  emit("duplicate", {
-    ...base,
-    title: `${base.title || props.preset.title} (копия)`.slice(0, AGENT_PRESET_LIMITS.title),
-  });
+  try {
+    const base = payloadOfDraft();
+    emit("duplicate", {
+      ...base,
+      title: `${base.title || props.preset.title} (копия)`.slice(0, AGENT_PRESET_LIMITS.title),
+    });
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Некорректные параметры workflow";
+  }
 }
 
 function revert() {
@@ -94,12 +159,15 @@ function remove() {
   <UiCard as="section" appearance="frame" class="preset" :data-preset-id="preset.id">
     <header class="editor-head">
       <div class="identity">
-        <span class="kind-icon" :class="{ form: hasForm }" aria-hidden="true">
-          <ProjectorIcon :name="hasForm ? 'layout-template' : 'sparkles'" />
+        <span class="kind-icon" :class="{ form: hasForm || isWorkflow }" aria-hidden="true">
+          <ProjectorIcon
+            :name="isWorkflow ? 'waypoints' : hasForm ? 'layout-template' : 'sparkles'"
+          />
         </span>
         <div class="identity-copy">
           <div class="title-row">
             <h4>{{ draft.title.trim() || preset.title || "Без названия" }}</h4>
+            <UiBadge v-if="isWorkflow" tone="info">workflow</UiBadge>
             <UiBadge :tone="hasForm ? 'info' : 'neutral'">{{
               hasForm ? "форма" : "текст"
             }}</UiBadge>
@@ -108,9 +176,11 @@ function remove() {
           <p class="subtitle">
             {{
               draft.description.trim() ||
-              (hasForm
-                ? "Открывает форму на стартовом экране чата"
-                : "Подставляет готовый запрос в поле ввода")
+              (isWorkflow
+                ? `Запускает workflow ${draft.workflowId.trim() || "…"}`
+                : hasForm
+                  ? "Открывает форму на стартовом экране чата"
+                  : "Подставляет готовый запрос в поле ввода")
             }}
           </p>
         </div>
@@ -193,7 +263,7 @@ function remove() {
         <span class="preview-label">На стартовом экране:</span>
         <span class="preview-chip" :title="draft.description.trim() || undefined">
           <ProjectorIcon
-            :name="hasForm ? 'layout-template' : 'sparkles'"
+            :name="isWorkflow ? 'waypoints' : hasForm ? 'layout-template' : 'sparkles'"
             class="preview-icon"
             aria-hidden="true"
           />
@@ -201,20 +271,85 @@ function remove() {
         </span>
       </div>
 
-      <UiField v-slot="{ control }" label="текст запроса">
+      <UiField label="исполнитель">
+        <UiInline :gap="2">
+          <UiButton
+            type="button"
+            size="sm"
+            :appearance="draft.executor === 'agent' ? 'solid' : 'outline'"
+            :disabled="busy"
+            @click="draft.executor = 'agent'"
+          >
+            <ProjectorIcon name="bot" class="btn-icon" aria-hidden="true" />Агент
+          </UiButton>
+          <UiButton
+            type="button"
+            size="sm"
+            :appearance="draft.executor === 'workflow' ? 'solid' : 'outline'"
+            :disabled="busy"
+            @click="draft.executor = 'workflow'"
+          >
+            <ProjectorIcon name="waypoints" class="btn-icon" aria-hidden="true" />Workflow
+          </UiButton>
+        </UiInline>
+      </UiField>
+
+      <div v-if="isWorkflow" class="workflow-fields">
+        <UiField v-slot="{ control }" label="workflow">
+          <UiControl
+            v-bind="control"
+            :value="draft.workflowId"
+            :list="workflowListId"
+            :maxlength="AGENT_PRESET_LIMITS.workflowId"
+            :disabled="busy"
+            placeholder="Например: project/synthetic-dag-demo или builtin/commit-message"
+            @input="draft.workflowId = ($event.target as HTMLInputElement).value"
+          />
+          <datalist :id="workflowListId">
+            <option v-for="wf in workflows" :key="wf.id" :value="wf.id">{{ wf.title }}</option>
+          </datalist>
+          <span class="control-hint">
+            Значения полей формы (если задана) передаются прямо в <code>input</code> workflow.
+          </span>
+        </UiField>
+        <UiField v-slot="{ control }" label="базовый вход (JSON, необязательно)">
+          <textarea
+            v-bind="control"
+            class="text-area text-area-mono"
+            :value="draft.workflowInputJson"
+            :disabled="busy"
+            rows="3"
+            placeholder='{"mode": "deep"}'
+            @input="draft.workflowInputJson = ($event.target as HTMLTextAreaElement).value"
+          />
+        </UiField>
+      </div>
+
+      <UiField
+        v-slot="{ control }"
+        :label="isWorkflow ? 'текст запроса (input.prompt, необязательно)' : 'текст запроса'"
+      >
         <textarea
           v-bind="control"
           class="text-area"
           :value="draft.prompt"
           :maxlength="AGENT_PRESET_LIMITS.prompt"
           :disabled="busy"
-          rows="8"
-          placeholder="Что должен сделать агент после нажатия на пресет"
+          :rows="isWorkflow ? 4 : 8"
+          :placeholder="
+            isWorkflow
+              ? 'Необязательный текст: попадёт в input.prompt, если поле prompt не задано в форме'
+              : 'Что должен сделать агент после нажатия на пресет'
+          "
           @input="draft.prompt = ($event.target as HTMLTextAreaElement).value"
         />
         <div class="field-foot">
           <span class="control-hint">
-            Попадает в поле ввода при нажатии на чип. Можно оставить пустым, если задана форма.
+            {{
+              isWorkflow
+                ? "Можно оставить пустым — workflow запустится с параметрами формы и базового JSON."
+                : "Попадает в поле ввода при нажатии на чип. Можно оставить пустым, если задана форма."
+            }}
           </span>
           <span class="counter">{{ draft.prompt.length }} / {{ AGENT_PRESET_LIMITS.prompt }}</span>
         </div>
@@ -232,6 +367,14 @@ function remove() {
 </template>
 
 <style scoped>
+.workflow-fields {
+  display: grid;
+  gap: var(--sp-3);
+}
+.text-area-mono {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
 .preset {
   display: grid;
   gap: var(--sp-3);

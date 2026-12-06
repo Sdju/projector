@@ -48,6 +48,23 @@ export function removeAgentPreset(id: string, projectId?: string): Promise<Agent
   });
 }
 
+export interface PresetWorkflowOption {
+  id: string;
+  title: string;
+  source?: string;
+}
+
+/** Lists available workflows for the preset executor picker; returns empty on error. */
+export async function listPresetWorkflows(projectId?: string): Promise<PresetWorkflowOption[]> {
+  try {
+    const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+    const data = await call<{ workflows?: PresetWorkflowOption[] }>(`/api/workflows${query}`);
+    return Array.isArray(data.workflows) ? data.workflows : [];
+  } catch {
+    return [];
+  }
+}
+
 export function setAgentPresetTrust(
   projectId: string,
   trusted: boolean,

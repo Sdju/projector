@@ -54,6 +54,10 @@ import UiPanel from "../../../common/ui/UiPanel.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import { useChatViewport } from "../model/chat-viewport.ts";
 import AgentChatHistory from "./AgentChatHistory.vue";
+import {
+  buildPresetWorkflowInput,
+  type AgentPresetView,
+} from "@ai-projector/core/modules/agent-preset/index.ts";
 import AgentWelcome from "./AgentWelcome.vue";
 import AgentChatTimeline from "./AgentChatTimeline.vue";
 import { AgentComposer, AgentControls } from "../modules/composer/index.ts";
@@ -328,6 +332,20 @@ const { pendingForm, answerFormFor, submitComposerForm, submitTurnForm } = useAn
   projectId: props.projectId,
   persist,
 });
+async function runWorkflowPreset(preset: AgentPresetView, formData?: unknown) {
+  if (!preset.workflowId) return;
+  error.value = "";
+  try {
+    const input = buildPresetWorkflowInput(preset, formData);
+    await api.executeCommand("ide.workflow.run", {
+      workflowId: preset.workflowId,
+      ...(Object.keys(input).length ? { input } : {}),
+    });
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Не удалось запустить workflow";
+  }
+}
+
 /** The form the composer shows: a starter preset wins over the last answer's form. */
 const {
   form: composerForm,
@@ -339,6 +357,7 @@ const {
   chat: () => chatKey,
   pendingForm,
   send,
+  runWorkflow: runWorkflowPreset,
   submitAnswerForm: submitComposerForm,
   toBottom,
 });
@@ -550,6 +569,7 @@ onBeforeUnmount(() => release());
           @suggest="suggest"
           @open="openAgent"
           @form="openPresetForm"
+          @workflow="runWorkflowPreset"
         />
       </template>
       <AgentTurn

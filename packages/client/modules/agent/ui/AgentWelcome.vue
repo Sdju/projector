@@ -32,6 +32,7 @@ const emit = defineEmits<{
   suggest: [text: string];
   open: [program: string];
   form: [preset: AgentPresetView];
+  workflow: [preset: AgentPresetView];
 }>();
 const { isEnabled } = useAgentModes();
 const coders = computed(() => guiAgents().filter((agent) => isEnabled(agent.program)));
@@ -93,6 +94,7 @@ const suggestions = [
       :presets="presets"
       @suggest="emit('suggest', $event)"
       @form="startPresetForm"
+      @workflow="emit('workflow', $event)"
     />
     <div v-if="!plain" class="suggestions">
       <UiButton

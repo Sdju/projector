@@ -7,6 +7,7 @@ const props = defineProps<{ presets: AgentPresetView[] }>();
 const emit = defineEmits<{
   suggest: [text: string];
   form: [preset: AgentPresetView];
+  workflow: [preset: AgentPresetView];
 }>();
 
 const projectPresets = computed(() =>
@@ -14,9 +15,23 @@ const projectPresets = computed(() =>
 );
 const globalPresets = computed(() => props.presets.filter((preset) => preset.source !== "project"));
 
+function presetTooltip(preset: AgentPresetView): string {
+  if (preset.description) return preset.description;
+  if (preset.workflowId && preset.form) {
+    return `Откроет форму и запустит workflow ${preset.workflowId}`;
+  }
+  if (preset.workflowId) return `Запустит workflow ${preset.workflowId}`;
+  if (preset.form) return "Откроет форму в поле отправки";
+  return preset.prompt;
+}
+
 function choose(preset: AgentPresetView) {
   if (preset.form) {
     emit("form", preset);
+    return;
+  }
+  if (preset.workflowId) {
+    emit("workflow", preset);
     return;
   }
   emit("suggest", preset.prompt);
@@ -35,12 +50,11 @@ function choose(preset: AgentPresetView) {
           tone="muted"
           shape="pill"
           type="button"
-          :title="
-            preset.description || (preset.form ? 'Откроет форму в поле отправки' : preset.prompt)
-          "
+          :title="presetTooltip(preset)"
           @click="choose(preset)"
         >
-          {{ preset.title }}<span v-if="preset.form" class="kind">форма</span>
+          {{ preset.title }}<span v-if="preset.workflowId" class="kind workflow">workflow</span
+          ><span v-if="preset.form" class="kind">форма</span>
         </UiButton>
       </div>
     </section>
@@ -54,12 +68,11 @@ function choose(preset: AgentPresetView) {
           tone="muted"
           shape="pill"
           type="button"
-          :title="
-            preset.description || (preset.form ? 'Откроет форму в поле отправки' : preset.prompt)
-          "
+          :title="presetTooltip(preset)"
           @click="choose(preset)"
         >
-          {{ preset.title }}<span v-if="preset.form" class="kind">форма</span>
+          {{ preset.title }}<span v-if="preset.workflowId" class="kind workflow">workflow</span
+          ><span v-if="preset.form" class="kind">форма</span>
         </UiButton>
       </div>
     </section>
@@ -100,5 +113,9 @@ function choose(preset: AgentPresetView) {
   color: var(--faint);
   font-size: var(--fs-2xs);
   line-height: 1.5;
+}
+.kind.workflow {
+  border-color: color-mix(in srgb, var(--info) 45%, var(--line-strong));
+  color: var(--info);
 }
 </style>

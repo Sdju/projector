@@ -10,10 +10,14 @@ export interface AgentPreset {
   /** Short label of the starter chip. */
   title: string;
   description?: string;
-  /** The request sent to the agent. Empty only for a form that asks for everything it needs. */
+  /** The request sent to the agent (or passed as `input.prompt` to a workflow). Empty allowed when form or workflowId is set. */
   prompt: string;
   /** Vue markup of a form (`Form` or `IntelligentForm`): the user fills it before sending. */
   form?: string;
+  /** Optional workflow executor id; when set, this starter launches the workflow instead of the chat agent. */
+  workflowId?: string;
+  /** Optional base JSON input merged with form values when launching `workflowId`. */
+  workflowInput?: Record<string, unknown>;
 }
 
 /** The user-editable part of a preset; the server gives a new preset its id. */
@@ -22,6 +26,8 @@ export interface AgentPresetDraft {
   description?: string;
   prompt: string;
   form?: string;
+  workflowId?: string;
+  workflowInput?: Record<string, unknown>;
 }
 
 /** Where a preset comes from: the user's data or the trusted file of the current project. */
@@ -57,18 +63,34 @@ export interface AgentPresetBundle extends AgentPresetSettings {
 }
 
 export const AGENT_PRESET_ID = /^[a-z][a-z0-9-]{1,39}$/;
+const WORKFLOW_TARGET_ID = /^[a-z0-9][a-z0-9._/-]{0,119}$/;
 
 export const AGENT_PRESET_LIMITS = {
   title: 80,
   description: 400,
   prompt: 8_000,
   form: 20_000,
+  workflowId: 120,
 } as const;
 
 export const projectPresetsRelativeFile = ".projector/presets.json";
 
 function limited(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function normalizeWorkflowId(value: unknown): string | undefined {
+  const id = limited(value, AGENT_PRESET_LIMITS.workflowId);
+  if (!id) return undefined;
+  if (!WORKFLOW_TARGET_ID.test(id) || id.includes("..") || id.endsWith("/")) return undefined;
+  return id;
+}
+
+function normalizeWorkflowInput(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (!entries.length) return undefined;
+  return Object.fromEntries(entries);
 }
 
 /**
@@ -82,13 +104,17 @@ export function normalizeAgentPreset(value: unknown): AgentPresetDraft | undefin
   if (!title) return undefined;
   const prompt = limited(row.prompt, AGENT_PRESET_LIMITS.prompt);
   const form = limited(row.form, AGENT_PRESET_LIMITS.form);
-  if (!prompt && !form) return undefined;
+  const workflowId = normalizeWorkflowId(row.workflowId);
+  if (!prompt && !form && !workflowId) return undefined;
   const description = limited(row.description, AGENT_PRESET_LIMITS.description);
+  const workflowInput = workflowId ? normalizeWorkflowInput(row.workflowInput) : undefined;
   return {
     title,
     ...(description ? { description } : {}),
     prompt,
     ...(form ? { form } : {}),
+    ...(workflowId ? { workflowId } : {}),
+    ...(workflowInput ? { workflowInput } : {}),
   };
 }
 
@@ -99,4 +125,32 @@ export function isAgentPresetId(value: unknown): value is string {
 /** The chip label for a preset kind: a form opens, a text preset fills the composer. */
 export function presetNeedsForm(preset: Pick<AgentPreset, "form">): boolean {
   return !!preset.form?.trim();
+}
+
+/** Whether the preset launches a workflow instead of sending a chat message to an agent. */
+export function presetIsWorkflow(preset: Pick<AgentPreset, "workflowId">): boolean {
+  return !!preset.workflowId?.trim();
+}
+
+/**
+ * Merges a preset's base `workflowInput`, submitted form values, and optional `prompt`
+ * into the `input` payload passed to `ide.workflow.run`.
+ */
+export function buildPresetWorkflowInput(
+  preset: Pick<AgentPreset, "prompt" | "workflowInput">,
+  formData?: unknown,
+): Record<string, unknown> {
+  const base = preset.workflowInput ? { ...preset.workflowInput } : {};
+  const fromForm =
+    formData && typeof formData === "object" && !Array.isArray(formData)
+      ? (formData as Record<string, unknown>)
+      : formData !== undefined
+        ? { value: formData }
+        : {};
+  const merged: Record<string, unknown> = { ...base, ...fromForm };
+  const prompt = preset.prompt.trim();
+  if (prompt && merged.prompt === undefined) {
+    merged.prompt = prompt;
+  }
+  return merged;
 }

@@ -85,6 +85,28 @@ test("presets need a title and something to send", async () => {
   );
 });
 
+test("workflow presets persist workflowId and workflowInput without requiring prompt or form", async () => {
+  const created = await createPreset({
+    title: "Запустить DAG",
+    description: "Синтетический стенд",
+    prompt: "",
+    workflowId: "project/synthetic-dag-demo",
+    workflowInput: { mode: "fast", askConfirm: false },
+  });
+  expect(created.presets).toHaveLength(1);
+  expect(created.presets[0]).toMatchObject({
+    title: "Запустить DAG",
+    prompt: "",
+    workflowId: "project/synthetic-dag-demo",
+    workflowInput: { mode: "fast", askConfirm: false },
+  });
+
+  // Invalid workflowId without prompt/form is rejected
+  await expect(
+    createPreset({ title: "Плохой workflow", prompt: "", workflowId: "../escape" }),
+  ).rejects.toThrow("Некорректный");
+});
+
 test("a project preset created in Projector is trusted immediately", async () => {
   const created = await createProjectPreset("p1", {
     title: "Пресет проекта",

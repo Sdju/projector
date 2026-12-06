@@ -9,6 +9,7 @@ import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
 import AgentPresetCard from "./AgentPresetCard.vue";
 import { computed, ref, watch } from "vue";
 import { useAgentPresetSettings } from "../model/settings.ts";
+import { listPresetWorkflows, type PresetWorkflowOption } from "../api.ts";
 import type { AgentPresetDraft } from "@ai-projector/core/modules/agent-preset/index.ts";
 
 const props = defineProps<{
@@ -38,6 +39,7 @@ const {
 const activate = () => commands.scope.activate();
 
 const localPresetId = ref("");
+const availableWorkflows = ref<PresetWorkflowOption[]>([]);
 const activePresetId = computed(() =>
   props.onOpen ? (props.presetId ?? "") : localPresetId.value,
 );
@@ -52,9 +54,12 @@ function openPreset(id?: string) {
 
 watch(
   () => props.project?.id,
-  () => {
+  (projectId) => {
     localPresetId.value = "";
     void load().catch(() => undefined);
+    void listPresetWorkflows(projectId).then((items) => {
+      availableWorkflows.value = items;
+    });
   },
   { immediate: true },
 );
@@ -93,6 +98,7 @@ async function setTrust(value: boolean) {
       <AgentPresetCard
         :key="selectedPreset.id"
         :preset="selectedPreset"
+        :workflows="availableWorkflows"
         :busy="busy === selectedPreset.id"
         @save="(value) => savePreset(selectedPreset!.id, value)"
         @duplicate="(value) => addPreset(value)"
@@ -169,17 +175,27 @@ async function setTrust(value: boolean) {
           class="preset-tile"
           @click="openPreset(preset.id)"
         >
-          <span class="tile-icon" :class="{ form: !!preset.form }" aria-hidden="true">
-            <ProjectorIcon :name="preset.form ? 'layout-template' : 'sparkles'" />
+          <span
+            class="tile-icon"
+            :class="{ form: !!preset.form || !!preset.workflowId }"
+            aria-hidden="true"
+          >
+            <ProjectorIcon
+              :name="preset.workflowId ? 'waypoints' : preset.form ? 'layout-template' : 'sparkles'"
+            />
           </span>
           <span class="tile-copy">
             <span class="tile-title-row">
               <span class="tile-title">{{ preset.title || "Без названия" }}</span>
+              <UiBadge v-if="preset.workflowId" tone="info">workflow</UiBadge>
               <UiBadge :tone="preset.form ? 'info' : 'neutral'">{{
                 preset.form ? "форма" : "текст"
               }}</UiBadge>
             </span>
-            <span class="tile-sub">{{ preset.description || preset.prompt || "Форма" }}</span>
+            <span class="tile-sub">{{
+              preset.description ||
+              (preset.workflowId ? `Workflow: ${preset.workflowId}` : preset.prompt || "Форма")
+            }}</span>
           </span>
           <ProjectorIcon name="chevron-right" class="tile-chev" aria-hidden="true" />
         </button>

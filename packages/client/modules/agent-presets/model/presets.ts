@@ -61,12 +61,38 @@ function sourceArg(value: unknown): AgentPresetSource | undefined {
   throw new Error("scope: global или project");
 }
 
+function workflowInputArg(
+  value: unknown,
+  known?: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  if (value === undefined) return known;
+  if (value === null || value === "") return undefined;
+  if (typeof value === "string") {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("workflowInput: должен быть JSON-объектом");
+    }
+    return parsed as Record<string, unknown>;
+  }
+  if (typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  throw new Error("workflowInput: должен быть JSON-объектом");
+}
+
 function draftArgs(args: Record<string, unknown>, known?: AgentPreset): AgentPresetDraft {
   const title = typeof args.title === "string" ? args.title : known?.title;
   if (!title?.trim()) throw new Error("title: название пресета");
   const prompt = typeof args.prompt === "string" ? args.prompt : (known?.prompt ?? "");
   const form = typeof args.form === "string" ? args.form : (known?.form ?? "");
-  if (!prompt.trim() && !form.trim()) throw new Error("prompt или form: что отправить агенту");
+  const workflowId =
+    typeof args.workflowId === "string" ? args.workflowId.trim() : (known?.workflowId ?? "");
+  const workflowInput = workflowId
+    ? workflowInputArg(args.workflowInput, known?.workflowInput)
+    : undefined;
+  if (!prompt.trim() && !form.trim() && !workflowId) {
+    throw new Error("prompt, form или workflowId: укажите запрос, форму или workflow");
+  }
   return {
     title,
     prompt,
@@ -76,6 +102,8 @@ function draftArgs(args: Record<string, unknown>, known?: AgentPreset): AgentPre
         ? { description: known.description }
         : {}),
     ...(form.trim() ? { form } : {}),
+    ...(workflowId ? { workflowId } : {}),
+    ...(workflowInput && Object.keys(workflowInput).length ? { workflowInput } : {}),
   };
 }
 
@@ -142,12 +170,15 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
     undefined,
     {
       description:
-        "Создаёт пресет, который появится на пустом экране любого агента. scope: global (по умолчанию, личный пресет во всех проектах) или project (в .projector/presets.json этого проекта; после записи пользователь должен доверять файлу в настройках проекта). prompt — текст запроса; form — необязательная Vue-разметка формы (Form или IntelligentForm), которую пользователь заполнит перед отправкой. Если в form есть кнопка отправки, её значения уйдут агенту вместе с prompt.",
+        "Создаёт пресет, который появится на пустом экране любого агента. Может запускать как агента (по умолчанию), так и workflow (если указан workflowId). scope: global (по умолчанию) или project (.projector/presets.json). form — необязательная Vue-разметка формы; её значения уйдут агенту или в input workflow.",
       arguments: {
         title: "название пресета (до 80 символов)",
-        prompt: "текст запроса агенту (можно не указывать, если есть form)",
+        prompt:
+          "текст запроса агенту или input.prompt для workflow (необязательно при form/workflowId)",
         description: "пояснение под названием (необязательно)",
         form: "Vue-разметка формы для заполнения перед отправкой (необязательно)",
+        workflowId: "id workflow-исполнителя (если задан, пресет запускает workflow вместо агента)",
+        workflowInput: "базовый JSON-объект input для workflow (необязательно)",
         scope: "global (личный, во всех проектах) или project (файл проекта)",
       },
     },
@@ -172,13 +203,15 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
     undefined,
     {
       description:
-        "Меняет название, описание, текст или форму пресета. preset — id из ide.agent.presets.list; scope: global или project необязателен, если id есть в обоих. Любая запись в файл проекта отзывает доверие к нему.",
+        "Меняет название, описание, текст, форму или workflow-исполнитель пресета. preset — id из ide.agent.presets.list; scope: global или project необязателен. Пустая строка workflowId возвращает пресет к агенту.",
       arguments: {
         preset: "id пресета",
         title: "новое название",
         prompt: "новый текст запроса",
         description: "новое описание",
         form: "новая Vue-разметка формы; пустая строка убирает форму",
+        workflowId: "id workflow-исполнителя; пустая строка возвращает к агенту",
+        workflowInput: "базовый JSON-объект input для workflow; null или пустая строка очищает",
         scope: "global или project (необязательно)",
       },
     },
