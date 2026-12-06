@@ -23,6 +23,7 @@ import {
   type JobPending,
 } from "../agent/index.ts";
 import { readAgentRole } from "../agent-roles/index.ts";
+import { resolveOptionalRoute } from "../agent-routers/index.ts";
 
 export interface AgentStepEnv {
   runId: string;
@@ -251,11 +252,21 @@ async function launchAttempt(
   if (options.role && !resolvedRole) {
     throw new Error(`Неизвестная или недоверенная роль агента: "${options.role}".`);
   }
-  const backend = options.backend ?? resolvedRole?.agent;
-  if (!backend) {
-    throw new Error("Шаг ctx.agent требует backend или chat-роль с выбранным агентом.");
-  }
-  const selection = mergeWorkflowSelection(backend, resolvedRole?.selection, options);
+  const routed = options.backend
+    ? undefined
+    : await resolveOptionalRoute(options.router ?? resolvedRole?.routerId, {
+        message: options.task,
+        roleId: resolvedRole?.id,
+        projectId: env.projectId,
+      });
+  const backend = options.backend ?? routed?.backend ?? resolvedRole?.agent;
+  if (!backend)
+    throw new Error("Шаг ctx.agent требует backend, router или chat-роль с выбранным агентом.");
+  const selection = mergeWorkflowSelection(
+    backend,
+    { ...resolvedRole?.selection, ...routed?.selection },
+    options,
+  );
   const isolate = options.isolate ?? resolvedRole?.isolate ?? false;
   const wt = isolate ? await createWorktree(env.projectId, env.cwd) : undefined;
   const job = await startJob({

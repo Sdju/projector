@@ -118,6 +118,8 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
       role: "string: id chat-роли",
       name: "string: название роли",
       agent: "string: id агента из каталога",
+      routerId:
+        "string|null: id роутера автовыбора агента и модели; null отвязывает роутер (необязательно)",
       displayName: "string: отображаемое имя в чате (необязательно)",
       avatar:
         "object: аватар { kind: 'emoji'|'icon'|'image', value, color? } или null для сброса (необязательно)",
@@ -151,12 +153,19 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
           : args.avatar !== undefined
             ? normalizeRoleAvatar(args.avatar)
             : known.avatar;
+      const routerId =
+        args.routerId === null
+          ? undefined
+          : typeof args.routerId === "string"
+            ? args.routerId.trim() || undefined
+            : known.routerId;
       return options.saveChat(args.role, {
         ...known,
         name: args.name,
         displayName: typeof args.displayName === "string" ? args.displayName : known.displayName,
         avatar,
         agent: args.agent,
+        routerId,
         description: typeof args.description === "string" ? args.description : known.description,
         selection,
         prompt: typeof args.prompt === "string" ? args.prompt : known.prompt,

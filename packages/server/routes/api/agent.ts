@@ -48,6 +48,7 @@ import {
   splitFeaturePrompt,
 } from "../../modules/agent-features/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
+import { applyRouterToRunBody } from "../../modules/agent-routers/index.ts";
 import { readBody, asString, json } from "../../modules/transport/index.ts";
 
 import type { RouteDefinition, RouteHandler } from "../../modules/transport/index.ts";
@@ -390,6 +391,7 @@ export const routes: RouteDefinition[] = [
   }),
   route("POST", "/api/agent", async ({ req, res }) => {
     const body = await readBody(req);
+    await applyRouterToRunBody(body);
     await handleAgentRun({ res, body });
   }),
 ];

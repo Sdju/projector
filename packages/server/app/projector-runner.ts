@@ -9,6 +9,7 @@ import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
 import { registerBuiltinProviderDrivers } from "./providers.ts";
 import { loadHostedPluginGuards } from "./hosted-guards.ts";
+import "./provider-usage.ts";
 
 // The server registers these when it starts; the system prompt of the answer lists them. This
 // process runs one agent, so it registers that backend before the features ask for the catalog.

@@ -1,6 +1,6 @@
 import { runHostedAgent, type AgentBackend, type AgentRunOptions } from "../../agent/index.ts";
 import { fileURLToPath } from "node:url";
-import { defaultSettingsMiddleware, wrapLanguageModel, type ModelMessage } from "ai";
+import type { ModelMessage } from "ai";
 import type { Project } from "../../projects/index.ts";
 import { createAgentTools } from "./agent-tools.ts";
 import { taskRunnerFor } from "./projector-task.ts";
@@ -9,14 +9,7 @@ import { projectorSystem } from "./projector-system.ts";
 import { featureEnabled } from "../../agent-features/index.ts";
 import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
 import { getRequestOrigin } from "../../access/index.ts";
-import {
-  assertProviderBackgroundAllowed,
-  chatProviderOptions,
-  createChatModel,
-  envFallbackFromProcess,
-  quietThinkingBody,
-  resolveOpenAIProvider,
-} from "../../providers/index.ts";
+import { assertProviderBackgroundAllowed, createChatModel } from "../../providers/index.ts";
 import { contextOf, costOf, taskSpendRecorder, tokensOf } from "./projector-usage.ts";
 import { createTurnInput } from "./projector-input.ts";
 import { budgetNote, turnBudget } from "./projector-budget.ts";
@@ -35,6 +28,7 @@ import {
   splitAtCompaction,
 } from "./projector-compaction.ts";
 import { trustedProjectWidgets } from "../../project-widgets/index.ts";
+import { quietModelFor, recordTurnLimit, resolveTurnRoute } from "./projector-route.ts";
 
 /** The window of a model that has none registered in the provider settings; the context ring is measured against it. */
 const DEFAULT_CONTEXT_SIZE = Number(process.env.PROJECTOR_AGENT_CONTEXT_TOKENS) || 128_000;
@@ -77,38 +71,28 @@ async function turn(
   input: ReturnType<typeof createTurnInput>,
 ): Promise<void> {
   const side = options.side === true;
-  const [providerId, ...rest] = (options.selection?.provider || options.providerId || "").split(
-    ":",
-  );
-  const resolved = await resolveOpenAIProvider({
-    providerId,
-    model: rest.join(":"),
-    fallback: envFallbackFromProcess(),
-  });
+  const routePlan = await resolveTurnRoute(options);
+  const { routerId, routerName, targets } = routePlan;
+  const initialTarget = targets[0]!;
+  let activeResolved = initialTarget.resolved;
   const automaticCompaction =
     options.message.trim() === COMPACT_COMMAND &&
     options.selection?.[AUTOMATIC_COMPACTION] === "true";
-  if (automaticCompaction) await assertProviderBackgroundAllowed(resolved);
-  const model = createChatModel(resolved, resolved.model, automaticCompaction);
-  const style = resolved.thinking === false ? "none" : resolved.thinkingStyle;
-  // The side requests (summary, command review) never think; the answer itself follows the chat's choice.
-  const quiet = quietThinkingBody(style);
-  const quietOptions = chatProviderOptions(resolved.kind, quiet);
-  const quietModel = quietOptions
-    ? wrapLanguageModel({
-        model,
-        middleware: defaultSettingsMiddleware({
-          settings: { providerOptions: quietOptions },
-        }),
-      })
-    : model;
+  if (automaticCompaction) await assertProviderBackgroundAllowed(activeResolved);
+  let quietModel = quietModelFor(activeResolved, automaticCompaction);
   const charge = (task: string) =>
-    taskSpendRecorder(task, resolved.price, resolved.id, resolved.modelName);
+    taskSpendRecorder(task, activeResolved.price, activeResolved.id, activeResolved.modelName);
   const mode = options.selection?.[TRUST] ?? options.permissionMode;
   const added: Project[] = [];
   const review =
     mode === "auto"
-      ? createBashReviewer(quietModel, options.cwd, options.abort, charge("review"))
+      ? (command: string, reason: string) =>
+          createBashReviewer(
+            quietModel,
+            options.cwd,
+            options.abort,
+            charge("review"),
+          )(command, reason)
       : undefined;
   const guard = {
     cwd: options.cwd,
@@ -157,7 +141,7 @@ async function turn(
       quietModel,
       earlier,
       options,
-      resolved,
+      activeResolved,
       DEFAULT_CONTEXT_SIZE,
       charge("compaction"),
     );
@@ -199,11 +183,24 @@ async function turn(
   } else messages.push(sideMessage);
 
   options.emit("status", {
-    phase: "thinking",
-    provider: resolved.name,
-    model: resolved.model,
+    phase: routerId ? "routing" : "thinking",
+    backend: "projector",
+    provider: activeResolved.name,
+    model: activeResolved.model,
+    ...(routerId
+      ? {
+          router: routerName ?? routerId,
+          candidate: initialTarget.candidateId,
+          reason: initialTarget.reason,
+        }
+      : {}),
   });
-  if (!side) options.emit("controls", { controls: await controls(options.selection ?? {}) });
+  if (!side) {
+    const controlSelection = routerId
+      ? { ...options.selection, provider: `${activeResolved.id}:${activeResolved.modelName}` }
+      : options.selection;
+    options.emit("controls", { controls: await controls(controlSelection ?? {}) });
+  }
 
   const system = side
     ? sideSystem(options.cwd, summary)
@@ -216,10 +213,9 @@ async function turn(
   const budget = turnBudget(side ? SIDE_LIMITS : undefined);
   const wanted = options.selection?.[THINKING];
   const answer = await streamProjectorAnswer({
-    model,
-    fallbackModel: (id) => createChatModel(resolved, id),
-    resolved,
-    style,
+    targets,
+    modelFor: (target, id) => createChatModel(target, id, automaticCompaction),
+    allowProviderFallback: !routerId,
     wanted,
     system,
     messages,
@@ -227,10 +223,23 @@ async function turn(
     input,
     budget,
     options,
+    onLimit: (failedTarget, failure) => recordTurnLimit(routePlan, failedTarget, failure),
+    onTargetSwitch: (nextTarget) => {
+      activeResolved = nextTarget.resolved;
+      quietModel = quietModelFor(activeResolved, automaticCompaction);
+      if (!side) {
+        void controls({
+          ...options.selection,
+          provider: `${activeResolved.id}:${activeResolved.modelName}`,
+        })
+          .then((list) => options.emit("controls", { controls: list }))
+          .catch(() => {});
+      }
+    },
   });
   if (!answer) return;
   let { text } = answer;
-  const { requests, firstRequest, price } = answer;
+  const { requests, firstRequest, price, resolved: answeredProvider } = answer;
 
   input.close();
   try {
@@ -259,8 +268,8 @@ async function turn(
   if (used)
     options.emit("context", {
       used,
-      size: resolved.contextTokens ?? DEFAULT_CONTEXT_SIZE,
-      model: resolved.model,
+      size: answeredProvider.contextTokens ?? DEFAULT_CONTEXT_SIZE,
+      model: answeredProvider.model,
     });
   const stopped = budget.reason();
   if (stopped) {

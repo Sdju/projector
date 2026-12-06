@@ -5,6 +5,7 @@
  * on what a role means before anything is sent to an agent.
  */
 import type { MediaCapability } from "../media/index.ts";
+import { ROUTER_ID } from "../agent-router/index.ts";
 import { doctorRole } from "./roles/doctor.ts";
 import { lensRole } from "./roles/lens.ts";
 import { judgeRole } from "./roles/judge.ts";
@@ -57,6 +58,8 @@ export interface AgentRole {
   kind: AgentRoleKind;
   /** Backend id; every service role runs on the built-in Projector backend. */
   agent: string;
+  /** Optional reusable router id that selects the execution backend and model per task. */
+  routerId?: string;
   selection: AgentRoleSelection;
   /**
    * A media role: its model comes from media models with this capability, and its prompt is
@@ -84,6 +87,8 @@ export interface AgentRoleSnapshot {
   name: string;
   displayName?: string;
   avatar?: AgentRoleAvatar;
+  /** Reusable router id bound to this role when the chat started. */
+  routerId?: string;
   selection: AgentRoleSelection;
   permissionMode?: AgentRolePermissionMode;
   prompt?: string;
@@ -269,6 +274,11 @@ export function normalizeAgentRole(value: unknown): AgentRole | undefined {
   const prompt = normalizeRolePrompt(row.prompt);
   const skills = normalizeRoleResources(row.skills);
   const mcp = normalizeRoleResources(row.mcp);
+  const rawRouterId = typeof row.routerId === "string" ? row.routerId.trim() : "";
+  if (row.routerId !== undefined && rawRouterId !== "" && !ROUTER_ID.test(rawRouterId))
+    return undefined;
+  const routerId = kind === "chat" && rawRouterId ? rawRouterId : undefined;
+  if (kind !== "chat" && rawRouterId) return undefined;
   return {
     id,
     name,
@@ -276,6 +286,7 @@ export function normalizeAgentRole(value: unknown): AgentRole | undefined {
     ...(avatar ? { avatar } : {}),
     kind,
     agent,
+    ...(routerId ? { routerId } : {}),
     selection: normalizeRoleSelection(row.selection),
     ...(description ? { description } : {}),
     ...(permissionMode ? { permissionMode } : {}),
@@ -335,6 +346,7 @@ export function snapshotOfRole(role: AgentRole): AgentRoleSnapshot {
     name: role.name,
     ...(role.displayName ? { displayName: role.displayName } : {}),
     ...(role.avatar ? { avatar: { ...role.avatar } } : {}),
+    ...(role.routerId ? { routerId: role.routerId } : {}),
     selection: { ...role.selection },
     ...(role.permissionMode ? { permissionMode: role.permissionMode } : {}),
     ...(role.prompt ? { prompt: role.prompt } : {}),
@@ -363,11 +375,16 @@ export function normalizeRoleSnapshot(value: unknown): AgentRoleSnapshot | undef
   const prompt = normalizeRolePrompt(row.prompt);
   const skills = normalizeRoleResources(row.skills);
   const mcp = normalizeRoleResources(row.mcp);
+  const rawRouterId = typeof row.routerId === "string" ? row.routerId.trim() : "";
+  if (row.routerId !== undefined && rawRouterId !== "" && !ROUTER_ID.test(rawRouterId))
+    return undefined;
+  const routerId = rawRouterId || undefined;
   return {
     roleId,
     name,
     ...(displayName ? { displayName } : {}),
     ...(avatar ? { avatar } : {}),
+    ...(routerId ? { routerId } : {}),
     selection: normalizeRoleSelection(row.selection),
     ...(permissionMode ? { permissionMode } : {}),
     ...(prompt ? { prompt } : {}),

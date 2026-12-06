@@ -44,16 +44,17 @@ export async function scriptedModel(steps) {
         );
         return;
       }
-      const chunk = (delta, finish = null) =>
+      const chunk = (delta, finish = null, usage = undefined) =>
         `data: ${JSON.stringify({
           id: "eval",
           object: "chat.completion.chunk",
           choices: [{ index: 0, delta, finish_reason: finish }],
+          ...(usage ? { usage } : {}),
         })}\n\n`;
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       if ("text" in step) {
         res.write(chunk({ role: "assistant", content: step.text }));
-        res.write(chunk({}, "stop"));
+        res.write(chunk({}, "stop", step.usage));
       } else {
         res.write(
           chunk({

@@ -120,6 +120,7 @@ export async function requestFrom(body: Record<string, unknown>) {
     permissionMode: asString(body.permissionMode) || undefined,
     selection: selectionFrom(body.selection),
     role: normalizeRoleSnapshot(body.role),
+    routerId: asString(body.routerId) || undefined,
     sessionId: asString(body.sessionId) || undefined,
     messageId: asString(body.messageId) || undefined,
     tail: asString(body.tail) || undefined,

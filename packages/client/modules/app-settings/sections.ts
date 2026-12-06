@@ -20,6 +20,7 @@ import {
   AgentJudgeSettings,
 } from "../agent/index.ts";
 import { AgentRoleSettings } from "../agent-roles/index.ts";
+import { AgentRouterSettings } from "../agent-routers/index.ts";
 import { AgentPresetsSettings } from "../agent-presets/index.ts";
 import { type SettingsSection } from "../settings/index.ts";
 
@@ -180,6 +181,16 @@ export const settingsSections: SettingsSection[] = [
     keywords:
       "роли agent roles doctor lens judge listener доктор линза судья модель служебные внутренние вызовы chat роль чата пресет preset распознавание речь диктовка медиа speech transcribe контекст словарь",
     component: AgentRoleSettings,
+  },
+  {
+    id: "agent-routers",
+    title: "Роутеры",
+    group: "Агент",
+    description:
+      "Переиспользуемые профили автовыбора агента и модели по эвристикам, правилам, квотам и балансу.",
+    keywords:
+      "роутер router smart model автовыбор маршрутизация waterfall quota balance эвристики правила",
+    component: AgentRouterSettings,
   },
   {
     id: "agent-presets",

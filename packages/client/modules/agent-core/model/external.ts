@@ -124,6 +124,8 @@ export function useExternalAgent(
       state.roleSnapshot = {
         ...state.roleSnapshot,
         selection: { ...state.roleSnapshot.selection, [id]: value },
+        // An explicit model override wins over the role's router for this chat snapshot.
+        ...(id === "provider" ? { routerId: undefined } : {}),
       };
       // An empty chat is not saved in the project list; its snapshot goes with the first message.
       if (state.turns.length) persist();

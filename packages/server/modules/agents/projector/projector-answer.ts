@@ -1,10 +1,11 @@
 import { streamText, type ModelMessage, type StepResult, type ToolSet } from "ai";
+import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import { failureFromError, type AgentRunOptions } from "../../agent/index.ts";
 import {
   chatProviderOptions,
   thinkingBody,
   type ProjectorChatModel,
-  type resolveOpenAIProvider,
+  type ResolvedOpenAIProvider,
 } from "../../providers/index.ts";
 import type { createTurnInput } from "./projector-input.ts";
 import type { turnBudget } from "./projector-budget.ts";
@@ -13,34 +14,50 @@ import { isRetryable, MAX_RETRIES, pause, retryDelay } from "./projector-retry.t
 
 type ChatModel = ProjectorChatModel;
 
+export interface ProjectorAnswerTarget {
+  candidateId?: string;
+  label?: string;
+  resolved: ResolvedOpenAIProvider;
+  wantedThinking?: Parameters<typeof thinkingBody>[1];
+  reason?: string;
+}
+
 export async function streamProjectorAnswer<Tools extends ToolSet>({
-  model,
-  fallbackModel,
-  resolved,
-  style,
+  targets,
+  modelFor,
+  allowProviderFallback,
   wanted,
+  maxOutputTokens,
   system,
   messages,
   tools,
   input,
   budget,
   options,
+  onLimit,
+  onTargetSwitch,
 }: {
-  model: ChatModel;
-  fallbackModel: (id: string) => ChatModel;
-  resolved: Awaited<ReturnType<typeof resolveOpenAIProvider>>;
-  style: Parameters<typeof thinkingBody>[0];
+  targets: ProjectorAnswerTarget[];
+  modelFor: (resolved: ResolvedOpenAIProvider, model?: string) => ChatModel;
+  allowProviderFallback: boolean;
   wanted: Parameters<typeof thinkingBody>[1];
+  maxOutputTokens?: number;
   system: string;
   messages: ModelMessage[];
   tools: Tools;
   input: ReturnType<typeof createTurnInput>;
   budget: ReturnType<typeof turnBudget>;
   options: Pick<AgentRunOptions, "abort" | "emit">;
+  onLimit?: (target: ProjectorAnswerTarget, failure: AgentFailure) => void;
+  onTargetSwitch?: (target: ProjectorAnswerTarget) => void;
 }) {
-  let answering = model;
-  let thinking = thinkingBody(style, wanted);
-  let fallback = resolved.fallback;
+  let targetIndex = 0;
+  let target = targets[0]!;
+  let resolved = target.resolved;
+  let answering = modelFor(resolved);
+  let style = resolved.thinking === false ? "none" : resolved.thinkingStyle;
+  let thinking = thinkingBody(style, target.wantedThinking ?? wanted);
+  let fallback = allowProviderFallback ? resolved.fallback : undefined;
   let price: Price | undefined = resolved.price;
   let text = "";
   /** What the first request of the answer found in the provider cache. */
@@ -62,6 +79,7 @@ export async function streamProjectorAnswer<Tools extends ToolSet>({
       stopWhen: () => true,
       abortSignal: options.abort,
       maxRetries: 0,
+      ...(maxOutputTokens ? { maxOutputTokens } : {}),
       providerOptions: chatProviderOptions(resolved.kind, thinking),
     });
 
@@ -114,35 +132,69 @@ export async function streamProjectorAnswer<Tools extends ToolSet>({
       attempt = -1;
       continue;
     }
+
+    const failureInfo = failureFromError(failure);
+    const isLimit = failureInfo.class === "usage_limit";
+    if (isLimit) onLimit?.(target, failureInfo);
+
+    const retryable = isRetryable(failure);
+    // Quota/plan limits switch directly to the next route candidate instead of waiting on retries.
+    const routeNextOnLimit = targets.length > 1 && isLimit;
     if (
       !startedAnswer &&
+      !routeNextOnLimit &&
       attempt < MAX_RETRIES &&
       !options.abort?.aborted &&
-      isRetryable(failure)
+      retryable
     ) {
       const delay = retryDelay(attempt, failure);
       options.emit("status", { phase: "retrying", attempt: attempt + 1, delay });
       await pause(delay, options.abort);
       if (!options.abort?.aborted) continue;
     }
-    // The model keeps failing: the fallback of the provider answers instead, once.
-    if (!startedAnswer && fallback && !options.abort?.aborted && isRetryable(failure)) {
+    // An ordinary provider keeps its configured fallback; routed candidates use only the visible route.
+    if (!startedAnswer && fallback && !options.abort?.aborted && (retryable || isLimit)) {
       options.emit("status", {
         phase: "fallback",
         model: fallback.modelName,
         provider: resolved.name,
       });
-      answering = fallbackModel(fallback.model);
+      answering = modelFor(resolved, fallback.model);
       thinking = thinkingBody(fallback.thinking === false ? "none" : style, wanted);
       price = fallback.price;
       fallback = undefined;
       attempt = -1;
       continue;
     }
-    const failureInfo = failureFromError(failure);
+    // Failover to the next candidate works on retryable failures AND any usage_limit (even retryable: false).
+    if (
+      !startedAnswer &&
+      targetIndex + 1 < targets.length &&
+      !options.abort?.aborted &&
+      (retryable || isLimit)
+    ) {
+      target = targets[++targetIndex]!;
+      resolved = target.resolved;
+      answering = modelFor(resolved);
+      style = resolved.thinking === false ? "none" : resolved.thinkingStyle;
+      thinking = thinkingBody(style, target.wantedThinking ?? wanted);
+      price = resolved.price;
+      fallback = allowProviderFallback ? resolved.fallback : undefined;
+      onTargetSwitch?.(target);
+      options.emit("status", {
+        phase: "fallback",
+        backend: "projector",
+        model: resolved.modelName,
+        provider: resolved.name,
+        ...(target.candidateId ? { candidate: target.candidateId } : {}),
+        ...(target.reason ? { reason: target.reason } : {}),
+      });
+      attempt = -1;
+      continue;
+    }
     options.emit("error", { error: failureInfo.message, failure: failureInfo });
     return undefined;
   }
 
-  return { text, requests, firstRequest, price };
+  return { text, requests, firstRequest, price, resolved, target, steps };
 }

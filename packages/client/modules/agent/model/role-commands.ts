@@ -42,6 +42,7 @@ export function registerRoleCommands(
           avatar: role.avatar,
           description: role.description,
           agent: role.agent,
+          routerId: role.routerId,
           selection: role.selection,
           prompt: role.prompt,
           template: role.template,

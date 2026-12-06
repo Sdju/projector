@@ -34,6 +34,7 @@ export interface AgentRunRecord {
   permissionMode?: AgentPermissionMode;
   /** The role the run belongs to, when a job or a future task started it. */
   role?: AgentRoleSnapshot;
+  routerId?: string;
   providerId?: string;
   /** The client can show permission and question prompts (its answers come back to the run). */
   approvals?: boolean;
@@ -54,6 +55,7 @@ const TEXT_FIELDS = [
   "messageId",
   "tail",
   "permissionMode",
+  "routerId",
   "providerId",
   "projectId",
   "chat",
@@ -81,6 +83,7 @@ export function isAgentRoleSnapshot(value: unknown): value is AgentRoleSnapshot 
   if (!isRecord(value)) return false;
   if (!isText(value.roleId) || !value.roleId) return false;
   if (!isText(value.name) || !value.name) return false;
+  if (!optionalField(value, "routerId", isText)) return false;
   if (!isStringMap(value.selection)) return false;
   if (!optionalField(value, "permissionMode", (item) => ROLE_PERMISSION_MODES.has(item as string)))
     return false;

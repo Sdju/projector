@@ -1,6 +1,6 @@
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { streamText, stepCountIs, tool } from "ai";
+import { tool } from "ai";
 import { z } from "zod";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import type { AgentTaskPatch } from "@ai-projector/core/modules/agent-task/index.ts";
@@ -10,14 +10,19 @@ import {
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { AgentEmitter, AgentSelection } from "../../agent/index.ts";
 import { readAgentRole } from "../../agent-roles/index.ts";
+import {
+  candidateCooldownKey,
+  markCandidateCooldown,
+  resolveAgentRoute,
+} from "../../agent-routers/index.ts";
 import { recordTaskSpend } from "../../spend/index.ts";
 import {
-  chatProviderOptions,
   createChatModel,
   envFallbackFromProcess,
   resolveOpenAIProvider,
-  thinkingBody,
 } from "../../providers/index.ts";
+import { streamProjectorAnswer, type ProjectorAnswerTarget } from "./projector-answer.ts";
+import { budgetNote, turnBudget } from "./projector-budget.ts";
 import { isForbiddenPath } from "./projector-guard.ts";
 
 /** Task research budget; `PROJECTOR_TASK_MAX_STEPS`, `PROJECTOR_TASK_MAX_SECONDS` and `PROJECTOR_TASK_MAX_TOKENS` set it, 0 is no limit. */
@@ -51,18 +56,25 @@ export interface ProjectorTaskRequest {
   emit: AgentEmitter;
 }
 
-async function taskRole(
-  request: ProjectorTaskRequest,
-): Promise<{ name?: string; selection: AgentSelection; prompt?: string; template?: boolean }> {
+async function taskRole(request: ProjectorTaskRequest): Promise<{
+  id?: string;
+  name?: string;
+  routerId?: string;
+  selection: AgentSelection;
+  prompt?: string;
+  template?: boolean;
+}> {
   const id = request.role?.trim();
   if (id) {
     const role = await readAgentRole(id, request.projectId);
     if (!role) throw new Error(`Неизвестная или недоверенная роль: ${id}`);
     if (role.kind !== "chat") throw new Error("Служебная роль не подходит для task");
-    if (role.agent !== "projector")
+    if (!role.routerId && role.agent !== "projector")
       throw new Error(`task работает на Projector, а роль «${role.name}» — на ${role.agent}`);
     return {
+      id: role.id,
       name: role.name,
+      ...(role.routerId ? { routerId: role.routerId } : {}),
       selection: role.selection,
       ...(role.prompt ? { prompt: role.prompt } : {}),
       ...(role.template ? { template: true } : {}),
@@ -70,7 +82,9 @@ async function taskRole(
   }
   const inherited = request.parentRole;
   return {
+    ...(inherited?.roleId ? { id: inherited.roleId } : {}),
     ...(inherited?.name ? { name: inherited.name } : {}),
+    ...(inherited?.routerId ? { routerId: inherited.routerId } : {}),
     selection: inherited?.selection ?? {},
     ...(inherited?.prompt ? { prompt: inherited.prompt } : {}),
     ...(inherited?.template ? { template: true } : {}),
@@ -230,15 +244,39 @@ export async function runProjectorTask(
   const patch = (value: AgentTaskPatch) => request.emit("task", value);
   const role = await taskRole(request);
   const selection = { ...request.selection, ...role.selection };
-  const [providerId, ...rest] = (selection.provider || "").split(":");
-  const resolved = await resolveOpenAIProvider({
-    providerId,
-    model: rest.join(":"),
-    fallback: envFallbackFromProcess(),
-  });
-  const model = createChatModel(resolved);
-  const style = resolved.thinking === false ? "none" : resolved.thinkingStyle;
-  const thinking = thinkingBody(style, selection.thinking);
+  let routerCooldownSeconds: number | undefined;
+  let targets: ProjectorAnswerTarget[];
+  if (role.routerId) {
+    const routed = await resolveAgentRoute(
+      role.routerId,
+      {
+        message: `${request.description}\n\n${request.prompt}`,
+        roleId: role.id,
+        projectId: request.projectId,
+        allowedBackends: ["projector"],
+      },
+      { isBackend: (id) => id === "projector", assertRunnable: () => {} },
+    );
+    routerCooldownSeconds = routed.router.cooldownSeconds;
+    targets = routed.targets
+      .filter((item) => item.resolvedProvider !== undefined)
+      .map((item) => ({
+        candidateId: item.candidate.id,
+        label: item.candidate.label,
+        resolved: item.resolvedProvider!,
+        wantedThinking: item.selection.thinking,
+        reason: item.reason,
+      }));
+  } else {
+    const [providerId, ...rest] = (selection.provider || "").split(":");
+    const resolved = await resolveOpenAIProvider({
+      providerId,
+      model: rest.join(":"),
+      fallback: envFallbackFromProcess(),
+    });
+    targets = [{ resolved }];
+  }
+  const resolved = targets[0]!.resolved;
   const timeout =
     TASK_LIMITS.seconds > 0 ? AbortSignal.timeout(TASK_LIMITS.seconds * 1_000) : undefined;
   const signal = request.signal
@@ -275,31 +313,67 @@ export async function runProjectorTask(
           }).trim()
         : `${TASK_PROMPT}\n\nИнструкции роли «${role.name ?? "Projector"}»:\n${role.prompt}`
       : TASK_PROMPT;
-    const result = streamText({
-      model,
-      system: taskSystem,
-      prompt: `Проект: ${request.cwd ?? process.cwd()}\n\n${request.description}\n\n${request.prompt}`,
-      tools: taskTools(request.cwd, signal),
-      stopWhen: stepCountIs(TASK_LIMITS.steps > 0 ? TASK_LIMITS.steps : Number.POSITIVE_INFINITY),
-      maxRetries: 0,
+    let routeError = "";
+    const budget = turnBudget(TASK_LIMITS);
+    const answer = await streamProjectorAnswer({
+      targets,
+      modelFor: (target, id) => createChatModel(target, id),
+      allowProviderFallback: !role.routerId,
+      wanted: selection.thinking,
       ...(TASK_LIMITS.tokens > 0 ? { maxOutputTokens: TASK_LIMITS.tokens } : {}),
-      abortSignal: signal,
-      providerOptions: chatProviderOptions(resolved.kind, thinking),
+      system: taskSystem,
+      messages: [
+        {
+          role: "user",
+          content: `Проект: ${request.cwd ?? process.cwd()}\n\n${request.description}\n\n${request.prompt}`,
+        },
+      ],
+      tools: taskTools(request.cwd, signal),
+      input: { pending: false, take: () => [], close: () => {} },
+      budget,
+      options: {
+        abort: signal,
+        emit: (event, data) => {
+          if (event === "error" && data && typeof data === "object") {
+            routeError = String((data as { error?: unknown }).error ?? "");
+          }
+          if (event === "status" && data && typeof data === "object") {
+            const status = data as { phase?: unknown; model?: unknown };
+            if (status.phase === "fallback" && typeof status.model === "string") {
+              patch({ id: request.id, model: status.model });
+            }
+          }
+        },
+      },
+      onLimit: (failedTarget, failure) => {
+        if (!role.routerId) return;
+        const key = candidateCooldownKey("projector", {
+          provider: `${failedTarget.resolved.id}:${failedTarget.resolved.modelName}`,
+        });
+        markCandidateCooldown(key, {
+          cooldownSeconds: routerCooldownSeconds,
+          resetAt: failure.resetAt,
+        });
+      },
     });
-    const text = (await result.text).trim();
-    const steps = await result.steps;
-    recordTaskSpend("task", await result.usage, resolved.price, {
-      provider: resolved.id,
-      model: resolved.modelName,
-    });
+    if (!answer) throw new Error(routeError || "Task не вернул ответ");
+    let text = answer.text.trim();
     if (!text) throw new Error("Task не вернул ответ");
+    const stopped = budget.reason();
+    if (stopped) text += budgetNote(stopped, TASK_LIMITS);
+    for (const usage of answer.requests) {
+      recordTaskSpend("task", usage, answer.price, {
+        provider: answer.resolved.id,
+        model: answer.resolved.modelName,
+      });
+    }
     patch({
       id: request.id,
       status: "done",
       summary: text.replace(/\s+/g, " ").slice(0, 400),
       endedAt: Date.now(),
       durationMs: Date.now() - startedAt,
-      tools: steps.reduce((count, step) => count + step.toolCalls.length, 0),
+      tools: answer.steps.reduce((count, step) => count + step.toolCalls.length, 0),
     });
     return { text, ...(role.name ? { role: role.name } : {}) };
   } catch (error) {

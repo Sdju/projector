@@ -16,6 +16,8 @@ import type { ClientAgent } from "../../agents-integration/catalog/index.ts";
 import { focusedRoleId, revealFocusedRole } from "../model/nav.ts";
 import type { RoleControl } from "../model/roles.ts";
 import type { RoleMcpServer, RoleResources, RoleSkill } from "../model/resources.ts";
+import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
+import { loadAgentRouters } from "../../agent-routers/index.ts";
 import {
   ROLE_LIMITS,
   ROLE_TEMPLATE_VARIABLES,
@@ -57,6 +59,7 @@ const draft = reactive({
   avatar: undefined as AgentRoleAvatar | undefined,
   description: "",
   agent: "projector",
+  routerId: "",
   selection: {} as AgentRoleSelection,
   prompt: "",
   template: false,
@@ -66,6 +69,7 @@ const draft = reactive({
   mcp: [] as string[],
 });
 const controls = ref<RoleControl[]>([]);
+const routers = ref<AgentRouter[]>([]);
 const resources = ref<RoleResources>({ skills: [], mcp: [] });
 const loading = ref(false);
 const resourcesLoading = ref(false);
@@ -84,6 +88,7 @@ function adopt(role: AgentRoleView) {
   draft.avatar = role.avatar ? { ...role.avatar } : undefined;
   draft.description = role.description ?? "";
   draft.agent = role.agent;
+  draft.routerId = role.routerId ?? "";
   draft.selection = { ...role.selection };
   draft.prompt = role.prompt ?? "";
   draft.template = role.template === true;
@@ -109,6 +114,7 @@ function payloadOfDraft(): Partial<AgentRole> {
     ...(draft.avatar ? { avatar: { ...draft.avatar } } : {}),
     description: draft.description.trim(),
     agent: draft.agent,
+    ...(draft.routerId ? { routerId: draft.routerId } : {}),
     selection: { ...draft.selection },
     prompt: draft.prompt.trim(),
     ...(draft.template ? { template: true } : {}),
@@ -147,6 +153,7 @@ const dirty = computed(() => {
     !sameAvatar(draft.avatar, role.avatar) ||
     draft.description.trim() !== (role.description ?? "") ||
     draft.agent !== role.agent ||
+    draft.routerId !== (role.routerId ?? "") ||
     !sameSelection(draft.selection, role.selection) ||
     draft.prompt.trim() !== (role.prompt ?? "") ||
     draft.template !== (role.template === true) ||
@@ -213,6 +220,11 @@ watch(focusedRoleId, (id) => {
 });
 onMounted(() => {
   void loadResources();
+  void loadAgentRouters()
+    .then((data) => {
+      routers.value = data.routers;
+    })
+    .catch(() => {});
   void revealFocusedRole(props.role.id);
 });
 
@@ -549,7 +561,31 @@ function remove() {
     </div>
 
     <div v-else-if="activeTab === 'agent'" class="tab-pane">
-      <UiField v-slot="{ control }" label="агент">
+      <UiField v-slot="{ control }" label="роутер (автовыбор агента и модели)">
+        <UiControl
+          as="select"
+          v-bind="control"
+          v-model="draft.routerId"
+          :disabled="busy"
+          data-testid="role-router-select"
+        >
+          <option value="">Выключен — фиксированный агент</option>
+          <option
+            v-if="draft.routerId && !routers.some((r) => r.id === draft.routerId)"
+            :value="draft.routerId"
+          >
+            Роутер не найден · {{ draft.routerId }}
+          </option>
+          <option v-for="router in routers" :key="router.id" :value="router.id">
+            {{ router.name }} ({{ router.strategy }} · {{ router.candidates.length }} канд.)
+          </option>
+        </UiControl>
+      </UiField>
+      <UiHint v-if="draft.routerId">
+        Агент и модель будут выбираться роутером автоматически для каждой задачи. Поле ниже
+        используется только если роутер отключить.
+      </UiHint>
+      <UiField v-if="!draft.routerId" v-slot="{ control }" label="агент">
         <UiControl
           as="select"
           v-bind="control"
@@ -565,8 +601,10 @@ function remove() {
           </option>
         </UiControl>
       </UiField>
-      <UiLoader v-if="loading" class="note" size="sm">Читаю настройки агента…</UiLoader>
-      <div v-else-if="controls.length" class="two-col">
+      <UiLoader v-if="!draft.routerId && loading" class="note" size="sm"
+        >Читаю настройки агента…</UiLoader
+      >
+      <div v-else-if="!draft.routerId && controls.length" class="two-col">
         <UiField
           v-for="control in controls"
           :key="control.id"
@@ -590,7 +628,7 @@ function remove() {
           </template>
         </UiField>
       </div>
-      <p v-else-if="!error" class="note">
+      <p v-else-if="!draft.routerId && !error" class="note">
         У этого агента нет дополнительных настроек: чат начнётся с его умолчаний.
       </p>
     </div>

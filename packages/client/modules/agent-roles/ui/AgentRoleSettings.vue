@@ -442,9 +442,11 @@ onMounted(() => void load().catch(() => undefined));
             <span class="tile-title">{{ roleDisplayName(role) }}</span>
             <span class="tile-sub">
               {{
-                role.displayName && role.displayName !== role.name
-                  ? `${role.name} · ${agentTitleOf(role.agent)}`
-                  : agentTitleOf(role.agent)
+                role.routerId
+                  ? `${role.displayName && role.displayName !== role.name ? `${role.name} · ` : ""}Роутер (${role.routerId})`
+                  : role.displayName && role.displayName !== role.name
+                    ? `${role.name} · ${agentTitleOf(role.agent)}`
+                    : agentTitleOf(role.agent)
               }}
             </span>
             <span v-if="role.description" class="tile-desc">{{ role.description }}</span>

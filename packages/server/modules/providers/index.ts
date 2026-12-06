@@ -54,6 +54,7 @@ export type {
   ProviderBalance,
   ProviderKind,
   ProviderKindInfo,
+  ResolvedOpenAIProvider,
 } from "./types.ts";
 
 export {

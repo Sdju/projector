@@ -3,6 +3,7 @@ import { vault as systemVault } from "../secrets/index.ts";
 import { inferProviderKind, isProviderKind } from "./kinds.ts";
 import { providerKindDriver } from "./kind-registry.ts";
 import { resolveModel, sanitizeModels } from "./models.ts";
+import { strictProviderCandidate } from "./strict-candidate.ts";
 import { defaultThinkingStyle, isThinkingStyle } from "./thinking.ts";
 import { loadStoredProviders, withWriteLock, writeProvidersFile } from "./provider-file.ts";
 import { providerReaderKinds } from "./reader-kinds.ts";
@@ -359,17 +360,22 @@ export function migrateProviderKeys(fallback: EnvOpenAIFallback = {}): Promise<v
 export async function resolveOpenAIProvider(
   options: {
     providerId?: string;
-    /** Registered name of the model; without a match the provider's first model. */
+    /** Registered name of the model; without a match the provider's first model unless strict. */
     model?: string;
+    /** Route candidates must never silently fall through to the active provider. */
+    strict?: boolean;
     fallback?: EnvOpenAIFallback;
   } = {},
 ): Promise<ResolvedOpenAIProvider> {
   const fallback = options.fallback ?? envFallbackFromProcess();
   const secret = fallback.secret || DEFAULT_PROVIDERS_SECRET;
   const stored = await loadStoredProviders(fallback);
-  const requested = options.providerId?.trim();
+  const requested = options.providerId?.trim() ?? "";
+  const exact = options.strict
+    ? strictProviderCandidate(stored.providers, requested, options.model)
+    : stored.providers.find((item) => item.id === requested);
   const selected =
-    stored.providers.find((item) => item.id === requested) ||
+    exact ||
     stored.providers.find((item) => item.id === stored.activeProviderId) ||
     stored.providers[0];
 

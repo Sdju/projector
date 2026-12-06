@@ -2,6 +2,7 @@ import type { Project } from "../../project/index.ts";
 import { toolLabel } from "../lib/tool-labels.ts";
 import { formatToolInput } from "../lib/tool-input.ts";
 import { summarize, type ChatState } from "./chat-state.ts";
+import { statusPhaseText } from "./events.ts";
 import type { AgentEvent, AgentPart, AgentTurn } from "./types.ts";
 
 /** Parts of a turn: the saved order, or text after tools for turns saved without one. */
@@ -195,18 +196,7 @@ export function applyAgentEvent(
       return true;
     }
     case "status":
-      state.phase =
-        event.data.phase === "fallback"
-          ? `запасная модель · ${event.data.model}`
-          : event.data.model
-            ? `${event.data.provider ?? "qwen"} · ${event.data.model}`
-            : event.data.phase === "compacting"
-              ? "сжимаю историю"
-              : event.data.phase === "retrying"
-                ? `провайдер не ответил, повтор ${event.data.attempt}`
-                : event.data.phase === "background"
-                  ? "ждёт фоновых агентов"
-                  : "думает";
+      state.phase = statusPhaseText(event.data);
       return false;
     case "run":
       assistant.run = event.data.id;

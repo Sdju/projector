@@ -102,6 +102,8 @@ export interface AgentRunOptions {
   selection?: AgentSelection;
   /** The chat role the run belongs to; its prompt, skills and MCP choice apply to this run. */
   role?: AgentRoleSnapshot;
+  /** Reusable router id that selected (or will fail over) the execution target. */
+  routerId?: string;
   message: string;
   /** `message` with its chips; the text already names every file (`@path`). */
   parts?: MessagePart[];

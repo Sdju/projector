@@ -41,7 +41,17 @@ export type AgentEvent =
   | { event: "controls"; data: { controls: AgentControl[] } }
   | {
       event: "status";
-      data: { phase: string; provider?: string; model?: string; attempt?: number };
+      data: {
+        phase: string;
+        backend?: string;
+        provider?: string;
+        model?: string;
+        attempt?: number;
+        delay?: number;
+        router?: string;
+        candidate?: string;
+        reason?: string;
+      };
     }
   | { event: "input"; data: { text: string; inputId?: string } }
   | { event: "text"; data: { text: string } }
@@ -64,3 +74,23 @@ export type AgentEvent =
   | { event: "project"; data: Project }
   | { event: "done"; data: { text: string; stopped?: "steps" | "loop" | "tokens" | "time" } }
   | { event: "error"; data: { error: string; failure?: AgentFailure } };
+
+export function statusPhaseText(data: Extract<AgentEvent, { event: "status" }>["data"]): string {
+  if (data.phase === "fallback" && !data.candidate) return `запасная модель · ${data.model}`;
+  if (data.router || data.candidate) {
+    return [
+      data.router ? `Роутер ${data.router}` : "Роутер",
+      data.provider,
+      data.model,
+      data.candidate,
+      data.reason,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  if (data.model) return `${data.provider ?? "qwen"} · ${data.model}`;
+  if (data.phase === "compacting") return "сжимаю историю";
+  if (data.phase === "retrying") return `провайдер не ответил, повтор ${data.attempt}`;
+  if (data.phase === "background") return "ждёт фоновых агентов";
+  return "думает";
+}

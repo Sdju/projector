@@ -171,6 +171,8 @@ export interface WorkflowAgentOptions {
   id?: string;
   label?: string;
   backend?: string;
+  /** Reusable router id that selects the execution backend and model for this task. */
+  router?: string;
   role?: string;
   task: string;
   /** Continue a finished agent job by sending `task` as the next message in the same session and worktree. */

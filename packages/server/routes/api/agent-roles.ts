@@ -26,9 +26,13 @@ function chatRoleFrom(body: Record<string, unknown>, savedAgent?: string): Recor
   const role = body.role;
   if (!role || typeof role !== "object" || Array.isArray(role))
     throw new HttpError(400, "Укажите role");
-  const value = role as Record<string, unknown>;
+  const value = { ...(role as Record<string, unknown>) };
   if (value.kind !== undefined && value.kind !== "chat")
     throw new HttpError(400, "Пользовательская роль может быть только chat");
+  const hasRouter = typeof value.routerId === "string" && value.routerId.trim().length > 0;
+  if (hasRouter && (typeof value.agent !== "string" || !value.agent.trim())) {
+    value.agent = "projector";
+  }
   if (
     typeof value.agent !== "string" ||
     (value.agent !== savedAgent && !isAgentBackend(value.agent))
