@@ -274,6 +274,7 @@ watch(open, (value) => {
         <UiButton
           v-else-if="diverged && current"
           size="sm"
+          appearance="quiet"
           class="sync-diverged"
           :busy="!!syncing"
           :disabled="busy && !syncing"
@@ -288,6 +289,7 @@ watch(open, (value) => {
           v-else
           shape="icon"
           size="sm"
+          class="sync-more"
           :busy="!!syncing"
           :disabled="busy && !syncing"
           title="Fetch, pull и push"
@@ -385,9 +387,8 @@ watch(open, (value) => {
 }
 .bar {
   display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 2px var(--sp-2) 2px 0;
+  align-items: stretch;
+  min-height: 32px;
 }
 .current {
   flex: 1;
@@ -395,8 +396,8 @@ watch(open, (value) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px var(--sp-2) 5px var(--sp-3);
-  border-radius: var(--r-sm);
+  padding: 6px var(--sp-2) 6px var(--sp-3);
+  border-radius: 0;
   text-align: left;
   font-size: var(--fs-xs);
   color: var(--text);
@@ -421,35 +422,47 @@ watch(open, (value) => {
 }
 .remote-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   flex-shrink: 0;
+  border-left: 1px solid var(--line);
 }
 .sync-pill {
   display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  overflow: hidden;
+  align-items: stretch;
 }
 .sync-primary {
-  min-height: 24px;
-  padding: 0 6px;
-  gap: 3px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 10px;
+  gap: 4px;
+  border: 0;
   border-radius: 0;
   color: var(--warn);
 }
 .sync-caret {
-  min-height: 24px;
-  padding: 0 4px;
-  border-radius: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0 8px;
+  border: 0;
   border-left: 1px solid var(--line);
+  border-radius: 0;
   color: var(--muted);
 }
 .sync-diverged {
-  min-height: 24px;
-  padding: 0 6px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 8px;
   gap: 4px;
+  border: 0;
+  border-radius: 0;
   color: var(--warn);
+}
+.sync-more {
+  width: 32px;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
 }
 .sync-icon {
   width: 13px;
