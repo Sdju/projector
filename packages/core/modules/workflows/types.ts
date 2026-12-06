@@ -5,6 +5,7 @@ import type {
   WorkflowSlotSpec,
   WorkflowStepUsage,
 } from "@ai-projector/workflow-api";
+import type { WorkflowInputSchema } from "./input-schema.ts";
 
 export type WorkflowSource = "builtin" | "user" | "project";
 
@@ -37,6 +38,8 @@ export interface WorkflowDescriptor {
   error?: string;
   forkable?: boolean;
   launchForm?: WorkflowLaunchForm;
+  /** null means the workflow declares a parser without a serializable input schema. */
+  inputSchema?: WorkflowInputSchema | null;
 }
 
 export interface WorkflowSlotBinding {

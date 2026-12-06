@@ -9,6 +9,8 @@ import {
   type WorkflowCatalog,
   type WorkflowDefinition,
   type WorkflowDescriptor,
+  type WorkflowInputSchema,
+  type WorkflowSchema,
   type WorkflowSlotBinding,
   type WorkflowSlotId,
   type WorkflowSource,
@@ -241,11 +243,29 @@ export async function getWorkflowCatalog(projectId?: string): Promise<WorkflowCa
   }
 
   return {
-    workflows: items.map((item) => item.descriptor),
+    workflows: items.map(({ descriptor, definition }) => ({
+      ...descriptor,
+      ...(definition?.input && { inputSchema: describeInputSchema(definition.input) }),
+    })),
     slots: [...WORKFLOW_SLOTS],
     bindings,
     projectTrust,
   };
+}
+
+function describeInputSchema(input: WorkflowSchema<unknown>): WorkflowInputSchema | null {
+  const schema = input as typeof input & {
+    toJSONSchema?(options: { io: "input"; unrepresentable: "any" }): unknown;
+  };
+  try {
+    const description = schema.toJSONSchema?.({ io: "input", unrepresentable: "any" });
+    if (description && typeof description === "object" && !Array.isArray(description)) {
+      return JSON.parse(JSON.stringify(description)) as WorkflowInputSchema;
+    }
+  } catch {
+    // A parser can still accept runtime inputs even when it cannot describe them as JSON Schema.
+  }
+  return null;
 }
 
 export async function resolveWorkflow(

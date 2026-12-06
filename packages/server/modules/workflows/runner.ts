@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import {
   isWorkflowRunFinished,
+  z,
   type StartWorkflowRequest,
   type WorkflowPendingQuestion,
   type WorkflowRun,
@@ -114,7 +115,17 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   const cwd = await resolveProjectCwd(options.projectId, options.cwd);
   const checkpoints = await buildCheckpointMap(options.resumeFromRunId, options.fromStepId);
 
-  const parsedInput = definition.input ? definition.input.parse(options.input) : options.input;
+  let parsedInput = options.input;
+  try {
+    if (definition.input) parsedInput = definition.input.parse(options.input);
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    const issues = error.issues.map((issue) => {
+      const path = issue.path.map(String).join(".");
+      return path ? `${path}: ${issue.message}` : issue.message;
+    });
+    throw new HttpError(400, issues.join("\n"));
+  }
   const id = randomBytes(6).toString("hex");
   const now = Date.now();
   const run: WorkflowRun = {

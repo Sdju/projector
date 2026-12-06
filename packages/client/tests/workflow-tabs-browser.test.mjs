@@ -61,7 +61,24 @@ const html = `<!doctype html>
     };
     const builtin = {
       id: "builtin/review", title: "Ревью изменений", description: "Проверяет diff и формирует замечания.",
-      source: "builtin", trusted: true, forkable: true
+      source: "builtin", trusted: true, forkable: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          topic: { type: "string", title: "Тема", default: "Код" },
+          depth: { type: "string", enum: ["fast", "deep"], default: "deep" },
+          options: {
+            type: "object", required: ["limit"],
+            properties: {
+              limit: { type: "integer", minimum: 1, maximum: 5, default: 3 },
+              confirm: { type: "boolean", default: false },
+              optional: { type: "string" }
+            }
+          },
+          tags: { type: "array", items: { type: "string" }, default: ["UI"] }
+        },
+        required: ["options"]
+      }
     };
     const custom = {
       id: "user/custom-review", title: "Моё ревью", description: "Пользовательский сценарий.",
@@ -104,7 +121,10 @@ const html = `<!doctype html>
       }
       if (url === "/api/workflows/runs/abcdef123456") return Response.json({ run });
       if (url === "/api/workflows/runs" && options.method === "POST") {
-        if (requests.filter((item) => item.method === "POST" && item.url === url).length === 1) {
+        if (JSON.parse(options.body).workflowId === builtin.id) {
+          return Response.json({ run: { id: "review-run", workflowTitle: builtin.title } });
+        }
+        if (requests.filter((item) => item.method === "POST" && item.url === url && JSON.parse(item.body).workflowId === release.id).length === 1) {
           return Response.json({ error: "Повторите запуск" }, { status: 503 });
         }
         return Response.json({ run: { id: "release-run", workflowTitle: release.title } });
@@ -128,7 +148,10 @@ const html = `<!doctype html>
     const mount = (component, props, target) =>
       createApp(component, { projectId: "project", ...props }).provide(commandHostKey, commandHost).mount(target);
     mount(WorkflowRunTab, { runId: run.id }, "#run");
-    mount(WorkflowDetailTab, { workflowId: builtin.id }, "#detail");
+    mount(WorkflowDetailTab, {
+      workflowId: builtin.id,
+      onOpenRun(runId) { window.fixture.openedRun = runId; }
+    }, "#detail");
     mount(WorkflowSlotsTab, {}, "#slots");
     document.getElementById("launch").innerHTML = '<div id="launch-list"></div><div id="launch-detail"></div>';
     mount(WorkflowsAside, {
@@ -275,32 +298,95 @@ test(
       ).toContain('"stdout"');
 
       await browser.evaluate('window.fixture.show("detail")');
-      await setControl("#detail textarea", "{");
-      await wait('document.querySelector("#detail .wf-input-error") !== null');
+      await browser.viewport(964, 900);
+      const fieldLayout = () =>
+        browser.evaluate(`(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const topic = box('#detail input[name=topic]');
+        const depth = box('#detail select[name=depth]');
+        return { sameRow: Math.abs(topic.top - depth.top) < 1, topicLeft: topic.left < depth.left, equalHeight: topic.height === depth.height };
+      })()`);
+      expect(await fieldLayout()).toEqual({ sameRow: true, topicLeft: true, equalHeight: true });
+      await browser.viewport(390, 900);
+      expect(await fieldLayout()).toEqual({ sameRow: false, topicLeft: false, equalHeight: true });
+      expect(
+        await browser.evaluate('document.querySelector("#detail input[name=topic]").value'),
+      ).toBe("Код");
+      expect(
+        await browser.evaluate('document.querySelector("#detail input[name=optional]")'),
+      ).toBeNull();
+      await browser.click("#detail .workflow-schema-toggle");
       expect(
         await browser.evaluate(
-          'document.querySelector("#detail .wf-launch-footer .btn.solid").disabled',
+          'document.querySelector("#detail .workflow-schema-toggle").getAttribute("aria-expanded")',
         ),
+      ).toBe("true");
+      expect(
+        await browser.evaluate(
+          'document.querySelector("#detail .workflow-schema-source").textContent',
+        ),
+      ).toContain('"maximum": 5');
+      expect(
+        await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
       ).toBe(true);
-      await setControl("#detail textarea", '{"topic":"UI"}');
-      await browser.click("#detail .wf-launch-footer .btn:not(.solid)");
-      expect(await browser.evaluate('document.querySelector("#detail textarea").value')).toBe(
-        '{\n  "topic": "UI"\n}',
-      );
+      await browser.click("#detail .workflow-schema-toggle");
+      await setControl("#detail input[name=topic]", "Новая тема");
+      await setControl("#detail select[name=depth]", "0");
+      await setControl("#detail input[name=limit]", "9");
+      await browser.click("#detail button[type=submit]");
+      const sent = (workflowId) =>
+        browser.evaluate(`window.fixture.requests
+        .filter((request) => request.url === "/api/workflows/runs" && request.method === "POST")
+        .map((request) => JSON.parse(request.body)).filter((request) => request.workflowId === ${JSON.stringify(workflowId)})`);
+      expect(await sent("builtin/review")).toEqual([]);
+      await setControl("#detail input[name=limit]", "4");
+      await browser.click("#detail input[name=confirm]");
+      await browser.click("#detail .schema-add");
+      await setControl('#detail input[name="2"]', "backend");
+      await browser.click('#detail button[title="Удалить элемент 1"]');
+      await browser.click("#detail .workflow-mode-toggle");
+      expect(
+        await browser.evaluate(
+          'document.querySelector("#detail .workflow-mode-toggle").getAttribute("aria-pressed")',
+        ),
+      ).toBe("true");
+      const editedInput = {
+        topic: "Новая тема",
+        depth: "fast",
+        options: { limit: 4, confirm: true },
+        tags: ["backend"],
+      };
+      expect(
+        JSON.parse(await browser.evaluate('document.querySelector("#detail textarea").value')),
+      ).toEqual(editedInput);
+      await setControl("#detail textarea", "{");
+      await browser.click("#detail button[type=submit]");
+      await wait('document.querySelector("#detail .wf-input-error")?.textContent.includes("JSON")');
+      expect(await sent("builtin/review")).toEqual([]);
+      const reviewedInput = {
+        ...editedInput,
+        options: { ...editedInput.options, optional: "ручной ввод" },
+      };
+      await setControl("#detail textarea", JSON.stringify(reviewedInput));
+      await browser.click("#detail .workflow-mode-toggle");
+      expect(
+        await browser.evaluate('document.querySelector("#detail input[name=optional]").value'),
+      ).toBe("ручной ввод");
+      await browser.click("#detail button[type=submit]");
+      await wait('window.fixture.openedRun === "review-run"');
+      expect(await sent("builtin/review")).toEqual([
+        { workflowId: "builtin/review", projectId: "project", input: reviewedInput },
+      ]);
       expect(
         await browser.evaluate('document.querySelector("#detail .wf-run-list").textContent'),
       ).toContain("3 нод");
 
       await browser.evaluate('window.fixture.show("launch")');
       await browser.viewport(390, 900);
-      await browser.click('#launch-list button[title="Параметры запуска"]');
+      await browser.click('#launch-list button[aria-label="Параметры запуска: Публикация версии"]');
       await wait('document.querySelector("#launch-detail textarea[name=comment]") !== null');
       expect(await browser.evaluate("window.fixture.openedWorkflow")).toBe("project/release");
-      const sent = () =>
-        browser.evaluate(`window.fixture.requests
-        .filter((request) => request.url === "/api/workflows/runs" && request.method === "POST")
-        .map((request) => JSON.parse(request.body))`);
-      expect(await sent()).toEqual([]);
+      expect(await sent("project/release")).toEqual([]);
       expect(
         await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
       ).toBe(true);
@@ -326,7 +412,7 @@ test(
           comment: "Сначала CI",
         },
       };
-      expect(await sent()).toEqual([launchRequest, launchRequest]);
+      expect(await sent("project/release")).toEqual([launchRequest, launchRequest]);
 
       await browser.evaluate('window.fixture.show("slots")');
       expect(

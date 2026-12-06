@@ -5,6 +5,7 @@ import {
 import {
   BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID,
   defineWorkflow,
+  z,
   type WorkflowDefinition,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { HttpError } from "../http/index.ts";
@@ -46,6 +47,11 @@ export const commitMessageWorkflow = defineWorkflow<
   description:
     "Собирает последние коммиты и diff Git, очищает контекст, вызывает роль commit-message и возвращает готовое сообщение коммита.",
   slot: "git.commitMessage",
+  input: z
+    .object({
+      stageAll: z.boolean().default(false).meta({ title: "Включить незастейдженные изменения" }),
+    })
+    .default({ stageAll: false }),
   async run(ctx, rawInput) {
     const input = rawInput ?? {};
     const collected = await ctx.step(

@@ -27,7 +27,7 @@ const summary = await ctx.workflow<string>("user/summarize", { text });
 const commitMsg = await ctx.slot<string>("git.commitMessage", { stageAll: true });
 ```
 
-В `launchForm` можно задать поля для ручного запуска из карточки Workflows. Имена полей становятся ключами объекта `input`, а схема `input` по-прежнему проверяет значения при запуске. Без `launchForm` карточка предлагает редактор JSON.
+Карточка Workflows строит поля запуска по входной Zod-схеме и показывает значения по умолчанию. Для подписей и подсказок используйте `.meta({ title, description })`. Схему и редактор JSON можно открыть в той же карточке. Если нужна форма со своим набором полей и подписью кнопки, задайте `launchForm`. Имена её полей становятся ключами объекта `input`, а схема `input` проверяет значения при запуске.
 
 ```ts
 launchForm: {

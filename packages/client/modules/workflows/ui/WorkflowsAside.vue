@@ -273,7 +273,7 @@ defineExpose({ refresh, refreshing: loading });
               <ProjectorIcon name="code" :size="13" />
             </UiButton>
             <UiButton
-              v-if="wf.launchForm"
+              v-if="wf.launchForm || wf.inputSchema !== undefined"
               shape="icon"
               size="sm"
               title="Параметры запуска"

@@ -63,6 +63,7 @@ export type {
   WorkflowThinkingLevel,
 } from "@ai-projector/workflow-api";
 export { isWorkflowRunFinished, summarizeWorkflowRun } from "./define.ts";
+export type { WorkflowInputSchema } from "./input-schema.ts";
 export type {
   AnswerWorkflowRequest,
   StartWorkflowRequest,

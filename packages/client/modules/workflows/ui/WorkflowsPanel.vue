@@ -35,7 +35,6 @@ const catalog = ref<WorkflowCatalog | null>(null);
 const runs = ref<WorkflowRunSummary[]>([]);
 const selectedRun = ref<WorkflowRun | null>(null);
 const selectedStepId = ref<string | undefined>(undefined);
-const inputJson = ref("{}");
 const answerInput = ref("");
 const busy = ref(false);
 const errorMessage = ref("");
@@ -76,20 +75,18 @@ async function selectRun(runId: string): Promise<void> {
   }
 }
 
-async function runWorkflow(workflowId: string, resumeFromStepId?: string): Promise<void> {
+async function resumeWorkflow(fromStepId: string): Promise<void> {
+  const previous = selectedRun.value;
+  if (!previous) return;
   errorMessage.value = "";
   busy.value = true;
   try {
-    let parsedInput: unknown = undefined;
-    const raw = inputJson.value.trim();
-    if (raw) parsedInput = JSON.parse(raw);
     const run = await startWorkflowRun({
-      workflowId,
+      workflowId: previous.workflowId,
       projectId: props.projectId,
-      input: parsedInput,
-      ...(resumeFromStepId && selectedRun.value
-        ? { resumeFromRunId: selectedRun.value.id, fromStepId: resumeFromStepId }
-        : {}),
+      input: previous.input,
+      resumeFromRunId: previous.id,
+      fromStepId,
     });
     await refresh();
     await selectRun(run.id);
@@ -249,11 +246,6 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div class="wf-input-box">
-            <label class="wf-label">Входные данные (JSON)</label>
-            <textarea v-model="inputJson" rows="2" class="wf-textarea" />
-          </div>
-
           <div class="wf-list">
             <div v-for="wf in catalog?.workflows ?? []" :key="wf.id" class="wf-card">
               <div class="wf-card-title">
@@ -265,21 +257,11 @@ onBeforeUnmount(() => {
               <div v-if="wf.error" class="wf-card-err">{{ wf.error }}</div>
               <div class="wf-card-actions">
                 <button
-                  v-if="wf.launchForm"
                   type="button"
                   class="wf-btn wf-btn-primary"
                   @click="emit('openWorkflow', wf.id, wf.title)"
                 >
                   Параметры запуска
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  class="wf-btn wf-btn-primary"
-                  :disabled="busy || !wf.trusted || Boolean(wf.error)"
-                  @click="runWorkflow(wf.id)"
-                >
-                  Запустить
                 </button>
                 <button
                   v-if="wf.forkable && projectId"
@@ -434,7 +416,7 @@ onBeforeUnmount(() => {
                   type="button"
                   class="wf-btn"
                   :disabled="busy"
-                  @click="runWorkflow(selectedRun.workflowId, selectedStep.id)"
+                  @click="resumeWorkflow(selectedStep.id)"
                 >
                   Повторить с этого шага
                 </button>
@@ -573,7 +555,6 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 
-.wf-textarea,
 .wf-select,
 .wf-input {
   width: 100%;

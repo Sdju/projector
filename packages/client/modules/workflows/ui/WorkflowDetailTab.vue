@@ -3,7 +3,6 @@ import { computed, ref, useId, watch } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
 import UiStat from "../../../common/ui/UiStat.vue";
 import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
@@ -22,6 +21,7 @@ import {
   statusLabel,
   useWorkflowsStore,
 } from "../model/store.ts";
+import WorkflowInputEditor from "./WorkflowInputEditor.vue";
 
 const props = defineProps<{
   projectId?: string;
@@ -36,8 +36,8 @@ const emit = defineEmits<{
 }>();
 
 const { catalog, runs, refresh } = useWorkflowsStore(() => props.projectId);
-const inputJson = ref("{}");
 const formValues = ref<Record<string, unknown>>({});
+const inputEditor = ref<InstanceType<typeof WorkflowInputEditor>>();
 const busy = ref(false);
 const actionError = ref("");
 const runError = ref("");
@@ -46,6 +46,9 @@ const workflow = computed(() =>
   catalog.value?.workflows.find((item) => item.id === props.workflowId),
 );
 const launchForm = computed(() => workflow.value?.launchForm);
+const editorKey = computed(() =>
+  JSON.stringify([props.projectId, props.workflowId, workflow.value?.hash]),
+);
 const canRun = computed(() => Boolean(workflow.value?.trusted && !workflow.value.error));
 
 watch(
@@ -59,7 +62,6 @@ watch(
     formValues.value = Object.fromEntries(
       (launchForm.value?.fields ?? []).map((field) => [field.name, field.initial]),
     );
-    inputJson.value = "{}";
     runError.value = "";
   },
   { immediate: true },
@@ -80,16 +82,6 @@ const boundSlots = computed(() =>
     .filter((binding) => binding.workflowId === props.workflowId)
     .map((binding) => binding.slot),
 );
-
-const inputError = computed(() => {
-  if (!inputJson.value.trim()) return "";
-  try {
-    JSON.parse(inputJson.value);
-    return "";
-  } catch {
-    return "Введите корректный JSON: проверьте кавычки, скобки и запятые.";
-  }
-});
 
 watch(
   workflow,
@@ -114,22 +106,15 @@ useTabReadout(() => {
   };
 });
 
-function formatInput(): void {
-  if (inputError.value) return;
-  const raw = inputJson.value.trim();
-  inputJson.value = raw ? JSON.stringify(JSON.parse(raw), null, 2) : "{}";
-}
-
 async function handleRun(): Promise<void> {
-  if (!canRun.value || busy.value || (!launchForm.value && inputError.value)) return;
+  if (!canRun.value || busy.value) return;
   runError.value = "";
   busy.value = true;
   try {
-    const raw = inputJson.value.trim();
     const run = await startWorkflowRun({
       workflowId: props.workflowId,
       projectId: props.projectId,
-      input: launchForm.value ? formValues.value : raw ? JSON.parse(raw) : undefined,
+      input: launchForm.value ? formValues.value : inputEditor.value?.readInput(),
     });
     await refresh();
     emit("openRun", run.id, run.workflowTitle);
@@ -151,7 +136,7 @@ commands.scope.registerCommand({
   title: "Запустить workflow с выбранными параметрами",
   description: "Проверяет и отправляет параметры из открытой карточки workflow.",
   palette: false,
-  enabled: () => canRun.value && !busy.value && Boolean(launchForm.value || !inputError.value),
+  enabled: () => canRun.value && !busy.value,
   run: () => {
     if (launchControls.value?.reportValidity()) return handleRun();
   },
@@ -242,66 +227,41 @@ async function handleFork(target: "project" | "user"): Promise<void> {
       </div>
 
       <section class="wf-card wf-launch-card">
-        <div class="wf-card-heading">
-          <div class="wf-card-icon"><ProjectorIcon name="play" /></div>
-          <div>
-            <h3>Параметры запуска</h3>
-          </div>
-        </div>
         <form
           ref="launchControls"
           class="wf-launch-form"
+          @input="runError = ''"
           @submit.prevent="commands.run('ide.workflow.launch.submit')"
         >
-          <fieldset v-if="launchForm" class="wf-launch-fields" :disabled="!canRun || busy">
-            <Field
-              v-for="field in launchForm.fields"
-              :key="field.name"
-              v-bind="field"
-              v-model="formValues[field.name]"
-            />
+          <fieldset class="wf-launch-fields" :disabled="!canRun || busy">
+            <WorkflowInputEditor
+              :key="editorKey"
+              ref="inputEditor"
+              :schema="launchForm ? undefined : workflow.inputSchema"
+              :project-id="projectId"
+              :workflow-id="workflowId"
+            >
+              <template v-if="launchForm" #default>
+                <div class="wf-custom-fields">
+                  <Field
+                    v-for="field in launchForm.fields"
+                    :key="field.name"
+                    v-bind="field"
+                    v-model="formValues[field.name]"
+                    :class="{
+                      'wf-custom-wide': field.type === 'checks' || field.type === 'textarea',
+                    }"
+                  />
+                </div>
+              </template>
+            </WorkflowInputEditor>
           </fieldset>
-          <label v-else class="wf-field">
-            <span class="wf-label">Входные данные · JSON</span>
-            <span class="wf-field-hint">
-              Набор полей определяется input-схемой в коде workflow. Пустое поле означает undefined.
-            </span>
-            <UiControl
-              v-model="inputJson"
-              as="textarea"
-              appearance="inset"
-              mono
-              rows="6"
-              aria-label="Входные данные workflow"
-              :aria-invalid="Boolean(inputError)"
-            />
-          </label>
-          <p v-if="inputError" class="wf-input-error" role="alert">{{ inputError }}</p>
           <div class="wf-launch-footer">
-            <span class="wf-launch-note">
-              <ProjectorIcon name="info" />Результат появится в отдельной вкладке запуска
-            </span>
-            <div class="wf-actions">
-              <UiButton
-                v-if="!launchForm"
-                size="sm"
-                :disabled="!inputJson.trim() || Boolean(inputError)"
-                @click="formatInput"
-              >
-                Форматировать
-              </UiButton>
-              <UiButton
-                appearance="solid"
-                size="sm"
-                type="submit"
-                :disabled="!canRun || (!launchForm && Boolean(inputError))"
-                :busy="busy"
-              >
-                <ProjectorIcon name="play" />{{ launchForm?.submitLabel ?? "Запустить workflow" }}
-              </UiButton>
-            </div>
+            <p v-if="runError" class="wf-input-error" role="alert">{{ runError }}</p>
+            <UiButton appearance="solid" type="submit" :disabled="!canRun" :busy="busy">
+              <ProjectorIcon name="play" />{{ launchForm?.submitLabel ?? "Запустить workflow" }}
+            </UiButton>
           </div>
-          <p v-if="runError" class="wf-input-error" role="alert">{{ runError }}</p>
         </form>
       </section>
 
@@ -383,10 +343,8 @@ async function handleFork(target: "project" | "user"): Promise<void> {
 .wf-head-main,
 .wf-head-row,
 .wf-actions,
-.wf-card-heading,
 .wf-section-head,
-.wf-launch-footer,
-.wf-launch-note {
+.wf-launch-footer {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -394,8 +352,7 @@ async function handleFork(target: "project" | "user"): Promise<void> {
 }
 
 .wf-head,
-.wf-section-head,
-.wf-launch-footer {
+.wf-section-head {
   justify-content: space-between;
 }
 
@@ -414,17 +371,13 @@ async function handleFork(target: "project" | "user"): Promise<void> {
   min-width: 0;
 }
 
-.wf-workflow-icon,
-.wf-card-icon {
+.wf-workflow-icon {
   display: grid;
   place-items: center;
   flex-shrink: 0;
   border: 1px solid var(--line-strong);
   background: var(--active);
   color: var(--accent);
-}
-
-.wf-workflow-icon {
   width: 42px;
   height: 42px;
   border-radius: var(--r-lg);
@@ -481,29 +434,12 @@ async function handleFork(target: "project" | "user"): Promise<void> {
   background: var(--bg-2);
 }
 
-.wf-card-heading {
-  align-items: flex-start;
-  gap: var(--sp-3);
-}
-
-.wf-card-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-md);
-}
-
-.wf-card-icon svg {
-  width: 15px;
-  height: 15px;
-}
-
 .wf-card h3 {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-md);
 }
 
-.wf-card-heading p,
 .wf-section-head p,
 .wf-empty-history p,
 .wf-notice p {
@@ -511,11 +447,6 @@ async function handleFork(target: "project" | "user"): Promise<void> {
   color: var(--muted);
   font-size: var(--fs-xs);
   line-height: var(--lh);
-}
-
-.wf-field {
-  display: grid;
-  gap: var(--sp-2);
 }
 
 .wf-launch-form,
@@ -528,39 +459,29 @@ async function handleFork(target: "project" | "user"): Promise<void> {
   border: 0;
 }
 
-.wf-label {
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.wf-field-hint {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  line-height: var(--lh);
-}
-
-.wf-field :deep(textarea) {
-  width: 100%;
-  box-sizing: border-box;
-  resize: vertical;
-  line-height: var(--lh);
-}
-
 .wf-input-error {
+  flex: 1 1 16rem;
   margin: 0;
   color: var(--err);
   font-size: var(--fs-xs);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
-.wf-launch-note {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
+.wf-launch-footer {
+  justify-content: flex-end;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
 }
 
-.wf-launch-note svg {
-  width: 14px;
-  height: 14px;
+.wf-custom-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.wf-custom-wide {
+  grid-column: 1 / -1;
 }
 
 .wf-run-list {

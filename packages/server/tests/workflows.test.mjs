@@ -83,7 +83,10 @@ test("executes user TS workflow with steps, parallel branches, git/fs, ask and r
       export default defineWorkflow({
         id: "user/demo",
         title: "Demo TS Workflow",
-        input: z.object({ tag: z.string().default("default") }).default({ tag: "default" }),
+        input: z.object({
+          tag: z.string().default("default").meta({title: "Метка"}),
+          count: z.string().transform(Number).optional(),
+        }).default({ tag: "default" }),
         async run(ctx, input) {
           const commits = await ctx.step("read-log", async () => {
             const log = await ctx.git.log({ limit: 3 });
@@ -106,8 +109,28 @@ test("executes user TS workflow with steps, parallel branches, git/fs, ask and r
     );
 
     const catalog = await getWorkflowCatalog(projectId);
-    expect(catalog.workflows.some((w) => w.id === "builtin/commit-message")).toBe(true);
-    expect(catalog.workflows.some((w) => w.id === "user/demo" && w.trusted)).toBe(true);
+    expect(
+      catalog.workflows.find((w) => w.id === "builtin/commit-message")?.inputSchema,
+    ).toMatchObject({
+      default: { stageAll: false },
+      properties: { stageAll: { type: "boolean", default: false } },
+    });
+    expect(catalog.workflows.find((w) => w.id === "user/demo")).toMatchObject({
+      trusted: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          tag: { title: "Метка", type: "string", default: "default" },
+          count: { type: "string" },
+        },
+      },
+    });
+    await expect(
+      startWorkflow({ workflowId: "user/demo", projectId, input: { tag: false } }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringMatching(/^tag:/),
+    });
 
     const started = await startWorkflow({
       workflowId: "user/demo",
@@ -193,10 +216,12 @@ test("enforces project trust for .projector/workflows and supports slot override
     const file = join(projectWfDir, "commit.ts");
     await writeFile(
       file,
-      `export default {
+      `import { z } from "@ai-projector/workflow-api";
+      export default {
         id: "project/custom-commit",
         title: "Custom Commit",
         slot: "git.commitMessage",
+        input: z.object({ notes: z.string().optional() }).default({}),
         launchForm: {
           submitLabel: "Сформировать сообщение",
           fields: [{ name: "notes", label: "Заметки", type: "textarea", initial: "" }],
@@ -213,6 +238,7 @@ test("enforces project trust for .projector/workflows and supports slot override
     expect(before.projectTrust?.present).toBe(true);
     expect(before.projectTrust?.trusted).toBe(false);
     expect(before.workflows.find((w) => w.id === "project/commit")?.launchForm).toBeUndefined();
+    expect(before.workflows.find((w) => w.id === "project/commit")?.inputSchema).toBeUndefined();
     await expect(
       runWorkflowAndWait({ workflowId: "project/commit", projectId }),
     ).rejects.toMatchObject({ status: 403 });
@@ -221,6 +247,11 @@ test("enforces project trust for .projector/workflows and supports slot override
     await setProjectWorkflowTrust(projectId, true);
     const trustedCatalog = await getWorkflowCatalog(projectId);
     expect(trustedCatalog.projectTrust?.trusted).toBe(true);
+    expect(
+      trustedCatalog.workflows.find((w) => w.id === "project/custom-commit")?.inputSchema,
+    ).toMatchObject({
+      properties: { notes: { type: "string" } },
+    });
     expect(
       trustedCatalog.workflows.find((w) => w.id === "project/custom-commit")?.launchForm,
     ).toEqual({
