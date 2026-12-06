@@ -86,13 +86,8 @@ async function turn(
   const added: Project[] = [];
   const review =
     mode === "auto"
-      ? (command: string, reason: string) =>
-          createBashReviewer(
-            quietModel,
-            options.cwd,
-            options.abort,
-            charge("review"),
-          )(command, reason)
+      ? (command: string) =>
+          createBashReviewer(quietModel, options.cwd, options.abort, charge("review"))(command)
       : undefined;
   const guard = {
     cwd: options.cwd,

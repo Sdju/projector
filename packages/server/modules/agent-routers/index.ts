@@ -2,11 +2,13 @@ export {
   createAgentRouter,
   deleteAgentRouter,
   readAgentRouter,
+  resetBuiltinRouter,
   routerSettings,
   routersFile,
   saveAgentRouter,
   type AgentRouterSettings,
 } from "./store.ts";
+export { discoverAvailableCandidates } from "./discover.ts";
 export {
   candidateCooldownKey,
   candidateCooldownUntil,

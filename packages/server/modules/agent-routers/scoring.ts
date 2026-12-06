@@ -53,10 +53,11 @@ export function balanceNumberOf(balance: ProviderBalance | undefined): {
   amount?: number;
   currency?: string;
 } {
-  if (!balance || balance.status !== "ready" || !balance.amount) return {};
-  const parsed = Number(balance.amount);
+  if (!balance || balance.status !== "ready" || !balance.entries.length) return {};
+  const first = balance.entries[0]!;
+  const parsed = Number(first.total);
   if (!Number.isFinite(parsed)) return {};
-  return { amount: parsed, currency: balance.currency ?? undefined };
+  return { amount: parsed, currency: first.currency || undefined };
 }
 
 export function blendedCostPer1M(

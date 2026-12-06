@@ -2,6 +2,7 @@ import {
   createAgentRouter,
   deleteAgentRouter,
   readAgentRouter,
+  resetBuiltinRouter,
   resolveAgentRoute,
   routerSettings,
   saveAgentRouter,
@@ -123,6 +124,24 @@ export const routes: RouteDefinition[] = [
         if (error instanceof HttpError) throw error;
         const message = error instanceof Error ? error.message : "Неверный роутер";
         throw new HttpError(message.startsWith("Неизвестный") ? 404 : 400, message);
+      }
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/agent/routers/:id/reset",
+    handler: async ({ req, res, params }) => {
+      pageOnly(req, true);
+      res.setHeader("Cache-Control", "no-store");
+      const id = decodeURIComponent(params.id ?? "");
+      try {
+        json(res, 200, await resetBuiltinRouter(id));
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(
+          400,
+          error instanceof Error ? error.message : "Не удалось сбросить роутер",
+        );
       }
     },
   },

@@ -49,6 +49,13 @@ export function removeAgentRouterApi(id: string): Promise<AgentRouterSettingsDat
   });
 }
 
+export function resetAgentRouterApi(id: string): Promise<AgentRouterSettingsData> {
+  return call<AgentRouterSettingsData>(`/api/agent/routers/${encodeURIComponent(id)}/reset`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
 export function previewAgentRouterApi(payload: {
   router?: Partial<AgentRouter>;
   id?: string;

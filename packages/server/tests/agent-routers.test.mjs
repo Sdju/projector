@@ -3,7 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { normalizeAgentRouter } from "../../core/modules/agent-router/index.ts";
+import {
+  BUILTIN_AUTO_ROUTER_ID,
+  normalizeAgentRouter,
+} from "../../core/modules/agent-router/index.ts";
 import { normalizeAgentRole, snapshotOfRole } from "../../core/modules/agent-role/index.ts";
 import {
   analyzeTaskSignals,
@@ -13,7 +16,9 @@ import {
   deleteAgentRouter,
   markCandidateCooldown,
   readAgentRouter,
+  resetBuiltinRouter,
   resolveAgentRoute,
+  routerSettings,
   saveAgentRouter,
 } from "../modules/agent-routers/index.ts";
 import { runProjector } from "../modules/agents/projector/projector-backend.ts";
@@ -277,11 +282,17 @@ describe("deterministic task heuristics & multi-agent routing", () => {
             : usage([]),
         balance: async (id) =>
           id === "p1"
-            ? { status: "ready", amount: "1.5", currency: "USD", checkedAt: now, message: null }
+            ? {
+                status: "ready",
+                entries: [{ currency: "USD", total: "1.5", granted: "0", toppedUp: "1.5" }],
+                available: true,
+                checkedAt: now,
+                message: null,
+              }
             : {
                 status: "unavailable",
-                amount: null,
-                currency: null,
+                entries: [],
+                available: null,
                 checkedAt: now,
                 message: null,
               },
@@ -340,10 +351,129 @@ describe("router store & Projector failover execution", () => {
       strategy: "priority",
       candidates: [{ id: "main", backend: "projector", selection: { provider: "one:model" } }],
     });
-    expect(updated.routers[0].name).toBe("Updated Review");
+    expect(updated.routers.find((r) => r.id === created.created.id)?.name).toBe("Updated Review");
 
     const afterDelete = await deleteAgentRouter(created.created.id);
-    expect(afterDelete.routers).toHaveLength(0);
+    expect(afterDelete.routers.map((r) => r.id)).toEqual([BUILTIN_AUTO_ROUTER_ID]);
+    await expect(deleteAgentRouter(BUILTIN_AUTO_ROUTER_ID)).rejects.toThrow(/нельзя удалить/);
+  });
+
+  it("provides built-in auto router out of the box and selects among sorted pre-selected routers", async () => {
+    // Built-in `auto` exists before any routers.json is written.
+    const initial = await routerSettings();
+    expect(initial.routers[0]?.id).toBe(BUILTIN_AUTO_ROUTER_ID);
+    expect(initial.routers[0]?.builtin).toBe(true);
+
+    // Create two user routers and put them into `auto` in a specific sorted order.
+    const { created: reviewRouter } = await createAgentRouter({
+      name: "Review Router",
+      strategy: "priority",
+      candidates: [{ id: "codex-1", backend: "codex", selection: { model: "o3" }, tier: "deep" }],
+    });
+    const { created: fastRouter } = await createAgentRouter({
+      name: "Fast Router",
+      strategy: "priority",
+      candidates: [
+        {
+          id: "qwen-fast",
+          backend: "projector",
+          selection: { provider: "qwen:flash" },
+          tier: "fast",
+        },
+      ],
+    });
+
+    await saveAgentRouter(BUILTIN_AUTO_ROUTER_ID, {
+      name: "Авто (встроенный)",
+      strategy: "smart",
+      autoDiscover: true,
+      candidates: [],
+      options: [
+        {
+          id: "opt-review",
+          name: "Ревью-роутер",
+          enabled: true,
+          routerId: reviewRouter.id,
+          when: { patterns: ["ревью"] },
+        },
+        {
+          id: "opt-fast",
+          name: "Быстрый роутер",
+          enabled: true,
+          routerId: fastRouter.id,
+        },
+      ],
+    });
+
+    const deps = {
+      isBackend: () => true,
+      assertRunnable: () => {},
+      resolveProvider: async ({ providerId, model }) => resolved(providerId, model),
+      usage: async () => usage([]),
+      catalog: async () => ({}),
+      now: () => now,
+    };
+
+    // Task matching "ревью" delegates to reviewRouter (option #1).
+    const reviewDecision = await resolveAgentRoute(
+      BUILTIN_AUTO_ROUTER_ID,
+      { message: "Сделай ревью этого модуля" },
+      deps,
+    );
+    expect(reviewDecision.decision.chosen.delegatedRouterId).toBe(reviewRouter.id);
+    expect(reviewDecision.decision.chosen.backend).toBe("codex");
+    expect(reviewDecision.decision.chosen.optionId).toBe("opt-review");
+
+    // General task delegates to fastRouter (option #2).
+    const generalDecision = await resolveAgentRoute(
+      BUILTIN_AUTO_ROUTER_ID,
+      { message: "Напиши короткий пример" },
+      deps,
+    );
+    expect(generalDecision.decision.chosen.delegatedRouterId).toBe(fastRouter.id);
+    expect(generalDecision.decision.chosen.backend).toBe("projector");
+
+    // If option #1's backend is unavailable, auto falls back to option #2 in sorted order.
+    const fallbackDecision = await resolveAgentRoute(
+      BUILTIN_AUTO_ROUTER_ID,
+      { message: "Сделай ревью этого модуля" },
+      { ...deps, isBackend: (id) => id !== "codex" },
+    );
+    expect(fallbackDecision.decision.chosen.delegatedRouterId).toBe(fastRouter.id);
+
+    // Reordering options changes selection for overlapping conditions.
+    await saveAgentRouter(BUILTIN_AUTO_ROUTER_ID, {
+      name: "Авто (встроенный)",
+      strategy: "smart",
+      autoDiscover: true,
+      candidates: [],
+      options: [
+        { id: "opt-fast", name: "Быстрый роутер", enabled: true, routerId: fastRouter.id },
+        {
+          id: "opt-review",
+          name: "Ревью-роутер",
+          enabled: true,
+          routerId: reviewRouter.id,
+          when: { patterns: ["ревью"] },
+        },
+      ],
+    });
+    const reorderedDecision = await resolveAgentRoute(
+      BUILTIN_AUTO_ROUTER_ID,
+      { message: "Сделай ревью этого модуля" },
+      deps,
+    );
+    expect(reorderedDecision.decision.chosen.delegatedRouterId).toBe(fastRouter.id);
+
+    // Reset restores factory built-in options.
+    const afterReset = await resetBuiltinRouter(BUILTIN_AUTO_ROUTER_ID);
+    const autoAfterReset = afterReset.routers.find((r) => r.id === BUILTIN_AUTO_ROUTER_ID);
+    expect(autoAfterReset?.options?.map((o) => o.id)).toEqual([
+      "opt-vision",
+      "opt-deep",
+      "opt-balanced",
+      "opt-fast",
+    ]);
   });
 
   it("fails over on 429, records cooldown, and works in read-only task", async () => {

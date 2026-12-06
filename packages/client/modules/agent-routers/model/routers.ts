@@ -7,6 +7,7 @@ import {
   previewAgentRouterApi,
   readAgentRouters,
   removeAgentRouterApi,
+  resetAgentRouterApi,
   writeAgentRouterApi,
   type AgentRouterSettingsData,
 } from "../api/routers.ts";
@@ -81,7 +82,7 @@ export function useAgentRouters() {
   const file = computed(() => state.data.file);
   const loaded = computed(() => state.loaded);
   const agents = computed(() =>
-    clientAgents.value.map((agent) => ({
+    clientAgents().map((agent) => ({
       backend: agent.backend,
       title: agent.title,
       builtin: agent.builtin,
@@ -140,6 +141,24 @@ export function useAgentRouters() {
       return next;
     } catch (err) {
       state.error = err instanceof Error ? err.message : "Не удалось удалить роутер";
+      throw err;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function reset(id: string): Promise<AgentRouterSettingsData> {
+    busy.value = true;
+    notice.value = "";
+    state.error = "";
+    try {
+      const next = settingsOf(await resetAgentRouterApi(id));
+      state.data = next;
+      state.loaded = true;
+      notice.value = "Встроенный роутер сброшен к умолчаниям";
+      return next;
+    } catch (err) {
+      state.error = err instanceof Error ? err.message : "Не удалось сбросить роутер";
       throw err;
     } finally {
       busy.value = false;
@@ -210,6 +229,17 @@ export function useAgentRouters() {
     },
   });
   commands.scope.registerCommand({
+    id: "ide.agent.routers.reset",
+    palette: false,
+    title: "Сбросить встроенный роутер",
+    description: "Сбрасывает встроенный роутер auto к заводскому списку вариантов.",
+    arguments: { id: "string: id встроенного роутера (auto)" },
+    run: async (value) => {
+      const args = asRecord(value);
+      return reset(String(args.id ?? "auto"));
+    },
+  });
+  commands.scope.registerCommand({
     id: "ide.agent.routers.preview",
     palette: false,
     title: "Проверить выбор роутера на задаче",
@@ -245,6 +275,7 @@ export function useAgentRouters() {
     create,
     save,
     remove,
+    reset,
     preview: previewAgentRouterApi,
     controlsFor: readAgentControlsForRouter,
   };

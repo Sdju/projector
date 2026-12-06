@@ -5,30 +5,20 @@ import type {
   AgentRouterEvaluation,
 } from "@ai-projector/core/modules/agent-router/index.ts";
 import type { ProviderModelInfo } from "@ai-projector/core/modules/providers/index.ts";
-import { assertAgentRunnable, isAgentBackend } from "../agent/index.ts";
 import { HttpError } from "../http/index.ts";
-import {
-  envFallbackFromProcess,
-  providerBalance,
-  providerModelCatalog,
-  providerUsage,
+import type {
+  ProviderBalance,
+  ProviderUsage,
   resolveOpenAIProvider,
-  type ProviderBalance,
-  type ProviderUsage,
-  type ResolvedOpenAIProvider,
+  ResolvedOpenAIProvider,
 } from "../providers/index.ts";
 import { candidateCooldownKey, candidateCooldownUntil } from "./cooldown.ts";
+import { discoverAvailableCandidates } from "./discover.ts";
 import { analyzeTaskSignals, matchesPreference, type RouteTaskContext } from "./heuristics.ts";
-import {
-  balanceNumberOf,
-  blendedCostPer1M,
-  percentText,
-  remainingPercentOf,
-  scoreCandidate,
-} from "./scoring.ts";
+import { resolveBySortedOptions } from "./options-route.ts";
+import { balanceNumberOf, percentText, remainingPercentOf, scoreCandidate } from "./scoring.ts";
 import { readAgentRouter } from "./store.ts";
-
-const TELEMETRY_READ_MS = 3_000;
+import { prepareCandidates, readRouterTelemetry } from "./telemetry.ts";
 
 export interface ResolvedRouteTarget {
   candidate: AgentRouterCandidate;
@@ -55,52 +45,15 @@ export interface AgentRouterDependencies {
   usage?: (providerId: string) => Promise<ProviderUsage>;
   balance?: (providerId: string) => Promise<ProviderBalance>;
   catalog?: (provider: ResolvedOpenAIProvider) => Promise<Record<string, ProviderModelInfo>>;
+  readRouter?: (id: string) => Promise<AgentRouter | undefined>;
+  discoverCandidates?: (
+    projectId?: string,
+    allowedBackends?: readonly string[],
+  ) => Promise<AgentRouterCandidate[]>;
   isBackend?: (id: string) => boolean;
   assertRunnable?: (id: string, projectId?: string) => void;
   cooldownUntil?: (key: string, now: number) => number | undefined;
   now?: () => number;
-}
-
-type PreparedCandidate =
-  | {
-      candidate: AgentRouterCandidate;
-      index: number;
-      resolvedProvider?: ResolvedOpenAIProvider;
-      modelInfo?: ProviderModelInfo;
-      estimatedCostPer1M?: number;
-    }
-  | {
-      candidate: AgentRouterCandidate;
-      index: number;
-      error: string;
-    };
-
-function providerParts(value: string): { providerId: string; model: string } {
-  const [providerId, ...rest] = value.split(":");
-  return { providerId: providerId?.trim() ?? "", model: rest.join(":").trim() };
-}
-
-function errorText(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error))
-    .replace(/\s+/g, " ")
-    .slice(0, 300);
-}
-
-async function withTimeout<T>(
-  read: () => Promise<T>,
-  ms = TELEMETRY_READ_MS,
-): Promise<T | undefined> {
-  let timer: Parameters<typeof clearTimeout>[0] | undefined;
-  try {
-    return await Promise.race([
-      read().catch(() => undefined),
-      new Promise<undefined>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 function ineligible(
@@ -130,100 +83,61 @@ export async function resolveAgentRoute(
   context: RouteTaskContext,
   dependencies: AgentRouterDependencies = {},
 ): Promise<ResolvedAgentRoute> {
-  const router = typeof routerOrId === "string" ? await readAgentRouter(routerOrId) : routerOrId;
+  const loadRouter = dependencies.readRouter ?? readAgentRouter;
+  const router = typeof routerOrId === "string" ? await loadRouter(routerOrId) : routerOrId;
   if (!router) throw new HttpError(404, `Роутер «${String(routerOrId)}» не найден`);
+  return resolveRouterInternal(router, context, dependencies, new Set([router.id]));
+}
 
-  const resolveProvider = dependencies.resolveProvider ?? resolveOpenAIProvider;
-  const checkBackend = dependencies.isBackend ?? isAgentBackend;
-  const checkRunnable = dependencies.assertRunnable ?? assertAgentRunnable;
+async function resolveRouterInternal(
+  router: AgentRouter,
+  context: RouteTaskContext,
+  dependencies: AgentRouterDependencies,
+  visited: Set<string>,
+): Promise<ResolvedAgentRoute> {
+  const signals = analyzeTaskSignals(context, router.rules ?? []);
+  const discover = dependencies.discoverCandidates ?? discoverAvailableCandidates;
+  let cachedDiscovered: AgentRouterCandidate[] | undefined;
+  const discoveredCandidates = async () =>
+    (cachedDiscovered ??= await discover(context.projectId, context.allowedBackends));
+
+  if (router.options?.length) {
+    const byOptions = await resolveBySortedOptions({
+      router,
+      context,
+      signals,
+      discoveredCandidates,
+      dependencies,
+      visited,
+      resolveNested: resolveRouterInternal,
+      resolveDirect: resolveDirectCandidates,
+    });
+    if (byOptions) return byOptions;
+  }
+
+  const candidates = router.candidates.length
+    ? router.candidates
+    : router.autoDiscover
+      ? await discoveredCandidates()
+      : [];
+  return resolveDirectCandidates(router, candidates, context, dependencies);
+}
+
+async function resolveDirectCandidates(
+  router: AgentRouter,
+  candidateList: AgentRouterCandidate[],
+  context: RouteTaskContext,
+  dependencies: AgentRouterDependencies,
+): Promise<ResolvedAgentRoute> {
   const readCooldown = dependencies.cooldownUntil ?? candidateCooldownUntil;
   const now = dependencies.now ?? Date.now;
-  const readCatalog =
-    dependencies.catalog ??
-    ((provider: ResolvedOpenAIProvider) =>
-      providerModelCatalog(provider.kind, [provider.model, provider.modelName], provider.url));
-
   const signals = analyzeTaskSignals(context, router.rules ?? []);
   const activeRules = (router.rules ?? []).filter((rule) => signals.matchedRules.includes(rule.id));
   const requiredRules = activeRules.filter((rule) => rule.require === true);
   const softRules = activeRules.filter((rule) => rule.require !== true);
-  const allowedBackends = context.allowedBackends ? new Set(context.allowedBackends) : undefined;
 
-  const prepared = await Promise.all(
-    router.candidates.map(async (candidate, index): Promise<PreparedCandidate> => {
-      if (allowedBackends && !allowedBackends.has(candidate.backend)) {
-        return {
-          candidate,
-          index,
-          error: `агент «${candidate.backend}» недоступен в этом контексте`,
-        };
-      }
-      if (!checkBackend(candidate.backend)) {
-        return { candidate, index, error: `агент «${candidate.backend}» не зарегистрирован` };
-      }
-      try {
-        checkRunnable(candidate.backend, context.projectId);
-      } catch (error) {
-        return { candidate, index, error: errorText(error) };
-      }
-      if (candidate.backend !== "projector") return { candidate, index };
-      const providerSpec = candidate.selection?.provider?.trim() ?? "";
-      if (!providerSpec)
-        return { candidate, index, error: "для Projector не указан provider:model" };
-      const { providerId, model } = providerParts(providerSpec);
-      try {
-        const resolvedProvider = await resolveProvider({
-          providerId,
-          model,
-          strict: true,
-          fallback: envFallbackFromProcess(),
-        });
-        const catalog = await withTimeout(() => readCatalog(resolvedProvider), 800);
-        const modelInfo =
-          catalog?.[resolvedProvider.model] ?? catalog?.[resolvedProvider.modelName];
-        return {
-          candidate,
-          index,
-          resolvedProvider,
-          modelInfo,
-          estimatedCostPer1M: blendedCostPer1M(resolvedProvider, modelInfo),
-        };
-      } catch (error) {
-        return { candidate, index, error: errorText(error) };
-      }
-    }),
-  );
-
-  const needUsage =
-    router.strategy === "quota" ||
-    router.strategy === "smart" ||
-    router.candidates.some((item) => item.minRemainingPercent !== undefined);
-  const needBalance =
-    router.strategy === "quota" || router.candidates.some((item) => item.minBalance !== undefined);
-  const providerIds = [
-    ...new Set(
-      prepared.flatMap((item) =>
-        "error" in item || !item.resolvedProvider ? [] : [item.resolvedProvider.id],
-      ),
-    ),
-  ];
-
-  const usages = new Map<string, ProviderUsage | undefined>();
-  const balances = new Map<string, ProviderBalance | undefined>();
-  await Promise.all([
-    ...(needUsage
-      ? providerIds.map(async (providerId) => {
-          const read = dependencies.usage ?? providerUsage;
-          usages.set(providerId, await withTimeout(() => read(providerId)));
-        })
-      : []),
-    ...(needBalance
-      ? providerIds.map(async (providerId) => {
-          const read = dependencies.balance ?? providerBalance;
-          balances.set(providerId, await withTimeout(() => read(providerId)));
-        })
-      : []),
-  ]);
+  const prepared = await prepareCandidates(candidateList, context, dependencies);
+  const { usages, balances } = await readRouterTelemetry(router, prepared, dependencies);
 
   const currentTime = now();
   const evaluations: AgentRouterEvaluation[] = [];
