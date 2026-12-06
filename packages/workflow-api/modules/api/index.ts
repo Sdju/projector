@@ -8,6 +8,25 @@ import type {
 
 export { z };
 export type {
+  DecisionAnswer,
+  DecisionAnswerFor,
+  DecisionBoxAnswer,
+  DecisionBoxEdges,
+  DecisionBoxQuestion,
+  DecisionChoiceAnswer,
+  DecisionChoiceQuestion,
+  DecisionImageInput,
+  DecisionJsonValue,
+  DecisionPredicateAnswer,
+  DecisionPredicateQuestion,
+  DecisionQuestion,
+  DecisionQuestions,
+  DecisionRefusedAnswer,
+  DecisionScoreAnswer,
+  DecisionScoreQuestion,
+  DecisionState,
+} from "./decisions.ts";
+export type {
   WorkflowAgentFailure,
   WorkflowAgentFailureClass,
   WorkflowAgentOptions,
@@ -23,6 +42,8 @@ export type {
   WorkflowContext,
   WorkflowDagNode,
   WorkflowDagOptions,
+  WorkflowDecideOptions,
+  WorkflowDecideResult,
   WorkflowDefinition,
   WorkflowFsApi,
   WorkflowGitApi,

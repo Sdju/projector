@@ -79,6 +79,7 @@ import { routes as kimiRoutes } from "../routes/api/kimi.ts";
 import { routes as analyticsRoutes } from "../routes/api/analytics.ts";
 import { routes as mediaRoutes } from "../routes/api/media.ts";
 import "./media-adapters.ts";
+import "./decision-adapters.ts";
 import "./provider-usage.ts";
 import { routes as openAiRoutes } from "../routes/api/openai.ts";
 import { routes as browserRoutes } from "../routes/api/browser.ts";

@@ -1,3 +1,10 @@
+import type {
+  DecisionAnswerFor,
+  DecisionImageInput,
+  DecisionQuestions,
+  DecisionState,
+} from "./decisions.ts";
+
 export type WorkflowSlotId = "git.commitMessage" | "review.diff" | "agent.judge" | "pr.description";
 
 export type WorkflowThinkingLevel = "off" | "on" | "minimal" | "low" | "medium" | "high" | "max";
@@ -57,6 +64,40 @@ export interface WorkflowLlmResult {
   provider: string;
   model: string;
   thinking?: string;
+  usage?: WorkflowStepUsage;
+}
+
+export interface WorkflowDecideOptions<Q extends DecisionQuestions = DecisionQuestions> {
+  id?: string;
+  label?: string;
+  /** Optional role whose provider/model selection is used. */
+  role?: string;
+  /** Provider ID (or `providerId:model`). Defaults to an enabled decision-capable provider. */
+  provider?: string;
+  /** Decision model ID (e.g. `typesafe/jev-latest`, `cloudflare/clef`). */
+  model?: string;
+  selection?: Record<string, string>;
+  /** Evidence evaluated by every question in this call. */
+  state: DecisionState;
+  /** Optional images evaluated alongside `state`. */
+  images?: readonly DecisionImageInput[];
+  /** Named typed questions evaluated independently against `state`. */
+  questions: Q;
+  /** Reject fallback to a chat model when no native decision model is available. */
+  requireNative?: boolean;
+  /** Reuse cached answers for identical `(model, state, question)` pairs (default true). */
+  cache?: boolean;
+  timeoutMs?: number;
+  after?: string[];
+}
+
+export interface WorkflowDecideResult<Q extends DecisionQuestions = DecisionQuestions> {
+  answers: { [K in keyof Q]: DecisionAnswerFor<Q[K]> };
+  provider: string;
+  model: string;
+  /** `true` for native decision models (Jev/Clef/etc.), `false` for chat-model fallback. */
+  native: boolean;
+  cachedQuestions: number;
   usage?: WorkflowStepUsage;
 }
 
@@ -292,6 +333,9 @@ export interface WorkflowContext {
 
   step<T>(id: string, fn: () => Promise<T> | T, options?: WorkflowStepOptions): Promise<T>;
   llm(options: WorkflowLlmOptions): Promise<WorkflowLlmResult>;
+  decide<Q extends DecisionQuestions>(
+    options: WorkflowDecideOptions<Q>,
+  ): Promise<WorkflowDecideResult<Q>>;
   agent(options: WorkflowAgentOptions): Promise<WorkflowAgentResult>;
   parallel<T extends Record<string, (ctx: WorkflowContext) => unknown>>(
     branches: T,

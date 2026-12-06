@@ -10,6 +10,7 @@ export type WorkflowSource = "builtin" | "user" | "project";
 export type WorkflowStepKind =
   | "step"
   | "llm"
+  | "decision"
   | "agent"
   | "workflow"
   | "parallel"

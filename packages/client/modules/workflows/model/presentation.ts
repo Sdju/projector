@@ -21,6 +21,12 @@ export const workflowKindPresentation: Record<
     icon: "sparkles",
     description: "Отправляет модели роль и промпт, возвращает текст и статистику токенов.",
   },
+  decision: {
+    label: "Decision-модель",
+    icon: "scale",
+    description:
+      "Оценивает набор типизированных вопросов (predicate/choice/score) с калиброванными вероятностями.",
+  },
   agent: {
     label: "Задание агента",
     icon: "bot",

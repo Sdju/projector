@@ -1,4 +1,5 @@
 import type {
+  DecisionQuestions,
   WorkflowAgentOptions,
   WorkflowAgentResult,
   WorkflowAskOptions,
@@ -6,6 +7,8 @@ import type {
   WorkflowContext,
   WorkflowDagNode,
   WorkflowDagOptions,
+  WorkflowDecideOptions,
+  WorkflowDecideResult,
   WorkflowLlmOptions,
   WorkflowLlmResult,
   WorkflowLoopOptions,
@@ -20,6 +23,7 @@ import type {
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { executeAgentStep } from "./context-agent.ts";
 import { executeDag, executeLoop, executeParallel } from "./context-dag.ts";
+import { decisionStepMeta, executeDecisionStep } from "./context-decision.ts";
 import { executeLlmStep } from "./context-llm.ts";
 import {
   createFsApi,
@@ -184,6 +188,20 @@ export function createWorkflowContext(
         },
         after: options.after,
       });
+    },
+
+    decide<Q extends DecisionQuestions>(
+      options: WorkflowDecideOptions<Q>,
+    ): Promise<WorkflowDecideResult<Q>> {
+      const id = nextId("decision", options.id);
+      const { label, input } = decisionStepMeta(options);
+      return runTrackedStep(
+        id,
+        label,
+        "decision",
+        (stepId) => executeDecisionStep(hooks, stepId, options),
+        { input, after: options.after },
+      );
     },
 
     agent(options: WorkflowAgentOptions): Promise<WorkflowAgentResult> {
