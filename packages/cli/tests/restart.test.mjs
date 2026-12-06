@@ -3,8 +3,15 @@ import { once } from "node:events";
 import { createServer, request } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, onTestFinished, test } from "vite-plus/test";
+import {
+  RESTART_PROJECTS_ENV,
+  captureRunningProjects,
+  parseRestartProjects,
+  serializeRestartProjects,
+} from "@ai-projector/core/modules/project/index.ts";
 import { restartAfterExit, waitForProcessExit } from "../app/restart.ts";
 import { handleApi } from "../../server/app/api.ts";
+import { buildRestartEnv, restoreRestartedProjects } from "../../server/modules/restart/index.ts";
 
 async function sleeper() {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
@@ -81,4 +88,129 @@ test("restart endpoint rejects foreign origins and hosts before starting a worke
     expect(status).toBe(403);
   }
   expect(restartAttempts).toBe(0);
+});
+
+const snapshot = (projectId, status, commandId = "dev") => ({
+  projectId,
+  commandId,
+  commandName: commandId,
+  terminalId: status === "idle" ? null : `term-${projectId}`,
+  status,
+  pid: status === "idle" ? null : 1000,
+  url: null,
+  startedAt: null,
+  exitCode: status === "error" ? 1 : null,
+});
+
+const projectFixture = (id, name = id) => ({
+  id,
+  name,
+  path: `/tmp/${id}`,
+  url: "http://localhost:3000",
+  icon: "",
+  mode: "window",
+  defaultCommandId: "dev",
+  commands: [
+    { id: "dev", name: "Dev", cmd: "echo dev", mode: "window" },
+    { id: "preview", name: "Preview", cmd: "echo preview" },
+  ],
+  createdAt: "2026-01-01T00:00:00.000Z",
+});
+
+test("restart captures only running and starting projects and clears stale env when none run", () => {
+  const captured = captureRunningProjects([
+    snapshot("app-running", "running", "preview"),
+    snapshot("app-starting", "starting", null),
+    snapshot("app-idle", "idle", "dev"),
+    snapshot("app-error", "error", "dev"),
+    snapshot("app-stopping", "stopping", "dev"),
+    snapshot("app-running", "running", "dev"),
+  ]);
+  expect(captured).toStrictEqual([
+    { projectId: "app-running", commandId: "preview" },
+    { projectId: "app-starting" },
+  ]);
+
+  const withRunning = buildRestartEnv(
+    { PATH: "/usr/bin" },
+    [snapshot("app-running", "running", "preview"), snapshot("app-error", "error", "dev")],
+    4177,
+  );
+  expect(parseRestartProjects(withRunning[RESTART_PROJECTS_ENV])).toStrictEqual([
+    { projectId: "app-running", commandId: "preview" },
+  ]);
+
+  const withoutRunning = buildRestartEnv(
+    { [RESTART_PROJECTS_ENV]: withRunning[RESTART_PROJECTS_ENV] },
+    [snapshot("app-idle", "idle"), snapshot("app-error", "error")],
+    4177,
+  );
+  expect(withoutRunning[RESTART_PROJECTS_ENV]).toBeUndefined();
+  expect(parseRestartProjects("{bad-json")).toStrictEqual([]);
+  expect(parseRestartProjects(JSON.stringify([null, 42, { projectId: "" }]))).toStrictEqual([]);
+});
+
+test("restoreRestartedProjects consumes env synchronously, waits for before hook, and isolates errors", async () => {
+  const env = {
+    [RESTART_PROJECTS_ENV]: serializeRestartProjects([
+      { projectId: "first", commandId: "preview" },
+      { projectId: "missing", commandId: "dev" },
+      { projectId: "broken", commandId: "dev" },
+      { projectId: "already-up", commandId: "dev" },
+      { projectId: "second" },
+    ]),
+  };
+  let releaseBefore;
+  const before = new Promise((resolve) => {
+    releaseBefore = resolve;
+  });
+  const calls = [];
+  const restoring = restoreRestartedProjects({
+    env,
+    before,
+    force: true,
+    loadProjects: async () => [
+      projectFixture("first"),
+      projectFixture("broken"),
+      projectFixture("already-up"),
+      projectFixture("second"),
+    ],
+    getSnapshot: (id) =>
+      id === "already-up" ? snapshot(id, "running", "dev") : snapshot(id, "idle", null),
+    startProject: (project, commandId, mode) => {
+      if (project.id === "broken") throw new Error("boom");
+      calls.push({ id: project.id, commandId, mode });
+      return snapshot(project.id, "running", commandId ?? project.defaultCommandId);
+    },
+  });
+
+  // Env var must be cleared synchronously before any async work so child processes never inherit it.
+  expect(env[RESTART_PROJECTS_ENV]).toBeUndefined();
+  await sleep(20);
+  expect(calls).toStrictEqual([]);
+
+  releaseBefore();
+  const started = await restoring;
+  expect(started).toStrictEqual(["first", "second"]);
+  expect(calls).toStrictEqual([
+    { id: "first", commandId: "preview", mode: "server" },
+    { id: "second", commandId: undefined, mode: "server" },
+  ]);
+});
+
+test("restoreRestartedProjects does nothing on normal startup without handoff env", async () => {
+  let loaded = false;
+  const started = await restoreRestartedProjects({
+    env: {},
+    force: true,
+    loadProjects: async () => {
+      loaded = true;
+      return [projectFixture("first")];
+    },
+    startProject: () => {
+      throw new Error("must not start projects without restart handoff");
+    },
+  });
+  expect(started).toStrictEqual([]);
+  expect(loaded).toBe(false);
 });

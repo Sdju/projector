@@ -18,7 +18,7 @@ export interface ServerProcesses {
   findVp(): string;
   ensureBuilt(vp: string, serverMode: ServerMode): Promise<void>;
   startForeground(vp: string): void;
-  startDaemon(vp: string): number | undefined;
+  startDaemon(vp: string, extraEnv?: NodeJS.ProcessEnv): number | undefined;
   buildFrontend(vp: string): Promise<void>;
   assertDevToolchain(vp: string): void;
 }
@@ -162,18 +162,24 @@ export function createServerProcesses({
     });
   }
 
-  function startDaemon(vp: string): number | undefined {
+  function startDaemon(vp: string, extraEnv?: NodeJS.ProcessEnv): number | undefined {
     mkdirSync(dataDir, { recursive: true });
     const logPath = serverLogPath();
     const logFd = openLog(logPath);
     const { command, args } = daemonCommand(vp);
+    const env: NodeJS.ProcessEnv = { ...daemonEnv(), ...extraEnv, PROJECTOR_SERVER_LOG: logPath };
+    if (extraEnv) {
+      for (const [key, value] of Object.entries(extraEnv)) {
+        if (value === undefined) delete env[key];
+      }
+    }
     // Hidden console: Start Menu uses wscript, but a detached console-subsystem
     // child still gets a window unless CREATE_NO_WINDOW is set on that process.
     const child = spawnVp(command, args, {
       cwd: root,
       detached: true,
       stdio: ["ignore", logFd, logFd],
-      env: { ...daemonEnv(), PROJECTOR_SERVER_LOG: logPath },
+      env,
       windowsHide: true,
     });
     // Without a listener, spawn ENOENT becomes an uncaught exception and aborts the CLI

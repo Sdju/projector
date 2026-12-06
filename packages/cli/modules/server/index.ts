@@ -3,6 +3,11 @@ import { open, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import {
+  RESTART_PROJECTS_ENV,
+  captureRunningProjects,
+  serializeRestartProjects,
+} from "@ai-projector/core/modules/project/index.ts";
+import {
   SERVER_MODES,
   isServerMode,
   type ServerMode,
@@ -268,9 +273,21 @@ export function createServerControl({
       }
       if (!modeOptions.json)
         out(`перезапуск в режиме ${targetMode}: терминалы и их процессы будут завершены`);
+      const runningProjects = await api
+        .projects()
+        .then(({ projects }) =>
+          serializeRestartProjects(
+            captureRunningProjects(
+              projects.flatMap((project) => (project.runtime ? [project.runtime] : [])),
+            ),
+          ),
+        )
+        .catch(() => undefined);
       await openApp({}, "quit");
       await os.processes.waitForExit(info.pid, 15000);
-      const daemonPid = serverProcesses.startDaemon(vp);
+      const daemonPid = serverProcesses.startDaemon(vp, {
+        [RESTART_PROJECTS_ENV]: runningProjects,
+      });
       await waitUntilReady(90000, daemonPid);
       await openApp({ tray: true });
       const next = await serverInfo();

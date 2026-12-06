@@ -25,3 +25,10 @@ export {
   pathToUrlSegments,
   pathFromUrlSegments,
 } from "./ref.ts";
+export type { RestartProjectEntry } from "./restart.ts";
+export {
+  RESTART_PROJECTS_ENV,
+  captureRunningProjects,
+  serializeRestartProjects,
+  parseRestartProjects,
+} from "./restart.ts";

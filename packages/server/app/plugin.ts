@@ -31,6 +31,7 @@ import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
 import { ensureIdeMcpToken, bindIdeCommandEvents } from "../modules/ide/index.ts";
 import { reconcileOnStartup } from "../modules/environments/index.ts";
+import { restoreRestartedProjects } from "../modules/restart/index.ts";
 import { scheduleAppUpdateCheck } from "../modules/app-update/index.ts";
 import {
   discoverPlugins,
@@ -170,8 +171,14 @@ export function bindRuntime(
         return pruneRuns();
       })
       .catch(() => {});
-    void reconcileOnStartup().catch((error) =>
+    const reconciled = reconcileOnStartup().catch((error) =>
       console.error("Очистка контейнеров:", error.message),
+    );
+    void restoreRestartedProjects({ before: reconciled }).catch((error: unknown) =>
+      console.error(
+        "Восстановление проектов после перезапуска:",
+        error instanceof Error ? error.message : error,
+      ),
     );
     scheduleAppUpdateCheck();
     if (process.env.PROJECTOR_WINDOW === "1") {
