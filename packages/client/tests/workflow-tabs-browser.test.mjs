@@ -12,6 +12,7 @@ const html = `<!doctype html>
 <body>
   <div id="run" class="host"></div>
   <div id="detail" class="host" hidden></div>
+  <div id="launch" class="host" hidden></div>
   <div id="slots" class="host" hidden></div>
   <script type="module">
     import "/packages/client/app/styles.css";
@@ -21,6 +22,7 @@ const html = `<!doctype html>
     import WorkflowRunTab from "/packages/client/modules/workflows/ui/WorkflowRunTab.vue";
     import WorkflowDetailTab from "/packages/client/modules/workflows/ui/WorkflowDetailTab.vue";
     import WorkflowSlotsTab from "/packages/client/modules/workflows/ui/WorkflowSlotsTab.vue";
+    import WorkflowsAside from "/packages/client/modules/workflows/ui/WorkflowsAside.vue";
 
     window.EventSource = class { addEventListener() {} close() {} };
     const now = Date.now();
@@ -65,8 +67,21 @@ const html = `<!doctype html>
       id: "user/custom-review", title: "Моё ревью", description: "Пользовательский сценарий.",
       source: "user", trusted: true
     };
+    const release = {
+      id: "project/release", title: "Публикация версии", source: "project", trusted: true,
+      launchForm: {
+        submitLabel: "Запустить релиз",
+        fields: [
+          { name: "steps", label: "Этапы", type: "checks", options: ["CI", "npm"], initial: ["CI", "npm"] },
+          { name: "bump", label: "Версия", type: "segmented", options: ["патч", "минор"], initial: "минор" },
+          { name: "backend", label: "Исполнитель", type: "select", options: ["claude-code", "codex"], initial: "claude-code" },
+          { name: "maxCiIterations", label: "Попытки", type: "number", initial: 3, min: 1, max: 5, step: 1 },
+          { name: "comment", label: "Комментарий", type: "textarea", initial: "" }
+        ]
+      }
+    };
     const catalog = {
-      workflows: [builtin, custom],
+      workflows: [builtin, custom, release],
       slots: [{ id: "review.diff", title: "Ревью diff", description: "Формирует замечания по рабочим изменениям.", builtinWorkflowId: "builtin/review" }],
       bindings: [{ slot: "review.diff", workflowId: "builtin/review" }]
     };
@@ -88,6 +103,12 @@ const html = `<!doctype html>
         return Response.json({ run });
       }
       if (url === "/api/workflows/runs/abcdef123456") return Response.json({ run });
+      if (url === "/api/workflows/runs" && options.method === "POST") {
+        if (requests.filter((item) => item.method === "POST" && item.url === url).length === 1) {
+          return Response.json({ error: "Повторите запуск" }, { status: 503 });
+        }
+        return Response.json({ run: { id: "release-run", workflowTitle: release.title } });
+      }
       if (url.startsWith("/api/workflows/runs")) return Response.json({ runs: summary() });
       if (url === "/api/workflows/slots") {
         const body = JSON.parse(options.body);
@@ -99,20 +120,31 @@ const html = `<!doctype html>
     };
 
     const commandService = createCommandService();
-    const runApp = createApp(WorkflowRunTab, { projectId: "project", runId: run.id });
-    runApp.provide(commandHostKey, {
+    const commandHost = {
       revision: ref(0),
       createScope: (id, context) => commandService.createScope(id, context),
       reportError: (error) => { throw error; }
-    });
-    runApp.mount("#run");
-    createApp(WorkflowDetailTab, { projectId: "project", workflowId: builtin.id }).mount("#detail");
-    createApp(WorkflowSlotsTab, { projectId: "project" }).mount("#slots");
+    };
+    const mount = (component, props, target) =>
+      createApp(component, { projectId: "project", ...props }).provide(commandHostKey, commandHost).mount(target);
+    mount(WorkflowRunTab, { runId: run.id }, "#run");
+    mount(WorkflowDetailTab, { workflowId: builtin.id }, "#detail");
+    mount(WorkflowSlotsTab, {}, "#slots");
+    document.getElementById("launch").innerHTML = '<div id="launch-list"></div><div id="launch-detail"></div>';
+    mount(WorkflowsAside, {
+      onOpenWorkflow(workflowId) {
+        window.fixture.openedWorkflow = workflowId;
+        mount(WorkflowDetailTab, {
+          workflowId,
+          onOpenRun(runId) { window.fixture.openedRun = runId; }
+        }, "#launch-detail");
+      }
+    }, "#launch-list");
     window.fixture = {
       ready: true,
       requests,
       async show(id) {
-        for (const name of ["run", "detail", "slots"]) document.getElementById(name).hidden = name !== id;
+        for (const name of ["run", "detail", "slots", "launch"]) document.getElementById(name).hidden = name !== id;
         await nextTick();
       }
     };
@@ -258,6 +290,43 @@ test(
       expect(
         await browser.evaluate('document.querySelector("#detail .wf-run-list").textContent'),
       ).toContain("3 нод");
+
+      await browser.evaluate('window.fixture.show("launch")');
+      await browser.viewport(390, 900);
+      await browser.click('#launch-list button[title="Параметры запуска"]');
+      await wait('document.querySelector("#launch-detail textarea[name=comment]") !== null');
+      expect(await browser.evaluate("window.fixture.openedWorkflow")).toBe("project/release");
+      const sent = () =>
+        browser.evaluate(`window.fixture.requests
+        .filter((request) => request.url === "/api/workflows/runs" && request.method === "POST")
+        .map((request) => JSON.parse(request.body))`);
+      expect(await sent()).toEqual([]);
+      expect(
+        await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+      ).toBe(true);
+      await browser.click("#launch-detail input[value=npm]");
+      await browser.click("#launch-detail [aria-pressed=false]");
+      await setControl("#launch-detail select", "codex");
+      await setControl("#launch-detail input[type=number]", "4");
+      await setControl("#launch-detail textarea", "Сначала CI");
+      await browser.click("#launch-detail button[type=submit]");
+      await wait(
+        'document.querySelector("#launch-detail [role=alert]")?.textContent === "Повторите запуск"',
+      );
+      await browser.click("#launch-detail button[type=submit]");
+      await wait('window.fixture.openedRun === "release-run"');
+      const launchRequest = {
+        workflowId: "project/release",
+        projectId: "project",
+        input: {
+          steps: ["CI"],
+          bump: "патч",
+          backend: "codex",
+          maxCiIterations: 4,
+          comment: "Сначала CI",
+        },
+      };
+      expect(await sent()).toEqual([launchRequest, launchRequest]);
 
       await browser.evaluate('window.fixture.show("slots")');
       expect(

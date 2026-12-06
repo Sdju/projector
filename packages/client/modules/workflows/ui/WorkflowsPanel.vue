@@ -28,6 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   openFile: [path: string];
   openJob: [jobId: string];
+  openWorkflow: [workflowId: string, title: string];
 }>();
 
 const catalog = ref<WorkflowCatalog | null>(null);
@@ -264,6 +265,15 @@ onBeforeUnmount(() => {
               <div v-if="wf.error" class="wf-card-err">{{ wf.error }}</div>
               <div class="wf-card-actions">
                 <button
+                  v-if="wf.launchForm"
+                  type="button"
+                  class="wf-btn wf-btn-primary"
+                  @click="emit('openWorkflow', wf.id, wf.title)"
+                >
+                  Параметры запуска
+                </button>
+                <button
+                  v-else
                   type="button"
                   class="wf-btn wf-btn-primary"
                   :disabled="busy || !wf.trusted || Boolean(wf.error)"

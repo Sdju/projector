@@ -273,6 +273,17 @@ defineExpose({ refresh, refreshing: loading });
               <ProjectorIcon name="code" :size="13" />
             </UiButton>
             <UiButton
+              v-if="wf.launchForm"
+              shape="icon"
+              size="sm"
+              title="Параметры запуска"
+              :aria-label="`Параметры запуска: ${wf.title}`"
+              @click="emit('openWorkflow', wf.id, wf.title)"
+            >
+              <ProjectorIcon name="settings" :size="13" />
+            </UiButton>
+            <UiButton
+              v-else
               shape="icon"
               size="sm"
               :disabled="!wf.trusted || Boolean(wf.error) || busyId === wf.id"

@@ -88,7 +88,7 @@ export function useWorkspaceAsidePanel(ctx: WorkspaceAsidePanelContext) {
       props: (host) => ({
         projectId: host.projectId,
         onOpenWorkflow: (workflowId: string, title?: string) =>
-          host.openTab("workflow", { workflowId, ...(title ? { title } : {}) }, { preview: false }),
+          host.command("ide.workflow.open", { workflowId, title }),
         onOpenRun: (runId: string, title?: string) =>
           host.openTab("workflow-run", { runId, ...(title ? { title } : {}) }, { preview: false }),
         onOpenSlots: () => host.openTab("workflow-slots", undefined, { preview: false }),

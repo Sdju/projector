@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
 import UiStat from "../../../common/ui/UiStat.vue";
 import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
+import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
+import { Field } from "../../agent-widgets/field/index.ts";
 import { forkWorkflowScript, startWorkflowRun } from "../api/client.ts";
 import {
   formatWorkflowDuration,
@@ -35,11 +37,32 @@ const emit = defineEmits<{
 
 const { catalog, runs, refresh } = useWorkflowsStore(() => props.projectId);
 const inputJson = ref("{}");
+const formValues = ref<Record<string, unknown>>({});
 const busy = ref(false);
 const actionError = ref("");
+const runError = ref("");
 
 const workflow = computed(() =>
   catalog.value?.workflows.find((item) => item.id === props.workflowId),
+);
+const launchForm = computed(() => workflow.value?.launchForm);
+const canRun = computed(() => Boolean(workflow.value?.trusted && !workflow.value.error));
+
+watch(
+  [
+    () => props.projectId,
+    () => props.workflowId,
+    () => workflow.value?.hash,
+    () => !!launchForm.value,
+  ],
+  () => {
+    formValues.value = Object.fromEntries(
+      (launchForm.value?.fields ?? []).map((field) => [field.name, field.initial]),
+    );
+    inputJson.value = "{}";
+    runError.value = "";
+  },
+  { immediate: true },
 );
 
 const workflowRuns = computed(() =>
@@ -98,25 +121,41 @@ function formatInput(): void {
 }
 
 async function handleRun(): Promise<void> {
-  if (inputError.value) return;
-  actionError.value = "";
+  if (!canRun.value || busy.value || (!launchForm.value && inputError.value)) return;
+  runError.value = "";
   busy.value = true;
   try {
     const raw = inputJson.value.trim();
-    const parsedInput = raw ? JSON.parse(raw) : undefined;
     const run = await startWorkflowRun({
       workflowId: props.workflowId,
       projectId: props.projectId,
-      input: parsedInput,
+      input: launchForm.value ? formValues.value : raw ? JSON.parse(raw) : undefined,
     });
     await refresh();
     emit("openRun", run.id, run.workflowTitle);
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : String(cause);
+    runError.value = cause instanceof Error ? cause.message : String(cause);
   } finally {
     busy.value = false;
   }
 }
+
+const launchControls = ref<HTMLFormElement>();
+const commands = useCommandScope(`workflow-detail:${props.workflowId}:${useId()}`, () => ({
+  surface: "workflow-detail",
+  projectId: props.projectId ?? null,
+  workflowId: props.workflowId,
+}));
+commands.scope.registerCommand({
+  id: "ide.workflow.launch.submit",
+  title: "Запустить workflow с выбранными параметрами",
+  description: "Проверяет и отправляет параметры из открытой карточки workflow.",
+  palette: false,
+  enabled: () => canRun.value && !busy.value && Boolean(launchForm.value || !inputError.value),
+  run: () => {
+    if (launchControls.value?.reportValidity()) return handleRun();
+  },
+});
 
 async function handleFork(target: "project" | "user"): Promise<void> {
   actionError.value = "";
@@ -202,60 +241,75 @@ async function handleFork(target: "project" | "user"): Promise<void> {
         </div>
       </div>
 
+      <section class="wf-card wf-launch-card">
+        <div class="wf-card-heading">
+          <div class="wf-card-icon"><ProjectorIcon name="play" /></div>
+          <div>
+            <h3>Параметры запуска</h3>
+          </div>
+        </div>
+        <form
+          ref="launchControls"
+          class="wf-launch-form"
+          @submit.prevent="commands.run('ide.workflow.launch.submit')"
+        >
+          <fieldset v-if="launchForm" class="wf-launch-fields" :disabled="!canRun || busy">
+            <Field
+              v-for="field in launchForm.fields"
+              :key="field.name"
+              v-bind="field"
+              v-model="formValues[field.name]"
+            />
+          </fieldset>
+          <label v-else class="wf-field">
+            <span class="wf-label">Входные данные · JSON</span>
+            <span class="wf-field-hint">
+              Набор полей определяется input-схемой в коде workflow. Пустое поле означает undefined.
+            </span>
+            <UiControl
+              v-model="inputJson"
+              as="textarea"
+              appearance="inset"
+              mono
+              rows="6"
+              aria-label="Входные данные workflow"
+              :aria-invalid="Boolean(inputError)"
+            />
+          </label>
+          <p v-if="inputError" class="wf-input-error" role="alert">{{ inputError }}</p>
+          <div class="wf-launch-footer">
+            <span class="wf-launch-note">
+              <ProjectorIcon name="info" />Результат появится в отдельной вкладке запуска
+            </span>
+            <div class="wf-actions">
+              <UiButton
+                v-if="!launchForm"
+                size="sm"
+                :disabled="!inputJson.trim() || Boolean(inputError)"
+                @click="formatInput"
+              >
+                Форматировать
+              </UiButton>
+              <UiButton
+                appearance="solid"
+                size="sm"
+                type="submit"
+                :disabled="!canRun || (!launchForm && Boolean(inputError))"
+                :busy="busy"
+              >
+                <ProjectorIcon name="play" />{{ launchForm?.submitLabel ?? "Запустить workflow" }}
+              </UiButton>
+            </div>
+          </div>
+          <p v-if="runError" class="wf-input-error" role="alert">{{ runError }}</p>
+        </form>
+      </section>
+
       <section class="wf-overview" aria-label="Сведения о workflow">
         <UiStat label="Всего запусков" :value="workflowRuns.length" />
         <UiStat label="Активные" :value="activeRunCount" />
         <UiStat label="Источник" :value="sourceLabel(workflow.source)" />
         <UiStat label="Слоты IDE" :value="boundSlots.length" />
-      </section>
-
-      <section class="wf-card wf-launch-card">
-        <div class="wf-card-heading">
-          <div class="wf-card-icon"><ProjectorIcon name="play" /></div>
-          <div>
-            <h3>Новый запуск</h3>
-            <p>Передайте входное значение и откройте живой монитор выполнения.</p>
-          </div>
-        </div>
-        <label class="wf-field">
-          <span class="wf-label">Входные данные · JSON</span>
-          <span class="wf-field-hint">
-            Набор полей определяется input-схемой в коде workflow. Пустое поле означает undefined.
-          </span>
-          <UiControl
-            v-model="inputJson"
-            as="textarea"
-            appearance="inset"
-            mono
-            rows="6"
-            aria-label="Входные данные workflow"
-            :aria-invalid="Boolean(inputError)"
-          />
-        </label>
-        <p v-if="inputError" class="wf-input-error" role="alert">{{ inputError }}</p>
-        <div class="wf-launch-footer">
-          <span class="wf-launch-note">
-            <ProjectorIcon name="info" />Результат появится в отдельной вкладке запуска
-          </span>
-          <div class="wf-actions">
-            <UiButton
-              size="sm"
-              :disabled="!inputJson.trim() || Boolean(inputError)"
-              @click="formatInput"
-            >
-              Форматировать
-            </UiButton>
-            <UiButton
-              appearance="solid"
-              size="sm"
-              :disabled="!workflow.trusted || Boolean(workflow.error) || Boolean(inputError)"
-              :busy="busy"
-              @click="handleRun"
-            >
-              <ProjectorIcon name="play" />Запустить workflow
-            </UiButton>
-          </div>
-        </div>
       </section>
 
       <section class="wf-card wf-history-card">
@@ -462,6 +516,16 @@ async function handleFork(target: "project" | "user"): Promise<void> {
 .wf-field {
   display: grid;
   gap: var(--sp-2);
+}
+
+.wf-launch-form,
+.wf-launch-fields {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .wf-label {

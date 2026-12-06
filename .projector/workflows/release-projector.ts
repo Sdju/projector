@@ -6,6 +6,16 @@ const STEP_NPM = "3) Опубликовать версии в npm";
 const STEP_HUB = "4) Обновить hub";
 
 const DEFAULT_STEPS = [STEP_CI, STEP_VERSION, STEP_NPM, STEP_HUB];
+const BUMPS = ["патч", "минор"] as const;
+const BACKENDS = ["claude-code", "codex", "opencode", "projector"] as const;
+const inputSchema = z.object({
+  steps: z.array(z.string()).default(DEFAULT_STEPS),
+  bump: z.enum(BUMPS).default("минор"),
+  backend: z.enum(BACKENDS).default("claude-code"),
+  comment: z.string().default(""),
+  maxCiIterations: z.number().int().min(1).max(5).default(3),
+});
+const defaults = inputSchema.parse({});
 
 function bumpSemver(version: string, bump: "патч" | "минор"): string {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
@@ -31,21 +41,49 @@ export default defineWorkflow({
   title: "Публикация версии Projector",
   description:
     "Пошаговый релиз Projector: параллельный preflight, цикл доведения CI и gate до зелёного, lockstep-обновление версий и CHANGELOG.md, подтверждение и OIDC-публикация в npm, обновление hub.",
-  input: z
-    .object({
-      steps: z.array(z.string()).default(DEFAULT_STEPS),
-      bump: z.enum(["патч", "минор"]).default("минор"),
-      backend: z.enum(["claude-code", "codex", "opencode", "projector"]).default("claude-code"),
-      comment: z.string().default(""),
-      maxCiIterations: z.number().int().min(1).max(5).default(3),
-    })
-    .default({
-      steps: DEFAULT_STEPS,
-      bump: "минор",
-      backend: "claude-code",
-      comment: "",
-      maxCiIterations: 3,
-    }),
+  input: inputSchema.default(defaults),
+  launchForm: {
+    submitLabel: "Запустить релиз",
+    fields: [
+      {
+        type: "checks",
+        name: "steps",
+        label: "Этапы релиза",
+        options: DEFAULT_STEPS,
+        initial: defaults.steps,
+      },
+      {
+        type: "segmented",
+        name: "bump",
+        label: "Обновление версии",
+        options: [...BUMPS],
+        initial: defaults.bump,
+      },
+      {
+        type: "select",
+        name: "backend",
+        label: "Агент-исполнитель",
+        options: [...BACKENDS],
+        initial: defaults.backend,
+      },
+      {
+        type: "number",
+        name: "maxCiIterations",
+        label: "Максимум попыток исправить CI",
+        initial: defaults.maxCiIterations,
+        min: 1,
+        max: 5,
+        step: 1,
+      },
+      {
+        type: "textarea",
+        name: "comment",
+        label: "Комментарий к релизу",
+        initial: defaults.comment,
+        placeholder: "Что важно учесть в этом релизе",
+      },
+    ],
+  },
 
   async run(ctx, input) {
     const runCi = hasStep(input.steps, "1)", "ci");

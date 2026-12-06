@@ -1,4 +1,5 @@
 import type {
+  WorkflowLaunchForm,
   WorkflowQuestionOption,
   WorkflowSlotId,
   WorkflowSlotSpec,
@@ -35,6 +36,7 @@ export interface WorkflowDescriptor {
   hash?: string;
   error?: string;
   forkable?: boolean;
+  launchForm?: WorkflowLaunchForm;
 }
 
 export interface WorkflowSlotBinding {

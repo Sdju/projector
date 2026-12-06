@@ -4,6 +4,7 @@ import type {
   DecisionQuestions,
   DecisionState,
 } from "./decisions.ts";
+import type { WorkflowLaunchForm } from "./launch-form.ts";
 
 export type WorkflowSlotId = "git.commitMessage" | "review.diff" | "agent.judge" | "pr.description";
 
@@ -382,6 +383,7 @@ export interface WorkflowDefinition<TInput = unknown, TOutput = unknown> {
   description?: string;
   slot?: WorkflowSlotId;
   input?: WorkflowSchema<TInput>;
+  launchForm?: WorkflowLaunchForm;
   output?: WorkflowSchema<TOutput>;
   run(ctx: WorkflowContext, input: TInput): Promise<TOutput> | TOutput;
 }

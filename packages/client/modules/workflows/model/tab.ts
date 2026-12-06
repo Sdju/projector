@@ -24,6 +24,7 @@ export const workflowDetailTab = defineTab<{ workflowId: string; title?: string 
   path: ({ title, workflowId }) => title || workflowId || "Workflow",
   title: ({ title, workflowId }) => title || workflowId || "Workflow",
   subtitle: "workflow",
+  preview: false,
   read: ({ workflowId, title }, content) => ({
     text: content,
     note: `Workflow: ${title || workflowId}`,
@@ -32,7 +33,7 @@ export const workflowDetailTab = defineTab<{ workflowId: string; title?: string 
     id: "ide.workflow.open",
     title: "Открыть карточку Workflow",
     description:
-      "Открывает вкладку конкретного workflow с формой входных параметров (JSON), кнопкой запуска, форка и историей запусков.",
+      "Открывает карточку workflow с параметрами запуска, действиями со скриптом и историей запусков.",
     arguments: {
       workflowId: "Идентификатор workflow (например builtin/commit-message)",
     },

@@ -197,6 +197,10 @@ test("enforces project trust for .projector/workflows and supports slot override
         id: "project/custom-commit",
         title: "Custom Commit",
         slot: "git.commitMessage",
+        launchForm: {
+          submitLabel: "Сформировать сообщение",
+          fields: [{ name: "notes", label: "Заметки", type: "textarea", initial: "" }],
+        },
         async run(ctx) {
           const log = await ctx.git.log({ limit: 1 });
           return "feat: after " + (log[0]?.subject ?? "init");
@@ -208,6 +212,7 @@ test("enforces project trust for .projector/workflows and supports slot override
     const before = await getWorkflowCatalog(projectId);
     expect(before.projectTrust?.present).toBe(true);
     expect(before.projectTrust?.trusted).toBe(false);
+    expect(before.workflows.find((w) => w.id === "project/commit")?.launchForm).toBeUndefined();
     await expect(
       runWorkflowAndWait({ workflowId: "project/commit", projectId }),
     ).rejects.toMatchObject({ status: 403 });
@@ -216,7 +221,12 @@ test("enforces project trust for .projector/workflows and supports slot override
     await setProjectWorkflowTrust(projectId, true);
     const trustedCatalog = await getWorkflowCatalog(projectId);
     expect(trustedCatalog.projectTrust?.trusted).toBe(true);
-    expect(trustedCatalog.workflows.some((w) => w.id === "project/custom-commit")).toBe(true);
+    expect(
+      trustedCatalog.workflows.find((w) => w.id === "project/custom-commit")?.launchForm,
+    ).toEqual({
+      submitLabel: "Сформировать сообщение",
+      fields: [{ name: "notes", label: "Заметки", type: "textarea", initial: "" }],
+    });
 
     // Override git.commitMessage slot and run it
     await writeSlotOverride("git.commitMessage", "project/custom-commit");

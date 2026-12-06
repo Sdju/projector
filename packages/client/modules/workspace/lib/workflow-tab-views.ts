@@ -13,6 +13,8 @@ export function workflowTabViews(): TabViews {
       keepAlive: true,
       props: (_tab, host) => ({
         projectId: host.projectId,
+        onOpenWorkflow: (workflowId: string, title: string) =>
+          host.run("ide.workflow.open", { workflowId, title }),
         onOpenFile: (path: string) => host.openFile(path),
         onOpenJob: (jobId: string) => host.openTab("agent-job", { job: jobId }, { preview: false }),
       }),

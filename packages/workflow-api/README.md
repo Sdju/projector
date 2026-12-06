@@ -27,6 +27,17 @@ const summary = await ctx.workflow<string>("user/summarize", { text });
 const commitMsg = await ctx.slot<string>("git.commitMessage", { stageAll: true });
 ```
 
+В `launchForm` можно задать поля для ручного запуска из карточки Workflows. Имена полей становятся ключами объекта `input`, а схема `input` по-прежнему проверяет значения при запуске. Без `launchForm` карточка предлагает редактор JSON.
+
+```ts
+launchForm: {
+  submitLabel: "Сформировать сообщение",
+  fields: [
+    { name: "notes", label: "Заметки", type: "textarea", initial: "" },
+  ],
+},
+```
+
 Для динамического роутинга моделей и уровней размышлений в `ctx.llm` и `ctx.agent` доступны `provider`, `model`, `thinking` и `thinkingBudget` (мерджатся поверх `role.selection`), а для графов fan-out / fan-in — `ctx.dag(...)` и `after`:
 
 ```ts
