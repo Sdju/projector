@@ -215,8 +215,21 @@ test("Cursor's printed failures distinguish login, rejection and ordinary answer
   ).toBeUndefined();
 });
 
-test("Cursor's dialect starts a task from a task tool call", () => {
+test("Cursor's dialect starts and closes a task from a subagent tool call, ignoring shell commands", () => {
   const dialect = createCursorDialect(testApi());
+  // Shell commands with a `description` must never be misclassified as subagent tasks.
+  expect(
+    dialect.call(
+      {
+        sessionUpdate: "tool_call",
+        title: "run_terminal_command",
+        rawInput: { command: "ls -la .samples", description: "List .samples repos" },
+        _meta: { "x.ai/tool": { name: "run_terminal_command", kind: "execute" } },
+      },
+      "sh1",
+    ),
+  ).toEqual([]);
+
   const patches = dialect.call(
     {
       sessionUpdate: "tool_call",
@@ -239,10 +252,152 @@ test("Cursor's dialect starts a task from a task tool call", () => {
     }),
   ).toEqual({ name: "Read", parent: "t1" });
   expect(dialect.inner({ parentToolCallId: "t1" })).toBe(true);
+
+  expect(dialect.end({ status: "completed" }, "t1", "Found 3 files")).toEqual([
+    { id: "t1", status: "done", summary: "Found 3 files", tool: "t1" },
+  ]);
+
+  // Grok Build `spawn_subagent` with snake_case `subagent_type` also opens and closes cleanly.
+  const grokSub = dialect.call(
+    {
+      sessionUpdate: "tool_call",
+      title: "spawn_subagent",
+      rawInput: { description: "Audit deps", prompt: "check lockfile", subagent_type: "research" },
+    },
+    "t2",
+  );
+  expect(grokSub[0]).toMatchObject({
+    id: "t2",
+    kind: "agent",
+    title: "Audit deps",
+    subagent: "research",
+    status: "running",
+  });
+  expect(dialect.finish()).toEqual([{ id: "t2", status: "done" }]);
+});
+
+test("Grok Build backgrounded shell commands stay tracked until awaited or killed", () => {
+  const dialect = createCursorDialect(testApi());
+  const bgId = "call-bg-1";
+  const started = dialect.end(
+    {
+      sessionUpdate: "tool_call_update",
+      kind: "execute",
+      status: "completed",
+      rawInput: { command: "git fetch --all", description: "Fetch all samples" },
+      rawOutput: {
+        type: "BackgroundTaskStarted",
+        task_id: bgId,
+        task_type: "bash",
+        status: "running",
+        command: "git fetch --all",
+        summary: "Command moved to background",
+      },
+    },
+    bgId,
+    "Command moved to background",
+  );
+  expect(started).toEqual([
+    {
+      id: bgId,
+      kind: "shell",
+      title: "Fetch all samples",
+      status: "running",
+      background: true,
+      hold: false,
+      tool: bgId,
+    },
+  ]);
+
+  // Await timing out while still running must not close the background task.
+  dialect.call(
+    {
+      sessionUpdate: "tool_call",
+      title: "get_command_or_subagent_output",
+      rawInput: { task_ids: [bgId], timeout_ms: 300000 },
+    },
+    "wait-1",
+  );
+  expect(
+    dialect.end(
+      { status: "completed", rawInput: { task_ids: [bgId] } },
+      "wait-1",
+      "still running after 371733ms",
+    ),
+  ).toEqual([]);
+
+  // Completing the await with real output marks the background task done.
+  dialect.call(
+    {
+      sessionUpdate: "tool_call",
+      title: "get_command_or_subagent_output",
+      rawInput: { task_ids: [bgId], timeout_ms: 600000 },
+    },
+    "wait-2",
+  );
+  expect(dialect.end({ status: "completed" }, "wait-2", "all repos fetched")).toEqual([
+    { id: bgId, status: "done", summary: "all repos fetched" },
+  ]);
+
+  // Killing a backgrounded task marks it stopped.
+  const bgId2 = "call-bg-2";
+  dialect.end(
+    {
+      kind: "execute",
+      status: "completed",
+      rawInput: { command: "sleep 999" },
+      rawOutput: { type: "BackgroundTaskStarted", task_id: bgId2, task_type: "bash" },
+    },
+    bgId2,
+    "",
+  );
+  dialect.call(
+    {
+      sessionUpdate: "tool_call",
+      title: "kill_command_or_subagent",
+      rawInput: { task_id: bgId2 },
+    },
+    "kill-1",
+  );
+  expect(dialect.end({ status: "completed" }, "kill-1", "killed")).toEqual([
+    { id: bgId2, status: "stopped" },
+  ]);
+});
+
+test("Grok Build Bash rawOutput streams incremental deltas without duplicating prior output", () => {
+  const dialect = createCursorDialect(testApi());
+  expect(
+    dialect.outputChunk({
+      toolCallId: "sh1",
+      rawOutput: { type: "Bash", output_for_prompt: "line 1\n" },
+    }),
+  ).toBe("line 1\n");
+  expect(
+    dialect.outputChunk({
+      toolCallId: "sh1",
+      rawOutput: { type: "Bash", output_for_prompt: "line 1\n" },
+    }),
+  ).toBe("");
+  expect(
+    dialect.outputChunk({
+      toolCallId: "sh1",
+      rawOutput: { type: "Bash", output_for_prompt: "line 1\nline 2\n" },
+    }),
+  ).toBe("line 2\n");
+  // Byte-array fallback when output_for_prompt is absent.
+  expect(
+    dialect.outputChunk({
+      toolCallId: "sh2",
+      rawOutput: { type: "Bash", output: [111, 107, 10] },
+    }),
+  ).toBe("ok\n");
 });
 
 test("Cursor's adapter reads the shell command from its backtick title", async () => {
   expect(cursorShellCommand({ title: "`docker ps -a`" })).toBe("docker ps -a");
+  expect(cursorShellCommand({ title: "Execute `git fetch --tags`" })).toBe("git fetch --tags");
+  expect(cursorShellCommand({ title: "Execute `echo a\necho b`" })).toBe("echo a\necho b");
+  expect(cursorShellCommand({ title: "Bash", rawInput: { command: "pwd" } })).toBe("pwd");
   expect(cursorShellCommand({ title: "Bash" })).toBe("");
   expect(cursorShellCommand({ title: "`" })).toBe("");
   expect(cursorShellCommand({})).toBe("");

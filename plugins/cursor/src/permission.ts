@@ -1,6 +1,13 @@
-/** Cursor keeps the shell command in the backtick-wrapped ACP title. */
+/** Cursor and Grok Build keep the shell command in a backtick-wrapped title (with optional `Execute `). */
 export function cursorShellCommand(toolCall: Record<string, unknown>): string {
-  const title = typeof toolCall.title === "string" ? toolCall.title.trim() : "";
-  if (title.length < 3 || !title.startsWith("`") || !title.endsWith("`")) return "";
-  return title.slice(1, -1).trim();
+  const rawTitle = typeof toolCall.title === "string" ? toolCall.title.trim() : "";
+  const title = rawTitle.replace(/^Execute\s+/i, "");
+  if (title.length >= 3 && title.startsWith("`") && title.endsWith("`"))
+    return title.slice(1, -1).trim();
+  const input = toolCall.rawInput;
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    const command = (input as { command?: unknown }).command;
+    if (typeof command === "string" && command.trim()) return command.trim();
+  }
+  return "";
 }
