@@ -34,6 +34,29 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
+/**
+ * The daemon writes the real startup error to `server.log`; the launcher only sees the exit.
+ * Without it a missing dependency looks like an unexplained crash.
+ */
+async function startupCause(): Promise<string> {
+  try {
+    const text = await readFile(serverLogPath(), "utf8");
+    const tail = text.slice(-16_000);
+    const marker = tail.lastIndexOf("error when starting dev server:");
+    const region = marker >= 0 ? tail.slice(marker) : tail;
+    const match = region.match(/^(?:Error|TypeError|ReferenceError|SyntaxError): (.+)$/m);
+    const reason = match?.[1]?.trim();
+    if (!reason) return "";
+    const short = reason.length > 300 ? `${reason.slice(0, 300)}…` : reason;
+    const hint = /Cannot find module|ERR_MODULE_NOT_FOUND/.test(reason)
+      ? " Похоже, после обновления не установлены зависимости — выполните pnpm install."
+      : "";
+    return ` Причина: ${short}.${hint}`;
+  } catch {
+    return "";
+  }
+}
+
 /** Older instance files may have a default URL alongside the real port. */
 export function localServerUrl(fallback: string): string {
   try {
@@ -151,7 +174,9 @@ export function createServerControl({
     while (Date.now() - started < timeoutMs) {
       if (await health()) return;
       if (daemonPid && !isPidAlive(daemonPid)) {
-        throw new Error(`Сервер сразу завершился. См. лог: ${serverLogPath()}`);
+        throw new Error(
+          `Сервер сразу завершился.${await startupCause()} См. лог: ${serverLogPath()}`,
+        );
       }
       await sleep(200);
     }
