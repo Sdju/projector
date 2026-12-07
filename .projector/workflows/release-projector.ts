@@ -1,4 +1,4 @@
-import { defineWorkflow, z } from "@ai-projector/workflow-api";
+import { defineWorkflow, z, type WorkflowContext } from "@ai-projector/workflow-api";
 
 const STEP_CI = "1) Добиться зелёных пайплайнов в GitHub";
 const STEP_VERSION = "2) Обновить версии и перевести Changelog на новую версию";
@@ -8,6 +8,31 @@ const STEP_HUB = "4) Обновить hub";
 const DEFAULT_STEPS = [STEP_CI, STEP_VERSION, STEP_NPM, STEP_HUB];
 const BUMPS = ["патч", "минор"] as const;
 const BACKENDS = ["claude-code", "codex", "opencode", "projector"] as const;
+const CI_WORKFLOWS = ["Check", "Windows", "macOS"];
+const NPM_PACKAGES = [
+  { key: "ide", name: "@ai-projector/ide", directory: "packages/ide" },
+  { key: "native", name: "@ai-projector/native", directory: "packages/native" },
+  { key: "hub", name: "@ai-projector/hub", directory: "packages/hub" },
+  { key: "plugin-api", name: "@ai-projector/plugin-api", directory: "packages/plugin-api" },
+];
+const ciRunsSchema = z.array(
+  z.object({
+    databaseId: z.number(),
+    workflowName: z.string(),
+    headSha: z.string(),
+    headBranch: z.string(),
+    status: z.string(),
+    conclusion: z.string(),
+    displayTitle: z.string(),
+    url: z.string(),
+  }),
+);
+const publishRunSchema = z.object({
+  databaseId: z.number(),
+  status: z.string(),
+  conclusion: z.string(),
+  url: z.string(),
+});
 const inputSchema = z.object({
   steps: z.array(z.string()).default(DEFAULT_STEPS),
   bump: z.enum(BUMPS).default("минор"),
@@ -36,11 +61,177 @@ function tail(text: string, maxChars = 4000): string {
   return `…\n${trimmed.slice(-maxChars)}`;
 }
 
+async function pause(ctx: WorkflowContext, id: string, timeoutMs: number) {
+  await ctx.shell("node", ["-e", `setTimeout(() => {}, ${timeoutMs})`], {
+    id,
+    label: "Ожидание обновления публикации",
+    timeoutMs: timeoutMs + 5000,
+  });
+}
+
+async function verifyNpmPublication(ctx: WorkflowContext, version: string): Promise<string> {
+  const tag = `v${version}`;
+  let run: z.infer<typeof publishRunSchema> | undefined;
+
+  for (let attempt = 1; attempt <= 12 && !run; attempt += 1) {
+    const listed = await ctx.shell(
+      "gh",
+      [
+        "run",
+        "list",
+        "--workflow",
+        "publish.yml",
+        "--event",
+        "release",
+        "--branch",
+        tag,
+        "--limit",
+        "1",
+        "--json",
+        "databaseId,status,conclusion,url",
+      ],
+      {
+        id: `npm-publish-run-${attempt}`,
+        label: `Поиск publish.yml для ${tag}`,
+        allowFailure: true,
+        timeoutMs: 30_000,
+      },
+    );
+    if (listed.code !== 0) {
+      throw new Error(
+        `Не удалось найти publish.yml для ${tag}: ${tail(listed.stderr || listed.stdout, 600)}`,
+      );
+    }
+    try {
+      run = z.array(publishRunSchema).parse(JSON.parse(listed.stdout))[0];
+    } catch {
+      throw new Error(`Не удалось разобрать список запусков publish.yml для ${tag}`);
+    }
+    if (!run && attempt < 12) await pause(ctx, `npm-publish-run-delay-${attempt}`, 5000);
+  }
+  if (!run) {
+    throw new Error(`GitHub Release ${tag} создан, но запуск publish.yml не появился за 60 секунд`);
+  }
+
+  let watchError = "";
+  if (run.status !== "completed") {
+    const watched = await ctx.shell(
+      "gh",
+      ["run", "watch", String(run.databaseId), "--compact", "--exit-status"],
+      {
+        id: `npm-publish-watch-${run.databaseId}`,
+        label: `Ожидание publish.yml для ${tag}`,
+        allowFailure: true,
+        timeoutMs: 35 * 60_000,
+      },
+    );
+    if (watched.code !== 0) watchError = tail(watched.stderr || watched.stdout, 600);
+  }
+
+  const viewed = await ctx.shell(
+    "gh",
+    ["run", "view", String(run.databaseId), "--json", "databaseId,status,conclusion,url"],
+    {
+      id: `npm-publish-status-${run.databaseId}`,
+      label: `Результат publish.yml для ${tag}`,
+      allowFailure: true,
+      timeoutMs: 30_000,
+    },
+  );
+  if (viewed.code !== 0) {
+    throw new Error(
+      `Не удалось получить результат publish.yml: ${tail(viewed.stderr || viewed.stdout, 600)}`,
+    );
+  }
+  try {
+    run = publishRunSchema.parse(JSON.parse(viewed.stdout));
+  } catch {
+    throw new Error("Не удалось разобрать результат publish.yml");
+  }
+  if (run.status !== "completed" || run.conclusion !== "success") {
+    throw new Error(
+      `publish.yml для ${tag} завершился со статусом ${run.status}/${run.conclusion || "unknown"}: ${run.url}` +
+        (watchError ? `\n${watchError}` : ""),
+    );
+  }
+
+  let npmError = "";
+  for (let attempt = 1; attempt <= 12; attempt += 1) {
+    const checks = await Promise.all(
+      NPM_PACKAGES.map(async (pkg) => ({
+        pkg,
+        result: await ctx.shell("npm", ["view", `${pkg.name}@${version}`, "version"], {
+          id: `npm-registry-${pkg.key}-${attempt}`,
+          label: `Проверка ${pkg.name}@${version} в npm`,
+          cwd: pkg.directory,
+          allowFailure: true,
+          timeoutMs: 30_000,
+        }),
+      })),
+    );
+    const failed = checks.filter(
+      ({ result }) => result.code !== 0 || result.stdout.trim() !== version,
+    );
+    if (failed.length === 0) return run.url;
+    npmError = failed
+      .map(({ pkg, result }) => {
+        const detail = result.code === 0 ? result.stdout.trim() : result.stderr || result.stdout;
+        return `${pkg.name}: ${tail(detail || "версия не найдена", 300)}`;
+      })
+      .join("; ");
+    if (attempt < 12) await pause(ctx, `npm-registry-delay-${attempt}`, 10_000);
+  }
+  throw new Error(
+    `publish.yml для ${tag} успешен, но npm не подтвердил публикацию за 2 минуты: ${npmError}`,
+  );
+}
+
+async function readCi(ctx: WorkflowContext, branch: string, head: string | undefined, id: string) {
+  if (!head || branch === "HEAD") {
+    return { available: false as const, error: "Не удалось определить ветку или SHA коммита" };
+  }
+  const result = await ctx.shell(
+    "gh",
+    [
+      "run",
+      "list",
+      "--branch",
+      branch,
+      "--commit",
+      head,
+      "--json",
+      "databaseId,workflowName,headSha,headBranch,status,conclusion,displayTitle,url",
+    ],
+    { id, label: `GitHub Actions для ${head.slice(0, 8)}`, allowFailure: true, timeoutMs: 30_000 },
+  );
+  if (result.code !== 0) {
+    return {
+      available: false as const,
+      error: `Не удалось получить GitHub Actions: ${tail(result.stderr || result.stdout, 600)}`,
+    };
+  }
+  try {
+    const runs = ciRunsSchema.parse(JSON.parse(result.stdout));
+    const matching = runs.filter((run) => run.headSha === head && run.headBranch === branch);
+    const latest = CI_WORKFLOWS.flatMap(
+      (name) => matching.find((run) => run.workflowName === name) ?? [],
+    );
+    return {
+      available: true as const,
+      missing: CI_WORKFLOWS.filter((name) => !latest.some((run) => run.workflowName === name)),
+      pending: latest.filter((run) => run.status !== "completed"),
+      failed: latest.filter((run) => run.status === "completed" && run.conclusion !== "success"),
+    };
+  } catch {
+    return { available: false as const, error: "Не удалось разобрать вывод gh run list" };
+  }
+}
+
 export default defineWorkflow({
   id: "project/release-projector",
   title: "Публикация версии Projector",
   description:
-    "Пошаговый релиз Projector: параллельный preflight, цикл доведения CI и gate до зелёного, lockstep-обновление версий и CHANGELOG.md, подтверждение и OIDC-публикация в npm, обновление hub.",
+    "Пошаговый релиз Projector: проверка CI для текущего коммита и локальный gate, обновление версий и CHANGELOG.md, подтверждение и OIDC-публикация в npm, обновление Hub.",
   input: inputSchema.default(defaults),
   launchForm: {
     submitLabel: "Запустить релиз",
@@ -94,7 +285,7 @@ export default defineWorkflow({
       ? `\n\nКомментарий пользователя к релизу:\n${input.comment.trim()}`
       : "";
 
-    // 0. Параллельный preflight: git-состояние + текущий статус GitHub Actions
+    // 0. Состояние Git и проверок для текущего коммита
     const preflight = await ctx.dag({
       gitState: {
         label: "Состояние Git и версий",
@@ -110,6 +301,7 @@ export default defineWorkflow({
           const nextVersion = runVersion ? bumpSemver(currentVersion, input.bump) : currentVersion;
           return {
             branch: branch ?? "HEAD",
+            head: log[0]?.hash,
             dirtyFiles: status.map((s) => `${s.index}${s.worktree} ${s.path}`.trim()),
             recentCommits: log.map((c) => `${c.hash.slice(0, 7)} ${c.subject}`),
             currentVersion,
@@ -120,37 +312,9 @@ export default defineWorkflow({
 
       ghCi: {
         label: "Статус GitHub Actions",
-        run: async (_deps, nodeCtx) => {
-          const res = await nodeCtx.shell(
-            "gh",
-            [
-              "run",
-              "list",
-              "--limit",
-              "5",
-              "--json",
-              "databaseId,workflowName,status,conclusion,headBranch,displayTitle,url",
-            ],
-            { allowFailure: true, timeoutMs: 30_000 },
-          );
-          if (res.code !== 0) {
-            return {
-              available: false,
-              error: tail(res.stderr || res.stdout, 600),
-              runs: [] as Record<string, unknown>[],
-            };
-          }
-          try {
-            const runs = JSON.parse(res.stdout) as Record<string, unknown>[];
-            return { available: true, runs };
-          } catch {
-            return {
-              available: false,
-              error: "Не удалось разобрать вывод gh run list",
-              runs: [] as Record<string, unknown>[],
-            };
-          }
-        },
+        after: ["gitState"],
+        run: ({ gitState }, nodeCtx) =>
+          readCi(nodeCtx, gitState.branch, gitState.head, "gh-preflight"),
       },
 
       plan: {
@@ -172,7 +336,13 @@ export default defineWorkflow({
     const manualSteps: string[] = [];
 
     // 1. Пайплайны: цикл проверки `vp run check` + упавших джобов CI с продолжением сессии агента
-    let ciSummary: { green: boolean; iterations: number; gateCode: number; skipped?: boolean } = {
+    let ciSummary: {
+      green: boolean;
+      iterations: number;
+      gateCode: number;
+      skipped?: boolean;
+      issue?: string;
+    } = {
       green: true,
       iterations: 0,
       gateCode: 0,
@@ -194,42 +364,37 @@ export default defineWorkflow({
             timeoutMs: 15 * 60_000,
           });
 
-          const ghCheck = await iterCtx.shell(
-            "gh",
-            [
-              "run",
-              "list",
-              "--limit",
-              "5",
-              "--json",
-              "databaseId,workflowName,status,conclusion,headBranch,displayTitle",
-            ],
-            {
-              id: "gh-runs",
-              label: "Проверка джобов GitHub Actions",
-              allowFailure: true,
-              timeoutMs: 30_000,
-            },
-          );
-
-          let failedRuns: Record<string, unknown>[] = [];
-          if (ghCheck.code === 0) {
-            try {
-              const runs = JSON.parse(ghCheck.stdout) as Record<string, unknown>[];
-              failedRuns = runs.filter(
-                (r) =>
-                  r.headBranch === preflight.gitState.branch &&
-                  (r.conclusion === "failure" || r.conclusion === "cancelled"),
-              );
-            } catch {
-              // ignore parse error
-            }
+          const branch = preflight.gitState.branch;
+          const [commit] = await iterCtx.git.log({ limit: 1 });
+          const head = commit?.hash;
+          let ci = await readCi(iterCtx, branch, head, "gh-runs");
+          if (gate.code === 0 && ci.available && !ci.failed.length && ci.pending.length) {
+            await Promise.all(
+              ci.pending.map((run) =>
+                iterCtx.shell("gh", ["run", "watch", String(run.databaseId), "--compact"], {
+                  id: `gh-watch-${run.databaseId}`,
+                  label: `Ожидание ${run.workflowName}`,
+                  allowFailure: true,
+                  timeoutMs: 15 * 60_000,
+                }),
+              ),
+            );
+            ci = await readCi(iterCtx, branch, head, "gh-runs-after-watch");
           }
 
+          const failedRuns = ci.available ? ci.failed : [];
           if (gate.code === 0 && failedRuns.length === 0) {
+            const missing = ci.available
+              ? [...ci.missing, ...ci.pending.map((run) => run.workflowName)]
+              : [];
+            const issue = ci.available
+              ? missing.length
+                ? `Ожидаются результаты для ${branch}@${head?.slice(0, 8)}: ${missing.join(", ")}`
+                : undefined
+              : ci.error;
             return {
               done: true,
-              value: { green: true, gateCode: 0, failedRuns: 0 },
+              value: { green: !issue, gateCode: 0, failedRuns: 0, issue },
             };
           }
 
@@ -247,13 +412,19 @@ export default defineWorkflow({
                 ? `Хвост вывода:\n\`\`\`\n${tail(gate.stderr || gate.stdout, 3500)}\n\`\`\`\n`
                 : "") +
               (failedRuns.length
-                ? `- Упавшие GitHub Actions на ветке ${preflight.gitState.branch}:\n${JSON.stringify(failedRuns, null, 2)}\nПосмотри логи через \`gh run view <id> --log-failed\`, воспроизведи точечно и исправь.\n`
+                ? `- Упавшие GitHub Actions для ${branch}@${head?.slice(0, 8)}:\n${JSON.stringify(failedRuns, null, 2)}\nПосмотри логи через \`gh run view <id> --log-failed\`, воспроизведи точечно и исправь.\n`
                 : "") +
               `- Форматирование делай только через \`vp fmt\`. Перед завершением хода убедись, что исправление воспроизведено и проверено.${commentBlock}`,
           });
 
           return {
             done: false,
+            value: {
+              green: false,
+              gateCode: gate.code,
+              failedRuns: failedRuns.length,
+              issue: undefined,
+            },
             next: { fixJobId: fix.jobId },
           };
         },
@@ -264,14 +435,15 @@ export default defineWorkflow({
         green: !ciLoop.exhausted && ciLoop.value?.green === true,
         iterations: ciLoop.iterations,
         gateCode: ciLoop.value?.gateCode ?? 1,
+        issue: ciLoop.value?.issue,
       };
 
       if (!ciSummary.green) {
         const decision = await ctx.ask({
           id: "ci-still-red",
-          label: "Пайплайны всё ещё красные",
+          label: "Проверка CI требует решения",
           after: [lastAnchor],
-          prompt: `За ${ciLoop.iterations} итераций не удалось полностью довести пайплайны/gate до зелёного. Продолжить релиз или остановиться?`,
+          prompt: `${ciLoop.value?.issue ?? `За ${ciLoop.iterations} итераций не удалось полностью довести пайплайны/gate до зелёного.`} Продолжить релиз или остановиться?`,
           options: [
             { id: "stop", label: "Остановить релиз" },
             { id: "continue", label: "Продолжить несмотря на сбой" },
@@ -340,7 +512,13 @@ export default defineWorkflow({
     }
 
     // 3. Публикация в npm через OIDC из GitHub Release (с явным подтверждением пользователя)
-    let npmResult: { published: boolean; skipped?: boolean; jobId?: string; summary?: string } = {
+    let npmResult: {
+      published: boolean;
+      skipped?: boolean;
+      jobId?: string;
+      summary?: string;
+      runUrl?: string;
+    } = {
       published: false,
       skipped: !runNpm,
     };
@@ -373,14 +551,24 @@ export default defineWorkflow({
             `Опубликуй версию v${targetVersion} Projector в npm через OIDC из GitHub Release:\n` +
             `1. Убедись, что \`vp run check\` зелёный, закоммить изменения релиза (если есть незакоммиченные правки версий/CHANGELOG) и запушь ветку ${preflight.gitState.branch}.\n` +
             `2. Создай аннотированный тег v${targetVersion} и запушь его в origin.\n` +
-            `3. Создай GitHub Release для тега v${targetVersion} (через \`gh release create\`) с заметками из CHANGELOG.md — это автоматически запустит \`.github/workflows/publish.yml\` для packages/ide, packages/native и packages/hub (и plugin-api, если включён). NPM_TOKEN НЕ добавляй.\n` +
-            `4. Дождись статуса workflow \`publish.yml\` (\`gh run list --workflow=publish.yml\` / \`gh run watch\`) и зафиксируй опубликованные пакеты.${commentBlock}`,
+            `3. Создай GitHub Release для тега v${targetVersion} (через \`gh release create\`) с заметками из CHANGELOG.md — это автоматически запустит \`.github/workflows/publish.yml\` для packages/ide, packages/native, packages/hub и packages/plugin-api. NPM_TOKEN НЕ добавляй.\n` +
+            `4. Верни URL созданного GitHub Release. Не сообщай об успешной публикации: результат publish.yml и наличие пакетов в npm отдельно проверит оркестратор.${commentBlock}`,
         });
         lastAnchor = "publish-npm-oidc";
+        const runUrl = await ctx.step(
+          "verify-npm-publication",
+          () => verifyNpmPublication(ctx, targetVersion),
+          {
+            label: `Проверка publish.yml и npm для v${targetVersion}`,
+            after: [lastAnchor],
+          },
+        );
+        lastAnchor = "verify-npm-publication";
         npmResult = {
           published: true,
           jobId: publishJob.jobId,
           summary: tail(publishJob.result, 1500),
+          runUrl,
         };
       } else {
         npmResult = { published: false, skipped: true };
