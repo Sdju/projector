@@ -186,6 +186,80 @@ async function verifyNpmPublication(ctx: WorkflowContext, version: string): Prom
   );
 }
 
+async function commitAndPushCiFix(
+  ctx: WorkflowContext,
+  branch: string,
+  previousHead: string | undefined,
+  files: readonly string[],
+  iteration: number,
+): Promise<string> {
+  if (branch === "HEAD") throw new Error("Нельзя отправить исправление CI из detached HEAD");
+  const paths = [...new Set(files)];
+  if (paths.length === 0) {
+    throw new Error("Агент завершил исправление CI без изменённых файлов: создавать коммит нечего");
+  }
+
+  const added = await ctx.shell("git", ["add", "--", ...paths], {
+    id: `ci-fix-add-${iteration}`,
+    label: `Подготовка исправления CI #${iteration}`,
+    allowFailure: true,
+    timeoutMs: 30_000,
+  });
+  if (added.code !== 0) {
+    throw new Error(
+      `Не удалось подготовить исправление CI: ${tail(added.stderr || added.stdout, 600)}`,
+    );
+  }
+
+  const staged = await ctx.shell("git", ["diff", "--cached", "--quiet", "--", ...paths], {
+    id: `ci-fix-staged-${iteration}`,
+    label: `Проверка изменений CI #${iteration}`,
+    allowFailure: true,
+    timeoutMs: 30_000,
+  });
+  if (staged.code === 0) {
+    throw new Error("Изменения агента не отличаются от HEAD: исправление CI не создано");
+  }
+  if (staged.code !== 1) {
+    throw new Error(
+      `Не удалось проверить изменения CI: ${tail(staged.stderr || staged.stdout, 600)}`,
+    );
+  }
+
+  const committed = await ctx.shell(
+    "git",
+    ["commit", "--only", "-m", "fix(ci): исправить пайплайны перед релизом", "--", ...paths],
+    {
+      id: `ci-fix-commit-${iteration}`,
+      label: `Коммит исправления CI #${iteration}`,
+      allowFailure: true,
+      timeoutMs: 120_000,
+    },
+  );
+  if (committed.code !== 0) {
+    throw new Error(
+      `Не удалось создать коммит исправления CI: ${tail(committed.stderr || committed.stdout, 600)}`,
+    );
+  }
+
+  const [commit] = await ctx.git.log({ limit: 1 });
+  if (!commit || commit.hash === previousHead) {
+    throw new Error("После исправления CI HEAD не изменился: новый коммит не создан");
+  }
+  const pushed = await ctx.shell("git", ["push", "origin", `HEAD:${branch}`], {
+    id: `ci-fix-push-${iteration}`,
+    label: `Push исправления CI ${commit.hash.slice(0, 8)}`,
+    allowFailure: true,
+    timeoutMs: 120_000,
+  });
+  if (pushed.code !== 0) {
+    throw new Error(
+      `Не удалось отправить исправление CI: ${tail(pushed.stderr || pushed.stdout, 600)}`,
+    );
+  }
+  return commit.hash;
+}
+
 async function readCi(ctx: WorkflowContext, branch: string, head: string | undefined, id: string) {
   if (!head || branch === "HEAD") {
     return { available: false as const, error: "Не удалось определить ветку или SHA коммита" };
@@ -414,8 +488,10 @@ export default defineWorkflow({
               (failedRuns.length
                 ? `- Упавшие GitHub Actions для ${branch}@${head?.slice(0, 8)}:\n${JSON.stringify(failedRuns, null, 2)}\nПосмотри логи через \`gh run view <id> --log-failed\`, воспроизведи точечно и исправь.\n`
                 : "") +
-              `- Форматирование делай только через \`vp fmt\`. Перед завершением хода убедись, что исправление воспроизведено и проверено.${commentBlock}`,
+              `- Форматирование делай только через \`vp fmt\`. Перед завершением хода убедись, что исправление воспроизведено и проверено.\n` +
+              `Не коммить и не пушь: оркестратор сам создаст коммит только из изменённых тобой файлов и отправит его в origin/${branch}.${commentBlock}`,
           });
+          const fixHead = await commitAndPushCiFix(iterCtx, branch, head, fix.files, iteration);
 
           return {
             done: false,
@@ -423,6 +499,7 @@ export default defineWorkflow({
               green: false,
               gateCode: gate.code,
               failedRuns: failedRuns.length,
+              fixHead,
               issue: undefined,
             },
             next: { fixJobId: fix.jobId },

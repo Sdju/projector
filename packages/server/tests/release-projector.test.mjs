@@ -3,6 +3,7 @@ import release from "../../../.projector/workflows/release-projector.ts";
 
 const head = "db808bba38699653438401fe2d3158d187b036de";
 const oldHead = "6f1d114ec3a72017c485c943f908f0d86ca5ecf5";
+const fixedHead = "13d652ce11f3eba408be6d6a8ba38a79b1826446";
 const success = ["Check", "Windows", "macOS"].map((workflowName, index) => ({
   databaseId: index + 1,
   workflowName,
@@ -17,18 +18,24 @@ const success = ["Check", "Windows", "macOS"].map((workflowName, index) => ({
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 
 function workflowContext(listRuns) {
+  let currentHead = head;
   const ctx = {
     git: {
       branch: async () => "master",
       status: async () => [],
-      log: async () => [{ hash: head, subject: "Исправление CI" }],
+      log: async () => [{ hash: currentHead, subject: "Исправление CI" }],
     },
     fs: { read: async () => '{"version":"0.15.0"}' },
     shell: vi.fn(async (command, args) => {
-      if (command === "vp" || args[1] === "watch") return ok();
+      if (command === "vp" || command === "node" || args[1] === "watch") return ok();
+      if (command === "git") {
+        if (args[0] === "diff") return { code: 1, stdout: "", stderr: "" };
+        if (args[0] === "commit") currentHead = fixedHead;
+        return ok();
+      }
       return listRuns(args);
     }),
-    agent: vi.fn(async () => ({ jobId: "fix-ci" })),
+    agent: vi.fn(async () => ({ jobId: "fix-ci", files: ["fix.ts"], result: "", status: "done" })),
     ask: vi.fn(async () => "stop"),
     dag: async (nodes) => {
       const results = {};
@@ -95,6 +102,49 @@ test("release sends a completed failure on the current commit to the agent", asy
   const [{ task }] = ctx.agent.mock.calls[0];
   const reported = task.slice(task.indexOf("\n[") + 1, task.indexOf("\nПосмотри логи"));
   expect(JSON.parse(reported)).toEqual([failed]);
+});
+
+test("release commits and pushes a CI fix before reading Actions for the new SHA", async () => {
+  const runsFor = (sha, conclusion) => success.map((run) => ({ ...run, headSha: sha, conclusion }));
+  const ctx = workflowContext((args) => {
+    const sha = args[args.indexOf("--commit") + 1];
+    return ok(JSON.stringify(runsFor(sha, sha === fixedHead ? "success" : "failure")));
+  });
+  ctx.loop = async ({ run, initial }) => {
+    let state = initial;
+    for (let iteration = 1; iteration <= 2; iteration += 1) {
+      const result = await run(state, ctx, iteration);
+      if (result.done) return { value: result.value, iterations: iteration, exhausted: false };
+      state = result.next;
+    }
+    throw new Error("CI loop did not finish");
+  };
+
+  expect(await runCi(ctx)).toMatchObject({ ci: { green: true, iterations: 2 } });
+  expect(ctx.shell).toHaveBeenCalledWith(
+    "git",
+    ["commit", "--only", "-m", "fix(ci): исправить пайплайны перед релизом", "--", "fix.ts"],
+    expect.any(Object),
+  );
+  expect(ctx.shell).toHaveBeenCalledWith(
+    "git",
+    ["push", "origin", "HEAD:master"],
+    expect.any(Object),
+  );
+  const commitQueries = ctx.shell.mock.calls
+    .filter(([command, args]) => command === "gh" && args[1] === "list")
+    .map(([, args]) => args[args.indexOf("--commit") + 1]);
+  expect(commitQueries).toEqual([head, head, fixedHead]);
+});
+
+test("release stops instead of repeating CI when the agent changed no files", async () => {
+  const [check, ...otherRuns] = success;
+  const failed = { ...check, conclusion: "failure" };
+  const ctx = workflowContext(() => ok(JSON.stringify([failed, ...otherRuns])));
+  ctx.agent.mockResolvedValue({ jobId: "fix-ci", files: [], result: "Готово", status: "done" });
+
+  await expect(runCi(ctx)).rejects.toThrow("без изменённых файлов");
+  expect(ctx.shell.mock.calls.filter(([command]) => command === "git")).toHaveLength(0);
 });
 
 test.each([
