@@ -170,7 +170,7 @@ projector-install-desktop
 Дополнительно понадобится [Vite+](https://viteplus.dev/) (`vp` в `PATH`), а для GTK-палитры — GTK4 и GObject Introspection (на macOS: Xcode Command Line Tools и `brew install gtk4 gobject-introspection pkg-config`; на Windows GTK4 входит в `node-gtk`). На Linux для режима отдельного окна используется Chromium (`xdotool`, `xprop`), для открытия браузера — `xdg-open`.
 
 ```bash
-git clone --branch v0.15.0 https://github.com/Sdju/projector.git
+git clone --branch v0.16.0 https://github.com/Sdju/projector.git
 cd projector
 vp install --frozen-lockfile
 vp run build

@@ -54,13 +54,13 @@ pnpm -C packages/ide pack --pack-destination ../../artifacts
 pnpm -C packages/native pack --pack-destination ../../artifacts
 pnpm -C packages/hub pack --pack-destination ../../artifacts
 
-npm install -g ./artifacts/ai-projector-ide-0.15.0.tgz
+npm install -g ./artifacts/ai-projector-ide-0.16.0.tgz
 projector --browser
 
-npm install -g ./artifacts/ai-projector-native-0.15.0.tgz
+npm install -g ./artifacts/ai-projector-native-0.16.0.tgz
 projector --native
 
-npm install -g ./artifacts/ai-projector-hub-0.15.0.tgz
+npm install -g ./artifacts/ai-projector-hub-0.16.0.tgz
 projector-hub
 ```
 
@@ -107,12 +107,12 @@ npm trust github @ai-projector/plugin-api --file publish.yml --repo Sdju/project
 Workflow `.github/workflows/publish.yml` запускается на `release: published` и вручную через `workflow_dispatch`.
 
 - Проверяет, что тег `vX.Y.Z` совпадает с `version` в корневом `package.json`.
-- Собирает и проверяет все три пакета.
-- Публикует `pnpm publish` из `packages/ide`, затем `packages/native` и `packages/hub`.
+- Собирает и проверяет четыре пакета.
+- Публикует `pnpm publish` из `packages/ide`, `packages/native`, `packages/hub` и `packages/plugin-api` в этом порядке.
 - Пропускает уже опубликованную версию, поэтому повторный запуск безопасен. Если реестр уже принял версию, но чтение её ещё не отдаёт, повторная публикация получает отказ «cannot publish over the previously published versions»; workflow считает это успехом.
 - Требует `permissions: id-token: write`; provenance создаётся автоматически.
 
-Релиз создаётся из тега, который указывает на коммит с той же версией. Существующий тег `v0.10.0` уже занят, поэтому для первого npm-выпуска нужен новый тег после изменения `version`.
+Релиз создаётся из тега, который указывает на коммит с той же версией.
 
 ## Поведение без дополнения
 
