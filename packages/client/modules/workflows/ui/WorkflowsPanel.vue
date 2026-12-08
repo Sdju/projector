@@ -39,7 +39,9 @@ const answerInput = ref("");
 const busy = ref(false);
 const errorMessage = ref("");
 
-let eventSource: EventSource | null = null;
+const onWorkflowsChanged = () => {
+  void refresh();
+};
 
 const selectedStep = computed(() =>
   selectedRun.value?.steps.find((step) => step.id === selectedStepId.value),
@@ -204,17 +206,13 @@ watch(
 
 onMounted(() => {
   void refresh();
-  if (typeof EventSource !== "undefined") {
-    eventSource = new EventSource("/api/events");
-    eventSource.addEventListener("workflows-changed", () => {
-      void refresh();
-    });
-  }
+  window.addEventListener("projector:workflows-changed", onWorkflowsChanged);
+  window.addEventListener("projector:events-open", onWorkflowsChanged);
 });
 
 onBeforeUnmount(() => {
-  eventSource?.close();
-  eventSource = null;
+  window.removeEventListener("projector:workflows-changed", onWorkflowsChanged);
+  window.removeEventListener("projector:events-open", onWorkflowsChanged);
 });
 </script>
 

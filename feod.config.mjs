@@ -21,6 +21,16 @@ const adapters = [
   },
 ];
 
+const realtimeTransport = [
+  {
+    name: "realtime-events-transport",
+    literals: ["^/api/events($|\\?)"],
+    allowedIn: ["packages/client/modules/realtime/**"],
+    message:
+      "Direct /api/events connections are forbidden outside packages/client/modules/realtime; listen to projector:* events instead",
+  },
+];
+
 /** Node-only infrastructure stays out of browser/domain roots except these modules. */
 const nodeOnly = [
   {
@@ -119,7 +129,7 @@ export default {
     "packages/client": {
       dependencies: ["packages/core", "packages/plugin-api"],
       transitModules: ["agents-integration", "agent-widgets"],
-      extra: { confine: [...nodeOnly, ...adapters] },
+      extra: { confine: [...nodeOnly, ...adapters, ...realtimeTransport] },
     },
     "packages/hub": { layers: backendLayers, dependencies: ["packages/core"] },
     "packages/server": {

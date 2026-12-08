@@ -144,7 +144,11 @@ test("release stops instead of repeating CI when the agent changed no files", as
   ctx.agent.mockResolvedValue({ jobId: "fix-ci", files: [], result: "Готово", status: "done" });
 
   await expect(runCi(ctx)).rejects.toThrow("без изменённых файлов");
-  expect(ctx.shell.mock.calls.filter(([command]) => command === "git")).toHaveLength(0);
+  expect(
+    ctx.shell.mock.calls.filter(
+      ([command, args]) => command === "git" && (args[0] === "add" || args[0] === "commit"),
+    ),
+  ).toHaveLength(0);
 });
 
 test.each([

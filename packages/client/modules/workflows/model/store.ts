@@ -17,8 +17,12 @@ interface ProjectWorkflowBucket {
 
 const buckets = reactive(new Map<string, ProjectWorkflowBucket>());
 const listeners = new Set<() => void>();
-let eventSource: EventSource | null = null;
 let subscribers = 0;
+let attached = false;
+
+const notifyListeners = () => {
+  for (const listener of listeners) listener();
+};
 
 function keyOf(projectId?: string): string {
   return projectId || "__global__";
@@ -42,18 +46,18 @@ function getBucket(projectId?: string): ProjectWorkflowBucket {
 
 function attachEvents(): void {
   subscribers += 1;
-  if (eventSource || typeof EventSource === "undefined") return;
-  eventSource = new EventSource("/api/events");
-  eventSource.addEventListener("workflows-changed", () => {
-    for (const listener of listeners) listener();
-  });
+  if (attached || typeof window === "undefined") return;
+  attached = true;
+  window.addEventListener("projector:workflows-changed", notifyListeners);
+  window.addEventListener("projector:events-open", notifyListeners);
 }
 
 function detachEvents(): void {
   subscribers = Math.max(0, subscribers - 1);
-  if (subscribers === 0 && eventSource) {
-    eventSource.close();
-    eventSource = null;
+  if (subscribers === 0 && attached && typeof window !== "undefined") {
+    attached = false;
+    window.removeEventListener("projector:workflows-changed", notifyListeners);
+    window.removeEventListener("projector:events-open", notifyListeners);
   }
 }
 

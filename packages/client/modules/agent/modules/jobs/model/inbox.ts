@@ -50,10 +50,9 @@ export {
   markInboxItemRead,
 } from "./inbox-read.ts";
 
-// Fallback for missed Hub events and project renames.
-const POLL_MS = 30_000;
 const PROJECT_TTL_MS = 30_000;
 const SOURCES_TTL_MS = 30_000;
+const VISIBLE_STALE_MS = 30_000;
 
 async function json<T>(base: string | undefined, path: string): Promise<T> {
   const response = await fetch(deviceApiUrl(base, path), {
@@ -148,7 +147,6 @@ const updatedAt = ref(0);
 const cache = new Map<string, InboxItem[]>();
 const seen = new Map<string, string>();
 let firstLook = true;
-let timer: ReturnType<typeof setInterval> | undefined;
 let stopFeed: (() => void) | undefined;
 let refreshing: Promise<void> | undefined;
 let rerun = false;
@@ -255,7 +253,12 @@ async function refresh(fresh = false, localOnly = false, ids?: ReadonlySet<strin
 function applyHubDevices(event: Event): void {
   const devices = (event as CustomEvent<{ devices?: unknown }>).detail?.devices;
   if (!Array.isArray(devices)) return;
-  hub.value = { ...hub.value, devices: normalizeHubPresence({ devices }).devices };
+  const previous = new Map(hub.value.devices.map((d) => [d.id, `${d.online}:${d.name}`]));
+  const next = normalizeHubPresence({ devices }).devices;
+  const changed =
+    next.length !== previous.size ||
+    next.some((d) => previous.get(d.id) !== `${d.online}:${d.name}`);
+  hub.value = { ...hub.value, devices: next };
   sources.value = sourcesFor(hub.value);
   sourcesAt = Date.now();
   for (const id of Array.from(cache.keys())) {
@@ -264,7 +267,7 @@ function applyHubDevices(event: Event): void {
     failedSources.delete(id);
   }
   publishItems(sources.value);
-  // Re-read presence too: a device event can follow a connector reconnect or Hub switch.
+  if (!changed) return;
   if (!currentDeviceId() || hub.value.local) void refresh(true);
   else if (refreshing || loading.value) rerunAll = true;
   else void refresh();
@@ -273,10 +276,10 @@ function applyHubDevices(event: Event): void {
 function start() {
   disposed = false;
   void refresh();
-  timer = setInterval(() => void refresh(true), POLL_MS);
   stopFeed = onJobsFeedUpdate(() => void refresh(false, true));
   const onVisible = () => {
-    if (document.visibilityState === "visible") void refresh(true);
+    if (document.visibilityState === "visible" && Date.now() - updatedAt.value >= VISIBLE_STALE_MS)
+      void refresh(true);
   };
   const onReconnect = () => void refresh(true);
   const onHubDevices = (event: Event) => applyHubDevices(event);
@@ -306,8 +309,6 @@ function start() {
       window.removeEventListener("projector:hub-devices", onHubDevices);
       window.removeEventListener("projector:hub-activity", onHubActivity);
     }
-    if (timer !== undefined) clearInterval(timer);
-    timer = undefined;
     stopFeed?.();
     stopFeed = undefined;
     sourcesAt = 0;

@@ -42,6 +42,18 @@ const inputSchema = z.object({
 });
 const defaults = inputSchema.parse({});
 
+interface CiLoopState {
+  fixJobId: string | undefined;
+}
+
+interface CiLoopValue {
+  green: boolean;
+  gateCode: number;
+  failedRuns: number;
+  issue?: string;
+  fixHead?: string;
+}
+
 function bumpSemver(version: string, bump: "патч" | "минор"): string {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
   if (!match) throw new Error(`Не удалось разобрать текущую версию: "${version}"`);
@@ -186,6 +198,40 @@ async function verifyNpmPublication(ctx: WorkflowContext, version: string): Prom
   );
 }
 
+async function pushHeadForCi(
+  ctx: WorkflowContext,
+  branch: string,
+  head: string,
+  id: string,
+): Promise<void> {
+  if (branch === "HEAD") throw new Error("Нельзя отправить исправление CI из detached HEAD");
+  const remote = await ctx.shell("git", ["ls-remote", "origin", `refs/heads/${branch}`], {
+    id: `${id}-remote`,
+    label: `Проверка ${branch} в origin`,
+    allowFailure: true,
+    timeoutMs: 30_000,
+  });
+  if (remote.code !== 0) {
+    throw new Error(
+      `Не удалось проверить ${branch} в origin: ${tail(remote.stderr || remote.stdout, 600)}`,
+    );
+  }
+  const remoteHead = remote.stdout.trim().split(/\s+/)[0] ?? "";
+  if (remoteHead === head) return;
+
+  const pushed = await ctx.shell("git", ["push", "origin", `HEAD:${branch}`], {
+    id: `${id}-push`,
+    label: `Push ${head.slice(0, 8)} для GitHub Actions`,
+    allowFailure: true,
+    timeoutMs: 120_000,
+  });
+  if (pushed.code !== 0) {
+    throw new Error(
+      `Не удалось отправить коммит для GitHub Actions: ${tail(pushed.stderr || pushed.stdout, 600)}`,
+    );
+  }
+}
+
 async function commitAndPushCiFix(
   ctx: WorkflowContext,
   branch: string,
@@ -246,17 +292,7 @@ async function commitAndPushCiFix(
   if (!commit || commit.hash === previousHead) {
     throw new Error("После исправления CI HEAD не изменился: новый коммит не создан");
   }
-  const pushed = await ctx.shell("git", ["push", "origin", `HEAD:${branch}`], {
-    id: `ci-fix-push-${iteration}`,
-    label: `Push исправления CI ${commit.hash.slice(0, 8)}`,
-    allowFailure: true,
-    timeoutMs: 120_000,
-  });
-  if (pushed.code !== 0) {
-    throw new Error(
-      `Не удалось отправить исправление CI: ${tail(pushed.stderr || pushed.stdout, 600)}`,
-    );
-  }
+  await pushHeadForCi(ctx, branch, commit.hash, `ci-fix-${iteration}`);
   return commit.hash;
 }
 
@@ -424,12 +460,12 @@ export default defineWorkflow({
     };
 
     if (runCi) {
-      const ciLoop = await ctx.loop({
+      const ciLoop = await ctx.loop<CiLoopState, CiLoopValue>({
         id: "ci-green-loop",
         label: `Доведение пайплайнов до зелёного (до ${input.maxCiIterations})`,
         maxIterations: input.maxCiIterations,
         after: [lastAnchor],
-        initial: { fixJobId: undefined as string | undefined },
+        initial: { fixJobId: undefined },
         async run(state, iterCtx, iteration) {
           const gate = await iterCtx.shell("vp", ["run", "check"], {
             id: "check-gate",
@@ -441,7 +477,21 @@ export default defineWorkflow({
           const branch = preflight.gitState.branch;
           const [commit] = await iterCtx.git.log({ limit: 1 });
           const head = commit?.hash;
+          if (gate.code === 0 && head) {
+            await pushHeadForCi(iterCtx, branch, head, `ci-head-${iteration}`);
+          }
           let ci = await readCi(iterCtx, branch, head, "gh-runs");
+          if (gate.code === 0 && ci.available && !ci.failed.length) {
+            for (
+              let attempt = 1;
+              attempt <= 12 && ci.available && ci.missing.length > 0;
+              attempt += 1
+            ) {
+              await pause(iterCtx, `gh-runs-delay-${attempt}`, 5000);
+              ci = await readCi(iterCtx, branch, head, `gh-runs-appear-${attempt}`);
+              if (!ci.available || ci.failed.length > 0) break;
+            }
+          }
           if (gate.code === 0 && ci.available && !ci.failed.length && ci.pending.length) {
             await Promise.all(
               ci.pending.map((run) =>
@@ -516,14 +566,21 @@ export default defineWorkflow({
       };
 
       if (!ciSummary.green) {
+        const issue = ciLoop.value?.issue;
+        const waitingForCi = issue?.startsWith("Ожидаются результаты");
         const decision = await ctx.ask({
           id: "ci-still-red",
           label: "Проверка CI требует решения",
           after: [lastAnchor],
-          prompt: `${ciLoop.value?.issue ?? `За ${ciLoop.iterations} итераций не удалось полностью довести пайплайны/gate до зелёного.`} Продолжить релиз или остановиться?`,
+          prompt: waitingForCi
+            ? `${issue} Запуски не появились после минуты ожидания. Продолжить без подтверждения CI или остановить релиз?`
+            : `${issue ?? `За ${ciLoop.iterations} итераций не удалось полностью довести пайплайны/gate до зелёного.`} Продолжить релиз или остановиться?`,
           options: [
             { id: "stop", label: "Остановить релиз" },
-            { id: "continue", label: "Продолжить несмотря на сбой" },
+            {
+              id: "continue",
+              label: waitingForCi ? "Продолжить без результатов CI" : "Продолжить несмотря на сбой",
+            },
           ],
         });
         lastAnchor = "ci-still-red";

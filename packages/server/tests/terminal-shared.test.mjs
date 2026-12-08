@@ -54,7 +54,10 @@ test("shared channels preserve PTY, ACK, resize, reconnect, control isolation an
     const ws = new WebSocket(base + path, { origin });
     sockets.push(ws);
     const messages = [];
-    ws.on("message", (raw) => messages.push(JSON.parse(raw.toString())));
+    ws.on("message", (raw) => {
+      const buffer = Array.isArray(raw) ? Buffer.concat(raw) : Buffer.from(raw);
+      messages.push(JSON.parse(buffer.toString("utf8")));
+    });
     await once(ws, "open");
     return { ws, messages, send: (message) => ws.send(JSON.stringify(message)) };
   }
@@ -169,7 +172,7 @@ test("shared channels preserve PTY, ACK, resize, reconnect, control isolation an
       }
     }
     const workerSource = await readFile(
-      new URL("../../client/modules/terminal/lib/shared.worker.ts", import.meta.url),
+      new URL("../../client/modules/realtime/realtime.worker.ts", import.meta.url),
       "utf8",
     );
     runInNewContext(stripTypeScriptTypes(workerSource), {
@@ -226,6 +229,25 @@ test("shared channels preserve PTY, ACK, resize, reconnect, control isolation an
       ),
     );
     expect(restored.ws.readyState).toBe(WebSocket.OPEN);
+
+    // Server events multiplex over the same `control` WebSocket without consuming an HTTP/1.1 SSE slot.
+    const { broadcastEvent, hasEventClient } = await import("../modules/events/index.ts");
+    control.ws.send(
+      JSON.stringify({ type: "events-join", stream: "ws-stream-1", pages: ["ws-page-1"] }),
+    );
+    await until(() => control.messages.some((item) => item.type === "events-opened"));
+    expect(hasEventClient("ws-page-1")).toBe(true);
+    broadcastEvent("docker-changed", { at: 42 }, "ws-page-1");
+    await until(() =>
+      control.messages.some(
+        (item) =>
+          item.type === "event" &&
+          item.name === "docker-changed" &&
+          JSON.parse(item.data).at === 42,
+      ),
+    );
+    control.ws.send(JSON.stringify({ type: "events-pages", add: [], remove: ["ws-page-1"] }));
+    await until(() => !hasEventClient("ws-page-1"));
   } finally {
     for (const ws of sockets) ws.terminate();
     closeProjectTerminals(project.id);

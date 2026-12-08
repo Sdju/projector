@@ -16,4 +16,6 @@ export const EVENT_NAMES = [
   "secret-show",
   "ide-command-request",
   "ide-command-cancel",
+  "workflows-changed",
+  "docker-changed",
 ] as const;

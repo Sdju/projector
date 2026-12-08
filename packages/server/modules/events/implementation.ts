@@ -3,8 +3,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isLocalRequest } from "../access/index.ts";
 import { onProcessEvent } from "../processes/index.ts";
 
-interface SseClient {
-  res: ServerResponse;
+interface EventClient {
+  write?: (event: string, data: unknown) => void;
+  /** Legacy SSE clients kept in globalThis across Vite hot reloads. */
+  res?: ServerResponse;
   id: string;
   /** Pages served by this stream besides `id`: a shared worker keeps one stream for all of them. */
   pages?: Set<string>;
@@ -12,14 +14,23 @@ interface SseClient {
   local: boolean;
 }
 
+export interface EventStreamHandle {
+  updatePages: (add: string[], remove: string[]) => void;
+  close: () => void;
+}
+
 type CloseListener = (clientId: string) => void;
 
 // Vite reloads the API modules without closing open event streams: keep the clients across reloads.
 const host = globalThis as typeof globalThis & {
-  projectorEvents?: { clients: Set<SseClient>; closeListeners: Set<CloseListener>; bound: boolean };
+  projectorEvents?: {
+    clients: Set<EventClient>;
+    closeListeners: Set<CloseListener>;
+    bound: boolean;
+  };
 };
 const state = (host.projectorEvents ??= {
-  clients: new Set<SseClient>(),
+  clients: new Set<EventClient>(),
   closeListeners: new Set<CloseListener>(),
   bound: false,
 });
@@ -41,14 +52,15 @@ export function broadcastEvent(
   clientId?: string,
   localOnly = false,
 ): number {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   let sent = 0;
   for (const client of sseClients)
     if (
       (!localOnly || client.local) &&
       (!clientId || client.id === clientId || client.pages?.has(clientId))
     ) {
-      client.res.write(payload);
+      if (client.write) client.write(event, data);
+      else if (client.res && !client.res.writableEnded)
+        client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       sent++;
     }
   return sent;
@@ -62,8 +74,35 @@ export function onEventClientClose(listener: CloseListener): () => void {
   };
 }
 
-export function attachSse(req: IncomingMessage, res: ServerResponse): void {
+/** Registers a transport-agnostic event stream (SSE or shared WebSocket). */
+export function attachEventStream(
+  id: string,
+  local: boolean,
+  write: (event: string, data: unknown) => void,
+): EventStreamHandle {
   bindEvents();
+  const client: EventClient = { write, id, local };
+  sseClients.add(client);
+  let closed = false;
+  return {
+    updatePages(add: string[], remove: string[]) {
+      if (closed) return;
+      const pages = (client.pages ??= new Set());
+      for (const pageId of add) if (pageId && pageId !== id) pages.add(pageId);
+      for (const pageId of remove)
+        if (pages.delete(pageId)) for (const listener of closeListeners) listener(pageId);
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      sseClients.delete(client);
+      for (const pageId of [client.id, ...(client.pages ?? [])])
+        if (pageId) for (const listener of closeListeners) listener(pageId);
+    },
+  };
+}
+
+export function attachSse(req: IncomingMessage, res: ServerResponse): void {
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache, no-transform",
@@ -74,17 +113,13 @@ export function attachSse(req: IncomingMessage, res: ServerResponse): void {
     if (!res.writableEnded) res.write(":\n\n");
   }, 25_000);
   keepalive.unref();
-  const client: SseClient = {
-    res,
-    id: new URL(req.url ?? "/", "http://localhost").searchParams.get("client") ?? "",
-    local: isLocalRequest(req),
-  };
-  sseClients.add(client);
+  const id = new URL(req.url ?? "/", "http://localhost").searchParams.get("client") ?? "";
+  const stream = attachEventStream(id, isLocalRequest(req), (event, data) => {
+    if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  });
   req.on("close", () => {
     clearInterval(keepalive);
-    sseClients.delete(client);
-    for (const id of [client.id, ...(client.pages ?? [])])
-      if (id) for (const listener of closeListeners) listener(id);
+    stream.close();
   });
 }
 
