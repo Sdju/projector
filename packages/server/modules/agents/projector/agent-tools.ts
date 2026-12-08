@@ -4,7 +4,7 @@ import { devcontainerForPath, runDevcontainerCommand } from "../../devcontainer/
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { tool } from "ai";
 import { z } from "zod";
-import { expandPath, inspectProject, listDirectory } from "../../projects/index.ts";
+import { expandPath, inspectProject } from "../../projects/index.ts";
 import { createToolSpecs, type ToolSpec, type ToolSpecContext } from "./tool-specs.ts";
 import {
   guardBash,
@@ -13,6 +13,7 @@ import {
   guardWebFetch,
   type GuardOptions,
 } from "./projector-guard.ts";
+import { createFileTools } from "./projector-files.ts";
 import { readMemory, writeMemory } from "./projector-memory.ts";
 import { fetchPage, PAGE_CHARS } from "./projector-web.ts";
 import { findSkill, listSkills, type Skill } from "./projector-skills.ts";
@@ -99,8 +100,15 @@ export function createAgentTools(context: AgentToolContext) {
         }),
     }).map((spec) => [spec.name, specTool(spec, context.guard)]),
   );
+  const fileTools = createFileTools({
+    cwd: context.cwd,
+    signal: context.signal,
+    guard: context.guard,
+    writable: true,
+  });
   return {
     ...specTools,
+    ...fileTools,
     memory_read: tool({
       description:
         "Читает заметки, которые пользователь просил запомнить: общие (user) или этого проекта (project). Они уже есть в твоём промпте; читай, если нужен полный текст перед правкой.",
@@ -124,7 +132,7 @@ export function createAgentTools(context: AgentToolContext) {
       ? {
           task: tool({
             description:
-              "Read-only исследование в отдельном контексте: субагент читает файлы проекта и возвращает сводку. Не меняет файлы, не запускает команды и не просит разрешений. Передай description и полный prompt; role — id chat-роли Projector (необязательно, иначе наследуется роль текущего чата).",
+              "Параллельное read-only исследование в отдельном контексте: субагент читает файлы проекта и возвращает сводку. Для обычного чтения и правок используй read_file, search, edit_file и write_file сам. Не меняет файлы, не запускает команды и не просит разрешений. Передай description и полный prompt; role — id chat-роли Projector (необязательно, иначе наследуется роль текущего чата).",
             inputSchema: z.object({
               description: z.string().min(1).max(200).describe("Короткое название задачи"),
               prompt: z
@@ -248,7 +256,7 @@ export function createAgentTools(context: AgentToolContext) {
       : {}),
     bash: tool({
       description:
-        "Выполнить Bash в окружении проекта: Dev Container для доверенного проекта, Docker для изолированного, иначе машина пользователя. Возвращает stdout, stderr, exitCode; ограничения по времени по умолчанию нет. cwd по умолчанию — открытый проект.",
+        "Выполнить Bash в окружении проекта: Dev Container для доверенного проекта, Docker для изолированного, иначе машина пользователя. Возвращает stdout, stderr, exitCode; ограничения по времени по умолчанию нет. cwd по умолчанию — открытый проект. Для чтения и правки файлов проекта используй read_file, edit_file и write_file, а не sed/cat/heredoc.",
       inputSchema: z.object({ command: z.string().min(1), cwd: z.string().optional() }),
       execute: async ({ command, cwd }, { toolCallId }) => {
         await guardBash(context.guard, command);
@@ -313,14 +321,6 @@ export function createAgentTools(context: AgentToolContext) {
           live?.flush();
         }
       },
-    }),
-    list_directory: tool({
-      description:
-        "Показать содержимое папки. Только если путь неясен. Не используй для обхода всех проектов.",
-      inputSchema: z.object({
-        path: z.string().describe("Абсолютный путь или ~/..."),
-      }),
-      execute: async ({ path }) => listDirectory(path),
     }),
     inspect_path: tool({
       description:

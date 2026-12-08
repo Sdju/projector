@@ -1,8 +1,3 @@
-import { readFile, readdir, realpath, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
-import { tool } from "ai";
-import { z } from "zod";
-import { os } from "@ai-projector/core/modules/os/index.ts";
 import type { AgentTaskPatch } from "@ai-projector/core/modules/agent-task/index.ts";
 import {
   renderRoleTemplate,
@@ -23,13 +18,13 @@ import {
 } from "../../providers/index.ts";
 import { streamProjectorAnswer, type ProjectorAnswerTarget } from "./projector-answer.ts";
 import { budgetNote, turnBudget } from "./projector-budget.ts";
-import { isForbiddenPath } from "./projector-guard.ts";
+import { createFileTools, FILE_TEXT_LIMIT } from "./projector-files.ts";
 
 /** Task research budget; `PROJECTOR_TASK_MAX_STEPS`, `PROJECTOR_TASK_MAX_SECONDS` and `PROJECTOR_TASK_MAX_TOKENS` set it, 0 is no limit. */
 export const TASK_LIMITS = {
   steps: Number(process.env.PROJECTOR_TASK_MAX_STEPS) || 0,
   seconds: Number(process.env.PROJECTOR_TASK_MAX_SECONDS) || 0,
-  text: 80_000,
+  text: FILE_TEXT_LIMIT,
   tokens: Number(process.env.PROJECTOR_TASK_MAX_TOKENS) || 0,
 } as const;
 
@@ -91,123 +86,8 @@ async function taskRole(request: ProjectorTaskRequest): Promise<{
   };
 }
 
-async function inside(
-  cwd: string | undefined,
-  path: string,
-): Promise<{ root: string; full: string }> {
-  const root = await realpath(resolve(cwd ?? process.cwd()));
-  const full = await realpath(resolve(root, path || "."));
-  const rel = relative(root, full) || ".";
-  if (rel.split(/[\\/]/).includes(".git") || isForbiddenPath(rel, root))
-    throw new Error("Путь вне проекта или похож на секрет");
-  return { root, full };
-}
-
-function clip(text: string, max = TASK_LIMITS.text): { text: string; truncated: boolean } {
-  return text.length > max
-    ? { text: `${text.slice(0, max)}\n…`, truncated: true }
-    : { text, truncated: false };
-}
-
 function taskTools(cwd: string | undefined, signal: AbortSignal | undefined) {
-  return {
-    read_file: tool({
-      description:
-        "Прочитать текстовый файл проекта. Путь относительный; секреты и выход за проект запрещены.",
-      inputSchema: z.object({
-        path: z.string().describe("Путь к файлу относительно проекта"),
-      }),
-      execute: async ({ path }) => {
-        const { full } = await inside(cwd, path);
-        const info = await stat(full);
-        if (info.size > 2_000_000) throw new Error("Файл слишком большой для task");
-        const text = await readFile(full, "utf8");
-        return { path, ...clip(text) };
-      },
-    }),
-    list_directory: tool({
-      description: "Показать содержимое папки проекта: имена файлов и папок. Секреты пропускаются.",
-      inputSchema: z.object({
-        path: z
-          .string()
-          .optional()
-          .describe("Путь к папке относительно проекта; по умолчанию корень"),
-      }),
-      execute: async ({ path }) => {
-        const { root, full } = await inside(cwd, path ?? ".");
-        const entries = await readdir(full, { withFileTypes: true });
-        const items = entries
-          .map((entry) => {
-            const child = join(full, entry.name);
-            const rel = relative(root, child) || entry.name;
-            return {
-              name: entry.name,
-              path: rel,
-              type: entry.isDirectory() ? "dir" : "file",
-              forbidden:
-                entry.isSymbolicLink() ||
-                rel.split(/[\\/]/).includes(".git") ||
-                isForbiddenPath(rel, root),
-            };
-          })
-          .filter((item) => !item.forbidden)
-          .sort(
-            (a, b) =>
-              Number(b.type === "dir") - Number(a.type === "dir") || a.name.localeCompare(b.name),
-          )
-          .slice(0, 200)
-          .map(({ forbidden: _forbidden, ...item }) => item);
-        return { path: relative(root, full) || ".", items };
-      },
-    }),
-    search: tool({
-      description:
-        "Найти текст в проекте через ripgrep. Возвращает строки с путями и номерами; секреты исключены.",
-      inputSchema: z.object({
-        query: z.string().min(1).max(500),
-        path: z
-          .string()
-          .optional()
-          .describe("Папка или файл относительно проекта; по умолчанию корень"),
-      }),
-      execute: async ({ query, path }) => {
-        const { root, full } = await inside(cwd, path ?? ".");
-        const target = relative(root, full) || ".";
-        const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
-        const command = [
-          "rg",
-          "--no-config",
-          "--line-number",
-          "--no-heading",
-          "--color",
-          "never",
-          "--max-count",
-          "200",
-          "--glob",
-          quote("!**/.env*"),
-          "--glob",
-          quote("!**/*.pem"),
-          "--glob",
-          quote("!**/*.key"),
-          "--glob",
-          quote("!**/.ssh/**"),
-          "-e",
-          quote(query),
-          quote(target),
-        ].join(" ");
-        const result = await os.tools.runBash(command, {
-          cwd: root,
-          signal,
-        });
-        return {
-          query,
-          path: target,
-          exitCode: result.exitCode,
-          ...clip(result.stdout || result.stderr),
-        };
-      },
-    }),
-  };
+  return createFileTools({ cwd, signal, writable: false });
 }
 
 export interface ProjectorTaskResult {
@@ -335,7 +215,9 @@ export async function runProjectorTask(
         abort: signal,
         emit: (event, data) => {
           if (event === "error" && data && typeof data === "object") {
-            routeError = String((data as { error?: unknown }).error ?? "");
+            const error = (data as { error?: unknown }).error;
+            routeError =
+              typeof error === "string" ? error : error instanceof Error ? error.message : "";
           }
           if (event === "status" && data && typeof data === "object") {
             const status = data as { phase?: unknown; model?: unknown };
