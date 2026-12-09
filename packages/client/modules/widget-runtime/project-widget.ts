@@ -14,6 +14,7 @@ import {
 } from "vue";
 import type { ProjectWidgetDefinition } from "@ai-projector/core/modules/widget-catalog/index.ts";
 import UiLoader from "../../common/ui/UiLoader.vue";
+import { useWidgetApi } from "./api.ts";
 import { useWidgetReply } from "./bridge.ts";
 import {
   compileScript,
@@ -126,6 +127,7 @@ export function createProjectWidget(
     ),
     setup(props, { slots }) {
       const reply = useWidgetReply();
+      const api = useWidgetApi({ projectId });
       const render = shallowRef<RenderFn>();
       const failure = ref("");
       const data = reactive<Record<string, unknown>>({});
@@ -147,7 +149,15 @@ export function createProjectWidget(
           scriptReady.value = true;
           return;
         }
-        const readOnly = new Set(["props", "data", "dataErrors", "dataLoading", "dataError"]);
+        const readOnly = new Set([
+          "props",
+          "data",
+          "dataErrors",
+          "dataLoading",
+          "dataError",
+          "api",
+          "useWidgetApi",
+        ]);
         // The script is the body of a function: free names come through this scope, while the
         // helpers and `reply` are its parameters (compileScript). A returned object becomes the
         // template's own state.
@@ -160,6 +170,8 @@ export function createProjectWidget(
             if (key === "dataErrors") return dataErrors;
             if (key === "dataLoading") return dataLoading;
             if (key === "dataError") return dataError;
+            if (key === "api") return api;
+            if (key === "useWidgetApi") return () => api;
             return typeof key === "string" ? scriptState[key] : undefined;
           },
           set: (_, key, value) => {

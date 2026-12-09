@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
-import { widgetReplyKey } from "../../widget-runtime/index.ts";
+import { provideWidgetChat, widgetReplyKey } from "../../widget-runtime/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { workspaceRequest } from "../../workspace-api/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
@@ -453,6 +453,11 @@ const bannerError = computed(() => bannerErrorOf(error.value, copyError.value, t
 provide(widgetReplyKey, (text) => {
   void toBottom();
   void send(text);
+});
+provideWidgetChat({
+  chatId: chatKey,
+  agentId: props.backend,
+  projectId: props.projectId,
 });
 provideChatContext(props.projectId, api);
 const { submit, continueTurn, suggest, newChat } = useChatInputActions({

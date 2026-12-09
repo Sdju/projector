@@ -225,6 +225,8 @@ export function provideIdeCommands() {
   provide(commandHostKey, {
     revision,
     createScope: sdk.createScope,
+    describeCommand: sdk.describeCommand,
+    executeCommand: sdk.executeCommand,
     reportError,
   });
   async function reloadKeybindings() {

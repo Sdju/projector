@@ -29,6 +29,16 @@ export interface CommandHost {
     id: string,
     context: () => Record<string, string | boolean | number | null>,
   ): CommandScope;
+  describeCommand?(
+    scope: string,
+    id: string,
+    args?: unknown,
+  ): { id: string; title: string; enabled: boolean; shortcut?: string } | undefined;
+  executeCommand?<T = unknown>(
+    id: string,
+    args?: unknown,
+    options?: { scope?: string; signal?: AbortSignal },
+  ): Promise<T>;
   reportError(error: unknown): void;
 }
 export const commandHostKey: InjectionKey<CommandHost> = Symbol("ide-commands");
