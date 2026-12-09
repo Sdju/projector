@@ -78,6 +78,16 @@ export interface AgentControl {
     group?: string;
     backgroundAllowed?: boolean;
     usageLink?: { label: string; url: string; title?: string };
+    /** Optional effort levels for this model; only on model options when the agent attaches them. */
+    efforts?: {
+      value: string;
+      name: string;
+      description?: string;
+    }[];
+    /** Control id to use when synthesizing an effort control for this model. */
+    effortId?: string;
+    /** Model's default effort level when the user has not chosen a valid one. */
+    effortDefault?: string;
   }[];
 }
 

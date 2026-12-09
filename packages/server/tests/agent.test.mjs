@@ -1137,6 +1137,142 @@ test("ACP selection is applied in order, re-reads dependent options and skips re
     { fast: "true" },
   );
   expect(flags).toStrictEqual([["session/set_config_option", "fast", true]]);
+
+  // Effort that appears only after a model change is still applied from selection.
+  const late = [];
+  let lateState = [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: "default",
+      options: [
+        { value: "default", name: "Auto" },
+        { value: "grok-4.7", name: "Grok 4.7" },
+      ],
+    },
+  ];
+  const lateControls = controlsFromSession({ configOptions: lateState });
+  const afterModel = await applySelection(
+    {
+      request: async (method, params) => {
+        late.push([method, params.configId, params.value]);
+        if (params.configId === "model") {
+          lateState = [
+            {
+              id: "model",
+              name: "Model",
+              category: "model",
+              type: "select",
+              currentValue: params.value,
+              options: lateState[0].options,
+            },
+            {
+              id: "reasoning_effort",
+              name: "Effort",
+              category: "thought_level",
+              type: "select",
+              currentValue: "high",
+              options: [
+                { value: "low", name: "Low" },
+                { value: "high", name: "High" },
+              ],
+            },
+          ];
+        } else if (params.configId === "reasoning_effort") {
+          lateState = lateState.map((option) =>
+            option.id === "reasoning_effort" ? { ...option, currentValue: params.value } : option,
+          );
+        }
+        return { configOptions: lateState };
+      },
+    },
+    "s1",
+    lateControls,
+    { model: "grok-4.7", reasoning_effort: "low" },
+  );
+  expect(late).toStrictEqual([
+    ["session/set_config_option", "model", "grok-4.7"],
+    ["session/set_config_option", "reasoning_effort", "low"],
+  ]);
+  expect(afterModel.find((control) => control.id === "reasoning_effort")?.current).toBe("low");
+
+  // Preserved per-model efforts survive set_config_option responses that omit `models` and
+  // `thought_level`, so normalizeControls can still synthesize and apply reasoning_effort.
+  const synth = [];
+  const baseWithEfforts = [
+    {
+      id: "model",
+      category: "model",
+      name: "Model",
+      current: "default",
+      via: "config",
+      options: [
+        { value: "default", name: "Auto" },
+        {
+          value: "grok-4.7",
+          name: "Grok 4.7",
+          effortId: "reasoning_effort",
+          effortDefault: "high",
+          efforts: [
+            { value: "low", name: "Low" },
+            { value: "high", name: "High" },
+          ],
+        },
+      ],
+    },
+  ];
+  const synthesized = await applySelection(
+    {
+      request: async (method, params) => {
+        synth.push([method, params.configId, params.value]);
+        if (params.configId === "model") {
+          return {
+            configOptions: [
+              {
+                id: "model",
+                name: "Model",
+                category: "model",
+                type: "select",
+                currentValue: params.value,
+                options: [
+                  { value: "default", name: "Auto" },
+                  { value: "grok-4.7", name: "Grok 4.7" },
+                ],
+              },
+            ],
+          };
+        }
+        return {};
+      },
+    },
+    "s2",
+    baseWithEfforts,
+    { model: "grok-4.7", reasoning_effort: "low" },
+    (controls) => {
+      if (controls.some((c) => c.category === "effort")) return controls;
+      const model = controls.find((c) => c.category === "model");
+      const opt = model?.options.find((o) => o.value === model.current);
+      if (!opt?.efforts?.length) return controls;
+      return [
+        ...controls,
+        {
+          id: opt.effortId ?? "reasoning_effort",
+          category: "effort",
+          name: "Effort",
+          current: opt.effortDefault ?? opt.efforts[0].value,
+          options: opt.efforts,
+          via: "config",
+        },
+      ];
+    },
+  );
+  expect(synth).toStrictEqual([
+    ["session/set_config_option", "model", "grok-4.7"],
+    ["session/set_config_option", "reasoning_effort", "low"],
+  ]);
+  expect(synthesized.find((control) => control.id === "reasoning_effort")?.current).toBe("low");
 });
 
 test("ACP replay rebuilds the chat from a loaded session", async () => {

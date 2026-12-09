@@ -4,6 +4,7 @@ import { showCursorImage } from "./images.ts";
 import { cursorShellCommand } from "./permission.ts";
 import { createCursorPlan } from "./plan.ts";
 import { askCursorQuestions } from "./questions.ts";
+import { normalizeGrokControls } from "./controls.ts";
 import { normalizeCursorSelection } from "./selection.ts";
 import { reportCursorTask } from "./task.ts";
 import { updateCursorTodos } from "./todos.ts";
@@ -25,6 +26,7 @@ export function grokProgram(api: PluginCodeApi): AcpProgram {
       _meta: { parameterizedModelPicker: true },
     },
     normalizeSelection: normalizeCursorSelection,
+    normalizeControls: normalizeGrokControls,
     extensions: {
       "cursor/ask_question": askCursorQuestions,
       "cursor/create_plan": createCursorPlan,

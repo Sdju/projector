@@ -17,6 +17,15 @@ export interface AgentControlOption {
   usageLink?: { label: string; url: string; title?: string };
   /** Select group this value belongs to, when the agent sent grouped options. */
   group?: string;
+  /**
+   * Optional effort levels for this model value. An agent may attach them via
+   * `normalizeControls`; the composer swaps the effort control when the model changes.
+   */
+  efforts?: AgentControlOption[];
+  /** Control id to use when synthesizing an effort control for this model. */
+  effortId?: string;
+  /** Model's default effort level when the user has not chosen a valid one. */
+  effortDefault?: string;
 }
 
 export interface AgentControl {

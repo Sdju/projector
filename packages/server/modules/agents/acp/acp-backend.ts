@@ -22,7 +22,7 @@ import {
 export { sessionMcpServers } from "./mcp-config.ts";
 import { elicitForm } from "./acp-elicitation.ts";
 import { type AcpConnection, type AcpError, NO_TIMEOUT } from "./acp-client.ts";
-import { applySelection, controlsFromSession, shownModel } from "./acp-controls.ts";
+import { applySelection, resolveSessionControls, shownModel } from "./acp-controls.ts";
 import { isCompactCommand } from "./acp-dialect.ts";
 import { createAcpEventMapper, stopReasonError } from "./acp-events.ts";
 import { settleAcpAnswer } from "./acp-follow-up.ts";
@@ -178,11 +178,17 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
       releaseNew = await reserveAcpSession(id, sessionId, options.run?.id);
     options.emit("session", { id: sessionId, backend: id });
     // What the agent offers for this session, with the user's choices applied before the prompt.
-    const offered = controlsFromSession(session.result);
+    const offered = resolveSessionControls(session.result, program.normalizeControls);
     if (offered.length) {
       const chosen =
         program.normalizeSelection?.(options.selection ?? {}, offered) ?? options.selection ?? {};
-      const applied = await applySelection(connection, sessionId, offered, chosen);
+      const applied = await applySelection(
+        connection,
+        sessionId,
+        offered,
+        chosen,
+        program.normalizeControls,
+      );
       mapper.setModel(shownModel(applied));
       options.emit("controls", { controls: applied });
       options.emit("status", {

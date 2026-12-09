@@ -5,9 +5,14 @@ import { createAgents, grokProgram } from "../src/index.ts";
 import { cursorShellCommand } from "../src/permission.ts";
 import { decidePermission } from "../../../packages/server/modules/agents/acp/acp-permission.ts";
 import { createCursorPlan } from "../src/plan.ts";
+import { effortsFromModelMeta, normalizeGrokControls } from "../src/controls.ts";
 import { normalizeCursorSelection } from "../src/selection.ts";
 import { reportCursorTask } from "../src/task.ts";
 import { updateCursorTodos } from "../src/todos.ts";
+import {
+  controlsFromSession,
+  resolveSessionControls,
+} from "../../../packages/server/modules/agents/acp/acp-controls.ts";
 import {
   extendPlainDialect,
   inputOf,
@@ -36,7 +41,140 @@ test("Grok's ACP-compatible program asks for the parameterized picker", () => {
     subagents: {},
     _meta: { parameterizedModelPicker: true },
   });
+  expect(program.normalizeControls).toBeTypeOf("function");
   expect(Object.keys(program.extensions).sort()).toEqual(extensionNames);
+});
+
+test("Grok normalizeControls attaches per-model efforts from _meta", () => {
+  expect(
+    effortsFromModelMeta({
+      supportsReasoningEffort: true,
+      reasoningEffort: "high",
+      reasoningEfforts: [
+        { id: "low", value: "low", label: "Low" },
+        { id: "high", label: "High", default: true },
+        { id: "max", value: "max", label: "Max", description: null },
+      ],
+    }),
+  ).toMatchObject({
+    current: "high",
+    options: [
+      { value: "low", name: "Low" },
+      { value: "high", name: "High" },
+      { value: "max", name: "Max" },
+    ],
+  });
+  expect(effortsFromModelMeta({ supportsReasoningEffort: false })).toEqual({ options: [] });
+
+  const session = {
+    models: {
+      currentModelId: "default",
+      availableModels: [
+        { modelId: "default", name: "Auto", _meta: { agentType: "grok-build" } },
+        {
+          modelId: "grok-4.7",
+          name: "Grok 4.7",
+          _meta: {
+            supportsReasoningEffort: true,
+            reasoningEffort: "high",
+            reasoningEfforts: [
+              { id: "low", value: "low", label: "Low" },
+              { id: "high", value: "high", label: "High", default: true },
+            ],
+          },
+        },
+      ],
+    },
+    configOptions: [
+      {
+        id: "model",
+        name: "Model",
+        category: "model",
+        type: "select",
+        currentValue: "default",
+        options: [
+          { value: "default", name: "Auto" },
+          { value: "grok-4.7", name: "Grok 4.7" },
+        ],
+      },
+      {
+        id: "fast",
+        name: "Fast",
+        type: "select",
+        currentValue: "false",
+        options: [
+          { value: "true", name: "On" },
+          { value: "false", name: "Off" },
+        ],
+      },
+    ],
+  };
+  const plain = controlsFromSession(session);
+  expect(plain.find((control) => control.id === "fast")?.category).toBe("other");
+  const grok = resolveSessionControls(session, normalizeGrokControls);
+  expect(grok.map((control) => [control.id, control.category])).toStrictEqual([
+    ["model", "model"],
+    ["fast", "flag"],
+  ]);
+  expect(grok[0].options.find((option) => option.value === "grok-4.7")?.efforts).toEqual([
+    { value: "low", name: "Low" },
+    { value: "high", name: "High" },
+  ]);
+  expect(grok[0].options.find((option) => option.value === "default")?.efforts).toBeUndefined();
+
+  const withEffort = resolveSessionControls(
+    {
+      models: {
+        currentModelId: "grok-4.7",
+        availableModels: [
+          {
+            modelId: "grok-4.7",
+            name: "Grok 4.7",
+            _meta: {
+              supportsReasoningEffort: true,
+              reasoningEffort: "medium",
+              reasoningEfforts: ["low", "medium", "high"],
+            },
+          },
+        ],
+      },
+      configOptions: [
+        {
+          id: "model",
+          name: "Model",
+          category: "model",
+          type: "select",
+          currentValue: "grok-4.7",
+          options: [{ value: "grok-4.7", name: "Grok 4.7" }],
+        },
+      ],
+    },
+    normalizeGrokControls,
+  );
+  expect(withEffort.find((control) => control.category === "effort")).toMatchObject({
+    id: "reasoning_effort",
+    current: "medium",
+    options: [
+      { value: "low", name: "Low" },
+      { value: "medium", name: "Medium" },
+      { value: "high", name: "High" },
+    ],
+  });
+
+  // When set_config_option omits `models`, normalizeGrokControls still synthesizes effort from
+  // preserved per-model `efforts` after switching from Auto to a reasoning model.
+  const afterSwitch = normalizeGrokControls(
+    grok.map((control) => (control.id === "model" ? { ...control, current: "grok-4.7" } : control)),
+    {},
+  );
+  expect(afterSwitch.find((control) => control.category === "effort")).toMatchObject({
+    id: "reasoning_effort",
+    current: "high",
+    options: [
+      { value: "low", name: "Low" },
+      { value: "high", name: "High" },
+    ],
+  });
 });
 
 test("the plugin contributes exactly the Grok backend with its five extensions", () => {

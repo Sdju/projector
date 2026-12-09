@@ -8,6 +8,9 @@ import type { AcpConnection } from "./acp-client.ts";
 
 type Raw = Record<string, unknown>;
 
+/** Optional agent rewrite of the plain ACP controls (per-model menus, id quirks, …). */
+export type NormalizeControls = (controls: AgentControl[], session: unknown) => AgentControl[];
+
 const CATEGORIES: Record<string, AgentControlCategory> = {
   model: "model",
   thought_level: "effort",
@@ -131,6 +134,10 @@ function legacyControls(result: Raw, known: AgentControl[]): AgentControl[] {
 
 const ORDER: AgentControlCategory[] = ["model", "effort", "flag", "mode", "other"];
 
+function sorted(controls: AgentControl[]): AgentControl[] {
+  return ORDER.flatMap((category) => controls.filter((control) => control.category === category));
+}
+
 /** The controls of a `session/new` or `session/load` response, model first, then effort. */
 export function controlsFromSession(result: unknown): AgentControl[] {
   const row = (result ?? {}) as Raw;
@@ -138,14 +145,44 @@ export function controlsFromSession(result: unknown): AgentControl[] {
   return sorted([...config, ...legacyControls(row, config)]);
 }
 
-function sorted(controls: AgentControl[]): AgentControl[] {
-  return ORDER.flatMap((category) => controls.filter((control) => control.category === category));
+/**
+ * Plain ACP controls, then the agent's optional rewrite (catalogs, id quirks), then category order.
+ */
+export function resolveSessionControls(
+  result: unknown,
+  normalize?: NormalizeControls,
+): AgentControl[] {
+  const base = controlsFromSession(result);
+  return normalize ? sorted(normalize(base, result)) : base;
 }
 
 export function shownModel(controls: AgentControl[]): string {
   const model = controls.find((control) => control.category === "model");
   if (!model) return "";
   return model.options.find((option) => option.value === model.current)?.name ?? model.current;
+}
+
+/** Copies per-model `efforts` from a previous catalog when `set_config_option` omits `models`. */
+function preserveModelEfforts(controls: AgentControl[], previous: AgentControl[]): AgentControl[] {
+  const prevModel = previous.find((control) => control.category === "model");
+  if (!prevModel) return controls;
+  const prevById = new Map(prevModel.options.map((option) => [option.value, option] as const));
+  return controls.map((control) => {
+    if (control.category !== "model") return control;
+    return {
+      ...control,
+      options: control.options.map((option) => {
+        const prev = prevById.get(option.value);
+        if (!prev?.efforts?.length) return option;
+        return {
+          ...option,
+          efforts: prev.efforts,
+          ...(prev.effortId ? { effortId: prev.effortId } : {}),
+          ...(prev.effortDefault ? { effortDefault: prev.effortDefault } : {}),
+        };
+      }),
+    };
+  });
 }
 
 /**
@@ -158,10 +195,13 @@ export async function applySelection(
   sessionId: string,
   controls: AgentControl[],
   selection: AgentSelection,
+  normalize?: NormalizeControls,
 ): Promise<AgentControl[]> {
   let current = controls;
   for (const category of ORDER) {
-    for (const control of controls.filter((item) => item.category === category)) {
+    // Re-read from the live list each category: a model change can add knobs that were absent
+    // from the original snapshot (e.g. thought_level after switching to a reasoning model).
+    for (const control of current.filter((item) => item.category === category)) {
       const wanted = selection[control.id];
       const live = current.find((item) => item.id === control.id);
       if (!wanted || !live || wanted === live.current) continue;
@@ -174,9 +214,16 @@ export async function applySelection(
             value: live.boolean ? wanted === "true" : wanted,
           })) as Raw | undefined;
           const updated = fromConfigOptions(answer?.configOptions);
-          if (updated.length)
-            current = sorted([...updated, ...current.filter((item) => item.via !== "config")]);
-          else current = withCurrent(current, live.id, wanted);
+          if (updated.length) {
+            const merged = preserveModelEfforts(
+              [...updated, ...current.filter((item) => item.via !== "config")],
+              current,
+            );
+            current = sorted(normalize?.(merged, answer ?? {}) ?? merged);
+          } else {
+            const next = withCurrent(current, live.id, wanted);
+            current = normalize ? sorted(normalize(next, answer ?? {})) : next;
+          }
         } else {
           await connection.request(
             live.via === "model" ? "session/set_model" : "session/set_mode",
@@ -185,7 +232,8 @@ export async function applySelection(
               ...(live.via === "model" ? { modelId: wanted } : { modeId: wanted }),
             },
           );
-          current = withCurrent(current, live.id, wanted);
+          const next = withCurrent(current, live.id, wanted);
+          current = normalize ? sorted(normalize(next, {})) : next;
         }
       } catch {
         /* The agent refused this value; keep its own. */

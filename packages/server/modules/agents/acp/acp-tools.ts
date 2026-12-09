@@ -8,7 +8,7 @@ import {
 } from "../../agent/index.ts";
 import type { AgentBackendId } from "../../agent/index.ts";
 import type { AcpConnection } from "./acp-client.ts";
-import { controlsFromSession } from "./acp-controls.ts";
+import { resolveSessionControls } from "./acp-controls.ts";
 import { availableCommands, createAcpReplayCollector } from "./acp-events.ts";
 import { initializeAcp, startAcp, type AcpInitResult } from "./acp-process.ts";
 import { reserveAcpSession } from "./acp-session-owner.ts";
@@ -83,7 +83,7 @@ export function acpControls(id: AgentBackendId, cwd: string): Promise<AgentContr
       sessionId: string;
     };
     await discard(connection, created.sessionId);
-    return controlsFromSession(created);
+    return resolveSessionControls(created, acpProgram(id).normalizeControls);
   });
   controlsCache.set(key, { at: Date.now(), controls });
   // A failure must not stick for the whole TTL.
