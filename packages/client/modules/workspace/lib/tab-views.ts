@@ -22,7 +22,19 @@ import { KeybindingsEditor } from "../../ide/index.ts";
 import { AnalyticsSettings } from "../../analytics/index.ts";
 import { LanInfoPanel } from "../../network/index.ts";
 import { DockerPanel } from "../../docker/index.ts";
-import { AgentChat, AgentJobTab, AgentTaskTab, roleFromParam } from "../../agent/index.ts";
+import {
+  AgentChat,
+  AgentJobTab,
+  AgentTaskTab,
+  roleFromParam,
+  useAgent,
+} from "../../agent/index.ts";
+import { newId } from "../../../common/utilities/new-id.ts";
+import {
+  SETUP_ASSIST_PROMPT,
+  StartTab,
+  type OnboardingChatTarget,
+} from "../../onboarding/index.ts";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
 import { BrowserPanel } from "../../browser/index.ts";
 import { JobView, PipelineView } from "../modules/pipelines/index.ts";
@@ -76,6 +88,7 @@ export interface TabHost {
   projectId: string;
   openFile(path: string, line?: number): void;
   openTab(id: string, params?: TabParams, options?: { preview?: boolean }): void;
+  closeTab?(key: string): void;
   openCommitDiff(hash: string, path: string): void;
   openCommitTree(hash: string): void;
   /** Opens the changed files of two snapshots in a sidebar section. */
@@ -154,6 +167,35 @@ export function integrationTabViews(provider: "GitHub" | "GitLab"): TabViews {
 /** Base views of a workspace; agent chats come from the catalog registered before mounting. */
 export function baseTabViews(): TabViews {
   return {
+    start: {
+      component: StartTab,
+      keepAlive: true,
+      scroll: true,
+      ownKeys: true,
+      props: (tab, host) => ({
+        projectId: host.projectId,
+        onCompleted: (target: OnboardingChatTarget) => {
+          host.closeTab?.(tab.key);
+          const chatId = newId();
+          const backend = target.kind === "external" ? target.backend : "projector";
+          const agent = useAgent(host.projectId, undefined, { backend, chatId });
+          if (!agent.draft.value.trim() && !agent.turns.value.length) {
+            agent.draft.value = SETUP_ASSIST_PROMPT;
+          }
+          if (target.kind === "external") {
+            host.openTab(target.program, { backend: target.backend, chatId }, { preview: false });
+          } else {
+            host.openTab("agent", { chatId }, { preview: false });
+          }
+        },
+        onSkipped: () => {
+          host.closeTab?.(tab.key);
+        },
+        onOpenSettings: () => {
+          host.run("ide.workbench.settings.open");
+        },
+      }),
+    },
     keybindings: { component: KeybindingsEditor, ownKeys: true, keepAlive: true },
     media: { component: MediaPanel, keepAlive: true, scroll: true },
     ...workflowTabViews(),

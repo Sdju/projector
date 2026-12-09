@@ -12,6 +12,15 @@ const hostOf = (url?: string) => {
 
 /** Kinds every workspace has; profiles add their own through `profile.tabs`. */
 export const baseTabTypes = [
+  singletonTab("start", "start:setup", "Старт", "Первичная настройка Projector", {
+    subtitle: "быстрый старт",
+    command: {
+      id: "ide.workbench.start.open",
+      title: "Открыть стартовую вкладку",
+      description:
+        "Открывает стартовую вкладку первичной настройки Projector: выбор имеющихся подписок на внешние агенты, установка официальных плагинов-агентов и настройка провайдера API для встроенного агента.",
+    },
+  }),
   singletonTab("settings", "settings:app", "Настройки", "Настройки Projector", {
     subtitle: "настройки Projector",
     command: {

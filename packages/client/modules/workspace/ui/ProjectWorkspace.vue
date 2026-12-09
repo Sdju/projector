@@ -304,6 +304,7 @@ provideTabHost({
   projectId: props.projectId,
   openFile: (path, line) => void openFile(path, line),
   openTab,
+  closeTab: (key) => void files.closeTab(key),
   openCommitDiff: (hash, path) => void files.openCommitFile(hash, path),
   openCommitTree,
   openCompareTree: (from, to) => openTree({ kind: "compare", from, to }),
