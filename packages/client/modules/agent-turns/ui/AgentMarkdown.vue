@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import {
+  getCurrentInstance,
+  h,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  render as renderVNode,
+  shallowRef,
+  watch,
+} from "vue";
 import { createMarkdownStream } from "../lib/markdown-stream.ts";
 import { renderChatMarkdown } from "../lib/markdown.ts";
 import { parseChatLink } from "../../agent-core/index.ts";
@@ -10,6 +20,7 @@ import ContextMenu from "../../../common/ui/ContextMenu.vue";
 import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
 import ImageModal from "../../../common/ui/ImageModal.vue";
 import { MermaidModal, createMermaidBlock, type MermaidBlock } from "../../markdown/index.ts";
+import CodeCopyButton from "./CodeCopyButton.vue";
 
 /**
  * A markdown text that grows: closed blocks stay as they were, only the last one is redone. While
@@ -22,11 +33,13 @@ const linkActions = inject(chatLinkActionsKey, undefined);
 const stream = createMarkdownStream((markdown) =>
   renderChatMarkdown(markdown, { resolveImage: (src) => chatImageSource(src, projectId) }),
 );
+const appContext = getCurrentInstance()?.appContext ?? null;
 const root = ref<HTMLElement>();
 const blocks = shallowRef(stream.update(props.text));
 const preview = ref<{ src: string; alt: string }>();
 const mermaidPreview = ref<string>();
 const diagrams = new Set<MermaidBlock>();
+const codeCopyHosts = new Set<HTMLElement>();
 const linkMenu = ref<InstanceType<typeof ContextMenu>>();
 const linkMenuItems = ref<ContextMenuItem[]>([]);
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -52,6 +65,34 @@ function destroyDiagrams() {
   for (const diagram of diagrams) diagram.destroy();
   diagrams.clear();
 }
+/** Markdown keeps the newline before the closing fence; a trailing one is not part of the code. */
+function codeSource(pre: HTMLElement): string {
+  return pre.querySelector(":scope > code")?.textContent?.replace(/\n$/, "") ?? "";
+}
+function destroyCodeCopy(all = false) {
+  for (const host of codeCopyHosts) {
+    if (!all && host.isConnected) continue;
+    renderVNode(null, host);
+    codeCopyHosts.delete(host);
+  }
+}
+/** Mounts our own Vue copy buttons after sanitization so they stay outside v-html and DOMPurify. */
+function mountCodeCopy() {
+  destroyCodeCopy();
+  for (const pre of root.value?.querySelectorAll<HTMLElement>("pre") ?? []) {
+    if (pre.closest(".md-code, .mermaid-diagram") || !pre.querySelector(":scope > code")) continue;
+    const wrapper = document.createElement("div");
+    wrapper.className = "md-code";
+    const host = document.createElement("span");
+    host.className = "md-code-copy-host";
+    pre.before(wrapper);
+    wrapper.append(host, pre);
+    const vnode = h(CodeCopyButton, { source: () => codeSource(pre) });
+    vnode.appContext = appContext;
+    renderVNode(vnode, host);
+    codeCopyHosts.add(host);
+  }
+}
 watch(
   blocks,
   async () => {
@@ -63,12 +104,14 @@ watch(
       diagrams.add(diagram);
       placeholder.replaceWith(diagram.element);
     }
+    mountCodeCopy();
   },
   { flush: "post", immediate: true },
 );
 onBeforeUnmount(() => {
   clearTimeout(timer);
   destroyDiagrams();
+  destroyCodeCopy(true);
 });
 
 /** A click on a picture opens the modal viewer; a picture inside a link keeps the link's job. */
