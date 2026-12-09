@@ -15,6 +15,7 @@ import { featureEnabled, featurePrompt } from "../../agent-features/index.ts";
 import { roleContext } from "../../agent-roles/index.ts";
 import { mcpConfigsForNames, mcpServerConfigs } from "../../agent-mcp/index.ts";
 import { trustedProjectWidgets } from "../../project-widgets/index.ts";
+import { projectRoot as resolveProjectRoot } from "../../trusted-project-file/index.ts";
 import { addPluginRoute, type PluginRouteRegistration } from "../../plugin-routes/index.ts";
 import { registerAgentGuard } from "../../agent-guards/index.ts";
 import { assertUsageNetworkContext } from "../../network/index.ts";
@@ -158,6 +159,10 @@ export async function loadCodeAgents(
   };
   const requireEntry = createRequire(entry);
   const project = options.plugin ? parseProjectPluginId(options.plugin) : null;
+  const scopedProjectId = project?.projectId ?? (process.env.PROJECTOR_PLUGIN_PROJECT || undefined);
+  const scopedProjectRoot =
+    options.projectRoot ??
+    (scopedProjectId ? process.env.PROJECTOR_PLUGIN_ROOT || undefined : undefined);
   const scopedCreateAcpBackend: typeof createAcpBackend = project
     ? (program) => {
         const scopedId = projectPluginId(project.projectId, program.id);
@@ -175,6 +180,8 @@ export async function loadCodeAgents(
     : createAcpBackend;
   const api: PluginCodeApi = {
     version: 1,
+    ...(scopedProjectId ? { projectId: scopedProjectId } : {}),
+    ...(scopedProjectRoot ? { projectRoot: scopedProjectRoot } : {}),
     require: (specifier) => requireEntry(specifier) as unknown,
     createAcpBackend: scopedCreateAcpBackend,
     acp: {
@@ -196,6 +203,16 @@ export async function loadCodeAgents(
       registerInjector,
       createReplay,
       sessionListLimit: SESSION_LIST_LIMIT,
+      projectRoot: async (projectId) => {
+        if (typeof projectId !== "string") return undefined;
+        const target = projectId.trim();
+        if (!target) return undefined;
+        try {
+          return await resolveProjectRoot(target);
+        } catch {
+          return undefined;
+        }
+      },
       runHosted: (options, handle, agentId, injectable) => {
         if (!options.cwd) throw new Error("Агент работает внутри проекта: откройте чат в проекте");
         return runHostedAgent(
@@ -209,6 +226,8 @@ export async function loadCodeAgents(
               PROJECTOR_PLUGIN_ENTRY: entry,
               PROJECTOR_PLUGIN_HASH: hash ?? "",
               PROJECTOR_PLUGIN_AGENT: agentId,
+              ...(scopedProjectId ? { PROJECTOR_PLUGIN_PROJECT: scopedProjectId } : {}),
+              ...(scopedProjectRoot ? { PROJECTOR_PLUGIN_ROOT: scopedProjectRoot } : {}),
             },
           },
           injectable,

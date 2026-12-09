@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Плагины
+
+- **Встроенный навык `plugins` и доступ серверных плагинов к корню проекта.** Добавлен системный навык `plugins` с руководством и примером по разработке локальных и проектных плагинов; в серверном `PluginCodeApi` появились `api.projectId`, `api.projectRoot` (для проектных плагинов, запускаемых из кеша) и `api.host.projectRoot(projectId)`.
+- **API для проектных виджетов (`useWidgetApi`).** Доверенные скрипты проектных виджетов (`.projector/widgets.json`) теперь получают `api` / `useWidgetApi()` с метаданными чата (`chatId`, `agentId`, `projectId`), `signal`, `commands.run`, `workspace.openFile` и `plugins.httpUrl` / `plugins.runCommand` для прямого взаимодействия с плагинами без отправки сообщений агенту.
+
 ### Агенты
 
 - **Файлы у штатного Projector.** Основной чат читает и правит проект через `read_file`, `search`, `list_directory`, `edit_file` и `write_file` (запись с подтверждением, как у shell). Субагент `task` по-прежнему только читает.

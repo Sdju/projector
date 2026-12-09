@@ -76,6 +76,7 @@ describe("agent skills and commands", () => {
       "docker",
       "github-ci",
       "network-gateway",
+      "plugins",
       "widgets",
     ]);
     expect(builtin.find((item) => item.name === "add-projects")?.body).toContain("find_projects");
@@ -137,6 +138,7 @@ describe("agent skills and commands", () => {
       "docker",
       "github-ci",
       "network-gateway",
+      "plugins",
       "widgets",
     ]);
   });

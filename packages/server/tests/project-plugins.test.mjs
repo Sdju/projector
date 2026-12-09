@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, onTestFinished, test, expect, vi } from "vite-plus/test";
@@ -61,7 +61,17 @@ async function projectFixture() {
     join(packageRoot, "dist", "server.cjs"),
     [
       "exports.createPlugin = (api) => {",
-      '  api.http.register({ id: "ping", handle: (context) => context.json(200, { ok: true }) });',
+      "  api.http.register({",
+      '    id: "ping",',
+      "    handle: async (context) =>",
+      "      context.json(200, {",
+      "        ok: true,",
+      "        projectId: api.projectId ?? null,",
+      "        projectRoot: api.projectRoot ?? null,",
+      '        resolvedRoot: (await api.host.projectRoot(api.projectId ?? "")) ?? null,',
+      '        missingRoot: (await api.host.projectRoot("missing-project")) ?? null,',
+      "      }),",
+      "  });",
       '  return { agents: [{ id: "board-helper", label: "Board Helper", run: async () => {} }] };',
       "};",
     ].join("\n"),
@@ -99,7 +109,7 @@ async function projectFixture() {
 }
 
 test("a project plugin stays inert until its exact content is trusted", async () => {
-  const { packageRoot, projectId } = await projectFixture();
+  const { root, packageRoot, projectId } = await projectFixture();
   const scoped = projectPluginId(projectId, "@tests/project-board");
   const first = await discoverProjectPlugins(projectId);
   expect(first.plugins).toHaveLength(1);
@@ -136,7 +146,14 @@ test("a project plugin stays inert until its exact content is trusted", async ()
     headers: { Origin: base },
   });
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: true });
+  const expectedRoot = await realpath(root);
+  expect(await response.json()).toEqual({
+    ok: true,
+    projectId,
+    projectRoot: expectedRoot,
+    resolvedRoot: expectedRoot,
+    missingRoot: null,
+  });
 
   const plugin = trusted.plugins[0];
   const asset = await fetch(
