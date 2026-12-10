@@ -50,4 +50,14 @@ export function registerBuiltinAgentFeatures(): void {
 
 Если dev-сервер или watcher должен продолжить работу после ответа, запускай зарегистрированный сценарий через раннер Projector. Найди \`ide.project.runtime.status\` для списка сценариев и состояния, затем \`ide.project.run.start\` для запуска. Проверь доступность приложения, прежде чем сообщать о готовности. Обычные shell-команды агента могут завершиться вместе с ходом. Если результат теста или сборки нужен для ответа, дождись кода выхода.`,
   });
+  registerAgentFeature({
+    id: "shared",
+    title: "Навыки и MCP Projector",
+    summary: "Сторонний агент получает ваш список MCP и навыки Projector, включая .agents/skills.",
+    // Projector already reads these itself; the feature exists to hand them to other agents.
+    externalOnly: true,
+    defaults: [],
+    instruction: () =>
+      `Общие ресурсы Projector. В этом чате могут быть подключены пользовательские MCP-серверы Projector и перечислены его навыки с путями к SKILL.md (если роль не ограничивает их список): прочитай нужный SKILL.md, когда описание подходит задаче. Собственные нативные навыки агента тоже остаются доступны.`,
+  });
 }

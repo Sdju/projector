@@ -19,6 +19,7 @@ import { registerBuiltinAgents, syncPluginAgents } from "../../../packages/serve
 import { processMcpConfig } from "../src/mcp.ts";
 import { claudeToolMeta } from "../src/tools.ts";
 import { createClaudeEventMapper } from "../src/claude-code-events.ts";
+import { runClaudeCode } from "../src/claude-code-backend.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const pluginRoot = join(root, "plugins/claude-code");
@@ -298,4 +299,71 @@ test("dist/browser.js activates plan, toolLabel and mountUsage", async () => {
   expect(container.children.length).toBeGreaterThan(0);
   dispose();
   expect(container.children).toEqual([]);
+});
+
+test("runClaudeCode delivers shared user MCP and skills unless off or narrowed by a role", async () => {
+  const calls = [];
+  const sdk = {
+    query: ({ options }) => {
+      calls.push(options);
+      const stream = (async function* () {})();
+      stream.close = () => {};
+      return stream;
+    },
+  };
+  const makeApi = (enabled) => ({
+    host: {
+      assertProject: async () => {},
+      runHosted: async () => {},
+      env: () => ({}),
+      promptWithHistory: (message) => message,
+      attachedImages: async () => [],
+    },
+    features: {
+      enabled: async (_agent, id) => enabled.includes(id),
+      prompt: async () => (enabled.includes("shared") ? "SHARED_FEATURE" : ""),
+    },
+    roles: {
+      context: async (role) => (role?.skills?.length === 0 ? "Навыки в этой роли отключены." : ""),
+      sharedSkills: async () => "SHARED_SKILLS_LIST",
+    },
+    widgets: { trustedProject: async () => [], guide: () => "" },
+    mcp: {
+      ide: () => ({ name: "projector-ide", command: "node", args: ["ide.mjs"], env: {} }),
+      configs: async () => [
+        { name: "projector-ide", source: "user", command: "echo", args: ["user-ide"], env: {} },
+        { name: "user-mcp", source: "user", command: "echo", args: ["user"], env: {} },
+        { name: "project-mcp", source: "project", command: "echo", args: ["proj"], env: {} },
+      ],
+      byNames: (configs, names) =>
+        names === undefined ? configs : configs.filter((item) => names.includes(item.name)),
+    },
+  });
+  const baseOptions = {
+    cwd: "/tmp",
+    projectId: "p1",
+    message: "hi",
+    emit: () => {},
+  };
+
+  // Shared + IDE: user MCP is passed, built-in projector-ide wins over same-named user server, skills appended.
+  await runClaudeCode({ api: makeApi(["ide", "shared"]), sdk }, baseOptions);
+  expect(Object.keys(calls[0].mcpServers).sort()).toEqual(["projector-ide", "user-mcp"]);
+  expect(calls[0].mcpServers["projector-ide"].args).toEqual(["ide.mjs"]);
+  expect(calls[0].systemPrompt.append).toContain("SHARED_SKILLS_LIST");
+  expect(calls[0].strictMcpConfig).toBeUndefined();
+
+  // Shared off: neither user MCP nor shared skills are added.
+  await runClaudeCode({ api: makeApi([]), sdk }, baseOptions);
+  expect(calls[1].mcpServers).toBeUndefined();
+  expect(calls[1].systemPrompt.append).toBeUndefined();
+
+  // Role with empty skills and MCP overrides shared.
+  await runClaudeCode(
+    { api: makeApi(["shared"]), sdk },
+    { ...baseOptions, role: { roleId: "r", name: "Пустая", selection: {}, skills: [], mcp: [] } },
+  );
+  expect(calls[2].strictMcpConfig).toBe(true);
+  expect(calls[2].mcpServers).toBeUndefined();
+  expect(calls[2].systemPrompt.append).not.toContain("SHARED_SKILLS_LIST");
 });

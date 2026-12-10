@@ -23,6 +23,7 @@ import { parseProjectPluginId, projectPluginId } from "@ai-projector/core/module
 import { renderWidgetGuide } from "@ai-projector/core/modules/widget-catalog/index.ts";
 import { clearSessionEnv } from "@ai-projector/core/modules/os/index.ts";
 import { ideMcpServer } from "../ide-mcp/index.ts";
+import { sharedSkillsTextFor } from "../../agent-skills/index.ts";
 import { createServerScope, disposePluginScope, replacePluginScope } from "./scope.ts";
 import { registerBalanceResolver, registerProviderUsage } from "../../providers/index.ts";
 import {
@@ -235,7 +236,7 @@ export async function loadCodeAgents(
       },
     },
     features: { enabled: featureEnabled, prompt: featurePrompt },
-    roles: { context: roleContext },
+    roles: { context: roleContext, sharedSkills: sharedSkillsTextFor },
     widgets: {
       trustedProject: (projectId) => trustedProjectWidgets(projectId),
       guide: (widgets) => renderWidgetGuide(widgets as Parameters<typeof renderWidgetGuide>[0]),

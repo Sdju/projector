@@ -12,6 +12,7 @@
 | `user`    | `$XDG_DATA_HOME/projector/agent/commands/<имя>.md`                      | пользователь                    |
 | `project` | `<проект>/.projector/skills/…`, `.projector/commands/…`                 | проект                          |
 | `project` | `<проект>/.claude/skills/…`, `.claude/commands/…`                       | совместимость с Claude Code     |
+| `project` | `<проект>/.agents/skills/<имя>/SKILL.md`                                | общий каталог Agent Skills      |
 | `system`  | `packages/server/modules/agents/projector/system-skills/<имя>/SKILL.md` | Projector, вместе с приложением |
 
 Имена — `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`; папка или файл с другим именем пропускаются. Навык пользователя главнее проектного, проектный — встроенного. Команды и навыки не конфликтуют между собой: ключ уникальности — `вид:имя`.
@@ -52,10 +53,12 @@ Chat-роль хранит имена: поле `skills` отсутствует 
 
 Боковые вопросы (`side`) и субагент `task` навыков не получают: у них свой набор инструментов. Терминальные сессии Projector тоже не ведёт.
 
+Внешнему агенту навыки Projector передаются, только если роль выбрала их или включена возможность **«Навыки и MCP Projector»** (`shared`). Возможность отдаёт весь найденный каталог, включая `.agents/skills`, как имена, пути к `SKILL.md` и описания; роль со своим списком остаётся уже. Нативные навыки агента в обоих случаях не отключаются — их список знает только сам агент.
+
 ## Настройки и API
 
 - Настройки → «Навыки агента»: список с источником и пути папок. Создания и правки в интерфейсе нет.
 - `GET /api/agent/skills?projectId=…` — `{ skills, folders }`.
 - `ide.agent.skills.list` `{ projectId? }` — то же для агента.
-- Код: `projector-skills.ts` (поиск, шапка, слэши), `agent-tools.ts` (`use_skill`), `projector-backend.ts` (промпт), `agent-roles/runtime.ts` (контекст внешних агентов).
+- Код: `agent-skills/index.ts` (поиск, шапка, слэши; `projector-skills.ts` реэкспортирует его), `agent-tools.ts` (`use_skill`), `projector-backend.ts` (промпт), `agent-roles/runtime.ts` (контекст внешних агентов).
 - Проверки: `packages/server/tests/agent-skills.test.mjs`, контекст ролей — `packages/server/tests/agent-roles.test.mjs`.

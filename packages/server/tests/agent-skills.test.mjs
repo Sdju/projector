@@ -7,6 +7,7 @@ import {
   findSkill,
   listSkills,
   parseFrontmatter,
+  sharedSkillsText,
   skillsSection,
 } from "../modules/agents/projector/projector-skills.ts";
 import { buildSystemPrompt } from "../modules/agents/projector/prompts.ts";
@@ -51,15 +52,31 @@ describe("agent skills and commands", () => {
       "---\nargument-hint: <ветка>\n---\nПроверь $ARGUMENTS",
     );
     await put(project, ".projector/skills/bad name/SKILL.md", "не попадёт");
+    await put(
+      project,
+      ".agents/skills/shared/SKILL.md",
+      "---\ndescription: Общий навык\n---\nТекст",
+    );
+    await put(project, ".agents/commands/ignored.md", "Команды из .agents не читаются");
     const skills = await listSkills(project);
     expect(
       skills
         .filter((item) => item.source !== "system")
         .map((item) => `${item.source}:${item.kind}:${item.name}`)
         .sort(),
-    ).toEqual(["project:command:review", "project:skill:lint", "user:skill:release"]);
+    ).toEqual([
+      "project:command:review",
+      "project:skill:lint",
+      "project:skill:shared",
+      "user:skill:release",
+    ]);
     expect(findSkill(skills, "release").body).toBe("Шаги выпуска");
     expect(skills.find((item) => item.name === "lint").description).toBe("Чистит код линтером");
+    expect(skills.find((item) => item.name === "shared")?.description).toBe("Общий навык");
+    const shared = sharedSkillsText(skills);
+    expect(shared).toContain("- shared:");
+    expect(shared.replaceAll("\\", "/")).toContain(".agents/skills/shared/SKILL.md");
+    expect(shared).not.toContain("review");
     expect(skillsSection(skills)).toContain("- release: Выпуск версии");
     expect(skillsSection(skills)).not.toContain("review");
     expect(skillsSection([])).toBe("");

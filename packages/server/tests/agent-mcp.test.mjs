@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { connectMcp, mcpToolName } from "../modules/agents/projector/projector-mcp.ts";
 import { mcpServerConfigs } from "../modules/agents/projector/projector-mcp-config.ts";
-import { mcpConfigsForNames } from "../modules/agent-mcp/index.ts";
+import { mcpConfigsForNames, userMcpConfigs } from "../modules/agent-mcp/index.ts";
+import { sessionMcpServers, userMcpServers } from "../modules/agents/acp/mcp-config.ts";
 
 const server = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -55,6 +56,30 @@ describe("agent MCP servers", () => {
     expect(mcpConfigsForNames(configs, undefined).map((item) => item.name)).toEqual(["a", "b"]);
     expect(mcpConfigsForNames(configs, ["b"]).map((item) => item.name)).toEqual(["b"]);
     expect(mcpConfigsForNames(configs, [])).toEqual([]);
+  });
+
+  it("shares every user server with an external agent unless a role narrows them", async () => {
+    await writeUser({ a: entry, b: entry });
+    await writeProject({ c: entry });
+    const configs = await mcpServerConfigs(project);
+    expect(userMcpConfigs(configs).map((item) => item.name)).toEqual(["a", "b"]);
+    expect(userMcpConfigs(configs, ["b"]).map((item) => item.name)).toEqual(["b"]);
+    expect(userMcpConfigs(configs, [])).toEqual([]);
+
+    const shared = await userMcpServers(project, undefined, {});
+    expect(shared.map((item) => item.name)).toEqual(["a", "b"]);
+    expect(await userMcpServers(project, [], {})).toEqual([]);
+
+    // Built-in `projector-ide` in extra wins over a same-named user server without duplicating it.
+    await writeUser({ "projector-ide": entry, b: entry });
+    await writeProject({ "projector-ide": entry, c: entry });
+    const ide = { name: "projector-ide", command: "node", args: ["ide.mjs"], env: [] };
+    const merged = await sessionMcpServers(project, {}, [
+      ide,
+      ...(await userMcpServers(project, undefined, {})),
+    ]);
+    expect(merged.map((item) => item.name)).toEqual(["c", "projector-ide", "b"]);
+    expect(merged.find((item) => item.name === "projector-ide")?.args).toEqual(["ide.mjs"]);
   });
 
   it("names tools without clashes or illegal characters", () => {

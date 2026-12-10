@@ -124,11 +124,16 @@ export async function runClaudeCode(deps: ClaudeDeps, options: AgentRunOptions):
   else options.abort?.addEventListener("abort", forwardAbort, { once: true });
 
   const selected = chosen(options);
-  const [ideEnabled, widgetsEnabled, roleText] = await Promise.all([
+  const [ideEnabled, widgetsEnabled, sharedEnabled, roleText] = await Promise.all([
     api.features.enabled("claude-code", "ide", options.features),
     api.features.enabled("claude-code", "widgets", options.features),
+    api.features.enabled("claude-code", "shared", options.features),
     api.roles.context(options.role, cwd),
   ]);
+  // A role that names its skills keeps that narrower list; otherwise the feature shares all.
+  const sharedSkills =
+    sharedEnabled && options.role?.skills === undefined ? await api.roles.sharedSkills(cwd) : "";
+  const roleWithSkills = [roleText, sharedSkills].filter(Boolean).join("\n\n");
   const projectWidgets = widgetsEnabled ? await api.widgets.trustedProject(options.projectId) : [];
   const ideServer = options.projectId ? api.mcp.ide(options.projectId) : undefined;
   // The SDK takes an explicit server inline; `alwaysLoad` keeps its tools out of tool search.
@@ -152,7 +157,14 @@ export async function runClaudeCode(deps: ClaudeDeps, options: AgentRunOptions):
           .filter((config) => !(config.name in extraMcp))
           .map((config) => [config.name, processMcpConfig(config)]),
       )
-    : {};
+    : Object.fromEntries(
+        (sharedEnabled
+          ? (await api.mcp.configs(cwd)).filter((config) => config.source === "user")
+          : []
+        )
+          .filter((config) => !(config.name in extraMcp))
+          .map((config) => [config.name, processMcpConfig(config)]),
+      );
   const mcpServers = { ...namedMcp, ...extraMcp } as unknown as NonNullable<Options["mcpServers"]>;
   const base: Options = {
     cwd,
@@ -167,7 +179,7 @@ export async function runClaudeCode(deps: ClaudeDeps, options: AgentRunOptions):
     systemPrompt: await claudeSystemPrompt(
       api,
       options.features,
-      roleText,
+      roleWithSkills,
       projectWidgets.length ? api.widgets.guide(projectWidgets) : "",
     ),
     permissionMode: mode,

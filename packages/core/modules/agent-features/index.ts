@@ -18,6 +18,8 @@ export interface AgentFeature {
   allowPluginDefault?: boolean;
   /** Feature is delivered only by prompt injection, so thin-client (`nativePromptOnly`) agents cannot use it. */
   requiresPromptInjection?: boolean;
+  /** Third-party agents only: the built-in Projector agent owns these resources itself. */
+  externalOnly?: boolean;
 }
 
 export interface AgentFeatureCatalog {

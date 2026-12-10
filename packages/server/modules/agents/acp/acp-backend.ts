@@ -8,6 +8,7 @@ import {
 } from "../../agent/index.ts";
 import { featureEnabled, featurePrompt } from "../../agent-features/index.ts";
 import { acpIdeMcpServer } from "../ide-mcp/index.ts";
+import { sharedSkillsTextFor } from "../../agent-skills/index.ts";
 import { roleContext } from "../../agent-roles/index.ts";
 import { trustedProjectWidgets } from "../../project-widgets/index.ts";
 import { renderWidgetGuide } from "@ai-projector/core/modules/widget-catalog/index.ts";
@@ -140,24 +141,36 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
     if (options.abort?.aborted) abort();
     options.emit("status", { phase: "thinking", provider: program.label, model: "" });
     const init = await initializeAcp(connection, id);
-    const [ideEnabled, widgetsEnabled, roleText] = await Promise.all([
+    const [ideEnabled, widgetsEnabled, sharedEnabled, roleText] = await Promise.all([
       featureEnabled(id, "ide", options.features),
       program.nativePromptOnly ? false : featureEnabled(id, "widgets", options.features),
+      featureEnabled(id, "shared", options.features),
       program.nativePromptOnly ? "" : roleContext(options.role, options.cwd),
     ]);
     const projectWidgets = widgetsEnabled ? await trustedProjectWidgets(options.projectId) : [];
-    const extraPrompt = [roleText, projectWidgets.length ? renderWidgetGuide(projectWidgets) : ""]
+    // A role that names its skills keeps that narrower list; otherwise the feature shares all.
+    const sharedSkills =
+      sharedEnabled && options.role?.skills === undefined && !program.nativePromptOnly
+        ? await sharedSkillsTextFor(options.cwd)
+        : "";
+    const extraPrompt = [
+      roleText,
+      projectWidgets.length ? renderWidgetGuide(projectWidgets) : "",
+      sharedSkills,
+    ]
       .filter(Boolean)
       .join("\n\n");
     const extraMcp = [
       ...(options.projectId && ideEnabled ? [acpIdeMcpServer(options.projectId)] : []),
-      ...(options.role?.mcp
+      ...(options.role?.mcp !== undefined
         ? await userMcpServers(
             options.cwd,
             options.role.mcp,
             init.agentCapabilities?.mcpCapabilities,
           )
-        : []),
+        : sharedEnabled
+          ? await userMcpServers(options.cwd, undefined, init.agentCapabilities?.mcpCapabilities)
+          : []),
     ];
     const session = await openSession(
       connection,

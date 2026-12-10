@@ -1,7 +1,7 @@
 import type { McpServerInfo } from "../../agent/index.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { mcpServerConfigs, type McpServerConfig } from "../../agent-mcp/index.ts";
+import { mcpServerConfigs, userMcpConfigs, type McpServerConfig } from "../../agent-mcp/index.ts";
 
 /** An MCP server in the shape ACP's `session/new` takes: a process, or a remote one. */
 export type AcpMcpServer =
@@ -99,16 +99,18 @@ function acpServer(config: McpServerConfig, support: McpSupport): AcpMcpServer[]
   ];
 }
 
-/** The user's own servers a role names; the project's are passed separately from `.mcp.json`. */
+/**
+ * The user's own servers: the role's names, or all of them when the role keeps no list. The
+ * project's `.mcp.json` is passed separately.
+ */
 export async function userMcpServers(
   cwd: string | undefined,
-  names: readonly string[],
+  names: readonly string[] | undefined,
   support: McpSupport = {},
 ): Promise<AcpMcpServer[]> {
-  if (!names.length) return [];
-  return (await mcpServerConfigs(cwd))
-    .filter((config) => config.source === "user" && names.includes(config.name))
-    .flatMap((config) => acpServer(config, support));
+  return userMcpConfigs(await mcpServerConfigs(cwd), names).flatMap((config) =>
+    acpServer(config, support),
+  );
 }
 
 /**
@@ -126,8 +128,15 @@ export async function sessionMcpServers(
     ? (await projectMcpServers(cwd, support)).filter((server) => only.includes(server.name))
     : await projectMcpServers(cwd, support);
   if (!extra.length) return project;
-  const names = new Set(extra.map((server) => server.name));
-  return [...project.filter((server) => !names.has(server.name)), ...extra];
+  // First entry wins so the built-in IDE server is never duplicated by a same-named user server.
+  const uniqueExtra: AcpMcpServer[] = [];
+  const names = new Set<string>();
+  for (const server of extra) {
+    if (names.has(server.name)) continue;
+    names.add(server.name);
+    uniqueExtra.push(server);
+  }
+  return [...project.filter((server) => !names.has(server.name)), ...uniqueExtra];
 }
 
 /** What the chat shows for an ACP agent: which servers of the project it is given. */

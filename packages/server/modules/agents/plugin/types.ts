@@ -56,6 +56,8 @@ export interface PluginFeatureApi {
 /** The chat role: its instructions and the files of its skills. */
 export interface PluginRoleApi {
   context(role: AgentRunOptions["role"], cwd?: string): Promise<string>;
+  /** Every skill Projector finds in the folder, as names, paths and descriptions. */
+  sharedSkills(cwd?: string): Promise<string>;
 }
 
 /** Project widgets: only the user's trusted definitions reach an agent. */

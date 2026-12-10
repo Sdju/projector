@@ -27,6 +27,8 @@ export function featureAgentIsBuiltin(id: string): boolean {
 }
 
 export function featureDisabledReason(feature: AgentFeature, agentId: string): string | undefined {
+  if (feature.externalOnly && agents.get(agentId)?.builtin)
+    return "Доступно только сторонним агентам";
   if (feature.requiresPromptInjection && agents.get(agentId)?.nativePromptOnly)
     return THIN_CLIENT_REASON;
   return undefined;

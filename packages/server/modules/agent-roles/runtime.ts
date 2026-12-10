@@ -1,47 +1,10 @@
-import { access } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   renderRoleTemplate,
   type AgentRoleSnapshot,
   type AgentRoleTemplateValues,
 } from "@ai-projector/core/modules/agent-role/index.ts";
-
-/** The same spelling the Projector skill loader accepts; a role name must not escape its folder. */
-const RESOURCE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-/** Built-in skills ship beside the Projector agent module; the path survives the packaged build. */
-const SYSTEM_SKILLS = fileURLToPath(new URL("../agents/projector/system-skills", import.meta.url));
-
-/** Where a skill or command may live: the user's folder, the project's two conventions, then the built-in ones. */
-function resourceRoots(cwd?: string): string[] {
-  return [
-    join(dataDir(), "agent"),
-    ...(cwd ? [join(cwd, ".projector"), join(cwd, ".claude")] : []),
-    SYSTEM_SKILLS,
-  ];
-}
-
-/** The readable file of a selected skill (`SKILL.md`) or command (`commands/<name>.md`). */
-async function resourceFile(name: string, cwd?: string): Promise<string | undefined> {
-  if (!RESOURCE_NAME.test(name)) return undefined;
-  for (const root of resourceRoots(cwd)) {
-    const files =
-      root === SYSTEM_SKILLS
-        ? [join(root, name, "SKILL.md")]
-        : [join(root, "skills", name, "SKILL.md"), join(root, "commands", `${name}.md`)];
-    for (const file of files) {
-      if (
-        await access(file).then(
-          () => true,
-          () => false,
-        )
-      )
-        return file;
-    }
-  }
-  return undefined;
-}
+import { listSkills } from "../agent-skills/index.ts";
 
 /** The role as the prompt names it; `{role}` in a template expands to this line. */
 export function roleTemplateTitle(role?: Pick<AgentRoleSnapshot, "name">): string {
@@ -67,10 +30,14 @@ async function roleSkillsText(
 ): Promise<string> {
   if (role.skills === undefined) return "";
   if (!role.skills.length) return "Навыки в этой роли отключены.";
+  const available = await listSkills(cwd);
   const found: string[] = [];
   const missing: string[] = [];
   for (const name of role.skills) {
-    const file = await resourceFile(name, cwd);
+    const entry =
+      available.find((item) => item.kind === "skill" && item.name === name) ??
+      available.find((item) => item.kind === "command" && item.name === name);
+    const file = entry?.file ?? (entry?.directory ? join(entry.directory, "SKILL.md") : undefined);
     if (file) found.push(`- ${name}: ${file}`);
     else missing.push(name);
   }

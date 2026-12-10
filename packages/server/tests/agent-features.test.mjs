@@ -80,6 +80,27 @@ describe("agent features", () => {
     expect(await featurePrompt("codex", [])).toBe("");
   });
 
+  it("offers shared Projector skills and MCP to third-party agents only", async () => {
+    const settings = await featureSettings();
+    const shared = settings.features.find((feature) => feature.id === "shared");
+    expect(shared.title).toBe("Навыки и MCP Projector");
+    const projector = shared.agents.find((agent) => agent.id === "projector");
+    expect(projector).toMatchObject({ enabled: false, readonly: true });
+    expect(projector.disabledReason).toContain("сторонним");
+    expect(shared.agents.find((agent) => agent.id === "codex").enabled).toBe(false);
+
+    expect(await featureEnabled("codex", "shared")).toBe(false);
+    expect(await featureEnabled("projector", "shared")).toBe(false);
+    expect(await featurePrompt("projector", ["shared"])).toBe("");
+    expect(await featurePrompt("codex", ["shared"])).toContain("Общие ресурсы Projector");
+    await expect(setFeatureAgent("shared", "projector", true)).rejects.toThrow("сторонним");
+
+    const stored = await setFeatureAgent("shared", "codex", true);
+    expect(stored.features.find((feature) => feature.id === "shared").agents).toContainEqual(
+      expect.objectContaining({ id: "codex", enabled: true }),
+    );
+  });
+
   it("switches a feature for one agent and writes the choice", async () => {
     const settings = await setFeatureAgent("widgets", "codex", true);
     expect(agentOf(settings, "codex").enabled).toBe(true);
