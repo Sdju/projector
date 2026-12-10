@@ -24,6 +24,7 @@ export {
   stopWorkflowRun,
   type StartWorkflowOptions,
 } from "./runner.ts";
+export { reconcileStaleWorkflowRuns } from "./stale.ts";
 export {
   readSlotOverrides,
   userWorkflowsDir,

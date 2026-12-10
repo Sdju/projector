@@ -98,6 +98,15 @@ export async function removeRunRecord(id: string): Promise<boolean> {
   return true;
 }
 
+export async function listRunIds(): Promise<string[]> {
+  try {
+    const entries = await readdir(workflowRunsDir());
+    return entries.filter((entry) => /^[a-f0-9]{12}$/.test(entry));
+  } catch {
+    return [];
+  }
+}
+
 export async function listRunRecords(filter?: {
   projectId?: string;
   workflowId?: string;

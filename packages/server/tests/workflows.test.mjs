@@ -8,6 +8,7 @@ import {
   forkWorkflow,
   getWorkflowCatalog,
   readWorkflowRun,
+  reconcileStaleWorkflowRuns,
   runSlotWorkflow,
   runWorkflowAndWait,
   setProjectWorkflowTrust,
@@ -16,10 +17,12 @@ import {
   userWorkflowsDir,
   writeSlotOverride,
 } from "../modules/workflows/index.ts";
+import { writeRunRecord } from "../modules/workflows/store.ts";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
 import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
-import { closeHistoryStore, registerAgentBackend } from "../modules/agent/index.ts";
+import { closeHistoryStore, readJob, registerAgentBackend } from "../modules/agent/index.ts";
+import { saveJob } from "../modules/agent/jobs-store.ts";
 import { closeSpendStore } from "../modules/spend/index.ts";
 
 test("large step previews preserve their object structure and truncate long strings", () => {
@@ -435,6 +438,155 @@ test("supports sub-workflows via ctx.workflow and ctx.slot, needs-user bubbling,
     await expect(runWorkflowAndWait({ workflowId: "user/cycle-a", projectId })).rejects.toThrow(
       /циклический вызов workflow/i,
     );
+  });
+});
+
+test("reconciles orphaned workflow records after a restart and lets stop finish them", async () => {
+  await withTempEnv(async ({ projectId, repo }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+    await writeFile(
+      join(scriptsDir, "hold.ts"),
+      `export default { id: "user/hold", title: "Hold", run: (ctx) => ctx.ask({ id: "note", prompt: "wait" }) };\n`,
+    );
+    const live = await startWorkflow({ workflowId: "user/hold", projectId });
+    let current = live;
+    for (let i = 0; i < 40; i++) {
+      current = (await readWorkflowRun(live.id)) ?? current;
+      if (current.status === "needs-user") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(current.status).toBe("needs-user");
+
+    const now = Date.now();
+    await saveJob({
+      id: "bbbbbbbbbbbb",
+      backend: "projector",
+      task: "Publish release",
+      projectId,
+      cwd: repo,
+      unattended: true,
+      status: "running",
+      rev: 1,
+      createdAt: now - 30_000,
+      startedAt: now - 30_000,
+      result: "",
+      files: [],
+      pending: [],
+      messageId: "msg-1",
+      origin: "workflow:aaaaaaaaaaaa",
+    });
+    const orphan = {
+      id: "aaaaaaaaaaaa",
+      workflowId: "user/orphan",
+      workflowTitle: "Orphan",
+      projectId,
+      status: "running",
+      rev: 3,
+      createdAt: now - 60_000,
+      startedAt: now - 60_000,
+      steps: [
+        {
+          id: "publish",
+          label: "Publish",
+          kind: "agent",
+          status: "running",
+          startedAt: now - 30_000,
+          jobId: "bbbbbbbbbbbb",
+        },
+      ],
+    };
+    const waiting = {
+      id: "cccccccccccc",
+      workflowId: "user/waiting",
+      workflowTitle: "Waiting",
+      projectId,
+      status: "needs-user",
+      rev: 2,
+      createdAt: now - 40_000,
+      startedAt: now - 40_000,
+      pending: { stepId: "ask", prompt: "Продолжить?", createdAt: now - 10_000 },
+      steps: [
+        {
+          id: "ask",
+          label: "Ask",
+          kind: "ask",
+          status: "needs-user",
+          startedAt: now - 10_000,
+        },
+      ],
+    };
+    await writeRunRecord(orphan);
+    await writeRunRecord(waiting);
+
+    expect(await reconcileStaleWorkflowRuns()).toBe(2);
+    expect((await readWorkflowRun(live.id))?.status).toBe("needs-user");
+    const failed = await readWorkflowRun(orphan.id);
+    expect(failed).toMatchObject({
+      status: "error",
+      error: "Запуск прервался при перезапуске сервера",
+    });
+    expect(failed?.steps[0]).toMatchObject({
+      status: "error",
+      error: "Запуск прервался при перезапуске сервера",
+    });
+    expect(failed?.endedAt).toEqual(expect.any(Number));
+    expect((await readJob("bbbbbbbbbbbb"))?.job.status).toBe("stopped");
+    expect((await readWorkflowRun(waiting.id))?.status).toBe("error");
+    expect(await reconcileStaleWorkflowRuns()).toBe(0);
+
+    const zombieChild = {
+      id: "eeeeeeeeeeee",
+      workflowId: "user/zombie-child",
+      workflowTitle: "Zombie child",
+      projectId,
+      parentRunId: "dddddddddddd",
+      parentStepId: "sub",
+      status: "running",
+      rev: 1,
+      createdAt: now,
+      startedAt: now,
+      steps: [
+        {
+          id: "child-work",
+          label: "Child work",
+          kind: "shell",
+          status: "running",
+          startedAt: now,
+        },
+      ],
+    };
+    const zombie = {
+      id: "dddddddddddd",
+      workflowId: "user/zombie",
+      workflowTitle: "Zombie",
+      projectId,
+      status: "running",
+      rev: 1,
+      createdAt: now,
+      startedAt: now,
+      steps: [
+        {
+          id: "sub",
+          label: "Sub",
+          kind: "workflow",
+          status: "running",
+          startedAt: now,
+          childRunId: zombieChild.id,
+          childWorkflowId: zombieChild.workflowId,
+        },
+      ],
+    };
+    await writeRunRecord(zombieChild);
+    await writeRunRecord(zombie);
+    const stopped = await stopWorkflowRun(zombie.id);
+    expect(stopped.status).toBe("stopped");
+    expect(stopped.steps[0]?.status).toBe("error");
+    const stoppedChild = await readWorkflowRun(zombieChild.id);
+    expect(stoppedChild?.status).toBe("stopped");
+    expect(stoppedChild?.steps[0]?.status).toBe("error");
+    expect((await stopWorkflowRun(orphan.id)).status).toBe("error");
+    expect((await stopWorkflowRun(live.id)).status).toBe("stopped");
   });
 });
 
