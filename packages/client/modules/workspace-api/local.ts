@@ -56,7 +56,10 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
   return {
     id: "local",
     layout: "full",
-    sidebar: [{ id: "docker", title: "Docker", command: "ide.docker.sidebar.open" }],
+    sidebar: [
+      { id: "repositories", title: "Репозитории", command: "ide.workbench.repositories.open" },
+      { id: "docker", title: "Docker", command: "ide.docker.sidebar.open" },
+    ],
     utility: workspaceUtility,
     aside: workspaceAside,
     tabs: [

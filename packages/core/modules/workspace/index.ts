@@ -1,5 +1,5 @@
 export type { FileComparison, FileSides, GitGutter } from "./contract.ts";
-export type { GitOverview } from "./contract.ts";
+export type { GitOverview, RepositoryList } from "./contract.ts";
 export type { SearchHit } from "./contract.ts";
 export type { SearchMatch, SearchOptions } from "./contract.ts";
 export { SEARCH_QUERY_MAX } from "./contract.ts";

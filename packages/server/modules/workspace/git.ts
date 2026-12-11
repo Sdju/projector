@@ -132,20 +132,32 @@ export async function projectGitlabRepository(
     return null;
   }
 }
-export async function projectGit(root: string): Promise<GitOverview> {
+export async function projectGit(
+  root: string,
+  options: { summary?: boolean } = {},
+): Promise<GitOverview> {
   try {
     await git(root, ["rev-parse", "--show-toplevel"]);
   } catch {
     return { available: false, branch: "", changes: [] };
   }
   const prefix = (await git(root, ["rev-parse", "--show-prefix"])).trim();
+  if (options.summary && prefix) return { available: false, branch: "", changes: [] };
   const branch = (
     await git(root, ["symbolic-ref", "--short", "HEAD"]).catch(() =>
       git(root, ["rev-parse", "--short", "HEAD"]),
     )
   ).trim();
   const rows = (
-    await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."])
+    await git(root, [
+      ...(options.summary ? ["-c", "core.fsmonitor=false"] : []),
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      "--",
+      ".",
+    ])
   ).split("\0");
   const changes: GitOverview["changes"] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -163,6 +175,7 @@ export async function projectGit(root: string): Promise<GitOverview> {
       worktree: row[1],
     });
   }
+  if (options.summary) return { available: true, branch, changes };
   await Promise.all(
     changes.map(async (change) => {
       change.executable = await location(root, change.path)

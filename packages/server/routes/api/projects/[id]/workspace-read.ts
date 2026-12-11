@@ -17,6 +17,7 @@ import {
   searchProjectGit,
   findProjectPaths,
   projectGit,
+  projectRepositories,
   projectComparison,
   projectGutter,
   projectLog,
@@ -109,6 +110,9 @@ export const routes: RouteDefinition[] = [
   }),
   view("/api/projects/:id/workspace/external", async ({ res, url }) => {
     json(res, 200, await previewExternalFile(text(url, "path"), { ask: text(url, "ask") === "1" }));
+  }),
+  view("/api/projects/:id/workspace/repositories", async ({ res }, project) => {
+    json(res, 200, await projectRepositories(project.path));
   }),
   view("/api/projects/:id/workspace/root", ({ res }, project) => {
     json(res, 200, { root: project.path });

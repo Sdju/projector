@@ -55,6 +55,11 @@ export interface GitChange {
   worktree: string;
   executable?: boolean;
 }
+export interface RepositoryList {
+  repositories: { path: string; folder: string; git: GitOverview | null }[];
+  truncated: boolean;
+  unreadable: number;
+}
 export interface GitOverview {
   available: boolean;
   branch: string;

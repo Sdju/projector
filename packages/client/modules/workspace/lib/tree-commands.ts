@@ -1,5 +1,9 @@
 import { commandArgs } from "../../../common/utilities/commands.ts";
-import { findWorkspacePaths, searchWorkspace } from "../../workspace-api/index.ts";
+import {
+  findWorkspacePaths,
+  searchWorkspace,
+  workspaceRequest,
+} from "../../workspace-api/index.ts";
 import type { WorkspaceCapabilities, WorkspaceCapability } from "../../workspace-api/index.ts";
 import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";
 
@@ -23,8 +27,29 @@ export interface TreeCommandsContext {
 /** Commands that read committed snapshots; profiles without snapshots keep them disabled. */
 export function registerTreeCommands(ctx: TreeCommandsContext) {
   const { capabilities } = ctx;
+  ctx.register(
+    "ide.repositories.list",
+    "Список репозиториев проекта",
+    () => workspaceRequest(ctx.projectId, "repositories", {}),
+    () => capabilities.git && capabilities.write,
+    "git",
+    {
+      description:
+        "Ищет независимые Git-репозитории внутри папки проекта и возвращает ветки, статусы файлов и признаки неполного обхода.",
+    },
+  );
   if (ctx.openSection) {
     const openSection = ctx.openSection;
+    ctx.register(
+      "ide.workbench.repositories.open",
+      "Открыть репозитории",
+      () => openSection("repositories"),
+      () => capabilities.git && capabilities.write,
+      "git",
+      {
+        description: "Показывает Git-репозитории в папке локального проекта, их ветки и изменения.",
+      },
+    );
     ctx.register(
       "ide.workbench.roles.open",
       "Открыть панель ролей",
