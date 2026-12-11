@@ -64,4 +64,4 @@ Lens — отдельный процесс чтения, а не второй а
 
 ## Проверки
 
-`tests/agent-lens.test.mjs`, `tests/agent-task-turns.test.mjs`, `tests/agent-lens-api.test.mjs`.
+`packages/client/tests/agent-lens.cases.mjs`, `packages/client/tests/agent-task-turns.cases.mjs`, `packages/server/tests/agent-lens-api.test.mjs`.

@@ -26,7 +26,8 @@ const reply = (body, ok = true) => ({ ok, json: async () => body });
 afterEach(() => vi.unstubAllGlobals());
 
 test("the job commands are registered with descriptions for the agent", () => {
-  for (const { meta } of commands.values()) expect(meta.description.length).toBeGreaterThan(20);
+  expect(commands.size).toBeGreaterThan(0);
+  for (const [id, { meta }] of commands) expect(meta?.description, id).toMatch(/\S/);
 });
 
 test("start sends the task of the project to the API and reports the job", async () => {

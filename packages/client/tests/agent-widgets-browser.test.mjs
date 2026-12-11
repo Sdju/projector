@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { readFile } from "node:fs/promises";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
 import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
 import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
@@ -57,6 +58,15 @@ const message = `## Квартал в цифрах
 <Steps :items="[{title:'Собрать данные',done:true},{title:'Построить отчёт',text:'Графики выше',done:true},{title:'Согласовать'}]" />
 
 Готово.`;
+
+const widgetTest = browserTest(async () => ({
+  pages: {
+    "/widgets": await readFile(
+      new URL("../../../tests/fixtures/agent-widgets.html", import.meta.url),
+      "utf8",
+    ),
+  },
+}));
 
 test.concurrent(
   "project widgets render their own data and disappear in another project",
@@ -189,18 +199,10 @@ test.concurrent(
   },
 );
 
-test.concurrent(
+widgetTest(
   "Field covers text, number, select, checks, switch, segmented and radio controls",
   { skip: !chromium, timeout: 30000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-widgets.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/widgets": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/widgets"));
     await browser.viewport(760, 700);
     const wait = async (expression, ms = 8000) => {
@@ -895,18 +897,10 @@ const SCRIPT = `  <script>
     return { total, months };
   </script>`;
 
-test.concurrent(
+widgetTest(
   "a message grows in place: no remount, no errors, script once, inert until finished",
   { skip: !chromium, timeout: 120000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-widgets.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/widgets": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/widgets"));
     await browser.viewport(900, 1200);
     const set = (value, live) =>
@@ -982,18 +976,10 @@ test.concurrent(
   },
 );
 
-test.concurrent(
+widgetTest(
   "static SVG inside nested slots grows during streaming without losing its elements",
   { skip: !chromium, timeout: 60000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-widgets.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/widgets": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/widgets"));
     const wait = async (expression) => {
       for (let i = 0; i < 100; i++) {
@@ -1035,18 +1021,10 @@ test.concurrent(
   },
 );
 
-test.concurrent(
+widgetTest(
   "line selects ranges directly and navigates the full minimap",
   { skip: !chromium, timeout: 60000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-widgets.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/widgets": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/widgets"));
     await browser.viewport(900, 900);
     const labels = Array.from({ length: 101 }, (_, index) => String(index));

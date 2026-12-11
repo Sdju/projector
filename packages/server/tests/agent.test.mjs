@@ -1,5 +1,7 @@
 import "../../../tests/helpers/builtins.mjs";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -617,39 +619,33 @@ test("ACP client frames JSON-RPC over a real child process", async () => {
   await connection.close();
 });
 
-test("ACP client reports a non-JSON stdout instead of waiting for the handshake", async () => {
-  const { spawn } = await import("node:child_process");
+test.for([
+  { description: "a non-JSON line", stdout: "workspace trust required\n" },
+  { description: "a prompt without trailing newline", stdout: "Password: " },
+])("ACP rejects $description after the stdout grace period", async ({ stdout }) => {
   const { createAcpConnection } = await import("../modules/agents/acp/acp-client.ts");
-  const script = `
-    process.stdout.write("workspace trust required\\n");
-    setInterval(() => {}, 1000);
-  `;
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "pipe"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: vi.fn(),
+  });
   const connection = createAcpConnection(child, { onNotification() {}, onRequest: () => ({}) });
   try {
-    await expect(connection.request("initialize", {})).rejects.toThrow(/не отвечает по ACP/);
+    const rejected = expect(connection.request("initialize", {})).rejects.toMatchObject({
+      message: `Агент не отвечает по ACP: ${stdout.trim()}`,
+      fatal: true,
+    });
+    child.stdout.write(stdout);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(connection.disconnected.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await rejected;
   } finally {
     await connection.close();
   }
-}, 10_000);
-
-test("ACP client reports a non-JSON prompt without trailing newline", async () => {
-  const { spawn } = await import("node:child_process");
-  const { createAcpConnection } = await import("../modules/agents/acp/acp-client.ts");
-  const script = `
-    process.stdout.write("Password: ");
-    setInterval(() => {}, 1000);
-  `;
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "pipe"] });
-  const connection = createAcpConnection(child, { onNotification() {}, onRequest: () => ({}) });
-  try {
-    await expect(connection.request("initialize", {})).rejects.toThrow(
-      /не отвечает по ACP: Password:/,
-    );
-  } finally {
-    await connection.close();
-  }
-}, 10_000);
+});
 
 test("stopping an agent kills its whole process tree", async () => {
   if (process.platform === "win32") return;

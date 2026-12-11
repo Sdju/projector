@@ -154,6 +154,7 @@ test(
     await ctrl("p", "KeyP", 80);
     await expect.poll(results).toEqual(["src/application.ts"]);
     await browser.call("Input.insertText", { text: "src/app.ts:2" });
+    await expect.poll(results).toEqual(["src/app.ts", "src/application.ts"]);
     await browser.key("Enter");
     await expect
       .poll(() => browser.evaluate(`window.fixture.cursorLine("src/app.ts:file")`))
@@ -164,6 +165,7 @@ test(
     await ctrl("p", "KeyP", 80);
     await expect.poll(results).toEqual(["src/app.ts", "src/application.ts"]);
     await browser.call("Input.insertText", { text: "src/application.ts:3" });
+    await expect.poll(results).toEqual(["src/application.ts"]);
     await ctrl("Enter", "Enter", 13);
     await expect
       .poll(() => browser.evaluate(`window.fixture.cursorLine("src/application.ts:file")`))

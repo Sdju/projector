@@ -24,9 +24,10 @@ export async function createBrowserFixture({ pages, responses = [] }) {
       stdio: ["pipe", "pipe", "inherit"],
     },
   );
-  const exited = new Promise((resolve) =>
-    child.once("exit", (code, signal) => resolve({ code, signal })),
-  );
+  const exited = new Promise((resolve) => {
+    child.once("exit", (code, signal) => resolve({ code, signal }));
+    child.once("error", (error) => resolve({ error: error.message }));
+  });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   const next = async (prefix) => {
     const outcome = await Promise.race([lines.next(), exited]);
@@ -34,7 +35,24 @@ export async function createBrowserFixture({ pages, responses = [] }) {
       throw new Error(`Browser fixture server died (${JSON.stringify(outcome)})`);
     return outcome.value;
   };
-  let port = Number((await next("ready ")).split(" ")[1]);
+  async function close() {
+    if (child.exitCode === null && child.signalCode === null && child.pid) {
+      child.stdin.end("close\n");
+      const timer = setTimeout(() => child.kill("SIGKILL"), 10000);
+      await exited;
+      clearTimeout(timer);
+    }
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+  child.stdin.on("error", () => {});
+
+  let port;
+  try {
+    port = Number((await next("ready ")).split(" ")[1]);
+  } catch (error) {
+    await close();
+    throw error;
+  }
   return {
     directory,
     get base() {
@@ -48,14 +66,9 @@ export async function createBrowserFixture({ pages, responses = [] }) {
       child.stdin.write("restart\n");
       port = Number((await next("restarted ")).split(" ")[1]);
     },
-    async close() {
-      if (child.exitCode === null && child.signalCode === null) {
-        child.stdin.write("close\n");
-        const timer = setTimeout(() => child.kill("SIGKILL"), 10000);
-        await exited;
-        clearTimeout(timer);
-      }
-      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    get running() {
+      return child.exitCode === null && child.signalCode === null;
     },
+    close,
   };
 }

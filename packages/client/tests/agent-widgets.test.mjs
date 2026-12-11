@@ -423,12 +423,12 @@ test("every InlineIcon name its prompt documents exists in the shared registry",
 });
 
 test("the definitions, the client components and both composition lists stay one set", async () => {
-  const { readdirSync, readFileSync } = await import("node:fs");
+  const { readdirSync } = await import("node:fs");
   const { widgetCatalog } = await import("../../server/modules/agents/projector/index.ts");
   const names = readdirSync(new URL("../../core/modules/agent-widgets", import.meta.url)).sort();
-  expect(names.length).toBeGreaterThan(10);
-  const server = readFileSync(new URL("../../server/app/widgets.ts", import.meta.url), "utf8");
-  const client = readFileSync(new URL("../app/widgets.ts", import.meta.url), "utf8");
+  const { registerBuiltinWidgets } = await import("../app/widgets.ts");
+  const { registeredWidgets } = await import("../modules/widget-runtime/index.ts");
+  registerBuiltinWidgets();
   // Globs, not variable imports: a widget added since the Vite cache was written still resolves.
   const clientModules = import.meta.glob("../modules/agent-widgets/*/index.ts", {
     eager: true,
@@ -444,8 +444,7 @@ test("the definitions, the client components and both composition lists stay one
     expect(entry, name).toBeDefined();
     expect(definition, name).toBeDefined();
     expect(entry.definition, name).toBe(definition);
-    expect(server, name).toContain(`${id}Widget`);
-    expect(client, name).toContain(`modules/agent-widgets/${name}/index.ts`);
+    expect(registeredWidgets()[definition.name], name).toBe(entry.component);
     // What the agent is told has to be what the component accepts.
     const accepted = Object.keys(entry.component.props ?? {})
       .filter((key) => key !== "modelValue" && key !== "modelModifiers")

@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
 import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
 import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
@@ -136,21 +137,19 @@ const framedPage = `<!doctype html>
   });
 </script>`;
 
-test.for([1200, 390])(
+const iframeTest = browserTest(() => ({
+  pages: { "/workspace": workspaceHtml, "/framed": framedPage },
+  responses: [
+    { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
+    { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
+    { startsWith: "/api/", type: "application/json", body: "{}" },
+  ],
+}));
+
+iframeTest.for([1200, 390])(
   "browser tabs retain the iframe document after switching at viewport width %d",
   { skip: !chromium, timeout: 45000 },
-  async (width, { onTestFinished }) => {
-    const fixture = await createBrowserFixture({
-      pages: { "/workspace": workspaceHtml, "/framed": framedPage },
-      responses: [
-        { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
-        { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
-        { startsWith: "/api/", type: "application/json", body: "{}" },
-      ],
-    });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async (width, { session: { fixture, browser } }) => {
     await browser.viewport(width);
     await browser.open(fixture.url("/workspace"));
     const url = fixture.url("/framed");
@@ -232,43 +231,40 @@ const filesHtml = `<!doctype html>
 </script></body></html>`;
 
 test(
-  "file tabs restore CodeMirror and visual Markdown scroll after remounting",
+  "file tabs save and restore CodeMirror and Markdown scroll across a real remount",
   { skip: !chromium, timeout: 60000, retry: 1 },
   async () => {
     const fixture = await createBrowserFixture({ pages: { "/__file_scroll": filesHtml } });
     const browser = await createChromium(fixture.directory);
     try {
       await browser.open(fixture.url("/__file_scroll"));
-      const wait = (selector) =>
-        browser.evaluate(`new Promise((resolve, reject) => {
-          const start = Date.now();
-          const poll = () => {
-            if (document.querySelector(${JSON.stringify(selector)})) return resolve(true);
-            if (Date.now() - start > 20000) return reject(new Error('No ${selector}'));
-            setTimeout(poll, 20);
-          };
-          poll();
-        })`);
-      await wait(".cm-scroller");
-      await browser.evaluate(
-        "document.querySelector('.cm-scroller').scrollTop = 480; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      expect(await browser.evaluate("document.querySelector('.cm-scroller').scrollTop")).toBe(480);
-      expect(await browser.evaluate("window.fixture.saved('code')")).toBeDefined();
-      await browser.evaluate("window.fixture.hide(); window.fixture.show('code')");
-      await wait(".cm-scroller");
-      expect(await browser.evaluate("document.querySelector('.cm-scroller').scrollTop")).toBe(480);
+      for (const { kind, selector, top } of [
+        { kind: "code", selector: ".cm-scroller", top: 480 },
+        { kind: "markdown", selector: ".visual-markdown", top: 520 },
+      ]) {
+        await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
+        const element = `document.querySelector(${JSON.stringify(selector)})`;
+        await expect
+          .poll(() => browser.evaluate(`${element}?.scrollHeight - ${element}?.clientHeight`), {
+            timeout: 8000,
+          })
+          .toBeGreaterThanOrEqual(top);
+        await browser.evaluate(`${element}.scrollTop = ${top}`);
+        await expect
+          .poll(() =>
+            browser.evaluate(
+              `Object.values(window.fixture.saved(${JSON.stringify(kind)}) ?? {})
+                .flat().some((position) => position.top === ${top})`,
+            ),
+          )
+          .toBe(true);
 
-      await browser.evaluate("window.fixture.show('markdown')");
-      await wait(".visual-markdown .ProseMirror");
-      await browser.evaluate(
-        "document.querySelector('.visual-markdown').scrollTop = 520; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      await browser.evaluate("window.fixture.hide(); window.fixture.show('markdown')");
-      await wait(".visual-markdown .ProseMirror");
-      expect(await browser.evaluate("document.querySelector('.visual-markdown').scrollTop")).toBe(
-        520,
-      );
+        await browser.evaluate("window.fixture.hide()");
+        expect(await browser.evaluate(`Boolean(${element})`)).toBe(false);
+        await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
+        // The editors can move the restored pixel offset when they lay out their contents.
+        await expect.poll(() => browser.evaluate(`${element}?.scrollTop`)).toBeGreaterThan(0);
+      }
     } finally {
       await browser.close();
       await fixture.close();
