@@ -8,7 +8,7 @@ import { join } from "node:path";
 const root = await realpath(await mkdtemp(join(tmpdir(), "projector-worktrees-")));
 process.env.XDG_DATA_HOME = join(root, "data");
 await mkdir(process.env.XDG_DATA_HOME, { recursive: true });
-const { createWorktree, mergeWorktree, removeWorktree, worktreeCwd, worktreeStatus } =
+const { createWorktree, forkWorktree, mergeWorktree, removeWorktree, worktreeCwd, worktreeStatus } =
   await import("../modules/agent/worktrees.ts");
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -76,4 +76,61 @@ test("a folder outside git cannot be isolated", async () => {
   await mkdir(plain);
   await expect(createWorktree("p4", plain)).rejects.toThrow("git-проекте");
   await rm(plain, { recursive: true, force: true });
+});
+
+test("status counts paths once against the original copy even after commits and main advances", async () => {
+  const main = await project("count");
+  const copy = await createWorktree("count", main);
+  const count = async () => (await worktreeStatus("count", copy.id, main)).changed;
+  await writeFile(join(copy.cwd, "app/a.txt"), "two");
+  git(copy.cwd, "commit", "-qam", "change");
+  expect(await count()).toBe(1);
+  git(main, "merge", "--ff-only", copy.branch);
+  await writeFile(join(copy.cwd, "app/a.txt"), "three");
+  git(copy.cwd, "add", "-A");
+  await mkdir(join(copy.cwd, "new"));
+  for (const file of ["one", "two"]) await writeFile(join(copy.cwd, "new", file), "new");
+  expect(await count()).toBe(3);
+  const fork = await forkWorktree("count", main, copy.cwd);
+  expect((await worktreeStatus("count", fork.id, main)).changed).toBe(0);
+  expect(await count()).toBe(3);
+});
+
+test.each(["untracked", "staged", "committed", "removed"])(
+  "merge and fork preserve copies with a hidden path (%s)",
+  async (state) => {
+    const main = await project(state);
+    const copy = await createWorktree(state, main);
+    const base = git(main, "rev-parse", "HEAD");
+    await writeFile(join(copy.cwd, "app/.env"), "TEST=fixture");
+    if (state !== "untracked") git(copy.cwd, "add", "-f", "app/.env");
+    if (state === "committed" || state === "removed") git(copy.cwd, "commit", "-qm", "hidden");
+    if (state === "removed") {
+      git(copy.cwd, "rm", "-q", "app/.env");
+      git(copy.cwd, "commit", "-qm", "removed");
+    }
+    const before = git(copy.cwd, "status", "--porcelain");
+    const head = git(copy.cwd, "rev-parse", "HEAD");
+    await expect(mergeWorktree(state, copy.id, main)).rejects.toThrow("скрытых от ревью");
+    await expect(forkWorktree(state, main, copy.cwd)).rejects.toThrow("скрытых от ревью");
+    expect(git(main, "rev-parse", "HEAD")).toBe(base);
+    expect(git(copy.cwd, "rev-parse", "HEAD")).toBe(head);
+    expect(git(copy.cwd, "status", "--porcelain")).toBe(before);
+  },
+);
+
+test("a commit hook cannot add a hidden file to the merged revision", async () => {
+  const main = await project("hook");
+  const copy = await createWorktree("hook", main);
+  const hooks = join(main, ".git", "hooks");
+  await mkdir(hooks, { recursive: true });
+  git(main, "config", "core.hooksPath", hooks);
+  await writeFile(join(hooks, "pre-commit"), "#!/bin/sh\necho fixture > .env\ngit add -f .env\n", {
+    mode: 0o755,
+  });
+  await writeFile(join(copy.cwd, "app/a.txt"), "two");
+  await expect(mergeWorktree("hook", copy.id, main)).rejects.toThrow("скрытых от ревью");
+  expect(existsSync(copy.cwd)).toBe(true);
+  expect(existsSync(join(main, ".env"))).toBe(false);
+  expect(await readFile(join(main, "app/a.txt"), "utf8")).toBe("one\n");
 });

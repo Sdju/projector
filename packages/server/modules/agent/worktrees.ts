@@ -5,6 +5,9 @@ import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 
+import { secretPath } from "./jobs-diff.ts";
+
+const BASE_REF = "refs/worktree/projector-base";
 const run = promisify(execFile);
 const WORKTREE_ID = /^[0-9a-f]{8}$/;
 const IDENTITY = {
@@ -24,10 +27,12 @@ export interface WorktreeStatus extends AgentWorktree {
   changed: number;
 }
 
+const rawGit = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
+  (await run("git", args, { cwd, env: { ...process.env, ...env }, maxBuffer: 16 * 1024 * 1024 }))
+    .stdout;
+
 const git = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
-  (
-    await run("git", args, { cwd, env: { ...process.env, ...env }, maxBuffer: 16 * 1024 * 1024 })
-  ).stdout.trim();
+  (await rawGit(cwd, args, env)).trim();
 
 const gitFailure = (error: unknown): string => {
   const { stderr, message } = error as { stderr?: string; message?: string };
@@ -73,6 +78,7 @@ export async function createWorktree(
   await mkdir(join(dataDir(), "worktrees"), { recursive: true, mode: 0o700 });
   try {
     await git(root, ["worktree", "add", "-b", branchOf(id), folder, "HEAD"]);
+    await git(folder, ["update-ref", BASE_REF, "HEAD"]);
   } catch (error) {
     throw new Error(`Не удалось создать копию проекта: ${gitFailure(error)}`);
   }
@@ -103,13 +109,52 @@ export async function worktreeStatus(
 ): Promise<WorktreeStatus> {
   const cwd = await worktreeCwd(projectId, id, projectPath);
   const { root } = await layout(cwd);
-  const lines = (await git(root, ["status", "--porcelain"])).split("\n").filter(Boolean);
-  const committed = (await git(root, ["diff", "--name-only", "HEAD", branchOf(id)])).split("\n");
+  // Older copies have no private base ref. Compare those with the common ancestor.
+  const base = await git(root, ["rev-parse", "--verify", BASE_REF]).catch(async () =>
+    git(root, ["merge-base", "HEAD", await git(projectPath, ["rev-parse", "HEAD"])]),
+  );
+  const tracked = await rawGit(root, ["diff", "--name-only", "-z", base, "--"]);
+  const untracked = await rawGit(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   return {
     id,
     branch: branchOf(id),
-    changed: new Set([...lines, ...committed.filter(Boolean)]).size,
+    changed: new Set((tracked + untracked).split("\0").filter(Boolean)).size,
   };
+}
+
+/** A hidden path can enter history even if a later commit removes it. */
+async function checkedHead(copy: string, target: string) {
+  const head = await git(copy, ["rev-parse", "HEAD"]);
+  const history = await rawGit(copy, [
+    "log",
+    "--format=",
+    "--name-only",
+    "--no-renames",
+    "--diff-merges=first-parent",
+    "-z",
+    target + ".." + head,
+    "--",
+  ]);
+  if (history.split("\0").some(secretPath))
+    throw new Error("История копии содержит изменения файлов, скрытых от ревью");
+  return head;
+}
+
+async function commitCopy(copy: string, main: string, message: string) {
+  const target = await git(main, ["rev-parse", "HEAD"]);
+  const head = await checkedHead(copy, target);
+  const status = await rawGit(copy, ["status", "--porcelain=v1", "--no-renames", "-uall", "-z"]);
+  if (!status) return head;
+  if (status.split("\0").some((entry) => secretPath(entry.slice(3))))
+    throw new Error("В копии есть изменения файлов, скрытых от ревью");
+  await git(copy, ["add", "-A"]);
+  const staged = await rawGit(copy, ["diff", "--cached", "--name-only", "--no-renames", "-z"]);
+  if (staged.split("\0").some(secretPath))
+    throw new Error("В индекс попали файлы, скрытые от ревью");
+  if (!staged) return head;
+  await git(copy, ["commit", "-m", message], IDENTITY);
+  // Hooks can change the index during commit. Use only the verified revision.
+  return checkedHead(copy, target);
 }
 
 /**
@@ -124,16 +169,16 @@ export async function mergeWorktree(
   const cwd = await worktreeCwd(projectId, id, projectPath);
   const copy = (await layout(cwd)).root;
   const main = (await layout(projectPath)).root;
-  await git(copy, ["add", "-A"]);
-  const dirty = (await git(copy, ["status", "--porcelain"])) !== "";
-  if (dirty) await git(copy, ["commit", "-m", "Изменения агента из изолированной копии"], IDENTITY);
-  const ahead = Number(await git(main, ["rev-list", "--count", `HEAD..${branchOf(id)}`]));
+  if ((await git(copy, ["branch", "--show-current"])) !== branchOf(id))
+    throw new Error("Ветка изолированной копии изменилась");
+  const revision = await commitCopy(copy, main, "Изменения агента из изолированной копии");
+  const ahead = Number(await git(main, ["rev-list", "--count", `HEAD..${revision}`]));
   if (!ahead) {
     await removeWorktree(projectId, id, projectPath);
     return { merged: false, message: "В копии нет изменений: она удалена" };
   }
   try {
-    await git(main, ["merge", "--no-edit", branchOf(id)], IDENTITY);
+    await git(main, ["merge", "--no-edit", revision], IDENTITY);
   } catch (error) {
     await git(main, ["merge", "--abort"]).catch(() => undefined);
     throw new Error(`Слить не удалось, проект не изменён: ${gitFailure(error)}`);
@@ -156,14 +201,13 @@ export async function forkWorktree(
   const branch = (await git(source, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
   if (!branch.startsWith("projector/"))
     throw new Error("Форк доступен только изолированной копии Projector");
-  await git(source, ["add", "-A"]);
-  if ((await git(source, ["status", "--porcelain"])) !== "")
-    await git(source, ["commit", "-m", "Состояние перед форком"], IDENTITY);
+  const revision = await commitCopy(source, main, "Состояние перед форком");
   const id = randomBytes(4).toString("hex");
   const folder = folderOf(projectId, id);
   await mkdir(join(dataDir(), "worktrees"), { recursive: true, mode: 0o700 });
   try {
-    await git(main, ["worktree", "add", "-b", branchOf(id), folder, branch]);
+    await git(main, ["worktree", "add", "-b", branchOf(id), folder, revision]);
+    await git(folder, ["update-ref", BASE_REF, "HEAD"]);
   } catch (error) {
     throw new Error(`Не удалось создать форк копии: ${gitFailure(error)}`);
   }

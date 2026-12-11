@@ -110,8 +110,11 @@ const suggestions = [
       </UiButton>
     </div>
     <div v-if="!plain" class="coders">
-      <span class="coders-label" title="Я управляю Projector и не пишу код в файлах">
-        Писать код — в агенте
+      <span
+        class="coders-label"
+        title="Projector может править файлы сам или поручить работу внешнему агенту"
+      >
+        Внешние агенты
       </span>
       <div class="coders-list">
         <UiButton
