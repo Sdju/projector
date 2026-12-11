@@ -187,9 +187,8 @@ export const settingsSections: SettingsSection[] = [
     title: "Роутеры",
     group: "Агент",
     description:
-      "Переиспользуемые профили автовыбора агента и модели по эвристикам, правилам, квотам и балансу.",
-    keywords:
-      "роутер router smart model автовыбор маршрутизация waterfall quota balance эвристики правила",
+      "Каскады агентов и моделей для ролей и workflow. Выбор по приоритету и графику расхода подписок.",
+    keywords: "роутер router smart model автовыбор маршрутизация каскад quota pace график расхода",
     component: AgentRouterSettings,
   },
   {

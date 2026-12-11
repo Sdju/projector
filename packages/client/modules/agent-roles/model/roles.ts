@@ -25,7 +25,7 @@ import {
   mediaModelOf,
   mediaOptionsFor,
 } from "./role-media.ts";
-import { firstProjectId, readControls, type RoleControl } from "./controls.ts";
+import { firstProjectId, readControls, type RoleControl } from "../../agent-selection/index.ts";
 export type { RoleMediaOption } from "./role-media.ts";
 export {
   listener,
@@ -34,7 +34,7 @@ export {
   mediaModelOf,
   mediaOptionsFor,
 } from "./role-media.ts";
-export type { RoleControl, RoleControlOption } from "./controls.ts";
+export type { RoleControl, RoleControlOption } from "../../agent-selection/index.ts";
 
 /** Where a chat role in the launcher came from: user settings or the trusted project file. */
 export type ChatRoleSource = "global" | "project";

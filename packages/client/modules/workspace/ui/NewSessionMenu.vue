@@ -56,7 +56,7 @@ const roleRows = computed(() =>
   chatRoles.value.flatMap((role) => {
     if (role.kind !== "chat") return [];
     const agent = clientAgentByBackend(role.agent);
-    if (agent && !isEnabled(agent.program)) return [];
+    if (!role.routerId && agent && !isEnabled(agent.program)) return [];
     const title = roleDisplayName(role);
     const subtitle =
       role.displayName && role.displayName !== role.name
@@ -69,7 +69,7 @@ const roleRows = computed(() =>
         role,
         agent,
         title,
-        caption: subtitle,
+        caption: role.routerId ? "Автовыбор по роутеру" : subtitle,
       },
     ];
   }),
@@ -184,7 +184,7 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
           <UiActionRow
             class="row"
             role="menuitem"
-            :disabled="busy || !row.agent"
+            :disabled="busy || (!row.agent && !row.role.routerId)"
             :tabindex="index === active ? 0 : -1"
             data-command="ide.agent.role.open"
             @mousemove="active = index"

@@ -1,4 +1,4 @@
-import { useProjects } from "../../project/index.ts";
+import { useProjects } from "../project/index.ts";
 
 /** The controls the server publishes for an agent; the role editor only renders them. */
 export interface RoleControlOption {

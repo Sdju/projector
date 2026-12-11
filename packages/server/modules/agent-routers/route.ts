@@ -4,7 +4,6 @@ import type {
   AgentRouterCandidate,
   AgentRouterEvaluation,
 } from "@ai-projector/core/modules/agent-router/index.ts";
-import type { ProviderModelInfo } from "@ai-projector/core/modules/providers/index.ts";
 import { HttpError } from "../http/index.ts";
 import type {
   ProviderBalance,
@@ -13,10 +12,14 @@ import type {
   ResolvedOpenAIProvider,
 } from "../providers/index.ts";
 import { candidateCooldownKey, candidateCooldownUntil } from "./cooldown.ts";
-import { discoverAvailableCandidates } from "./discover.ts";
-import { analyzeTaskSignals, matchesPreference, type RouteTaskContext } from "./heuristics.ts";
-import { resolveBySortedOptions } from "./options-route.ts";
-import { balanceNumberOf, percentText, remainingPercentOf, scoreCandidate } from "./scoring.ts";
+import {
+  strategies,
+  type RouteChoice,
+  type RouteStrategy,
+  type RouteTaskContext,
+} from "./strategy.ts";
+import { balanceNumberOf, percentText, remainingPercentOf } from "./quota.ts";
+import { providerPace, paceOf } from "./pace.ts";
 import { readAgentRouter } from "./store.ts";
 import { prepareCandidates, readRouterTelemetry } from "./telemetry.ts";
 
@@ -25,12 +28,9 @@ export interface ResolvedRouteTarget {
   backend: string;
   selection: Record<string, string>;
   resolvedProvider?: ResolvedOpenAIProvider;
-  modelInfo?: ProviderModelInfo;
   remainingPercent?: number;
   balance?: number;
   currency?: string;
-  estimatedCostPer1M?: number;
-  score: number;
   reason: string;
 }
 
@@ -42,14 +42,11 @@ export interface ResolvedAgentRoute {
 
 export interface AgentRouterDependencies {
   resolveProvider?: typeof resolveOpenAIProvider;
+  agentLimits?: (id: string) => Promise<unknown>;
   usage?: (providerId: string) => Promise<ProviderUsage>;
   balance?: (providerId: string) => Promise<ProviderBalance>;
-  catalog?: (provider: ResolvedOpenAIProvider) => Promise<Record<string, ProviderModelInfo>>;
   readRouter?: (id: string) => Promise<AgentRouter | undefined>;
-  discoverCandidates?: (
-    projectId?: string,
-    allowedBackends?: readonly string[],
-  ) => Promise<AgentRouterCandidate[]>;
+  select?: RouteStrategy;
   isBackend?: (id: string) => boolean;
   assertRunnable?: (id: string, projectId?: string) => void;
   cooldownUntil?: (key: string, now: number) => number | undefined;
@@ -68,7 +65,6 @@ function ineligible(
     backend: candidate.backend,
     ...(providerSpec ? { provider: providerSpec } : {}),
     eligible: false,
-    score: -Infinity,
     reason,
     ...extra,
   };
@@ -76,7 +72,6 @@ function ineligible(
 
 /**
  * Resolves a router into an ordered list of executable targets plus a full explainable decision.
- * Uses only fast deterministic heuristics, rules, provider metadata, quotas, balances and cooldowns.
  */
 export async function resolveAgentRoute(
   routerOrId: AgentRouter | string,
@@ -85,66 +80,23 @@ export async function resolveAgentRoute(
 ): Promise<ResolvedAgentRoute> {
   const loadRouter = dependencies.readRouter ?? readAgentRouter;
   const router = typeof routerOrId === "string" ? await loadRouter(routerOrId) : routerOrId;
-  if (!router) throw new HttpError(404, `Роутер «${String(routerOrId)}» не найден`);
-  return resolveRouterInternal(router, context, dependencies, new Set([router.id]));
-}
-
-async function resolveRouterInternal(
-  router: AgentRouter,
-  context: RouteTaskContext,
-  dependencies: AgentRouterDependencies,
-  visited: Set<string>,
-): Promise<ResolvedAgentRoute> {
-  const signals = analyzeTaskSignals(context, router.rules ?? []);
-  const discover = dependencies.discoverCandidates ?? discoverAvailableCandidates;
-  let cachedDiscovered: AgentRouterCandidate[] | undefined;
-  const discoveredCandidates = async () =>
-    (cachedDiscovered ??= await discover(context.projectId, context.allowedBackends));
-
-  if (router.options?.length) {
-    const byOptions = await resolveBySortedOptions({
-      router,
-      context,
-      signals,
-      discoveredCandidates,
-      dependencies,
-      visited,
-      resolveNested: resolveRouterInternal,
-      resolveDirect: resolveDirectCandidates,
-    });
-    if (byOptions) return byOptions;
-  }
-
-  const candidates = router.candidates.length
-    ? router.candidates
-    : router.autoDiscover
-      ? await discoveredCandidates()
-      : [];
-  return resolveDirectCandidates(router, candidates, context, dependencies);
-}
-
-async function resolveDirectCandidates(
-  router: AgentRouter,
-  candidateList: AgentRouterCandidate[],
-  context: RouteTaskContext,
-  dependencies: AgentRouterDependencies,
-): Promise<ResolvedAgentRoute> {
+  if (!router)
+    throw new HttpError(
+      404,
+      `Роутер «${typeof routerOrId === "string" ? routerOrId : routerOrId.id}» не найден`,
+    );
   const readCooldown = dependencies.cooldownUntil ?? candidateCooldownUntil;
   const now = dependencies.now ?? Date.now;
-  const signals = analyzeTaskSignals(context, router.rules ?? []);
-  const activeRules = (router.rules ?? []).filter((rule) => signals.matchedRules.includes(rule.id));
-  const requiredRules = activeRules.filter((rule) => rule.require === true);
-  const softRules = activeRules.filter((rule) => rule.require !== true);
-
-  const prepared = await prepareCandidates(candidateList, context, dependencies);
-  const { usages, balances } = await readRouterTelemetry(router, prepared, dependencies);
+  const prepared = await prepareCandidates(router.candidates, context, dependencies);
+  const { usages, balances, limits } = await readRouterTelemetry(router, prepared, dependencies);
 
   const currentTime = now();
   const evaluations: AgentRouterEvaluation[] = [];
-  const targets: ResolvedRouteTarget[] = [];
+  const eligible: ResolvedRouteTarget[] = [];
+  const choices: RouteChoice[] = [];
 
   for (const item of prepared) {
-    const { candidate, index } = item;
+    const { candidate } = item;
     if ("error" in item) {
       evaluations.push(ineligible(candidate, item.error));
       continue;
@@ -158,14 +110,6 @@ async function resolveDirectCandidates(
       );
       continue;
     }
-    const failedRequired = requiredRules.find((rule) => !matchesPreference(candidate, rule.prefer));
-    if (failedRequired) {
-      evaluations.push(
-        ineligible(candidate, `исключён правилом «${failedRequired.name ?? failedRequired.id}»`),
-      );
-      continue;
-    }
-
     let remainingPercent: number | undefined;
     let balanceAmount: number | undefined;
     let balanceCurrency: string | undefined;
@@ -180,7 +124,7 @@ async function resolveDirectCandidates(
       if (
         remainingPercent === undefined &&
         router.unknownQuota === "skip" &&
-        (candidate.minRemainingPercent !== undefined || router.strategy === "quota")
+        candidate.minRemainingPercent !== undefined
       ) {
         evaluations.push(ineligible(candidate, "квота неизвестна или устарела"));
         continue;
@@ -217,35 +161,43 @@ async function resolveDirectCandidates(
       }
     }
 
-    const { score, reason } = scoreCandidate({
-      router,
-      candidate,
-      index,
-      signals,
-      softRules,
-      resolvedProvider: item.resolvedProvider,
-      modelInfo: item.modelInfo,
+    const pace = item.resolvedProvider
+      ? providerPace(usages.get(item.resolvedProvider.id), remainingPercent, currentTime)
+      : paceOf(
+          candidate.backend,
+          limits.get(candidate.backend),
+          currentTime,
+          candidate.selection?.model,
+        );
+    if (remainingPercent === 0 || (pace && "exhausted" in pace)) {
+      evaluations.push(ineligible(candidate, pace?.reason ?? "Квота исчерпана"));
+      continue;
+    }
+    const ordered = router.strategy === "ordered";
+    if (!ordered && !pace && router.unknownQuota === "skip") {
+      evaluations.push(ineligible(candidate, "График расхода неизвестен"));
+      continue;
+    }
+    const reason = pace?.reason ?? (ordered ? "По порядку" : "Нет данных о графике · резерв");
+    choices.push({
+      id: candidate.id,
+      backend: candidate.backend,
+      selection: { ...candidate.selection },
+      pace,
       remainingPercent,
-      balanceAmount,
-      balanceCurrency,
-      estimatedCostPer1M: item.estimatedCostPer1M,
+      balance: balanceAmount,
     });
-    const selection = { ...(candidate.selection ?? {}) };
+    const selection = { ...candidate.selection };
     const providerSpec = candidate.selection?.provider;
 
-    targets.push({
+    eligible.push({
       candidate,
       backend: candidate.backend,
       selection,
       ...(item.resolvedProvider ? { resolvedProvider: item.resolvedProvider } : {}),
-      ...(item.modelInfo ? { modelInfo: item.modelInfo } : {}),
       ...(remainingPercent !== undefined ? { remainingPercent } : {}),
       ...(balanceAmount !== undefined ? { balance: balanceAmount } : {}),
       ...(balanceCurrency ? { currency: balanceCurrency } : {}),
-      ...(item.estimatedCostPer1M !== undefined
-        ? { estimatedCostPer1M: item.estimatedCostPer1M }
-        : {}),
-      score,
       reason,
     });
 
@@ -255,19 +207,14 @@ async function resolveDirectCandidates(
       backend: candidate.backend,
       ...(providerSpec ? { provider: providerSpec } : {}),
       eligible: true,
-      score,
       reason,
       ...(remainingPercent !== undefined ? { remainingPercent } : {}),
       ...(balanceAmount !== undefined ? { balance: balanceAmount } : {}),
       ...(balanceCurrency ? { currency: balanceCurrency } : {}),
-      ...(item.estimatedCostPer1M !== undefined
-        ? { estimatedCostPer1M: item.estimatedCostPer1M }
-        : {}),
     });
   }
 
-  targets.sort((a, b) => b.score - a.score);
-  if (!targets.length) {
+  if (!eligible.length) {
     const detail = evaluations
       .map((entry) => `${entry.candidateId}: ${entry.reason}`)
       .join("; ")
@@ -278,6 +225,19 @@ async function resolveDirectCandidates(
     );
   }
 
+  const select = dependencies.select ?? strategies[router.strategy];
+  const order = await select(choices, context);
+  const byId = new Map(eligible.map((t) => [t.candidate.id, t]));
+  if (
+    order.length !== eligible.length ||
+    new Set(order).size !== eligible.length ||
+    order.some((id) => !byId.has(id))
+  )
+    throw new HttpError(
+      422,
+      "Стратегия должна вернуть всех доступных исполнителей ровно по одному разу",
+    );
+  const targets = order.map((id) => byId.get(id)!);
   const chosen = targets[0]!;
   return {
     router,
@@ -286,7 +246,6 @@ async function resolveDirectCandidates(
       routerId: router.id,
       routerName: router.name,
       strategy: router.strategy,
-      signals,
       chosen: {
         candidateId: chosen.candidate.id,
         ...(chosen.candidate.label ? { label: chosen.candidate.label } : {}),
@@ -294,7 +253,6 @@ async function resolveDirectCandidates(
         ...(chosen.selection.provider ? { provider: chosen.selection.provider } : {}),
         selection: chosen.selection,
         reason: chosen.reason,
-        score: chosen.score,
       },
       fallbacks: targets.slice(1).map((target) => ({
         candidateId: target.candidate.id,

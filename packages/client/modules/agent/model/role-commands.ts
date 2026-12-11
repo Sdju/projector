@@ -1,3 +1,4 @@
+import { previewAgentRouterApi } from "../../agent-routers/index.ts";
 import { getCurrentInstance } from "vue";
 import { newId } from "../../../common/utilities/new-id.ts";
 import { commandArgs } from "../../../common/utilities/commands.ts";
@@ -69,8 +70,22 @@ export function registerRoleCommands(
       const roles = await loadChatRoles(projectId);
       const role = roles.find((item) => item.id === id);
       if (!role) throw new Error(`Неизвестная chat-роль: ${id}`);
-      const agent = clientAgentByBackend(role.agent);
-      if (!agent) throw new Error(`Агент недоступен: ${role.agent}`);
+      // Bind once before picking the tab: an external session must stay on its own backend.
+      let backend = role.agent;
+      const snapshot = snapshotOfRole(role);
+      if (role.routerId) {
+        const { decision } = await previewAgentRouterApi({
+          id: role.routerId,
+          projectId,
+          roleId: role.id,
+          message: "",
+        });
+        backend = decision.chosen.backend;
+        snapshot.selection = decision.chosen.selection;
+        delete snapshot.routerId;
+      }
+      const agent = clientAgentByBackend(backend);
+      if (!agent) throw new Error(`Агент недоступен: ${backend}`);
       if (!api) throw new Error("Роли открываются только в рабочей области проекта");
       const tab = agent.builtin ? "agent" : agent.program;
       const chatId = newId();
@@ -80,14 +95,14 @@ export function registerRoleCommands(
         {
           chatId,
           title: roleDisplayName(role),
-          role: roleParam(snapshotOfRole(role)),
+          role: roleParam(snapshot),
         },
         { scope: `editor:${projectId}` },
       );
       return {
         role: role.id,
         name: role.name,
-        agent: role.agent,
+        agent: backend,
         chatId,
         command,
       };

@@ -298,7 +298,7 @@ defineExpose({ refresh, refreshing: loading });
               <button
                 type="button"
                 class="mini-btn"
-                :disabled="!entry.agent"
+                :disabled="!entry.agent && !entry.role.routerId"
                 :title="`Новый чат: ${entry.title}`"
                 :aria-label="`Новый чат: ${entry.title}`"
                 data-command="ide.agent.role.open"
@@ -340,7 +340,7 @@ defineExpose({ refresh, refreshing: loading });
               v-if="!entry.chats.length"
               type="button"
               class="start-link"
-              :disabled="!entry.agent"
+              :disabled="!entry.agent && !entry.role.routerId"
               @click="openRoleChat(entry.role.id)"
             >
               <ProjectorIcon name="message-square-plus" class="chat-icon" aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { firstProjectId } from "./controls.ts";
+import { firstProjectId } from "../../agent-selection/index.ts";
 
 /** A skill or prompt command a role may select from the Projector folders. */
 export interface RoleSkill {

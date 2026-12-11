@@ -73,9 +73,9 @@ export function registerJobCommands(
         const role = roles.find((item) => item.id === roleId);
         if (!role) throw new Error(`Неизвестная chat-роль: ${roleId}`);
         agent = clientAgentByBackend(role.agent);
-        if (!agent || agent.builtin)
+        if (!role.routerId && (!agent || agent.builtin))
           throw new Error(`Роль «${role.name}» указывает на агента без фоновых заданий`);
-        if (typeof options.agent === "string" && options.agent.trim()) {
+        if (!role.routerId && agent && typeof options.agent === "string" && options.agent.trim()) {
           const named =
             clientAgentByBackend(options.agent.toLowerCase()) ??
             clientAgentOf(options.agent.toLowerCase());
@@ -90,7 +90,7 @@ export function registerJobCommands(
       }
       const job = await startJob({
         projectId,
-        backend: agent.backend,
+        backend: agent?.backend ?? "",
         role: roleId || undefined,
         task: text(options, "task"),
         isolate,

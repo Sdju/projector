@@ -577,13 +577,13 @@ function remove() {
             Роутер не найден · {{ draft.routerId }}
           </option>
           <option v-for="router in routers" :key="router.id" :value="router.id">
-            {{ router.name }} ({{ router.strategy }} · {{ router.candidates.length }} канд.)
+            {{ router.name }}
           </option>
         </UiControl>
       </UiField>
       <UiHint v-if="draft.routerId">
-        Агент и модель будут выбираться роутером автоматически для каждой задачи. Поле ниже
-        используется только если роутер отключить.
+        При запуске задачи роутер выберет доступного исполнителя. Фиксированный агент используется
+        только если роутер отключить.
       </UiHint>
       <UiField v-if="!draft.routerId" v-slot="{ control }" label="агент">
         <UiControl
