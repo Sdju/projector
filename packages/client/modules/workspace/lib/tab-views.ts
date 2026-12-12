@@ -1,3 +1,4 @@
+import { CanvasTab } from "../../canvas/index.ts";
 import {
   inject,
   onBeforeUnmount,
@@ -71,12 +72,12 @@ const chatTitle = (tab: OpenFile) =>
   tab.params?.title ? {} : { onTitle: (title: string) => (tab.path = title) };
 
 /** A chat tab of one external agent: its own conversation, history and approvals. */
-const agentChat = (backend: string): TabView => ({
+const agentChat = (backend?: string): TabView => ({
   component: AgentChat,
   keepAlive: true,
   props: (tab, host) => ({
     projectId: host.projectId,
-    backend,
+    backend: backend ?? tab.params?.backend,
     chatId: tab.params?.chatId,
     role: roleFromParam(tab.params?.role),
     ...chatTitle(tab),
@@ -199,6 +200,12 @@ export function baseTabViews(): TabViews {
     keybindings: { component: KeybindingsEditor, ownKeys: true, keepAlive: true },
     media: { component: MediaPanel, keepAlive: true, scroll: true },
     ...workflowTabViews(),
+    canvas: {
+      component: CanvasTab,
+      scroll: true,
+      keepAlive: true,
+      props: (tab, host) => ({ projectId: host.projectId, canvasId: tab.params?.canvasId }),
+    },
     analytics: { component: AnalyticsSettings, keepAlive: true, scroll: true },
     network: { component: LanInfoPanel, ownKeys: true, keepAlive: true },
     docker: { component: DockerPanel, keepAlive: true },
@@ -224,17 +231,7 @@ export function baseTabViews(): TabViews {
         },
       }),
     },
-    agent: {
-      component: AgentChat,
-      keepAlive: true,
-      props: (tab, host) => ({
-        projectId: host.projectId,
-        backend: tab.params?.backend,
-        chatId: tab.params?.chatId,
-        role: roleFromParam(tab.params?.role),
-        ...chatTitle(tab),
-      }),
-    },
+    agent: agentChat(),
     "agent-task": {
       component: AgentTaskTab,
       keepAlive: true,

@@ -1,0 +1,81 @@
+import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
+import {
+  canvasCreate,
+  canvasPatch,
+  type CanvasDocument,
+} from "@ai-projector/core/modules/canvas/index.ts";
+import { HttpError } from "../http/index.ts";
+
+export function canvasStore(directory = dataDir()) {
+  mkdirSync(directory, { recursive: true });
+  const db = new DatabaseSync(join(directory, "canvas.sqlite"));
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS canvases(project TEXT, id TEXT, title TEXT, revision INTEGER, blocks TEXT, PRIMARY KEY(project,id))",
+  );
+  function read(project: string, id: string): CanvasDocument {
+    const row = db
+      .prepare("SELECT title, revision, blocks FROM canvases WHERE project=? AND id=?")
+      .get(project, id);
+    if (!row) throw new HttpError(404, "Canvas не найден");
+    return {
+      id,
+      title: String(row.title),
+      revision: Number(row.revision),
+      blocks: JSON.parse(String(row.blocks)),
+    };
+  }
+  function encode(blocks: CanvasDocument["blocks"]) {
+    const value = JSON.stringify(blocks);
+    if (Buffer.byteLength(value) > 1024 * 1024) throw new HttpError(413, "Canvas больше 1 МБ");
+    return value;
+  }
+  return {
+    close: () => db.close(),
+    read,
+    list: (project: string) =>
+      db
+        .prepare("SELECT id,title,revision FROM canvases WHERE project=? ORDER BY rowid DESC")
+        .all(project),
+    create(project: string, input: unknown) {
+      const parsed = canvasCreate.safeParse(input);
+      if (!parsed.success) throw new HttpError(400, parsed.error.issues[0].message);
+      const doc = { ...parsed.data, id: randomUUID(), revision: 1 };
+      db.prepare("INSERT INTO canvases VALUES(?,?,?,?,?)").run(
+        project,
+        doc.id,
+        doc.title,
+        doc.revision,
+        encode(doc.blocks),
+      );
+      return doc;
+    },
+    patch(project: string, id: string, input: unknown) {
+      const parsed = canvasPatch.safeParse(input);
+      if (!parsed.success) throw new HttpError(400, parsed.error.issues[0].message);
+      const { baseRevision, upsert, remove } = parsed.data;
+      const current = read(project, id);
+      const conflict = new HttpError(
+        409,
+        "Canvas изменился. Перечитайте документ перед обновлением.",
+      );
+      if (current.revision !== baseRevision) throw conflict;
+      const items = new Map(current.blocks.map((item) => [item.id, item]));
+      for (const key of remove)
+        if (!items.delete(key)) throw new HttpError(400, "Неизвестный блок " + key);
+      for (const item of upsert) items.set(item.id, item);
+      if (items.size > 200) throw new HttpError(400, "В Canvas допускается до 200 блоков");
+      const blocks = [...items.values()];
+      const result = db
+        .prepare(
+          "UPDATE canvases SET blocks=?,revision=revision+1 WHERE project=? AND id=? AND revision=?",
+        )
+        .run(encode(blocks), project, id, baseRevision);
+      if (!result.changes) throw conflict;
+      return { ...current, blocks, revision: baseRevision + 1 };
+    },
+  };
+}

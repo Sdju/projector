@@ -1,0 +1,88 @@
+import "../../../tests/helpers/builtins.mjs";
+import { createServer } from "node:http";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vite-plus/test";
+import { handleApi } from "../app/api.ts";
+
+async function withServer(run) {
+  const directory = await mkdtemp(join(tmpdir(), "projector-canvas-api-"));
+  const project = await realpath(await mkdtemp(join(directory, "project-")));
+  const previous = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = join(directory, "data");
+  await mkdir(join(directory, "data", "projector"), { recursive: true });
+  await writeFile(
+    join(directory, "data", "projector", "projects.json"),
+    JSON.stringify({
+      projects: [
+        { id: "p1", name: "Project", path: project, commands: [] },
+        { id: "p2", name: "Other", path: directory, commands: [] },
+      ],
+    }),
+  );
+  const server = createServer((req, res) => {
+    void handleApi(req, res).then((handled) => {
+      if (!handled) res.writeHead(404).end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await run(origin);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    if (previous === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = previous;
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}
+
+const request = (origin, path, method = "GET", body) =>
+  fetch(`${origin}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Origin: origin },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+test("Canvas persists scoped blocks, validates updates and rejects stale writers", async () => {
+  await withServer(async (origin) => {
+    const path = "/api/projects/p1/canvases";
+    const first = { id: "first", type: "text", text: "Привет" };
+    const body = { title: "План", blocks: [first] };
+    expect(
+      (await fetch(origin + path, { method: "POST", body: JSON.stringify(body) })).status,
+    ).toBe(403);
+    expect((await request(origin, path, "POST", { ...body, blocks: [first, first] })).status).toBe(
+      400,
+    );
+    const created = await (await request(origin, path, "POST", body)).json();
+    expect(created).toMatchObject({ ...body, revision: 1 });
+    const url = path + "/" + created.id;
+    expect(await (await request(origin, path)).json()).toEqual([
+      { id: created.id, title: body.title, revision: 1 },
+    ]);
+    expect((await request(origin, url.replace("/p1/", "/p2/"))).status).toBe(404);
+    expect(await (await request(origin, path.replace("/p1/", "/p2/"))).json()).toEqual([]);
+    const update = {
+      baseRevision: 1,
+      upsert: [{ id: "second", type: "stat", label: "Итого", value: 2 }],
+    };
+    expect((await request(origin, url, "PUT", { ...update, remove: ["missing"] })).status).toBe(
+      400,
+    );
+    const writes = await Promise.all([
+      request(origin, url, "PUT", update),
+      request(origin, url, "PUT", update),
+    ]);
+    expect(writes.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
+    expect(await (await request(origin, url)).json()).toMatchObject({
+      blocks: [first, ...update.upsert],
+      revision: 2,
+    });
+    expect(
+      await (await request(origin, url, "PUT", { baseRevision: 2, remove: ["first"] })).json(),
+    ).toMatchObject({ blocks: update.upsert, revision: 3 });
+  });
+});

@@ -98,6 +98,8 @@ const workspaceHtml = `<!doctype html>
   import ProjectWorkspace from '/packages/client/modules/workspace/ui/ProjectWorkspace.vue';
   import { registerWorkspaceProfile } from '/packages/client/modules/workspace-api/index.ts';
 
+  import {registerBuiltinWidgets} from '/packages/client/app/widgets.ts';
+  registerBuiltinWidgets();
   const projectId = 'browser-tab-test';
   registerWorkspaceProfile(projectId, {
     id: 'fixture', layout: 'editor',
@@ -269,5 +271,39 @@ test(
       await browser.close();
       await fixture.close();
     }
+  },
+);
+
+iframeTest(
+  "canvas commands open one live tab and update its readout",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`{
+ const original=window.fetch;
+ let doc;
+ window.fetch=async(url,init)=>{
+ if(!String(url).includes('/canvases'))return original(url,init);
+ if(init.method==='POST')doc={...JSON.parse(init.body),id:crypto.randomUUID(),revision:1};
+ if(init.method==='PUT')doc={...doc,revision:2,blocks:JSON.parse(init.body).upsert};
+ return Response.json(doc);
+ };
+ }`);
+    await browser.evaluate(
+      `fixture.run('ide.canvas.create',{title:'План',blocks:[{id:'a',type:'text',text:'<b>Первый</b>'}]}).then(doc=>window.canvasId=doc.id)`,
+    );
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    await expect.poll(content).toContain("<b>Первый</b>");
+    await browser.evaluate(
+      `fixture.run('ide.canvas.patch',{canvasId,baseRevision:1,upsert:[{id:'a',type:'steps',items:[{title:'Проверено',done:true}]}]})`,
+    );
+    await expect.poll(content).toContain("Проверено");
+    await browser.evaluate("fixture.run('ide.canvas.open',{canvasId})");
+    expect(await browser.evaluate("document.querySelectorAll('article.canvas').length")).toBe(1);
+    expect(
+      await browser.evaluate(
+        "fixture.run('ide.workbench.tab.read',{id:'canvas:'+canvasId}).then(r=>r.text)",
+      ),
+    ).toContain("Проверено");
   },
 );

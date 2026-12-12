@@ -65,6 +65,7 @@ import { routes as projectSiteRoutes } from "../routes/api/projects/[id]/site.ts
 import { routes as projectTerminalsRoutes } from "../routes/api/projects/[id]/terminals.ts";
 import { routes as projectActionsRoutes } from "../routes/api/projects/[id]/index.ts";
 import { routes as projectAppearanceRoutes } from "../routes/api/projects/[id]/appearance.ts";
+import { routes as canvasRoutes } from "../routes/api/projects/[id]/canvases.ts";
 import { routes as ideKeybindingsRoutes } from "../routes/api/ide/keybindings.ts";
 import { routes as ideCommandsRoutes } from "../routes/api/ide/commands.ts";
 import { routes as editorSettingsRoutes } from "../routes/api/ide/editor.ts";
@@ -164,6 +165,7 @@ const dispatch = createRouteDispatcher([
   ...projectWorkspaceReadRoutes,
   ...projectTerminalsRoutes,
   ...projectAppearanceRoutes,
+  ...canvasRoutes,
   ...projectActionsRoutes,
 ]);
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
