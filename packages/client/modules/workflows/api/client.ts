@@ -86,10 +86,14 @@ export async function stopWorkflowRun(id: string): Promise<WorkflowRun> {
   return run;
 }
 
-export async function answerWorkflowRun(id: string, value: string): Promise<WorkflowRun> {
+export async function answerWorkflowRun(
+  id: string,
+  value: string,
+  rev?: number,
+): Promise<WorkflowRun> {
   const { run } = await request<{ run: WorkflowRun }>(
     `/api/workflows/runs/${encodeURIComponent(id)}/answer`,
-    { method: "POST", body: JSON.stringify({ value }) },
+    { method: "POST", body: JSON.stringify({ value, rev }) },
   );
   return run;
 }

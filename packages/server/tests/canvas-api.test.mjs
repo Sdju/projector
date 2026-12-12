@@ -217,3 +217,39 @@ test("Canvas validates the whole layout and workflow fields before replacing a r
     ).toMatchObject({ blocks: [replacement], revision: 2 });
   });
 });
+
+test("Canvas agent binds one executor to an existing text output", async () => {
+  await withServer(async (origin) => {
+    const path = "/api/projects/p1/canvases";
+    const out = { id: "out", type: "text", text: "" };
+    const agent = {
+      id: "ask",
+      type: "agent",
+      prompt: "Сводка",
+      label: "Обновить",
+      target: "out",
+      executor: { chat: "chat1" },
+    };
+    const create = (blocks) => request(origin, path, "POST", { title: "Отчёт", blocks });
+    for (const blocks of [
+      [agent],
+      [agent, { ...out, type: "heading", text: "H" }],
+      [{ ...agent, executor: { role: "r", chat: "c" } }, out],
+      [{ ...agent, executor: { chat: " " } }, out],
+    ])
+      expect((await create(blocks)).status).toBe(400);
+    const { id } = await (await create([out, agent])).json();
+    const url = path + "/" + id;
+    expect((await request(origin, url, "PUT", { baseRevision: 1, remove: ["out"] })).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await request(origin, url, "PUT", {
+          baseRevision: 1,
+          upsert: [{ ...agent, executor: { role: "review" } }],
+        })
+      ).status,
+    ).toBe(200);
+  });
+});

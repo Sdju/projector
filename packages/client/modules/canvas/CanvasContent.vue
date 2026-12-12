@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
-import CanvasWorkflow from "./CanvasWorkflow.vue";
+import CanvasAction from "./CanvasAction.vue";
 
 const props = defineProps<{
   ids: string[];
@@ -34,9 +34,13 @@ const containers = { card: widgets.Card, columns: widgets.Columns, row: widgets.
     >
       <CanvasContent v-bind="props" :ids="block.children" />
     </component>
-    <CanvasWorkflow
-      v-else-if="block.type === 'workflow'"
-      :key="JSON.stringify(block)"
+    <CanvasAction
+      v-else-if="block.type === 'workflow' || block.type === 'agent'"
+      :key="
+        block.type === 'agent'
+          ? JSON.stringify([block.type, block.id, block.fields, block.target])
+          : JSON.stringify(block)
+      "
       :block="block"
       :project-id="projectId"
       :doc="doc"

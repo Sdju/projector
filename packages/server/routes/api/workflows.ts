@@ -1,4 +1,7 @@
-import { isWorkflowSlotId } from "@ai-projector/core/modules/workflows/index.ts";
+import {
+  type StartWorkflowRequest,
+  isWorkflowSlotId,
+} from "@ai-projector/core/modules/workflows/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { auditProjectTrust } from "../../modules/project-trust/index.ts";
@@ -125,6 +128,7 @@ export const routes: RouteDefinition[] = [
       const run = await startWorkflow({
         workflowId,
         projectId,
+        canvas: body.canvas as StartWorkflowRequest["canvas"],
         input: body.input,
         resumeFromRunId,
         fromStepId,
@@ -164,7 +168,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       const body = await readBody(req);
       const value = asString(body.value);
-      const run = await answerWorkflowRun(id, value);
+      const run = await answerWorkflowRun(id, value, body.rev as number | undefined);
       json(res, 200, { run });
     },
   },

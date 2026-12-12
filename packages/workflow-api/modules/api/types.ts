@@ -1,3 +1,4 @@
+import type { WorkflowCanvas } from "./canvas.ts";
 import type {
   DecisionAnswerFor,
   DecisionImageInput,
@@ -328,6 +329,7 @@ export interface WorkflowLoopResult<TValue = unknown> {
 }
 
 export interface WorkflowContext {
+  readonly canvas?: WorkflowCanvas;
   readonly runId: string;
   readonly workflowId: string;
   readonly projectId?: string;

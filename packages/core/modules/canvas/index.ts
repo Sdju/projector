@@ -36,8 +36,28 @@ const field = z
     (f) => !["select", "radio", "checks", "segmented"].includes(f.type) || !!f.options?.length,
     "Укажите варианты выбора",
   );
+const action = {
+  label,
+  fields: z
+    .array(field)
+    .max(32)
+    .refine(
+      (fields) => new Set(fields.map((f) => f.name)).size === fields.length,
+      "Повторяется имя поля",
+    )
+    .optional(),
+  input: z.record(z.string(), z.json()).optional(),
+};
 const block = z.discriminatedUnion("type", [
   z.strictObject({ id, type: z.literal("text"), text }),
+  z.strictObject({
+    id,
+    type: z.literal("agent"),
+    ...action,
+    prompt: text.trim().min(1),
+    target: id,
+    executor: z.union([z.strictObject({ chat: label }), z.strictObject({ role: label })]),
+  }),
   z.strictObject({ id, type: z.literal("heading"), text: label }),
   z.strictObject({
     id,
@@ -52,16 +72,8 @@ const block = z.discriminatedUnion("type", [
     id,
     type: z.literal("workflow"),
     workflowId: label,
-    label,
-    fields: z
-      .array(field)
-      .max(32)
-      .refine(
-        (fields) => new Set(fields.map((f) => f.name)).size === fields.length,
-        "Повторяется имя поля",
-      )
-      .optional(),
-    input: z.record(z.string(), z.json()).optional(),
+    ...action,
+    showAsk: z.boolean().optional(),
     showRun: z.boolean().optional(),
     showResult: z.boolean().optional(),
   }),
@@ -98,6 +110,8 @@ const blocks = z
 /** References are validated only on the complete document, after applying a patch. */
 export function validCanvasLayout(items: CanvasBlock[]) {
   const ids = new Set(items.map((b) => b.id));
+  const targets = new Set(items.filter((item) => item.type === "text").map((item) => item.id));
+  if (items.some((item) => item.type === "agent" && !targets.has(item.target))) return false;
   const parent = new Map<string, string>();
   for (const item of items)
     if (item.type === "group")
@@ -118,7 +132,7 @@ export const canvasCreate = z
   .strictObject({ title: label, blocks })
   .refine(
     (doc) => validCanvasLayout(doc.blocks),
-    "Проверьте ссылки групп, циклы и глубину до 12 уровней",
+    "Проверьте текстовые цели агентов, ссылки групп, циклы и глубину до 12 уровней",
   );
 export const canvasPatch = z
   .strictObject({
@@ -148,5 +162,6 @@ export type CanvasDocument = z.infer<typeof canvasCreate> & {
   id: string;
   revision: number;
   archived?: boolean;
+  runs?: Record<string, string>;
 };
-export type CanvasSummary = Omit<CanvasDocument, "blocks">;
+export type CanvasSummary = Omit<CanvasDocument, "blocks" | "runs">;

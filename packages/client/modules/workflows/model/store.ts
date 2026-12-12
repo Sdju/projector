@@ -160,20 +160,26 @@ export function useWorkflowRunLive(runId: Ref<string>) {
   const loading = ref(false);
   const error = ref("");
 
+  let version = 0;
   const refresh = async () => {
+    const request = ++version;
     const id = runId.value;
+    if (run.value?.id !== id) run.value = null;
+    error.value = "";
+    loading.value = false;
     if (!id) {
       run.value = null;
       return;
     }
     loading.value = !run.value;
-    error.value = "";
     try {
-      run.value = await fetchWorkflowRun(id);
+      const next = await fetchWorkflowRun(id);
+      if (request === version) run.value = next;
     } catch (cause) {
+      if (request !== version) return;
       error.value = cause instanceof Error ? cause.message : String(cause);
     } finally {
-      loading.value = false;
+      if (request === version) loading.value = false;
     }
   };
 

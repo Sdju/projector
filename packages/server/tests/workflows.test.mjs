@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { canvasStore } from "../modules/canvas/index.ts";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1092,5 +1093,62 @@ test("automates agent questions, permissions, retries, and allowFailure fallback
       attempts: 1,
       hasJobId: true,
     });
+  });
+});
+
+test("Canvas workflow binds once, patches without a client and reattaches on step retry", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const store = canvasStore();
+    try {
+      const workflowId = "user/canvas";
+      await mkdir(userWorkflowsDir(), { recursive: true });
+      await writeFile(
+        join(userWorkflowsDir(), "canvas.ts"),
+        `import {defineWorkflow} from "@ai-projector/workflow-api";
+ export default defineWorkflow({id:"user/canvas",title:"Review",async run(ctx){
+ const write=text=>{ctx.canvas.patch({baseRevision:ctx.canvas.read().revision,upsert:[{id:"out",type:"text",text}]});return text};
+ await ctx.step("prepare",()=>write("ready"));
+ const answer=await ctx.ask({id:"approve",prompt:"Approve?"});
+ return ctx.step("finish",()=>write(answer));
+ }});`,
+      );
+      const { id } = store.create(projectId, {
+        title: "Review",
+        blocks: [{ type: "workflow", workflowId, id: "go", label: "Start", showAsk: true }],
+      });
+      const read = () => store.read(projectId, id);
+      const options = { projectId, workflowId, canvas: { id, blockId: "go", baseRevision: 1 } };
+      const run = await startWorkflow(options);
+      await expect.poll(() => run.pending?.stepId).toBe("approve");
+      expect(read()).toMatchObject({ runs: { go: run.id }, revision: 3 });
+      expect(read().blocks[1].text).toBe("ready");
+      await expect(
+        startWorkflow({ ...options, canvas: { ...options.canvas, baseRevision: 3 } }),
+      ).rejects.toMatchObject({ status: 409 });
+      const rev = run.rev;
+      await expect(answerWorkflowRun(run.id, "old", rev - 1)).rejects.toMatchObject({
+        status: 409,
+      });
+      await answerWorkflowRun(run.id, "yes", rev);
+      await expect.poll(() => run.status).toBe("done");
+      expect(read().blocks[1].text).toBe("yes");
+      await expect.poll(async () => (await readWorkflowRun(run.id)) !== run).toBe(true);
+      const next = await startWorkflow({
+        projectId,
+        workflowId,
+        resumeFromRunId: run.id,
+        fromStepId: "approve",
+      });
+      await expect.poll(() => next.pending?.stepId).toBe("approve");
+      expect(next.steps[0].cached).toBe(true);
+      expect(read()).toMatchObject({ runs: { go: next.id }, revision: 5 });
+      await answerWorkflowRun(next.id, "again", next.rev);
+      await expect.poll(() => next.status).toBe("done");
+      expect(read().blocks[1].text).toBe("again");
+      await expect.poll(async () => (await readWorkflowRun(next.id)) !== next).toBe(true);
+      expect(store.patch(projectId, id, { baseRevision: 6, remove: ["go"] }).runs).toBeUndefined();
+    } finally {
+      store.close();
+    }
   });
 });

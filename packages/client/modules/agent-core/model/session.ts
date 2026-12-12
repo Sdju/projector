@@ -49,7 +49,12 @@ import type {
 } from "./types.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 
-type SendOptions = { auto?: string; autoTitle?: string; form?: AgentFormAnswer };
+type SendOptions = {
+  onAnswer?: (answer: string) => void;
+  auto?: string;
+  autoTitle?: string;
+  form?: AgentFormAnswer;
+};
 
 export function useAgent(
   projectId = "",
@@ -138,7 +143,7 @@ export function useAgent(
       attach?: string,
     ) => Promise<void>,
     firstAttach?: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     state.busy = true;
     state.phase = "думает";
     state.abort = new AbortController();
@@ -154,7 +159,7 @@ export function useAgent(
       if (["status", "controls", "tool-result"].includes(event.event)) void actions.deliverQueue();
     };
     try {
-      await streamOrRecoverAnswer({
+      const completed = await streamOrRecoverAnswer({
         state,
         assistant,
         key,
@@ -165,6 +170,9 @@ export function useAgent(
         firstAttach,
         recover,
       });
+      return (
+        completed && !signal.aborted && !state.error && !assistant.failure && !assistant.stopped
+      );
     } finally {
       streamSave.stop();
       const stopped = signal.aborted;
@@ -207,6 +215,7 @@ export function useAgent(
       state.draftParts = [];
     }
     if (state.busy) {
+      if (options?.onAnswer) throw new Error("Чат занят. Дождитесь завершения ответа.");
       state.queue.push({
         id: newId(),
         text: message,
@@ -243,7 +252,7 @@ export function useAgent(
     // Saved now, not only at the end: a reload or restart mid-answer must not lose the question
     // or the native session the next message resumes.
     persist();
-    await runTurn(assistant, (onEvent, signal, attach) =>
+    const completed = await runTurn(assistant, (onEvent, signal, attach) =>
       streamAgent(message, previousHistory, onEvent, signal, {
         projectId: projectId || undefined,
         chat: key,
@@ -272,6 +281,7 @@ export function useAgent(
         },
       }),
     );
+    if (completed) options?.onAnswer?.(assistant.text);
   }
 
   /**
@@ -330,7 +340,6 @@ export function useAgent(
     }
     state.abort?.abort();
   }
-  const { attach, release } = chatPresence(key, () => state.abort?.abort());
   return {
     key,
     turns: computed(() => state.turns),
@@ -372,8 +381,7 @@ export function useAgent(
     mergeCopy: actions.mergeCopy,
     discardCopy: actions.discardCopy,
     stop,
-    attach,
-    release,
+    ...chatPresence(key, () => state.abort?.abort()),
     decide,
     answer,
     answerSecret: answerSecretRequest,

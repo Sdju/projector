@@ -47,6 +47,8 @@ export interface ChatControls {
 /** Sending and reworking the answer: the conversation itself. */
 export interface ChatFlow {
   send(text: string): Promise<void>;
+  /** The exact reply to this request. Busy chats reject instead of queueing. */
+  sendForResult(text: string): Promise<string>;
   /** Adds a message to the answer being written; `false` when it could not be added. */
   inject(text: string): Promise<boolean>;
   stop(): void;

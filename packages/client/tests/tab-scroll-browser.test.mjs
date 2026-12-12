@@ -417,6 +417,7 @@ iframeTest.for([1120, 390])(
     expect(await browser.evaluate("requests")).toEqual([
       {
         projectId: "browser-tab-test",
+        canvas: { id: await browser.evaluate("doc.id"), blockId: "action", baseRevision: 3 },
         workflowId: "user/demo",
         input: { level: 2, topic: "Отчёт" },
       },
@@ -427,5 +428,130 @@ iframeTest.for([1120, 390])(
     await expect.poll(content).toBe("Конец");
     expect(await controls()).toBe(0);
     expect(await browser.evaluate("requests.length")).toBe(1);
+  },
+);
+
+iframeTest(
+  "Canvas passes the exact chat answer and form to another role without clobbering concurrent edits",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`(async()=>{
+ const {registerBuiltinClientAgents}=await import('/packages/client/app/agents.ts');
+ registerBuiltinClientAgents();
+ const {registerChat,chatFlowGroup,useAgent}=await import('/packages/client/modules/agent-core/index.ts');
+ const projectId='browser-tab-test';
+ const original=window.fetch;
+ window.jobs=[];window.prompts=[];
+ window.doc={id:crypto.randomUUID(),title:'Проверка',revision:1,blocks:[
+ {id:'action',type:'agent',executor:{chat:projectId},label:'Спросить',target:'out',prompt:'Подготовь план',fields:[{type:'text',name:'topic',label:'Тема',required:true}]},
+ {id:'out',type:'text',text:'Исходный контекст'},
+ {id:'panel',type:'group',layout:'card',title:'Подготовка релиза',children:['action','out']}]};
+ window.fetch=async(url,init={})=>{
+ if(String(url).includes('/canvases')){
+ if(init.method==='PUT'){
+ const change=JSON.parse(init.body);
+ if(change.baseRevision!==doc.revision)return Response.json({error:'stale'},{status:409});
+ doc.blocks[1]=change.upsert[0];doc.revision++;
+ }
+ return Response.json(doc);
+ }
+ if(String(url).startsWith('/api/agent/history/'))return Response.json({turns:[]});
+ if(url==='/api/agent'){
+ const body=JSON.parse(init.body);
+ if(body.stream)return new Response(null,{status:409});
+ prompts.push(body);
+ return new Response('event: text\\ndata: {"text":"План из чата — проверить сборку и опубликовать релиз."}\\n\\nevent: done\\ndata: {}\\n\\n');
+ }
+ if(url==='/api/agent/roles')return Response.json({roles:[{id:'review',name:'Review',kind:'chat',agent:'codex',selection:{}}]});
+ const job={projectId,id:'aaaaaaaaaaaa',status:'running',rev:1,backend:'codex',task:'Review',pending:[],files:[]};
+ if(url==='/api/agent/jobs'&&init.method==='POST'){
+ jobs.push(JSON.parse(init.body));return Response.json({job});
+ }
+ if(String(url).startsWith('/api/agent/jobs/aaaaaaaaaaaa')){
+ if(!String(url).includes('wait='))return Response.json({job});
+ if(jobs.length===3)return Response.json({job:{...job,status:'error',error:'Сбой исполнителя',result:'Частичный ответ'}});
+ if(jobs.length===2){doc.blocks[1].text='Свежая версия';doc.revision++}
+ return Response.json({job:{...job,status:'done',result:'Ревью завершено. Добавьте проверку отката перед публикацией.'}});
+ }
+ return original(url,init);
+ };
+ const chat=useAgent(projectId);
+ registerChat({projectId,key:chat.key,visible:()=>false,busy:()=>chat.busy.value,turns:()=>chat.turns.value,...chatFlowGroup(chat,{})});
+ await fixture.run('ide.canvas.open',{canvasId:doc.id});
+ })()`);
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    const submit = () => browser.click('article.canvas [data-command="ide.canvas.agent.run"]');
+    await expect.poll(content).toContain("Исходный контекст");
+    await browser.evaluate(
+      `{const field=document.querySelector('article.canvas input');field.value='Релиз';field.dispatchEvent(new Event('input',{bubbles:true}))}`,
+    );
+    await submit();
+    await expect.poll(content).toContain("План из чата — проверить сборку и опубликовать релиз.");
+    expect(await browser.evaluate("prompts[0].message")).toContain("Исходный контекст");
+    await browser.evaluate(
+      "doc.blocks[0].executor={role:'review'};doc.blocks[0].label='Ревью';doc.revision++;window.dispatchEvent(new Event('projector:events-open'))",
+    );
+    await expect.poll(content).toContain("Ревью");
+    await submit();
+    await expect
+      .poll(content)
+      .toContain("Ревью завершено. Добавьте проверку отката перед публикацией.");
+    const task = await browser.evaluate("jobs[0].task");
+    expect(task).toContain("План из чата — проверить сборку и опубликовать релиз.");
+    expect(task).toContain("Релиз");
+    await submit();
+    await expect.poll(content).toContain("Свежая версия");
+    await expect.poll(content).toContain("Ответ остался у исполнителя");
+    await submit();
+    await expect.poll(content).toContain("Сбой исполнителя");
+    expect(await content()).toContain("Свежая версия");
+    expect(await browser.evaluate("doc.revision")).toBe(5);
+  },
+);
+
+iframeTest(
+  "Canvas restores pending workflow after reload and answers without another launch",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    const id = "d0428067-c222-42bb-8300-01fdda00c877";
+    const open = async (restored) => {
+      await browser.open(fixture.url("/workspace"));
+      await browser.evaluate(`{
+ const original=window.fetch;
+ const doc={id:'${id}',title:'Ревью',revision:2,runs:{go:'abc123'},blocks:[
+ {type:'group',id:'review',layout:'card',title:'Проверка изменений',children:['summary','go']},
+ {type:'text',id:'summary',text:'Проверка завершена. Осталось согласовать исправления.'},
+ {type:'workflow',id:'go',workflowId:'user/review',label:'Запустить проверку',showResult:true,showAsk:true}]};
+ window.posts=[];
+ let run={id:'abc123',rev:5,status:'needs-user',pending:{stepId:'apply',createdAt:1,prompt:'Как поступить с замечаниями?',options:[{id:'fix',label:'Исправить'},{id:'skip',label:'Оставить как есть'}]}};
+ if(!${restored}){delete doc.runs;doc.revision=1}
+ window.fetch=async(url,init={})=>{
+ if(String(url).includes('/canvases'))return Response.json(doc);
+ if(String(url).includes('/workflows/runs')){
+ if(init.method==='POST'){
+ posts.push(JSON.parse(init.body));
+ if(String(url).endsWith('/answer'))run={id:'abc123',status:'done',rev:6,output:'Исправления согласованы'};
+ }
+ return Response.json({run});
+ }
+ return original(url,init);
+ };
+ }`);
+      await browser.evaluate("fixture.run('ide.canvas.open',{canvasId:'" + id + "'})");
+    };
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    await open(false);
+    await expect.poll(content).toContain("Запустить проверку");
+    await browser.click('article.canvas [data-command="ide.canvas.workflow.run"]');
+    await expect.poll(content).toContain("Исправить");
+    expect(await browser.evaluate("posts.length")).toBe(1);
+    await open(true);
+    await expect.poll(content).toContain("Исправить");
+    await browser.evaluate("window.dispatchEvent(new Event('projector:events-open'))");
+    await browser.click('article.canvas [data-command="ide.canvas.workflow.answer"]');
+    await expect.poll(content).toContain("Исправления согласованы");
+    expect(await browser.evaluate("posts")).toEqual([{ value: "fix", rev: 5 }]);
+    expect(await content()).not.toContain("Оставить как есть");
   },
 );

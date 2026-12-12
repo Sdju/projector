@@ -91,6 +91,7 @@ export interface WorkflowPendingQuestion {
 }
 
 export interface WorkflowRun {
+  canvas?: { id: string; blockId: string };
   id: string;
   workflowId: string;
   workflowTitle: string;
@@ -132,6 +133,7 @@ export interface WorkflowRunSummary {
 }
 
 export interface StartWorkflowRequest {
+  canvas?: { id: string; blockId: string; baseRevision: number };
   workflowId: string;
   projectId?: string;
   input?: unknown;
@@ -140,5 +142,6 @@ export interface StartWorkflowRequest {
 }
 
 export interface AnswerWorkflowRequest {
+  rev?: number;
   value: string;
 }

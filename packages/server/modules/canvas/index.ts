@@ -25,13 +25,23 @@ export function canvasStore(directory = dataDir()) {
       .some((row) => row.name === "archived")
   )
     db.exec("ALTER TABLE canvases ADD COLUMN archived INTEGER NOT NULL DEFAULT 0");
+  if (
+    !db
+      .prepare("PRAGMA table_info(canvases)")
+      .all()
+      .some((row) => row.name === "runs")
+  )
+    db.exec("ALTER TABLE canvases ADD COLUMN runs TEXT NOT NULL DEFAULT '{}'");
   function read(project: string, id: string): CanvasDocument {
     const row = db
-      .prepare("SELECT title, revision, archived, blocks FROM canvases WHERE project=? AND id=?")
+      .prepare(
+        "SELECT title, revision, archived, blocks, runs FROM canvases WHERE project=? AND id=?",
+      )
       .get(project, id);
     if (!row) throw new HttpError(404, "Canvas не найден");
     return {
       id,
+      ...(row.runs === "{}" ? {} : { runs: JSON.parse(String(row.runs)) }),
       title: String(row.title),
       ...(row.archived ? { archived: true } : {}),
       revision: Number(row.revision),
@@ -46,6 +56,15 @@ export function canvasStore(directory = dataDir()) {
   return {
     close: () => db.close(),
     read,
+    bind(project: string, doc: CanvasDocument, blockId: string, runId: string) {
+      const result = db
+        .prepare(
+          "UPDATE canvases SET runs=?,revision=revision+1 WHERE project=? AND id=? AND revision=? AND archived=0",
+        )
+        .run(JSON.stringify({ ...doc.runs, [blockId]: runId }), project, doc.id, doc.revision);
+      if (!result.changes) throw new HttpError(409, "Canvas изменился");
+      return read(project, doc.id);
+    },
     list: (project: string) =>
       db
         .prepare(
@@ -109,14 +128,28 @@ export function canvasStore(directory = dataDir()) {
         throw new HttpError(400, "Укажите каждый блок итогового документа ровно один раз");
       const blocks = order ? order.map((key) => items.get(key)!) : [...items.values()];
       if (!validCanvasLayout(blocks))
-        throw new HttpError(400, "Проверьте ссылки групп, циклы и глубину до 12 уровней");
+        throw new HttpError(
+          400,
+          "Проверьте текстовые цели агентов, ссылки групп, циклы и глубину до 12 уровней",
+        );
+      const runs = Object.fromEntries(
+        Object.entries(current.runs ?? {}).filter(([key]) => {
+          const next = items.get(key);
+          return (
+            next?.type === "workflow" &&
+            current.blocks.some(
+              (b) => b.id === key && b.type === "workflow" && b.workflowId === next.workflowId,
+            )
+          );
+        }),
+      );
       const result = db
         .prepare(
-          "UPDATE canvases SET blocks=?,revision=revision+1 WHERE project=? AND id=? AND revision=?",
+          "UPDATE canvases SET blocks=?,runs=?,revision=revision+1 WHERE project=? AND id=? AND revision=?",
         )
-        .run(encode(blocks), project, id, baseRevision);
+        .run(encode(blocks), JSON.stringify(runs), project, id, baseRevision);
       if (!result.changes) throw conflict;
-      return { ...current, blocks, revision: baseRevision + 1 };
+      return read(project, id);
     },
   };
 }

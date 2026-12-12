@@ -13,6 +13,7 @@ import {
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { HttpError } from "../http/index.ts";
 import { loadProjects } from "../projects/index.ts";
+import { bindWorkflowCanvas } from "./canvas.ts";
 import { createWorkflowContext } from "./context.ts";
 import { closeOpenWorkflowSteps } from "./finalize.ts";
 import { resolveSlotWorkflow, resolveWorkflow } from "./loader.ts";
@@ -42,14 +43,9 @@ async function resolveProjectCwd(
   return realpath(project.path);
 }
 
-async function buildCheckpointMap(
-  resumeFromRunId?: string,
-  fromStepId?: string,
-): Promise<Map<string, unknown>> {
+function buildCheckpointMap(previous?: WorkflowRun, fromStepId?: string): Map<string, unknown> {
   const checkpoints = new Map<string, unknown>();
-  if (!resumeFromRunId) return checkpoints;
-  const previous = await readRunRecord(resumeFromRunId);
-  if (!previous) throw new HttpError(404, `Запуск "${resumeFromRunId}" не найден.`);
+  if (!previous) return checkpoints;
   for (const step of previous.steps) {
     if (fromStepId && step.id === fromStepId) break;
     if (step.status === "done") {
@@ -87,7 +83,12 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   }
   const nextCallStack = [...callStack, definition.id];
   const cwd = await resolveProjectCwd(options.projectId, options.cwd);
-  const checkpoints = await buildCheckpointMap(options.resumeFromRunId, options.fromStepId);
+  const previous = options.resumeFromRunId
+    ? await readRunRecord(options.resumeFromRunId)
+    : undefined;
+  if (options.resumeFromRunId && !previous)
+    throw new HttpError(404, `Запуск "${options.resumeFromRunId}" не найден.`);
+  const checkpoints = buildCheckpointMap(previous, options.fromStepId);
 
   let parsedInput = options.input;
   try {
@@ -127,6 +128,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
   }
 
+  const canvas = bindWorkflowCanvas(run, options, controller.signal, previous);
   let lastNotifiedStatus: WorkflowRunStatus = run.status;
   let persistChain = writeRunRecord(run).catch(() => undefined);
   const persist = () => {
@@ -146,6 +148,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   };
 
   const ctx = createWorkflowContext({
+    canvas,
     runId: id,
     workflowId: definition.id,
     projectId: options.projectId,
@@ -354,9 +357,15 @@ export async function stopWorkflowRun(id: string): Promise<WorkflowRun> {
   return live.done;
 }
 
-export async function answerWorkflowRun(id: string, value: string): Promise<WorkflowRun> {
+export async function answerWorkflowRun(
+  id: string,
+  value: string,
+  rev?: number,
+): Promise<WorkflowRun> {
   const live = workflowRunState.active.get(id);
   if (!live) throw new HttpError(404, `Активный запуск workflow "${id}" не найден.`);
+  if (rev !== undefined && live.run.rev !== rev)
+    throw new HttpError(409, "Вопрос workflow изменился");
   if (!live.pendingAnswer) {
     throw new HttpError(409, `Запуск workflow "${id}" не ожидает ответа пользователя.`);
   }
