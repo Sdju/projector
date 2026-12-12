@@ -93,12 +93,16 @@ const emit = defineEmits<{ refreshBalance: []; refreshUsage: [] }>();
 .kicker {
   margin: 0;
   color: var(--muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .balance {
-  padding: var(--sp-2) 0;
-  border-top: 1px solid var(--line);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg-2) 45%, transparent);
 }
 
 .meta {

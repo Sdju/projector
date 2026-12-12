@@ -9,9 +9,13 @@ import LucideArrowDown from "~icons/lucide/arrow-down";
 import LucideArrowLeft from "~icons/lucide/arrow-left";
 import LucideArrowRight from "~icons/lucide/arrow-right";
 import LucideArrowUp from "~icons/lucide/arrow-up";
+import LucideAudioLines from "~icons/lucide/audio-lines";
 import LucideBell from "~icons/lucide/bell";
 import LucideBellOff from "~icons/lucide/bell-off";
+import LucideBinary from "~icons/lucide/binary";
 import LucideBot from "~icons/lucide/bot";
+import LucideBoxes from "~icons/lucide/boxes";
+import LucideBraces from "~icons/lucide/braces";
 import LucideBrain from "~icons/lucide/brain";
 import LucideCaseSensitive from "~icons/lucide/case-sensitive";
 import LucideChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
@@ -64,11 +68,13 @@ import LucideGitPullRequestDraft from "~icons/lucide/git-pull-request-draft";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideGlobe2 from "~icons/lucide/globe-2";
 import LucideHistory from "~icons/lucide/history";
+import LucideImage from "~icons/lucide/image";
 import LucideInfo from "~icons/lucide/info";
 import LucideKeyRound from "~icons/lucide/key-round";
 import LucideKeyboard from "~icons/lucide/keyboard";
 import LucideLayoutTemplate from "~icons/lucide/layout-template";
 import LucideListChecks from "~icons/lucide/list-checks";
+import LucideListOrdered from "~icons/lucide/list-ordered";
 import LucideListTree from "~icons/lucide/list-tree";
 import LucideLoaderCircle from "~icons/lucide/loader-circle";
 import LucideLock from "~icons/lucide/lock";
@@ -130,10 +136,13 @@ import LucideTrash2 from "~icons/lucide/trash-2";
 import LucideType from "~icons/lucide/type";
 import LucideUndo2 from "~icons/lucide/undo-2";
 import LucideUnfoldVertical from "~icons/lucide/unfold-vertical";
+import LucideVideo from "~icons/lucide/video";
+import LucideVolume2 from "~icons/lucide/volume-2";
 import LucideWallet from "~icons/lucide/wallet";
 import LucideWaypoints from "~icons/lucide/waypoints";
 import LucideWholeWord from "~icons/lucide/whole-word";
 import LucideWorkflow from "~icons/lucide/workflow";
+import LucideWrench from "~icons/lucide/wrench";
 import LucideX from "~icons/lucide/x";
 import LucideZap from "~icons/lucide/zap";
 
@@ -154,9 +163,13 @@ export const lucideIcons: Record<string, Component> = {
   "arrow-left": LucideArrowLeft,
   "arrow-right": LucideArrowRight,
   "arrow-up": LucideArrowUp,
+  "audio-lines": LucideAudioLines,
   bell: LucideBell,
   "bell-off": LucideBellOff,
+  binary: LucideBinary,
   bot: LucideBot,
+  boxes: LucideBoxes,
+  braces: LucideBraces,
   brain: LucideBrain,
   "case-sensitive": LucideCaseSensitive,
   "chart-no-axes-column": LucideChartNoAxesColumn,
@@ -209,11 +222,13 @@ export const lucideIcons: Record<string, Component> = {
   globe: LucideGlobe,
   "globe-2": LucideGlobe2,
   history: LucideHistory,
+  image: LucideImage,
   info: LucideInfo,
   "key-round": LucideKeyRound,
   keyboard: LucideKeyboard,
   "layout-template": LucideLayoutTemplate,
   "list-checks": LucideListChecks,
+  "list-ordered": LucideListOrdered,
   "list-tree": LucideListTree,
   "loader-circle": LucideLoaderCircle,
   lock: LucideLock,
@@ -275,10 +290,13 @@ export const lucideIcons: Record<string, Component> = {
   type: LucideType,
   "undo-2": LucideUndo2,
   "unfold-vertical": LucideUnfoldVertical,
+  video: LucideVideo,
+  "volume-2": LucideVolume2,
   wallet: LucideWallet,
   waypoints: LucideWaypoints,
   "whole-word": LucideWholeWord,
   workflow: LucideWorkflow,
+  wrench: LucideWrench,
   x: LucideX,
   zap: LucideZap,
 };
