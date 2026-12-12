@@ -128,3 +128,4 @@ export {
   migratePattern,
   normalizeFilesExclude,
 } from "./files-exclude.ts";
+export { resolveChatImage, fileUrlPath, markdownPath } from "./chat-image.ts";

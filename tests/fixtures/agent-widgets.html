@@ -6,7 +6,7 @@
   import "/packages/client/app/styles.css";
   import { createApp, h, ref } from "vue";
   import AgentMessage from "/packages/client/modules/agent-turns/ui/AgentMessage.vue";
-  import { chatProjectKey } from "/packages/client/modules/chat-images/index.ts";
+  import { chatProjectKey, chatImageTurnKey } from "/packages/client/modules/chat-images/index.ts";
   import { widgetReplyKey } from "/packages/client/modules/widget-runtime/index.ts";
   import { registerBuiltinWidgets } from "/packages/client/app/widgets.ts";
   registerBuiltinWidgets();
@@ -28,6 +28,7 @@
   });
   app.provide(widgetReplyKey, (message) => replies.push(message));
   app.provide(chatProjectKey, "p");
+  app.provide(chatImageTurnKey, () => "answer-1");
   app.mount("#fixture");
   window.fixture = {
     ready: true,

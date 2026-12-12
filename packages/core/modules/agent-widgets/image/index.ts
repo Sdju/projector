@@ -11,6 +11,7 @@ export const imageWidget = defineWidget({
         "адрес изображения: URL, data: URI, путь файла проекта или абсолютный путь на диске (/tmp/…, file://, C:\\…)",
       required: true,
     },
+    live: { type: "boolean", description: "показывать текущий файл вместо снимка ответа" },
     alt: { type: "string", description: "текстовое описание для доступности", required: true },
     caption: { type: "string", description: "подпись под изображением" },
     fit: { type: '"contain" | "cover"', description: "вписывание в рамку, по умолчанию contain" },

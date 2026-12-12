@@ -13,7 +13,7 @@ import {
 import { createMarkdownStream } from "../lib/markdown-stream.ts";
 import { renderChatMarkdown } from "../lib/markdown.ts";
 import { parseChatLink } from "../../agent-core/index.ts";
-import { chatImageSource, chatProjectKey } from "../../chat-images/index.ts";
+import { chatImageSource, chatProjectKey, chatImageTurnKey } from "../../chat-images/index.ts";
 import { chatLinkActionsKey } from "../../agent-core/index.ts";
 import { openExternalLink } from "../../../common/utilities/open-external-link.ts";
 import ContextMenu from "../../../common/ui/ContextMenu.vue";
@@ -28,10 +28,13 @@ import CodeCopyButton from "./CodeCopyButton.vue";
  * times as long, so rendering never takes more than a quarter of the main thread.
  */
 const props = defineProps<{ text: string; streaming?: boolean }>();
+const turnId = inject(chatImageTurnKey, undefined);
 const projectId = inject(chatProjectKey, "");
 const linkActions = inject(chatLinkActionsKey, undefined);
 const stream = createMarkdownStream((markdown) =>
-  renderChatMarkdown(markdown, { resolveImage: (src) => chatImageSource(src, projectId) }),
+  renderChatMarkdown(markdown, {
+    resolveImage: (src) => chatImageSource(src, projectId, turnId?.()),
+  }),
 );
 const appContext = getCurrentInstance()?.appContext ?? null;
 const root = ref<HTMLElement>();

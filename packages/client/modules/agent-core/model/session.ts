@@ -257,6 +257,7 @@ export function useAgent(
             : state.selection,
         parts: content,
         messageId: userTurn.id,
+        assistantId: assistant.id,
         tail: branchFrom,
         features: state.featureOverrides,
         judge: state.judgeOverride,

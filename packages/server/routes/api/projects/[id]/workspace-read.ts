@@ -1,3 +1,4 @@
+import { chatImage } from "../../../../modules/agent/index.ts";
 import { findProject } from "../../../../modules/projects/index.ts";
 import { pathSearchOptions } from "@ai-projector/core/modules/workspace/index.ts";
 import { HttpError } from "../../../../modules/http/index.ts";
@@ -84,11 +85,18 @@ const view = (path: string, handler: Handler) =>
 async function sendAsset(context: RouteContext, project: Project, external: boolean) {
   const filePath = context.url.searchParams.get("path") ?? "";
   const rev = context.url.searchParams.get("rev") ?? "";
-  const image = external
-    ? await readExternalImage(filePath)
-    : rev
-      ? await readProjectGitImage(project.path, rev, filePath)
-      : await readProjectImage(project.path, filePath);
+  const turn = text(context.url, "turn");
+  const image =
+    turn && !rev
+      ? await chatImage(
+          { projectId: project.id, assistantId: turn, cwd: project.path },
+          { external, path: filePath },
+        )
+      : external
+        ? await readExternalImage(filePath)
+        : rev
+          ? await readProjectGitImage(project.path, rev, filePath)
+          : await readProjectImage(project.path, filePath);
   context.res.setHeader("Content-Type", image.type);
   context.res.setHeader("X-Content-Type-Options", "nosniff");
   context.res.setHeader(

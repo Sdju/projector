@@ -653,6 +653,9 @@ importers:
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1
+      markdown-it:
+        specifier: 'catalog:'
+        version: 15.0.3
       node-gyp:
         specifier: 'catalog:'
         version: 13.1.0

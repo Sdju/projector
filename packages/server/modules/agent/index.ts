@@ -193,3 +193,4 @@ export { trackEventStream, detachEventStream, bindAgentEventStreams } from "./ev
 export { requestFrom } from "./request.ts";
 export { sideRequestFrom, type SideRequest, type SideExchange } from "./side-request.ts";
 export { lensRequestFrom, type LensRequest } from "./lens-request.ts";
+export { chatImage } from "./chat-images.ts";

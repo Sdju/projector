@@ -18,6 +18,7 @@
     "ai": "catalog:",
     "jose": "catalog:",
     "jsonc-parser": "catalog:",
+    "markdown-it": "catalog:",
     "node-gyp": "catalog:",
     "node-pty": "catalog:",
     "rou3": "catalog:",

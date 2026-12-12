@@ -156,8 +156,8 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
         compare: true,
         entryInfo: true,
         watch: localWorkspaceWatch(projectId),
-        assetUrl: (path, external = false) =>
-          `${base(projectId)}/${external ? "external-asset" : "asset"}?${new URLSearchParams({ path })}`,
+        assetUrl: (path, external = false, turn) =>
+          `${base(projectId)}/${external ? "external-asset" : "asset"}?${new URLSearchParams(turn ? { path, turn } : { path })}`,
         scopeAssetUrl: (scope, path) =>
           scope.kind === "commit"
             ? `${base(projectId)}/asset?${new URLSearchParams({ path, rev: scope.rev })}`

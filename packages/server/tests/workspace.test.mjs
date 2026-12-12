@@ -1226,3 +1226,103 @@ test("projectGithubRepository reads a local project's GitHub origin", async () =
     await rm(base, { recursive: true, force: true });
   }
 });
+
+test("chat images retain the streamed version across edits, deletion and a cold history read", async () => {
+  const { registerAgentBackend, unregisterAgentBackend } =
+    await import("../modules/agent/index.ts");
+  const { historyDatabase, closeHistoryStore, saveHistory } =
+    await import("../modules/agent/history-store.ts");
+  await withWorkspaceApi(async ({ base, route, directory, imagePath }) => {
+    const file = join(directory, "logo one.svg");
+    const endpoint = route + "/asset?path=logo+one.svg";
+    const read = async (suffix) => (await fetch(endpoint + suffix)).text();
+    const backend = "snapshot-test";
+    registerAgentBackend(
+      {
+        id: backend,
+        label: backend,
+        async run({ emit, message }) {
+          for (const text of JSON.parse(message)) emit("text", { text });
+          emit("done", {});
+        },
+      },
+      { asDefault: false },
+    );
+    const capture = async (assistantId, chunks) => {
+      const response = await fetch(base + "/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: base },
+        body: JSON.stringify({
+          backend,
+          projectId: "workspace-test",
+          assistantId,
+          message: JSON.stringify(chunks),
+        }),
+      });
+      expect(await response.text()).toContain("event: done");
+    };
+    try {
+      await writeFile(file, "<svg>first</svg>");
+      await capture("one", ["![logo](./logo%20", "one.svg)"]);
+      await writeFile(file, "<svg>second</svg>");
+      await capture("two", ['<Card>\n<Image alt="logo" src="logo one.svg"', " />\n</Card>"]);
+      await capture("three", ["![logo](<logo one.svg>)"]);
+      await capture("skip", [
+        '<Image src="logo one.svg" live />\n\n```md\n![logo](<logo one.svg>)\n```',
+      ]);
+      const rows = historyDatabase()
+        .prepare("SELECT turn,hash FROM chat_images ORDER BY turn")
+        .all();
+      expect(rows.map((r) => r.turn)).toEqual(["one", "three", "two"]);
+      expect(new Set(rows.map((r) => r.hash)).size).toBe(2);
+      expect(
+        (await readdir(join(directory, "projector/artifacts/objects"), { recursive: true })).filter(
+          (x) => x.length > 2,
+        ),
+      ).toHaveLength(2);
+      expect(await read("")).toBe("<svg>second</svg>");
+      await rm(file);
+      closeHistoryStore();
+      expect(await read("&turn=one")).toBe("<svg>first</svg>");
+      expect(await read("&turn=two")).toBe("<svg>second</svg>");
+      expect(await read("&turn=three")).toBe("<svg>second</svg>");
+      saveHistory("c", [{ id: "dynamic", role: "assistant", text: "", tools: [] }]);
+      const external = route + "/external-asset?turn=dynamic&path=" + encodeURIComponent(imagePath);
+      const first = await (await fetch(external)).text();
+      expect(first).toContain("<svg");
+      await writeFile(imagePath, "<svg>changed</svg>");
+      expect(await (await fetch(external)).text()).toBe(first);
+      const { pruneChatImages } = await import("../modules/agent/image-cleanup.ts");
+      const { deleteHistory } = await import("../modules/agent/history-store.ts");
+      const turn = (id) => ({ id, role: "assistant", text: "", tools: [] });
+      saveHistory("original", [turn("one"), turn("two")]);
+      saveHistory("fork", [turn("two")]);
+      deleteHistory("original");
+      saveHistory("restored", [turn("one")]);
+      const later = Date.now() + 2 * 86400000;
+      pruneChatImages(historyDatabase(), later);
+      expect(
+        historyDatabase()
+          .prepare("SELECT turn FROM chat_images ORDER BY turn")
+          .all()
+          .map((r) => r.turn),
+      ).toEqual(["dynamic", "one", "two"]);
+      expect(await read("&turn=two")).toBe("<svg>second</svg>");
+      deleteHistory("fork");
+      pruneChatImages(historyDatabase(), later + 7200000);
+      const second = rows.find((r) => r.turn === "two").hash;
+      await expect(
+        readFile(
+          join(directory, "projector/artifacts/objects", second.slice(0, 2), second.slice(2)),
+        ),
+      ).rejects.toMatchObject({ code: "ENOENT" });
+      const hash = rows.find((r) => r.turn === "one").hash;
+      await rm(join(directory, "projector/artifacts/objects", hash.slice(0, 2), hash.slice(2)));
+      await writeFile(file, "<svg>third</svg>");
+      expect((await fetch(endpoint + "&turn=one")).status).toBe(410);
+    } finally {
+      unregisterAgentBackend(backend);
+      closeHistoryStore();
+    }
+  });
+});

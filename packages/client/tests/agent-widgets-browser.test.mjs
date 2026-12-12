@@ -581,7 +581,7 @@ test.concurrent(
     );
     expect(imageSources[0]).toContain("data:image/gif;base64,");
     expect(imageSources[1]).toBe(
-      "/api/projects/p/workspace/external-asset?path=%2Ftmp%2Fwidget-shot.png",
+      "/api/projects/p/workspace/external-asset?path=%2Ftmp%2Fwidget-shot.png&turn=answer-1",
     );
     // A click opens the same zoomable viewer as a markdown picture.
     await browser.evaluate("document.querySelectorAll('.image img')[1].click()");
@@ -606,6 +606,16 @@ test.concurrent(
     expect(gitText).toContain("Добавить GitInfo");
     expect(gitText).toContain("core/modules/agent-widgets/git-info/index.ts");
 
+    await set('![saved](/tmp/a.png)\n\n<Image live src="/tmp/a.png" alt="current" />', false);
+    await wait(
+      '!!document.querySelector("img[alt=current]") && !!document.querySelector("img[alt=saved]")',
+    );
+    expect(await browser.evaluate('document.querySelector("img[alt=saved]").src')).toContain(
+      "turn=answer-1",
+    );
+    expect(await browser.evaluate('document.querySelector("img[alt=current]").src')).not.toContain(
+      "turn=",
+    );
     // A secret reaches the page only after the user asks for it, and its value never enters the answer.
     await set(
       '<SafeSecretShow script="cat secret" label="Ключ" comment="Скопируйте значение" />',
