@@ -119,7 +119,7 @@ const html = `<!doctype html>
 test.skipIf(!chromium)(
   "desktop to mobile transition, mobile dock sheet, right-bar sections and return to desktop work without errors",
   { timeout: 60000 },
-  async () => {
+  async ({ onTestFinished }) => {
     const fixture = await createBrowserFixture({
       pages: { "/__mobile-dock": html },
       responses: [
@@ -128,69 +128,59 @@ test.skipIf(!chromium)(
         { startsWith: "/api/", type: "application/json", body: "{}" },
       ],
     });
+    onTestFinished(() => fixture.close());
     const browser = await createChromium(fixture.directory);
+    onTestFinished(() => browser.close());
     await browser.viewport(1280, 800);
     await browser.open(fixture.url("/__mobile-dock"));
-    const waitFor = async (expr, timeout = 5000) => {
-      const deadline = Date.now() + timeout;
-      while (Date.now() < deadline) {
-        if (await browser.evaluate(`Boolean(${expr})`)) return;
-        await new Promise((resolve) => setTimeout(resolve, 40));
-      }
-      const errors = browser.errors.map((error) => error.exception?.description ?? error.text);
-      throw new Error(`Timed out waiting for: ${expr}\n${errors.join("\n")}`);
-    };
-    try {
-      await waitFor("window.fixture?.ready && document.querySelector('.status-bar') !== null");
-      await waitFor("document.querySelector('.workspace > .aside') !== null");
-      await waitFor("document.querySelector('.status-bar .custom-status-widget') !== null");
-      expect(browser.errors.filter((error) => error.exception)).toEqual([]);
+    const waitFor = (expr) =>
+      expect
+        .poll(() => browser.evaluate(`Boolean(${expr})`), { timeout: 5000, message: expr })
+        .toBe(true);
+    const click = (selector) => browser.click(selector, { stable: true });
+    await waitFor("document.querySelector('.workspace > .aside') !== null");
+    await waitFor("document.querySelector('.status-bar .custom-status-widget') !== null");
+    expect(browser.errors.filter((error) => error.exception)).toEqual([]);
 
-      // Transition from desktop -> tablet -> mobile viewport.
-      await browser.viewport(850, 800);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      await browser.viewport(390, 844);
-      await waitFor("document.querySelector('.mobile-surfaces') !== null");
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      expect(browser.errors).toEqual([]);
+    // Transition from desktop -> tablet -> mobile viewport.
+    await browser.viewport(850, 800);
+    await waitFor("window.innerWidth === 850");
+    await browser.viewport(390, 844);
+    await waitFor("document.querySelector('.mobile-surfaces') !== null");
+    expect(browser.errors).toEqual([]);
 
-      // Open mobile menu sheet via burger button.
-      await browser.click('.mobile-surfaces [data-command="ide.workbench.mobile.menu.toggle"]');
-      await waitFor(
-        "document.querySelector('.mobile-sheet[aria-label=\"Меню и индикаторы\"]') !== null",
-      );
-      await waitFor("document.querySelector('.mobile-sheet .custom-status-widget') !== null");
-      expect(
-        await browser.evaluate("document.querySelector('.mobile-sheet .run-btn')?.textContent"),
-      ).toBe("Run");
-      expect(browser.errors.filter((error) => error.exception)).toEqual([]);
+    // Open mobile menu sheet via burger button.
+    await click('.mobile-surfaces [data-command="ide.workbench.mobile.menu.toggle"]');
+    await waitFor(
+      "document.querySelector('.mobile-sheet[aria-label=\"Меню и индикаторы\"]') !== null",
+    );
+    await waitFor("document.querySelector('.mobile-sheet .custom-status-widget') !== null");
+    expect(
+      await browser.evaluate("document.querySelector('.mobile-sheet .run-btn')?.textContent"),
+    ).toBe("Run");
+    expect(browser.errors.filter((error) => error.exception)).toEqual([]);
 
-      // Close mobile menu sheet.
-      await browser.click('.mobile-sheet button[aria-label="Закрыть меню"]');
-      await waitFor(
-        "document.querySelector('.mobile-sheet[aria-label=\"Меню и индикаторы\"]') === null",
-      );
+    // Close mobile menu sheet.
+    await click('.mobile-sheet button[aria-label="Закрыть меню"]');
+    await waitFor(
+      "document.querySelector('.mobile-sheet[aria-label=\"Меню и индикаторы\"]') === null",
+    );
 
-      // Switch to files surface and verify right-bar section ("trajectory") is available in picker.
-      await browser.click('.mobile-surfaces button[aria-label="Файлы"]');
-      await waitFor("document.querySelector('.picker-bar .current') !== null");
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await browser.click(".picker-bar .current");
-      await waitFor("document.querySelectorAll('.sidebar-section-item').length > 0");
-      const titles = await browser.evaluate(
-        "[...document.querySelectorAll('.sidebar-section-item .label')].map((el) => el.textContent)",
-      );
-      expect(titles).toContain("Траектория");
-      expect(titles).not.toContain("Терминалы");
+    // Switch to files surface and verify right-bar section ("trajectory") is available in picker.
+    await click('.mobile-surfaces button[aria-label="Файлы"]');
+    await waitFor("document.querySelector('.picker-bar .current') !== null");
+    await click(".picker-bar .current");
+    await waitFor("document.querySelectorAll('.sidebar-section-item').length > 0");
+    const titles = await browser.evaluate(
+      "[...document.querySelectorAll('.sidebar-section-item .label')].map((el) => el.textContent)",
+    );
+    expect(titles).toContain("Траектория");
+    expect(titles).not.toContain("Терминалы");
 
-      // Return to desktop viewport.
-      await browser.viewport(1280, 800);
-      await waitFor("document.querySelector('.status-bar .custom-status-widget') !== null");
-      expect(await browser.evaluate("window.dockWidgetMounts")).toBe(1);
-      expect(browser.errors.filter((error) => error.exception)).toEqual([]);
-    } finally {
-      await browser.close();
-      await fixture.close();
-    }
+    // Return to desktop viewport.
+    await browser.viewport(1280, 800);
+    await waitFor("document.querySelector('.status-bar .custom-status-widget') !== null");
+    expect(await browser.evaluate("window.dockWidgetMounts")).toBe(1);
+    expect(browser.errors.filter((error) => error.exception)).toEqual([]);
   },
 );

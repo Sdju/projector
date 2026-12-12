@@ -84,6 +84,7 @@ test(
     const fixture = await createBrowserFixture({
       pages: { "/quick-open": html },
       responses: [
+        { equals: "/api/events", type: "text/event-stream", body: "" },
         { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
         { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
         { startsWith: "/api/", type: "application/json", body: "{}" },
@@ -96,6 +97,12 @@ test(
     await browser.open(fixture.url("/quick-open"));
     const dialog = 'dialog[aria-label="Быстро открыть файл"]';
     const query = `${dialog} [role=combobox]`;
+    const insertQuery = async (text) => {
+      await expect
+        .poll(() => browser.evaluate(`document.activeElement.matches(${JSON.stringify(query)})`))
+        .toBe(true);
+      await browser.call("Input.insertText", { text });
+    };
     const results = () =>
       browser.evaluate(
         `[...document.querySelectorAll(${JSON.stringify(dialog + " [role=option] button")})].map((row) => row.title)`,
@@ -117,10 +124,7 @@ test(
     await browser.click(sourceFolder);
     await browser.click("#trigger");
     await ctrl("p", "KeyP", 80);
-    expect(await browser.evaluate(`document.activeElement.matches(${JSON.stringify(query)})`)).toBe(
-      true,
-    );
-    await browser.call("Input.insertText", { text: "app:3" });
+    await insertQuery("app:3");
     await expect.poll(results).toEqual(["src/app.ts", "src/application.ts"]);
     await expect
       .poll(() =>
@@ -153,7 +157,7 @@ test(
 
     await ctrl("p", "KeyP", 80);
     await expect.poll(results).toEqual(["src/application.ts"]);
-    await browser.call("Input.insertText", { text: "src/app.ts:2" });
+    await insertQuery("src/app.ts:2");
     await expect.poll(results).toEqual(["src/app.ts", "src/application.ts"]);
     await browser.key("Enter");
     await expect
@@ -164,7 +168,7 @@ test(
 
     await ctrl("p", "KeyP", 80);
     await expect.poll(results).toEqual(["src/app.ts", "src/application.ts"]);
-    await browser.call("Input.insertText", { text: "src/application.ts:3" });
+    await insertQuery("src/application.ts:3");
     await expect.poll(results).toEqual(["src/application.ts"]);
     await ctrl("Enter", "Enter", 13);
     await expect
@@ -201,17 +205,14 @@ test(
     });
     await browser.call("Emulation.setTouchEmulationEnabled", { enabled: true });
     async function tap(selector) {
-      const point = await browser.evaluate(`(() => {
-        const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-      })()`);
+      const point = await browser.targetPoint(selector);
       await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
       await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
     await tap('.mobile-surfaces [data-command="ide.workbench.file.quickOpen"]');
     await expect.poll(results).toEqual(["src/application.ts", "src/app.ts"]);
     await tap(query);
-    await browser.call("Input.insertText", { text: "application" });
+    await insertQuery("application");
     await expect.poll(results).toEqual(["src/application.ts"]);
     await tap(`${dialog} [role=option] button`);
     await expect.poll(() => browser.evaluate(`!document.querySelector('dialog[open]')`)).toBe(true);
@@ -219,8 +220,13 @@ test(
 
     await browser.call("Emulation.setTouchEmulationEnabled", { enabled: false });
     await browser.viewport(1200);
+    // Mobile Quick Open deliberately focuses the close button instead of the input.
+    await expect
+      .poll(() => browser.evaluate("!document.querySelector('.mobile-surfaces')"))
+      .toBe(true);
     await browser.evaluate("window.fixture.openSnapshot()");
-    await browser.call("Input.insertText", { text: "hist:4:2" });
+    await insertQuery("hist:4:2");
+    await expect.poll(results).toEqual(["src/historical.ts"]);
     await browser.key("Enter");
     await expect
       .poll(() => browser.evaluate(`window.fixture.cursorLine("src/historical.ts:rev:f59da9c")`))

@@ -152,7 +152,30 @@ export async function createChromiumProcess(directory) {
           if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
           return result.result.value;
         };
+        // Responsive toolbars can mount before a transition has moved them into view.
+        const targetPoint = (selector) =>
+          evaluate(`new Promise((resolve, reject) => {
+          const selector = ${JSON.stringify(selector)};
+          const deadline = performance.now() + 5000;
+          let previous;
+          function check() {
+            const element = document.querySelector(selector);
+            const rect = element?.getBoundingClientRect();
+            if (rect?.width && rect.height) {
+              const x = rect.x + rect.width / 2;
+              const y = rect.y + rect.height / 2;
+              if (element.contains(document.elementFromPoint(x, y))) {
+                if (previous?.x === x && previous.y === y) return resolve({ x, y });
+                previous = { x, y };
+              } else previous = undefined;
+            }
+            if (performance.now() > deadline) return reject(new Error("Target not clickable: " + selector));
+            requestAnimationFrame(check);
+          }
+          check();
+        })`);
         return {
+          targetPoint,
           close: dispose,
           call,
           evaluate,
@@ -199,17 +222,19 @@ export async function createChromiumProcess(directory) {
               deviceScaleFactor: 1,
               mobile: false,
             }),
-          async click(selector) {
+          async click(selector, { stable = false } = {}) {
             // Scroll first: a target below the viewport would otherwise get a click outside it, and
             // the chat fixture's height depends on how late the webfonts finish loading.
-            const point = await evaluate(
-              `(() => {
+            const point = stable
+              ? await targetPoint(selector)
+              : await evaluate(
+                  `(() => {
                 const element = document.querySelector(${JSON.stringify(selector)});
                 element.scrollIntoView({ block: "center", inline: "center" });
                 const r = element.getBoundingClientRect();
                 return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
               })()`,
-            );
+                );
             await call("Input.dispatchMouseEvent", {
               type: "mousePressed",
               button: "left",

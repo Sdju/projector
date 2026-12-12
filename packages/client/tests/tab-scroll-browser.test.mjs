@@ -1,7 +1,6 @@
-import { expect, test } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const html = `<!doctype html>
 <html lang="ru">
@@ -33,6 +32,11 @@ const html = `<!doctype html>
     app.mount('#app');
     window.fixture = {
       ready: true,
+      scroll: (top) => new Promise(resolve => {
+        const content = document.querySelector('.content');
+        content.addEventListener('scroll', () => resolve(content.scrollTop), { once: true });
+        content.scrollTop = top;
+      }),
       move: async (id) => {
         target.value = id ? document.getElementById(id) : null;
         await nextTick();
@@ -46,44 +50,47 @@ const html = `<!doctype html>
   </script>
 </body></html>`;
 
-test(
-  "kept tabs restore nested scroll after teleporting between panel hosts",
-  { skip: !chromium, timeout: 45000, retry: 1 },
-  async () => {
-    const fixture = await createBrowserFixture({ pages: { "/__tab_scroll": html } });
-    const browser = await createChromium(fixture.directory);
-    try {
-      await browser.open(fixture.url("/__tab_scroll"));
-      expect(await browser.evaluate("document.querySelector('.content').dataset.projectId")).toBe(
-        "scroll-test",
-      );
-      await browser.evaluate(
-        "document.querySelector('.content').scrollTop = 240; document.getElementById('draft').value = 'черновик'; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      expect(await browser.evaluate("document.querySelector('.content').scrollTop")).toBe(240);
-      await browser.evaluate("window.fixture.move(null)");
-      await browser.evaluate("window.fixture.move('two')");
-      expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
-        top: 240,
-        draft: "черновик",
-      });
+const workspaceTest = browserTest(() => ({
+  pages: {
+    "/__tab_scroll": html,
+    "/__file_scroll": filesHtml,
+    "/workspace": workspaceHtml,
+    "/framed": framedPage,
+  },
+  responses: [
+    { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
+    { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
+    { startsWith: "/api/", type: "application/json", body: "{}" },
+  ],
+}));
 
-      await browser.evaluate(
-        "document.querySelector('.content').scrollTop = 360; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      // Verify the appendChild fallback also restores scroll when moveBefore is unavailable.
-      await browser.evaluate(
-        "Object.defineProperty(document.getElementById('three'), 'moveBefore', { value: undefined })",
-      );
-      await browser.evaluate("window.fixture.move('three')");
-      expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
-        top: 360,
-        draft: "черновик",
-      });
-    } finally {
-      await browser.close();
-      await fixture.close();
-    }
+workspaceTest(
+  "kept tabs restore nested scroll after teleporting between panel hosts",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/__tab_scroll"));
+    expect(await browser.evaluate("document.querySelector('.content').dataset.projectId")).toBe(
+      "scroll-test",
+    );
+    await browser.evaluate("document.getElementById('draft').value = 'черновик'");
+    expect(await browser.evaluate("window.fixture.scroll(240)")).toBe(240);
+    await browser.evaluate("window.fixture.move(null)");
+    await browser.evaluate("window.fixture.move('two')");
+    expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
+      top: 240,
+      draft: "черновик",
+    });
+
+    expect(await browser.evaluate("window.fixture.scroll(360)")).toBe(360);
+    // Verify the appendChild fallback also restores scroll when moveBefore is unavailable.
+    await browser.evaluate(
+      "Object.defineProperty(document.getElementById('three'), 'moveBefore', { value: undefined })",
+    );
+    await browser.evaluate("window.fixture.move('three')");
+    expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
+      top: 360,
+      draft: "черновик",
+    });
   },
 );
 
@@ -139,16 +146,7 @@ const framedPage = `<!doctype html>
   });
 </script>`;
 
-const iframeTest = browserTest(() => ({
-  pages: { "/workspace": workspaceHtml, "/framed": framedPage },
-  responses: [
-    { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
-    { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
-    { startsWith: "/api/", type: "application/json", body: "{}" },
-  ],
-}));
-
-iframeTest.for([1200, 390])(
+workspaceTest.for([1200, 390])(
   "browser tabs retain the iframe document after switching at viewport width %d",
   { skip: !chromium, timeout: 45000 },
   async (width, { session: { fixture, browser } }) => {
@@ -232,49 +230,43 @@ const filesHtml = `<!doctype html>
   document.getElementById('result').textContent = 'PASS';
 </script></body></html>`;
 
-test(
+workspaceTest(
   "file tabs save and restore CodeMirror and Markdown scroll across a real remount",
-  { skip: !chromium, timeout: 60000, retry: 1 },
-  async () => {
-    const fixture = await createBrowserFixture({ pages: { "/__file_scroll": filesHtml } });
-    const browser = await createChromium(fixture.directory);
-    try {
-      await browser.open(fixture.url("/__file_scroll"));
-      for (const { kind, selector, top } of [
-        { kind: "code", selector: ".cm-scroller", top: 480 },
-        { kind: "markdown", selector: ".visual-markdown", top: 520 },
-      ]) {
-        await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
-        const element = `document.querySelector(${JSON.stringify(selector)})`;
-        await expect
-          .poll(() => browser.evaluate(`${element}?.scrollHeight - ${element}?.clientHeight`), {
-            timeout: 8000,
-          })
-          .toBeGreaterThanOrEqual(top);
-        await browser.evaluate(`${element}.scrollTop = ${top}`);
-        await expect
-          .poll(() =>
-            browser.evaluate(
-              `Object.values(window.fixture.saved(${JSON.stringify(kind)}) ?? {})
+  { skip: !chromium, timeout: 60000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/__file_scroll"));
+    for (const { kind, selector, top } of [
+      { kind: "code", selector: ".cm-scroller", top: 480 },
+      { kind: "markdown", selector: ".visual-markdown", top: 520 },
+    ]) {
+      await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
+      const element = `document.querySelector(${JSON.stringify(selector)})`;
+      await expect
+        .poll(() => browser.evaluate(`${element}?.scrollHeight - ${element}?.clientHeight`), {
+          timeout: 8000,
+        })
+        .toBeGreaterThanOrEqual(top);
+      await browser.evaluate("document.fonts.ready.then(() => true)");
+      await browser.evaluate(`${element}.scrollTop = ${top}`);
+      await expect
+        .poll(() =>
+          browser.evaluate(
+            `Object.values(window.fixture.saved(${JSON.stringify(kind)}) ?? {})
                 .flat().some((position) => position.top === ${top})`,
-            ),
-          )
-          .toBe(true);
+          ),
+        )
+        .toBe(true);
 
-        await browser.evaluate("window.fixture.hide()");
-        expect(await browser.evaluate(`Boolean(${element})`)).toBe(false);
-        await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
-        // The editors can move the restored pixel offset when they lay out their contents.
-        await expect.poll(() => browser.evaluate(`${element}?.scrollTop`)).toBeGreaterThan(0);
-      }
-    } finally {
-      await browser.close();
-      await fixture.close();
+      await browser.evaluate("window.fixture.hide()");
+      expect(await browser.evaluate(`Boolean(${element})`)).toBe(false);
+      await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
+      // The editors can move the restored pixel offset when they lay out their contents.
+      await expect.poll(() => browser.evaluate(`${element}?.scrollTop`)).toBeGreaterThan(0);
     }
   },
 );
 
-iframeTest(
+workspaceTest(
   "canvas commands open one live tab and update its readout",
   { skip: !chromium, timeout: 45000 },
   async ({ session: { fixture, browser } }) => {
@@ -308,7 +300,7 @@ iframeTest(
   },
 );
 
-iframeTest.for([1120, 390])(
+workspaceTest.for([1120, 390])(
   "canvas catalog manages documents at width %d",
   { skip: !chromium, timeout: 45000 },
   async (width, { session: { fixture, browser } }) => {
@@ -366,7 +358,7 @@ iframeTest.for([1120, 390])(
   },
 );
 
-iframeTest.for([1120, 390])(
+workspaceTest.for([1120, 390])(
   "Canvas renders only agent-defined controls and dispatches workflow input at width %d",
   { skip: !chromium, timeout: 45000 },
   async (width, { session: { fixture, browser } }) => {
@@ -431,7 +423,7 @@ iframeTest.for([1120, 390])(
   },
 );
 
-iframeTest(
+workspaceTest(
   "Canvas passes the exact chat answer and form to another role without clobbering concurrent edits",
   { skip: !chromium, timeout: 45000 },
   async ({ session: { fixture, browser } }) => {
@@ -510,7 +502,7 @@ iframeTest(
   },
 );
 
-iframeTest(
+workspaceTest(
   "Canvas restores pending workflow after reload and answers without another launch",
   { skip: !chromium, timeout: 45000 },
   async ({ session: { fixture, browser } }) => {

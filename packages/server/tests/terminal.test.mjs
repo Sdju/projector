@@ -707,7 +707,10 @@ test.skipIf(process.platform === "win32")(
       async () => (await (await request(`/${shell.id}`)).json()).session.activity.state === "idle",
       "shell idles after background jobs stop",
     );
-    await closeShell(shell.id);
+    expect(
+      (await request(`/${shell.id}`, "DELETE", {})).status,
+      "idle shell closes without confirmation",
+    ).toBe(200);
   },
 );
 
@@ -853,16 +856,6 @@ test("real PTY: exit codes, deletion, stop, rename and restart keep the session 
     "restarted shell accepts input and exits successfully",
   );
   expect((await request(`/${fresh.id}`, "DELETE")).status).toBe(200);
-  const idleShell = (await (await request("", "POST", { program: "shell" })).json()).session;
-  await until(
-    async () =>
-      (await (await request(`/${idleShell.id}`)).json()).session.activity.state === "idle",
-    "another idle Bash prompt",
-  );
-  expect(
-    (await request(`/${idleShell.id}`, "DELETE", {})).status,
-    "idle shell closes without confirmation",
-  ).toBe(200);
   expect(listTerminalSessions(project.id)).toStrictEqual([]);
 });
 
