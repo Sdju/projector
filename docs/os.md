@@ -7,8 +7,8 @@ import { os } from "../../../core/modules/os/index.ts";
 
 os.platform; // process.platform, определяется при загрузке
 os.supported; // true для Linux, Windows и macOS
-os.capabilities.nativeDesktop; // резидент (трей, хоткей): Linux, Windows, macOS
-os.capabilities.gtkPalette; // GTK-палитра: Linux и Windows
+os.capabilities.nativeDesktop; // резидент (трей, хоткей): Linux, Windows, macOS (при наличии GTK4)
+os.capabilities.gtkPalette; // GTK-палитра: Linux, Windows, macOS (при наличии GTK4)
 os.capabilities.giLoader; // предзагрузка GIO в helper: только Linux
 os.capabilities.processInspection;
 const processes = os.processes.list();
@@ -24,7 +24,7 @@ packages/core/modules/os/
   os.ts                     выбор адаптера, capabilities и единый фасад
   contract.ts               процесс и интерфейс контроллера палитры
   modules/linux/            /proc, X11, GIO, D-Bus, Secret Service, трей
-  modules/darwin/           macOS: ps/lsof, Keychain (security), open, osascript; без GTK-палитры
+  modules/darwin/           macOS: ps/lsof, Keychain (security), open, osascript, GTK-палитра, Swift-помощник
   ../os-posix/              общий POSIX-код Linux и macOS: агенты, Git askpass, Docker/bash, токены CLI
   modules/windows/          Win32-процессы, Credential Manager, меню Пуск, окно Chromium, GTK-палитра, трей, хоткей
 ```

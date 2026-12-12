@@ -3,16 +3,16 @@
 Рабочий документ: только незакрытые проверки. Устройство поставки и процедура публикации —
 [distribution](../distribution.md); ограничения установки — там же.
 
-Пакеты `@ai-projector/ide`, `@ai-projector/native` и `@ai-projector/hub` опубликованы
-10.11.2026. `0.11.0` выпущен вручную, `0.11.1` — через OIDC с SLSA provenance: этим trusted
-publisher подтверждён. `0.12.0` выпущен 12.11.2026 из GitHub Release тем же OIDC: все три
-пакета с provenance, повторный запуск workflow пропускает уже опубликованные версии.
-`0.13.0` выпущен 15.11.2026 так же из GitHub Release: все три пакета с provenance, Hub на
-`projector.zede.su` пересобран из опубликованного tarball'а (совпадает с registry по
-`dist.integrity`) и отвечает `GET /api/hub/health`, коннектор локального Projector — `online`.
+Пакеты `@ai-projector/ide`, `@ai-projector/native` и `@ai-projector/hub` публикуются из GitHub
+Release через OIDC с SLSA provenance (актуальная линейка — `0.16.0`). SDK-пакеты
+`@ai-projector/plugin-api` и `@ai-projector/workflow-api` подготовлены к публикации; для первого
+выпуска новых имён требуется ручная публикация и настройка OIDC trusted publisher (см.
+[plugin-distribution-trust](plugin-distribution-trust.md)).
 
 ## Открыто
 
+- [ ] Первый ручной выпуск и настройка OIDC trusted publisher для `@ai-projector/plugin-api` и
+      `@ai-projector/workflow-api`.
 - [ ] `npm install -g` в чистый prefix на npm 11 и npm 12 (`--allow-scripts=node-pty` для IDE,
       `node-pty,node-gtk` для native) ставит пакет, поднимает PTY и prod-сервер.
 - [ ] `projector-install-desktop` из глобального пакета создаёт пункт меню и запускает
@@ -22,7 +22,8 @@ publisher подтверждён. `0.12.0` выпущен 12.11.2026 из GitHub
 
 ## Проверки перед закрытием
 
-- [ ] Чистый npm prefix на машине с Node 24: `npm install -g`, запуск, ручное обновление той же командой. Машина без Node не является сценарием поставки ([delivery](delivery.md)).
+- [ ] Чистый npm prefix на машине с Node 24: `npm install -g`, запуск, ручное обновление той же
+      командой. Машина без Node не является сценарием поставки ([delivery](delivery.md)).
 - [ ] `vp run build:distribution` и `vp run check` остаются зелёными.
 - [ ] Windows-прогон `agent-project-roles-api.test.mjs` иногда отвечает `400` на правку роли:
       тело ответа теперь попадает в ошибку теста, причина ещё не найдена.

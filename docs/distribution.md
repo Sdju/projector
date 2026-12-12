@@ -54,13 +54,13 @@ pnpm -C packages/ide pack --pack-destination ../../artifacts
 pnpm -C packages/native pack --pack-destination ../../artifacts
 pnpm -C packages/hub pack --pack-destination ../../artifacts
 
-npm install -g ./artifacts/ai-projector-ide-0.16.0.tgz
+npm install -g ./artifacts/ai-projector-ide-<version>.tgz
 projector --browser
 
-npm install -g ./artifacts/ai-projector-native-0.16.0.tgz
+npm install -g ./artifacts/ai-projector-native-<version>.tgz
 projector --native
 
-npm install -g ./artifacts/ai-projector-hub-0.16.0.tgz
+npm install -g ./artifacts/ai-projector-hub-<version>.tgz
 projector-hub
 ```
 
@@ -136,7 +136,7 @@ Hub не содержит локального API Projector и не требу�
 
 Версии внешних runtime-зависимостей заданы в манифестах протоколом `catalog:` и разворачиваются в диапазоны из `pnpm-workspace.yaml` при `pnpm publish`; `workspace:*` превращается в точную версию релиза. `node-gyp` объявлен явно: без него чистая npm-установка может выбрать старую транзитивную версию при сборке `node-pty`. Зависимости конкретных плагинов (например, `@anthropic-ai/claude-agent-sdk`) в состав `@ai-projector/ide` не входят и ставятся в каталог самого плагина при подтверждении доверия.
 
-Версии трёх манифестов должны совпадать с корневой: это проверяет самопроверка `build:distribution`, поэтому при выпуске меняйте `version` в корне и в трёх пакетах.
+Версии четырёх манифестов должны совпадать с корневой: это проверяет самопроверка `build:distribution`, поэтому при выпуске меняйте `version` в корне и во всех четырёх пакетах.
 
 В свежем checkout `vp install` собирает native сразу (`prepare`), иначе `@ai-projector/native/entry` указывает в ещё не созданный `dist/`. После правок в `packages/native` пересоберите дополнение вручную:
 

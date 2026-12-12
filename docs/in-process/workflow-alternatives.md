@@ -91,7 +91,6 @@
 ### P0 — корректность текущего SDK
 
 - [ ] Разделить **полный checkpoint value** и **ограниченный UI preview**; не использовать усечённый output для resume.
-- [ ] Определить состояние активных runs после рестарта: `interrupted` + ручной restart, автоматический replay либо явно задокументированное завершение. Не оставлять вечный `running/needs-user`.
 - [ ] Связать resume с `workflowId`, hash/version определения и стабильными step ids; описать правила для изменённых DAG/loop/parallel.
 - [ ] Перестать молча подавлять ошибки сохранения: показать degradation и проверить финальную запись перед `done`.
 - [ ] Добавить run-wide ограничения concurrency, агрегированные token/cost/time budgets и отмену всей ветки при terminal failure по выбранной политике.

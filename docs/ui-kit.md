@@ -53,7 +53,7 @@
   <UiToolbar justify="between">
     <span>Файлы</span>
     <UiButton shape="icon" size="sm" aria-label="Обновить" @click="refresh">
-      <RefreshIcon />
+      <ProjectorIcon name="refresh-cw" />
     </UiButton>
   </UiToolbar>
   <UiScrollArea><slot /></UiScrollArea>
