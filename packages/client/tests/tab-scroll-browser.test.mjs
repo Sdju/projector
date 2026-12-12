@@ -339,7 +339,9 @@ iframeTest.for([1120, 390])(
     await fill("input", "План");
     await click("create");
     await expect
-      .poll(() => browser.evaluate("document.querySelector('article.canvas h1')?.innerText"))
+      .poll(() =>
+        browser.evaluate("document.querySelector('article.canvas')?.getAttribute('aria-label')"),
+      )
       .toBe("План");
     await catalog();
     await expect.poll(content).toContain("План");
@@ -357,58 +359,73 @@ iframeTest.for([1120, 390])(
     await expect.poll(content).toContain("Версия 4");
     await click("open");
     await expect
-      .poll(() => browser.evaluate("document.querySelector('article.canvas h1')?.innerText"))
+      .poll(() =>
+        browser.evaluate("document.querySelector('article.canvas')?.getAttribute('aria-label')"),
+      )
       .toBe("Релиз");
   },
 );
 
-iframeTest(
-  "Canvas reconciles remote changes and reconnects without overwriting text drafts",
+iframeTest.for([1120, 390])(
+  "Canvas renders only agent-defined controls and dispatches workflow input at width %d",
   { skip: !chromium, timeout: 45000 },
-  async ({ session: { fixture, browser } }) => {
+  async (width, { session: { fixture, browser } }) => {
+    await browser.viewport(width);
     await browser.open(fixture.url("/workspace"));
     await browser.evaluate(`{
  const original=window.fetch;
  const id=crypto.randomUUID();
- window.doc={title:'Документ',id,revision:1,blocks:[{id:'a',type:'text',text:'Первая версия'}]};
- window.reads=0;
+ window.doc={title:'Служебный заголовок',id,revision:1,blocks:[{id:'a',type:'text',text:'Первая версия'}]};
+ window.reads=0;window.requests=[];
  window.change=(projectId='browser-tab-test',revision=doc.revision)=>window.dispatchEvent(new CustomEvent('projector:canvas-changed',{detail:{projectId,id,revision}}));
  window.fetch=async(url,init)=>{
- if(!String(url).includes('/canvases'))return original(url,init);
- if(init.method==='PUT'){
- const {baseRevision,upsert}=JSON.parse(init.body);
- if(baseRevision!==doc.revision)return Response.json({error:'Конфликт'},{status:409});
- doc.blocks.push(...upsert);doc.revision++;
- }else reads++;
- return Response.json(doc);
+ if(String(url).includes('/canvases')){reads++;return Response.json(doc)}
+ if(String(url).includes('/workflows/runs')){
+ if(init.method==='POST')requests.push(JSON.parse(init.body));
+ return Response.json({run:{id:'run1',status:'done',output:'Готово'}});
+ }
+ return original(url,init);
  };
  }`);
     await browser.evaluate("fixture.run('ide.canvas.open',{canvasId:doc.id})");
     const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
-    await expect.poll(content).toContain("Первая версия");
-    await browser.click(".text-row button");
-    await expect.poll(() => browser.evaluate("document.activeElement.tagName")).toBe("TEXTAREA");
-    await browser.evaluate(
-      `{const t=document.activeElement;t.value='Черновик';t.dispatchEvent(new Event('input',{bubbles:true}));reads=0;change("other",2);change();}`,
-    );
+    const controls = () =>
+      browser.evaluate(
+        "document.querySelectorAll('article.canvas button,article.canvas input').length",
+      );
+    await expect.poll(content).toBe("Первая версия");
+    expect(await controls()).toBe(0);
+    await browser.evaluate('reads=0;change("other",2);change()');
     await browser.evaluate("new Promise(resolve=>setTimeout(resolve,120))");
     expect(await browser.evaluate("reads")).toBe(0);
-    await browser.evaluate("doc.blocks[0].text='Новая версия';doc.revision=2;change();change()");
-    await expect.poll(content).toContain("Сохранить копию");
+    await browser.evaluate(`doc.blocks=[
+ {id:'group',type:'group',layout:'columns',children:['info','action']},
+ {id:'action',type:'workflow',workflowId:'user/demo',label:'Рассчитать',fields:[{name:'topic',type:'text',label:'Тема',required:true}],input:{level:2},showResult:true},
+ {id:'info',type:'heading',text:'Оценка'}];doc.revision++;change();change()`);
+    await expect.poll(content).toContain("Рассчитать");
     expect(await browser.evaluate("reads")).toBe(1);
-    expect(await browser.evaluate("document.querySelector('textarea').value")).toBe("Черновик");
-    await browser.click('article.canvas [data-command="ide.canvas.patch"]');
-    await expect
-      .poll(() => browser.evaluate("doc.blocks.map(b=>b.text)"))
-      .toEqual(["Новая версия", "Черновик"]);
+    expect(await controls()).toBe(2);
+    const submit = () => browser.click('article.canvas [data-command="ide.canvas.workflow.run"]');
+    await submit();
+    expect(await browser.evaluate("requests.length")).toBe(0);
     await browser.evaluate(
-      "doc.title='После переподключения';doc.revision=4;window.dispatchEvent(new Event('projector:events-open'))",
+      `{const field=document.querySelector('article.canvas input');field.value='Отчёт';field.dispatchEvent(new Event('input',{bubbles:true}));doc.blocks[2].text='Новая оценка';doc.revision++;window.dispatchEvent(new Event('projector:events-open'))}`,
     );
-    await expect.poll(content).toContain("После переподключения");
-    await browser.click("article.canvas .add");
-    await browser.click('[data-command="ide.canvas.text.cancel"]');
-    expect(await browser.evaluate("document.querySelector('article.canvas textarea')===null")).toBe(
-      true,
-    );
+    await expect.poll(content).toContain("Новая оценка");
+    await submit();
+    await expect.poll(content).toContain("Готово");
+    expect(await browser.evaluate("requests")).toEqual([
+      {
+        projectId: "browser-tab-test",
+        workflowId: "user/demo",
+        input: { level: 2, topic: "Отчёт" },
+      },
+    ]);
+    expect(await controls()).toBe(2);
+    await browser.evaluate("doc.blocks=[{id:'end',type:'text',text:'Конец'}];doc.revision++");
+    await submit();
+    await expect.poll(content).toBe("Конец");
+    expect(await controls()).toBe(0);
+    expect(await browser.evaluate("requests.length")).toBe(1);
   },
 );

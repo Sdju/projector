@@ -3,8 +3,68 @@ import { z } from "zod";
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const label = z.string().trim().min(1).max(200);
 const text = z.string().max(64000);
+const field = z
+  .strictObject({
+    name: id.refine(
+      (key) => !Object.hasOwn(Object.prototype, key) && key !== "prototype",
+      "Недопустимое имя поля",
+    ),
+    label,
+    type: z.enum([
+      "text",
+      "textarea",
+      "number",
+      "slider",
+      "select",
+      "radio",
+      "checks",
+      "switch",
+      "date",
+      "time",
+      "segmented",
+    ]),
+    required: z.boolean().optional(),
+    initial: z.union([text, z.number(), z.boolean(), z.array(label)]).optional(),
+    hint: label.optional(),
+    placeholder: label.optional(),
+    options: z.array(label).max(100).optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    step: z.number().positive().optional(),
+  })
+  .refine(
+    (f) => !["select", "radio", "checks", "segmented"].includes(f.type) || !!f.options?.length,
+    "Укажите варианты выбора",
+  );
 const block = z.discriminatedUnion("type", [
   z.strictObject({ id, type: z.literal("text"), text }),
+  z.strictObject({ id, type: z.literal("heading"), text: label }),
+  z.strictObject({
+    id,
+    type: z.literal("group"),
+    layout: z.enum(["card", "columns", "row", "stack"]),
+    children: z.array(id).max(200),
+    title: label.optional(),
+    hint: label.optional(),
+    cols: z.number().int().min(1).max(6).optional(),
+  }),
+  z.strictObject({
+    id,
+    type: z.literal("workflow"),
+    workflowId: label,
+    label,
+    fields: z
+      .array(field)
+      .max(32)
+      .refine(
+        (fields) => new Set(fields.map((f) => f.name)).size === fields.length,
+        "Повторяется имя поля",
+      )
+      .optional(),
+    input: z.record(z.string(), z.json()).optional(),
+    showRun: z.boolean().optional(),
+    showResult: z.boolean().optional(),
+  }),
   z.strictObject({
     id,
     type: z.literal("stat"),
@@ -27,6 +87,7 @@ const block = z.discriminatedUnion("type", [
     unit: label.optional(),
   }),
 ]);
+export type CanvasBlock = z.infer<typeof block>;
 const blocks = z
   .array(block)
   .max(200)
@@ -34,16 +95,43 @@ const blocks = z
     (items) => new Set(items.map((item) => item.id)).size === items.length,
     "Повторяется id блока",
   );
-export const canvasCreate = z.strictObject({ title: label, blocks });
+/** References are validated only on the complete document, after applying a patch. */
+export function validCanvasLayout(items: CanvasBlock[]) {
+  const ids = new Set(items.map((b) => b.id));
+  const parent = new Map<string, string>();
+  for (const item of items)
+    if (item.type === "group")
+      for (const child of item.children) {
+        if (!ids.has(child) || parent.has(child)) return false;
+        parent.set(child, item.id);
+      }
+  for (const id of ids) {
+    let at = id;
+    for (let depth = 0; parent.has(at); depth++) {
+      if (depth >= 12) return false;
+      at = parent.get(at)!;
+    }
+  }
+  return true;
+}
+export const canvasCreate = z
+  .strictObject({ title: label, blocks })
+  .refine(
+    (doc) => validCanvasLayout(doc.blocks),
+    "Проверьте ссылки групп, циклы и глубину до 12 уровней",
+  );
 export const canvasPatch = z
   .strictObject({
     baseRevision: z.number().int().positive(),
+    order: z.array(id).min(1).max(200).optional(),
     upsert: blocks.default([]),
     remove: z.array(id).max(200).default([]),
   })
   .refine(
-    (p) => p.upsert.length + p.remove.length > 0 && !p.upsert.some((b) => p.remove.includes(b.id)),
-    "Нужно указать изменяемые или удаляемые блоки без пересечений",
+    (p) =>
+      (!!p.order || p.upsert.length + p.remove.length > 0) &&
+      !p.upsert.some((b) => p.remove.includes(b.id)),
+    "Укажите новый порядок или изменяемые и удаляемые блоки без пересечений",
   );
 export const canvasMetadata = z.discriminatedUnion("action", [
   z.strictObject({

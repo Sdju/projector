@@ -45,7 +45,7 @@ export function registerCanvasCommands(host: Host) {
   const project = host.projectId;
   const target = { canvasId: "ID документа из ide.canvas.list" };
   const blocks =
-    'Массив блоков с уникальным id. Варианты: {id,type:"text",text}, {id,type:"stat",label,value,delta?,hint?}, {id,type:"steps",items:[{title,text?,done?}]}, {id,type:"bars",items:[{label,value}],unit?}';
+    'Вся вкладка задаётся массивом блоков с уникальным id. Корневые блоки идут в порядке массива. Никаких встроенных кнопок редактирования. Варианты: {id,type:"heading",text}, {id,type:"group",layout:"card"|"columns"|"row"|"stack",children:[id,...],title?,hint?,cols?} (у ребёнка один родитель, без циклов, до 12 уровней), {id,type:"workflow",workflowId,label,input?,fields?:[{name,label,type,initial?,options?,required?,min?,max?,step?,hint?,placeholder?}],showResult?,showRun?} (кнопка запускает workflow по клику; поля Field дополняют input), {id,type:"text",text}, {id,type:"stat",label,value,delta?,hint?}, {id,type:"steps",items:[{title,text?,done?}]}, {id,type:"bars",items:[{label,value}],unit?}';
   function add(name: string, title: string, description: string, args: Record<string, string>) {
     host.register(
       "ide.canvas." + name,
@@ -100,10 +100,11 @@ export function registerCanvasCommands(host: Host) {
   add(
     "patch",
     "Изменить Canvas",
-    "Заменяет блоки целиком по id, добавляет новые в конец или удаляет. Укажите upsert и/или remove. При конфликте повторите чтение.",
+    "Заменяет блоки целиком по id, добавляет новые в конец или удаляет. Можно передать upsert, remove и/или order. При конфликте повторите чтение.",
     {
       ...target,
       baseRevision: "Число revision из ide.canvas.read",
+      order: "Все id после изменений в нужном порядке без повторений",
       upsert: blocks,
       remove: "Массив id удаляемых блоков",
     },

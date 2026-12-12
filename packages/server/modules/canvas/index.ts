@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   canvasCreate,
+  validCanvasLayout,
   canvasPatch,
   canvasMetadata,
   type CanvasDocument,
@@ -93,13 +94,22 @@ export function canvasStore(directory = dataDir()) {
         return read(project, id);
       }
       if (current.archived) throw new HttpError(409, "Сначала восстановите Canvas из архива");
-      const { upsert, remove } = parsed.data;
+      const { upsert, remove, order } = parsed.data;
       const items = new Map(current.blocks.map((item) => [item.id, item]));
       for (const key of remove)
         if (!items.delete(key)) throw new HttpError(400, "Неизвестный блок " + key);
       for (const item of upsert) items.set(item.id, item);
       if (items.size > 200) throw new HttpError(400, "В Canvas допускается до 200 блоков");
-      const blocks = [...items.values()];
+      if (
+        order &&
+        (order.length !== items.size ||
+          new Set(order).size !== items.size ||
+          order.some((key) => !items.has(key)))
+      )
+        throw new HttpError(400, "Укажите каждый блок итогового документа ровно один раз");
+      const blocks = order ? order.map((key) => items.get(key)!) : [...items.values()];
+      if (!validCanvasLayout(blocks))
+        throw new HttpError(400, "Проверьте ссылки групп, циклы и глубину до 12 уровней");
       const result = db
         .prepare(
           "UPDATE canvases SET blocks=?,revision=revision+1 WHERE project=? AND id=? AND revision=?",

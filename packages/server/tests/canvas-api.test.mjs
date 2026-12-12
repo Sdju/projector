@@ -157,3 +157,63 @@ test("Canvas broadcasts only committed revisions without document content", asyn
     }
   });
 });
+
+test("Canvas applies order to the post-patch IDs and rejects incomplete, duplicate or stale moves", async () => {
+  await withServer(async (origin) => {
+    const path = "/api/projects/p1/canvases";
+    const [a, b, c] = ["a", "b", "c"].map((id) => ({ id, type: "text", text: id }));
+    const { id } = await (
+      await request(origin, path, "POST", { title: "План", blocks: [a, b] })
+    ).json();
+    const url = path + "/" + id;
+    const patch = (order, extra = {}) =>
+      request(origin, url, "PUT", { baseRevision: 1, order, ...extra });
+    for (const order of [[], ["a"], ["a", "a"], ["a", "c"]])
+      expect((await patch(order, { upsert: [{ ...a, text: "fail" }] })).status).toBe(400);
+    expect(await (await patch(["b", "a"])).json()).toMatchObject({ blocks: [b, a], revision: 2 });
+    expect((await patch(["a", "b"])).status).toBe(409);
+    expect(
+      await (await patch(["c", "b"], { baseRevision: 2, remove: ["a"], upsert: [c] })).json(),
+    ).toMatchObject({ blocks: [c, b], revision: 3 });
+    expect(await (await request(origin, url)).json()).toMatchObject({
+      blocks: [c, b],
+      revision: 3,
+    });
+  });
+});
+
+test("Canvas validates the whole layout and workflow fields before replacing a revision", async () => {
+  await withServer(async (origin) => {
+    const path = "/api/projects/p1/canvases";
+    const group = { id: "g", type: "group", layout: "card", children: ["a"] };
+    const action = {
+      id: "a",
+      type: "workflow",
+      workflowId: "user/demo",
+      label: "Запуск",
+      fields: [{ name: "topic", label: "Тема", type: "text" }],
+    };
+    const create = (blocks) => request(origin, path, "POST", { title: "Вкладка", blocks });
+    for (const invalid of [
+      [group],
+      [group, { ...group, id: "a", children: ["g"] }],
+      [group, action, { ...group, id: "extra" }],
+      [{ ...action, fields: [...action.fields, ...action.fields] }],
+      [{ ...action, command: "ide.git.commit" }],
+    ]) {
+      expect((await create(invalid)).status).toBe(400);
+    }
+    const doc = await (await create([group, action])).json();
+    const url = path + "/" + doc.id;
+    expect((await request(origin, url, "PUT", { baseRevision: 1, remove: ["a"] })).status).toBe(
+      400,
+    );
+    expect(await (await request(origin, url)).json()).toEqual(doc);
+    const replacement = { id: "g", type: "heading", text: "Готово" };
+    expect(
+      await (
+        await request(origin, url, "PUT", { baseRevision: 1, remove: ["a"], upsert: [replacement] })
+      ).json(),
+    ).toMatchObject({ blocks: [replacement], revision: 2 });
+  });
+});
