@@ -1,4 +1,4 @@
-import { CanvasTab } from "../../canvas/index.ts";
+import { canvasViews } from "./canvas-views.ts";
 import {
   inject,
   onBeforeUnmount,
@@ -200,12 +200,7 @@ export function baseTabViews(): TabViews {
     keybindings: { component: KeybindingsEditor, ownKeys: true, keepAlive: true },
     media: { component: MediaPanel, keepAlive: true, scroll: true },
     ...workflowTabViews(),
-    canvas: {
-      component: CanvasTab,
-      scroll: true,
-      keepAlive: true,
-      props: (tab, host) => ({ projectId: host.projectId, canvasId: tab.params?.canvasId }),
-    },
+    ...canvasViews,
     analytics: { component: AnalyticsSettings, keepAlive: true, scroll: true },
     network: { component: LanInfoPanel, ownKeys: true, keepAlive: true },
     docker: { component: DockerPanel, keepAlive: true },

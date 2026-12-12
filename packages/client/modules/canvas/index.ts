@@ -1,8 +1,22 @@
 import { commandArgs } from "../../common/utilities/commands.ts";
-import { defineTab } from "../workspace-api/index.ts";
+import { defineTab, singletonTab } from "../workspace-api/index.ts";
 import { canvasRequest } from "./api.ts";
 export { default as CanvasTab } from "./CanvasTab.vue";
 
+export { default as CanvasCatalog } from "./CanvasCatalog.vue";
+export const catalogTab = singletonTab(
+  "canvases",
+  "canvas:catalog",
+  "Canvas",
+  "Документы проекта",
+  {
+    command: {
+      id: "ide.canvas.catalog",
+      title: "Открыть каталог Canvas",
+      description: "Открывает документы и архив Canvas текущего проекта.",
+    },
+  },
+);
 export const canvasTab = defineTab<{ canvasId: string; title: string }>({
   id: "canvas",
   key: (p) => "canvas:" + p.canvasId,
@@ -47,7 +61,11 @@ export function registerCanvasCommands(host: Host) {
         const doc = await canvasRequest(
           project,
           name === "create" ? undefined : String(canvasId),
-          name === "patch" || name === "create" ? body : undefined,
+          name === "rename" || name === "archive" || name === "restore"
+            ? { ...body, action: name }
+            : name === "patch" || name === "create"
+              ? body
+              : undefined,
         );
         if (name === "open" || name === "create") {
           host.openTab("canvas", { canvasId: doc.id, title: doc.title });
@@ -65,6 +83,13 @@ export function registerCanvasCommands(host: Host) {
     title: "Название",
     blocks,
   });
+  const version = { ...target, baseRevision: "Текущая ревизия документа" };
+  add("rename", "Переименовать Canvas", "Изменяет название документа.", {
+    ...version,
+    title: "Новое название",
+  });
+  add("archive", "В архив Canvas", "Переносит документ в архив без удаления блоков.", version);
+  add("restore", "Восстановить Canvas", "Возвращает документ из архива.", version);
   add("open", "Открыть Canvas", "Открывает сохранённый документ проекта.", target);
   add(
     "read",

@@ -1,4 +1,4 @@
-import { canvasTab } from "../../canvas/index.ts";
+import { canvasTab, catalogTab } from "../../canvas/index.ts";
 import { defineTab, singletonTab } from "../../workspace-api/index.ts";
 import { mediaTab } from "../../media/index.ts";
 import { workflowTabTypes } from "../../workflows/index.ts";
@@ -101,6 +101,7 @@ export const baseTabTypes = [
   mediaTab,
   ...workflowTabTypes,
   canvasTab,
+  catalogTab,
   defineTab<{ id: string; title?: string }>({
     id: "trajectory",
     key: ({ id }) => `trajectory:${id}`,

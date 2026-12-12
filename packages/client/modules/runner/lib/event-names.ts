@@ -2,6 +2,7 @@
 export const EVENT_NAMES = [
   "launcher-show",
   "status",
+  "canvas-changed",
   "file-changed",
   "dir-changed",
   "watch-error",

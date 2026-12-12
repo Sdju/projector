@@ -307,3 +307,108 @@ iframeTest(
     ).toContain("Проверено");
   },
 );
+
+iframeTest.for([1120, 390])(
+  "canvas catalog manages documents at width %d",
+  { skip: !chromium, timeout: 45000 },
+  async (width, { session: { fixture, browser } }) => {
+    await browser.viewport(width);
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`{
+ const original=window.fetch;
+ let doc;
+ window.fetch=async(url,init)=>{
+ if(!String(url).includes('/canvases'))return original(url,init);
+ const body=JSON.parse(init.body||'{}');
+ if(init.method==='POST')doc={...body,id:crypto.randomUUID(),revision:1};
+ if(init.method==='PUT')doc={...doc,title:body.title??doc.title,archived:body.action==='archive',revision:doc.revision+1};
+ return Response.json(url.endsWith('/canvases')&&!init.method?(doc?[doc]:[]):doc);
+ };
+ }`);
+    const catalog = () => browser.evaluate("fixture.run('ide.canvas.catalog')");
+    const click = (action) =>
+      browser.click('.canvas-catalog [data-command="ide.canvas.' + action + '"]');
+    const fill = async (selector, value) =>
+      browser.evaluate(
+        `{const i=document.querySelector('.canvas-catalog '+${JSON.stringify(selector)});i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));}`,
+      );
+    const content = () => browser.evaluate("document.querySelector('.canvas-catalog')?.innerText");
+    if (width > 600) await browser.click('[data-command="ide.canvas.catalog"]');
+    else await catalog();
+    await expect.poll(content).toContain("Создайте");
+    await fill("input", "План");
+    await click("create");
+    await expect
+      .poll(() => browser.evaluate("document.querySelector('article.canvas h1')?.innerText"))
+      .toBe("План");
+    await catalog();
+    await expect.poll(content).toContain("План");
+    await fill(".record input", "Релиз");
+    await click("rename");
+    await expect.poll(content).toContain("Релиз");
+    expect(
+      await browser.evaluate(
+        "document.querySelector('.canvas-catalog').scrollWidth<=document.querySelector('.canvas-catalog').clientWidth",
+      ),
+    ).toBe(true);
+    await click("archive");
+    await expect.poll(content).toContain("Восстановить");
+    await click("restore");
+    await expect.poll(content).toContain("Версия 4");
+    await click("open");
+    await expect
+      .poll(() => browser.evaluate("document.querySelector('article.canvas h1')?.innerText"))
+      .toBe("Релиз");
+  },
+);
+
+iframeTest(
+  "Canvas reconciles remote changes and reconnects without overwriting text drafts",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`{
+ const original=window.fetch;
+ const id=crypto.randomUUID();
+ window.doc={title:'Документ',id,revision:1,blocks:[{id:'a',type:'text',text:'Первая версия'}]};
+ window.reads=0;
+ window.change=(projectId='browser-tab-test',revision=doc.revision)=>window.dispatchEvent(new CustomEvent('projector:canvas-changed',{detail:{projectId,id,revision}}));
+ window.fetch=async(url,init)=>{
+ if(!String(url).includes('/canvases'))return original(url,init);
+ if(init.method==='PUT'){
+ const {baseRevision,upsert}=JSON.parse(init.body);
+ if(baseRevision!==doc.revision)return Response.json({error:'Конфликт'},{status:409});
+ doc.blocks.push(...upsert);doc.revision++;
+ }else reads++;
+ return Response.json(doc);
+ };
+ }`);
+    await browser.evaluate("fixture.run('ide.canvas.open',{canvasId:doc.id})");
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    await expect.poll(content).toContain("Первая версия");
+    await browser.click(".text-row button");
+    await expect.poll(() => browser.evaluate("document.activeElement.tagName")).toBe("TEXTAREA");
+    await browser.evaluate(
+      `{const t=document.activeElement;t.value='Черновик';t.dispatchEvent(new Event('input',{bubbles:true}));reads=0;change("other",2);change();}`,
+    );
+    await browser.evaluate("new Promise(resolve=>setTimeout(resolve,120))");
+    expect(await browser.evaluate("reads")).toBe(0);
+    await browser.evaluate("doc.blocks[0].text='Новая версия';doc.revision=2;change();change()");
+    await expect.poll(content).toContain("Сохранить копию");
+    expect(await browser.evaluate("reads")).toBe(1);
+    expect(await browser.evaluate("document.querySelector('textarea').value")).toBe("Черновик");
+    await browser.click('article.canvas [data-command="ide.canvas.patch"]');
+    await expect
+      .poll(() => browser.evaluate("doc.blocks.map(b=>b.text)"))
+      .toEqual(["Новая версия", "Черновик"]);
+    await browser.evaluate(
+      "doc.title='После переподключения';doc.revision=4;window.dispatchEvent(new Event('projector:events-open'))",
+    );
+    await expect.poll(content).toContain("После переподключения");
+    await browser.click("article.canvas .add");
+    await browser.click('[data-command="ide.canvas.text.cancel"]');
+    expect(await browser.evaluate("document.querySelector('article.canvas textarea')===null")).toBe(
+      true,
+    );
+  },
+);

@@ -45,4 +45,20 @@ export const canvasPatch = z
     (p) => p.upsert.length + p.remove.length > 0 && !p.upsert.some((b) => p.remove.includes(b.id)),
     "Нужно указать изменяемые или удаляемые блоки без пересечений",
   );
-export type CanvasDocument = z.infer<typeof canvasCreate> & { id: string; revision: number };
+export const canvasMetadata = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("rename"),
+    title: label,
+    baseRevision: z.number().int().positive(),
+  }),
+  z.strictObject({
+    action: z.enum(["archive", "restore"]),
+    baseRevision: z.number().int().positive(),
+  }),
+]);
+export type CanvasDocument = z.infer<typeof canvasCreate> & {
+  id: string;
+  revision: number;
+  archived?: boolean;
+};
+export type CanvasSummary = Omit<CanvasDocument, "blocks">;

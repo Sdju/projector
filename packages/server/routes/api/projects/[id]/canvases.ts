@@ -1,5 +1,6 @@
 import { accessAllowed } from "../../../../modules/access/index.ts";
 import { canvasStore } from "../../../../modules/canvas/index.ts";
+import { broadcastEvent } from "../../../../modules/events/index.ts";
 import { HttpError } from "../../../../modules/http/index.ts";
 import { findProject } from "../../../../modules/projects/index.ts";
 import {
@@ -25,6 +26,12 @@ async function handle({ req, res, params }: RouteContext) {
       : id
         ? store.read(project, id)
         : store.list(project);
+    if (write && !Array.isArray(result))
+      broadcastEvent("canvas-changed", {
+        projectId: project,
+        id: result.id,
+        revision: result.revision,
+      });
     res.setHeader("Cache-Control", "no-store");
     json(res, 200, result);
   } finally {

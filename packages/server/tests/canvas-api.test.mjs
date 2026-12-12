@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
+import { attachEventStream } from "../modules/events/index.ts";
 import { handleApi } from "../app/api.ts";
 
 async function withServer(run) {
@@ -84,5 +85,75 @@ test("Canvas persists scoped blocks, validates updates and rejects stale writers
     expect(
       await (await request(origin, url, "PUT", { baseRevision: 2, remove: ["first"] })).json(),
     ).toMatchObject({ blocks: update.upsert, revision: 3 });
+  });
+});
+
+test("Canvas archive and rename keep blocks and reject stale writes", async () => {
+  await withServer(async (origin) => {
+    const path = "/api/projects/p1/canvases";
+    const blocks = [{ id: "a", type: "text", text: "draft" }];
+    const doc = await (await request(origin, path, "POST", { title: "Draft", blocks })).json();
+    const change = (action, baseRevision, args = {}) =>
+      request(origin, path + "/" + doc.id, "PUT", { action, baseRevision, ...args });
+    expect((await change("rename", 1, { title: " " })).status).toBe(400);
+    expect(await (await change("rename", 1, { title: "Plan" })).json()).toMatchObject({
+      title: "Plan",
+      revision: 2,
+      blocks,
+    });
+    expect((await change("archive", 1)).status).toBe(409);
+    expect(await (await change("archive", 2)).json()).toMatchObject({
+      archived: true,
+      revision: 3,
+      blocks,
+    });
+    expect(await (await request(origin, path)).json()).toEqual([
+      { id: doc.id, title: "Plan", revision: 3, archived: true },
+    ]);
+    expect(
+      (await request(origin, path + "/" + doc.id, "PUT", { baseRevision: 3, remove: ["a"] }))
+        .status,
+    ).toBe(409);
+    expect(await (await change("restore", 3)).json()).toEqual({
+      ...doc,
+      title: "Plan",
+      revision: 4,
+    });
+  });
+});
+
+test("Canvas broadcasts only committed revisions without document content", async () => {
+  await withServer(async (origin) => {
+    const events = [];
+    const stream = attachEventStream("canvas-test", false, (event, data) => {
+      if (event === "canvas-changed") events.push(data);
+    });
+    try {
+      const path = "/api/projects/p1/canvases";
+      const { id } = await (
+        await request(origin, path, "POST", { title: "Private", blocks: [] })
+      ).json();
+      const url = path + "/" + id;
+      await request(origin, url);
+      const edit = { baseRevision: 1, upsert: [{ id: "b", type: "text", text: "private" }] };
+      expect((await request(origin, url, "PUT", edit)).status).toBe(200);
+      expect((await request(origin, url, "PUT", edit)).status).toBe(409);
+      for (const [index, action] of ["rename", "archive", "restore"].entries()) {
+        expect(
+          (
+            await request(origin, url, "PUT", {
+              baseRevision: index + 2,
+              action,
+              ...(action === "rename" ? { title: "New" } : {}),
+            })
+          ).status,
+        ).toBe(200);
+      }
+      expect(events).toEqual(
+        [1, 2, 3, 4, 5].map((revision) => ({ projectId: "p1", id, revision })),
+      );
+    } finally {
+      stream.close();
+    }
   });
 });
