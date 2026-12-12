@@ -48,7 +48,7 @@ async function stubSdk(directory) {
   await mkdir(sdk, { recursive: true });
   await writeFile(
     join(sdk, "package.json"),
-    JSON.stringify({ name: sdkName, version: "0.3.291", main: "index.js" }),
+    JSON.stringify({ name: sdkName, version: "0.3.346", main: "index.js" }),
   );
   await writeFile(join(sdk, "index.js"), "module.exports = {};\n");
 }
@@ -100,7 +100,7 @@ test("the Claude Code plugin installs, trusts, loads its code entry and disappea
   const installed = await installPlugin(source);
   const plugin = installed.plugins.find((item) => item.id === pluginId);
   expect(plugin).toMatchObject({ enabled: false, trusted: false, code: true });
-  expect(plugin.dependencies).toEqual({ [sdkName]: "^0.3.291" });
+  expect(plugin.dependencies).toEqual({ [sdkName]: "^0.3.346" });
   expect(plugin.browser?.entry).toBe("dist/browser.js");
   expect(plugin.agents.map((agent) => agent.id)).toEqual(["claude-code"]);
   expect(plugin.agents[0].defaultFeatures).toEqual(["widgets"]);

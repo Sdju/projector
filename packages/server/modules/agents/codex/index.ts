@@ -12,7 +12,7 @@ export const codexProgram = {
   id: "codex",
   label: "Codex",
   command: "npx",
-  args: ["-y", "@agentclientprotocol/codex-acp@2.1.1"],
+  args: ["-y", "@agentclientprotocol/codex-acp@2.14.0"],
   binary: "codex-acp",
   executableEnv: { name: "CODEX_PATH", command: "codex" },
   dialect: createCodexDialect,
