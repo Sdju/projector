@@ -13,6 +13,9 @@ import type { GitBranchesState } from "../lib/git-branches.ts";
 import type { GitHistoryState } from "../lib/git-history.ts";
 import { registerChangeCommands } from "../lib/change-commands.ts";
 import { workspaceProfile, workspaceCapabilities } from "../../../../workspace-api/index.ts";
+import { z } from "zod";
+import { useSessionSnapshot } from "../../../../../common/utilities/session-snapshot.ts";
+import GitWorktrees from "./GitWorktrees.vue";
 import GitBranchBar from "./GitBranchBar.vue";
 import GitCommitBox from "./GitCommitBox.vue";
 import GitSplitter from "./GitSplitter.vue";
@@ -83,6 +86,17 @@ const historyOpen = ref(!writable);
 /** Высота истории, подогнанная перетаскиванием; без неё история занимает место по содержимому. */
 const historyHeight = ref<number>();
 const stack = ref<HTMLElement>();
+const treesZone = ref<HTMLElement>();
+const treesOpen = ref(false);
+const treesHeight = ref<number>();
+const treeLayout = useSessionSnapshot(
+  () => "projector:git-worktrees:v1:" + props.projectId,
+  () => ({ open: treesOpen.value, height: treesHeight.value ?? null }),
+  z.object({ open: z.boolean(), height: z.number().min(120).nullable() }),
+);
+const savedTrees = treeLayout.read();
+treesOpen.value = savedTrees?.open ?? false;
+treesHeight.value = savedTrees?.height ?? undefined;
 const historyZone = ref<HTMLElement>();
 const historyStyle = computed(() =>
   !writable
@@ -90,8 +104,8 @@ const historyStyle = computed(() =>
     : !historyOpen.value
       ? { flex: "0 0 auto" }
       : historyHeight.value
-        ? { flex: `0 0 ${historyHeight.value}px` }
-        : { flex: "0 1 auto" },
+        ? { flex: `0 1 ${historyHeight.value}px` }
+        : { flex: "0 1 auto", maxHeight: treesOpen.value ? "45%" : "calc(100% - 124px)" },
 );
 const branchOpen = ref(false);
 const branchTarget = ref("");
@@ -131,6 +145,23 @@ gitCommands.scope.registerCommand({
     const key = args.staged ? "staged" : "changed";
     if (collapsedGroups.value.has(key)) collapsedGroups.value.delete(key);
     else collapsedGroups.value.add(key);
+  },
+});
+gitCommands.scope.registerCommand({
+  id: "ide.git.worktrees.resize",
+  title: "Изменить высоту рабочих деревьев",
+  description: "Задаёт высоту Worktrees или возвращает размер по содержимому.",
+  enabled: () => writable,
+  arguments: { height: "Высота в пикселях от 120" },
+  run(value) {
+    const { height } = commandArgs(value);
+    if (
+      height !== undefined &&
+      (typeof height !== "number" || !Number.isFinite(height) || height < 120)
+    )
+      throw new Error("Укажите высоту от 120 пикселей");
+    treesHeight.value = height;
+    if (height !== undefined) treesOpen.value = true;
   },
 });
 gitCommands.scope.registerCommand({
@@ -361,14 +392,47 @@ defineExpose({
         </template>
       </div>
       <GitSplitter
+        v-if="writable && treesOpen"
+        worktrees
+        :target="treesZone"
+        :stack="stack"
+        :sibling="historyZone"
+        @resize="treesHeight = $event"
+        @collapse="treesOpen = false"
+        @reset="gitCommands.run('ide.git.worktrees.resize')"
+      />
+      <div
+        v-if="writable"
+        ref="treesZone"
+        class="trees-zone"
+        :class="{ expanded: treesOpen }"
+        :style="{
+          flex: treesOpen && treesHeight ? '0 1 ' + treesHeight + 'px' : '0 0 auto',
+          maxHeight: treesOpen && !treesHeight ? '35%' : undefined,
+        }"
+      >
+        <GitWorktrees
+          v-model:open="treesOpen"
+          :project-id="projectId"
+          :commands="gitCommands"
+          :revision="overview.gutterRevision.value"
+        />
+      </div>
+      <GitSplitter
         v-if="historyOpen && writable"
+        :sibling="treesZone"
         :target="historyZone"
         :stack="stack"
         @resize="historyHeight = $event"
         @collapse="historyOpen = false"
         @reset="gitCommands.run('ide.git.history.resize')"
       />
-      <div ref="historyZone" class="history-zone" :style="historyStyle">
+      <div
+        ref="historyZone"
+        class="history-zone"
+        :class="{ expanded: historyOpen && writable }"
+        :style="historyStyle"
+      >
         <GitHistory
           v-model:open="historyOpen"
           v-model:target="commitTarget"
@@ -390,7 +454,7 @@ defineExpose({
 </template>
 
 <style scoped>
-/* Две зоны делят высоту панели: изменения и история прокручиваются каждая сама. */
+/* Изменения, рабочие деревья и история прокручиваются независимо. */
 .side-content.git-panel {
   display: flex;
   flex-direction: column;
@@ -462,14 +526,17 @@ defineExpose({
   flex-direction: column;
 }
 .changes-zone {
-  flex: 1 1 0;
+  flex: 1 0 min(96px, 30%);
   min-height: 0;
   overflow: auto;
 }
+.trees-zone,
 .history-zone {
-  min-height: 0;
-  max-height: calc(100% - 96px);
+  min-height: 26px;
   overflow: auto;
+}
+.git-stack .expanded {
+  min-height: clamp(26px, 22%, 92px);
 }
 .git-group {
   display: flex;

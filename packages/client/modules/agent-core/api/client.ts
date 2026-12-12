@@ -358,6 +358,8 @@ export async function fetchMcpServers(
 
 /** How far an isolated copy of the project has moved from the project. */
 export interface WorktreeInfo {
+  target?: string;
+  pinned?: boolean;
   id: string;
   branch: string;
   changed: number;

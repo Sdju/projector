@@ -1,4 +1,12 @@
-import { mergeWorktree, removeWorktree, worktreeStatus } from "../../modules/agent/index.ts";
+import {
+  assertCopyAvailable,
+  holdJobWorktree,
+  worktreeInventory,
+  manageCopy,
+  mergeWorktree,
+  removeWorktree,
+  worktreeStatus,
+} from "../../modules/agent/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
@@ -13,6 +21,39 @@ async function projectPath(projectId: string): Promise<string> {
 
 /** The isolated copies of a project that agent chats work in: what changed, merge, discard. */
 export const routes: RouteDefinition[] = [
+  {
+    method: "GET",
+    path: "/api/agent/worktrees",
+    handler: async ({ res, url }) => {
+      const project = url.searchParams.get("projectId") ?? "";
+      json(res, 200, await worktreeInventory(project, await projectPath(project)));
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/agent/worktrees",
+    handler: async ({ req, res }) => {
+      if (!accessAllowed(req, true))
+        throw new HttpError(403, "Доступно только со страницы Projector");
+      const body = await readBody(req);
+      const project = asString(body.projectId);
+      const id = asString(body.id);
+      const release = holdJobWorktree(id);
+      try {
+        await manageCopy(
+          project,
+          await projectPath(project),
+          id,
+          asString(body.action),
+          asString(body.head),
+          asString(body.target),
+        );
+        json(res, 200, { ok: true });
+      } finally {
+        release();
+      }
+    },
+  },
   {
     method: "GET",
     path: "/api/agent/worktree",
@@ -39,7 +80,13 @@ export const routes: RouteDefinition[] = [
       const projectId = asString(body.projectId);
       const id = asString(body.id);
       const root = await projectPath(projectId);
-      json(res, 200, await mergeWorktree(projectId, id, root));
+      const release = holdJobWorktree(id);
+      try {
+        await assertCopyAvailable(projectId, id, "chat");
+        json(res, 200, await mergeWorktree(projectId, id, root));
+      } finally {
+        release();
+      }
     },
   },
   {
@@ -52,7 +99,13 @@ export const routes: RouteDefinition[] = [
       const projectId = asString(body.projectId);
       const id = asString(body.id);
       const root = await projectPath(projectId);
-      await removeWorktree(projectId, id, root);
+      const release = holdJobWorktree(id);
+      try {
+        await assertCopyAvailable(projectId, id, "chat");
+        await removeWorktree(projectId, id, root);
+      } finally {
+        release();
+      }
       json(res, 200, { ok: true });
     },
   },

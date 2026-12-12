@@ -79,6 +79,7 @@ const agentChat = (backend?: string): TabView => ({
     projectId: host.projectId,
     backend: backend ?? tab.params?.backend,
     chatId: tab.params?.chatId,
+    worktree: tab.params?.worktree,
     role: roleFromParam(tab.params?.role),
     ...chatTitle(tab),
   }),

@@ -23,7 +23,13 @@ async function send(url: string, method: string, body: unknown, failure: string)
 /** A plain coding agent behind a chat instead of the TUI; every opening is a new conversation. */
 export function agentChatTab(agent: ClientAgent) {
   const { program, title: label } = agent;
-  return defineTab<{ backend?: string; chatId?: string; title?: string; role?: string }>({
+  return defineTab<{
+    backend?: string;
+    chatId?: string;
+    title?: string;
+    worktree?: string;
+    role?: string;
+  }>({
     id: program,
     key: (params) => `${program}:${params.chatId ?? "main"}`,
     path: (params) => params.title ?? label,
@@ -36,6 +42,7 @@ export function agentChatTab(agent: ClientAgent) {
       requires: "agent",
       optional: {
         chatId: "Идентификатор уже открытого чата: вкладка этого чата получает фокус",
+        worktree: "ID существующей копии для первого сообщения нового чата",
         title: "Заголовок вкладки; по умолчанию — название агента",
         role: "JSON-снимок роли: id, name и selection нового чата",
       },

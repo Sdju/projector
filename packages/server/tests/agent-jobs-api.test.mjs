@@ -470,3 +470,52 @@ test("role cascades bind the same available model in background jobs and workflo
   });
   expect(seen.at(-1).selection.model).toBe("override");
 });
+
+test("a new chat reuses a restored folder and its saved history prevents cleanup", async () => {
+  const { createWorktree } = await import("../modules/agent/index.ts");
+  const copy = await createWorktree("p1", work);
+  const list = async () =>
+    (await (await request("/api/agent/worktrees?projectId=p1")).json()).find(
+      (row) => row.id === copy.id,
+    );
+  const { head } = await list();
+  const manage = (action) =>
+    request("/api/agent/worktrees", "POST", { projectId: "p1", action, id: copy.id, head });
+  expect((await manage("release")).ok).toBe(true);
+  expect((await manage("restore")).ok).toBe(true);
+  expect((await manage("unpin")).ok).toBe(true);
+  expect((await list()).attach).toBe(true);
+  const chat = "fake-api:p1:restored";
+  const response = await request("/api/agent", "POST", {
+    message: "write",
+    projectId: "p1",
+    backend: "fake-api",
+    chat,
+    worktree: copy.id,
+  });
+  const text = await response.text();
+  expect(response.ok, text).toBe(true);
+  expect(seen.at(-1).cwd).toBe(copy.cwd);
+  expect(await readFile(join(copy.cwd, "fork.txt"), "utf8")).toBe("made by the job\n");
+  const saved = await request("/api/agent/history/" + encodeURIComponent(chat), "PUT", {
+    projectId: "p1",
+    backend: "fake-api",
+    title: "Restored",
+    turns: [
+      {
+        id: "a",
+        role: "assistant",
+        at: Date.now(),
+        text: "ok",
+        tools: [],
+        worktree: { id: copy.id, branch: copy.branch },
+      },
+    ],
+  });
+  expect(saved.ok).toBe(true);
+  expect(await list()).toMatchObject({
+    attach: false,
+    linked: [{ kind: "chat", id: chat, title: "Restored" }],
+  });
+  expect((await manage("clean")).ok).toBe(false);
+});

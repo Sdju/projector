@@ -63,11 +63,13 @@ export function useAgent(
   options: {
     backend?: AgentBackendId;
     chatId?: string;
+    worktree?: string;
     /** The role captured for a new chat; a saved history may carry its own snapshot. */
     role?: AgentRoleSnapshot;
   } = {},
 ) {
   const backend = options.backend ?? "projector";
+  const initialCopy = !isBuiltinAgent(backend) ? options.worktree : undefined;
   const own = isBuiltinAgent(backend) && !options.chatId;
   const key = own ? projectId : chatKeyOf(backend, projectId, options.chatId ?? "main");
   clearTimeout(releases.get(key));
@@ -233,7 +235,8 @@ export function useAgent(
     const previousHistory = chatHistory(state.turns, isBuiltinAgent(backend));
     const resume = sessionIdOf(state.turns);
     const branchFrom = tailOf(state.turns);
-    const copy = worktreeId();
+    const attached = !state.turns.length && !resume ? initialCopy : undefined;
+    const copy = worktreeId() ?? attached;
     const isolate = state.isolate && !copy && !resume && !isBuiltinAgent(backend);
     state.isolate = false;
     const userTurn = userTurnOf(message, content, options);
@@ -248,6 +251,7 @@ export function useAgent(
       at: Date.now(),
       tools: [],
     });
+    if (attached) assistant.worktree = { id: attached, branch: "projector/" + attached };
     state.turns.push(userTurn, assistant);
     // Saved now, not only at the end: a reload or restart mid-answer must not lose the question
     // or the native session the next message resumes.

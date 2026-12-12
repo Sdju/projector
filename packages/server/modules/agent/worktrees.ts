@@ -1,13 +1,14 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, stat, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 
+import { registerCopy, forgetCopy, copyRecords } from "./worktree-registry.ts";
 import { secretPath } from "./jobs-diff.ts";
 
-const BASE_REF = "refs/worktree/projector-base";
+export const BASE_REF = "refs/worktree/projector-base";
 const run = promisify(execFile);
 const WORKTREE_ID = /^[0-9a-f]{8}$/;
 const IDENTITY = {
@@ -25,13 +26,15 @@ export interface AgentWorktree {
 export interface WorktreeStatus extends AgentWorktree {
   /** Files that differ from the project's HEAD when the copy was made. */
   changed: number;
+  target?: string;
+  pinned?: boolean;
 }
 
-const rawGit = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
+export const rawGit = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
   (await run("git", args, { cwd, env: { ...process.env, ...env }, maxBuffer: 16 * 1024 * 1024 }))
     .stdout;
 
-const git = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
+export const git = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
   (await rawGit(cwd, args, env)).trim();
 
 const gitFailure = (error: unknown): string => {
@@ -39,18 +42,18 @@ const gitFailure = (error: unknown): string => {
   return (stderr || message || "git завершился с ошибкой").trim();
 };
 
-const branchOf = (id: string) => `projector/${id}`;
+export const branchOf = (id: string) => `projector/${id}`;
 export function projectWorktreeScope(projectId: string): { root: string; prefix: string } {
   return { root: join(dataDir(), "worktrees"), prefix: `${projectId}-` };
 }
 
-const folderOf = (projectId: string, id: string) => {
+export const folderOf = (projectId: string, id: string) => {
   const { root, prefix } = projectWorktreeScope(projectId);
   return join(root, `${prefix}${id}`);
 };
 
 /** Where a project folder lies inside its repository, so the copy can be entered at the same place. */
-async function layout(projectPath: string): Promise<{ root: string; inside: string }> {
+export async function layout(projectPath: string): Promise<{ root: string; inside: string }> {
   let root: string;
   try {
     root = await git(projectPath, ["rev-parse", "--show-toplevel"]);
@@ -73,12 +76,14 @@ export async function createWorktree(
       "В git-репозитории нет ни одного коммита: сначала сделайте коммит, потом копия",
     );
   }
+  const target = await git(projectPath, ["branch", "--show-current"]);
   const id = randomBytes(4).toString("hex");
   const folder = folderOf(projectId, id);
   await mkdir(join(dataDir(), "worktrees"), { recursive: true, mode: 0o700 });
   try {
     await git(root, ["worktree", "add", "-b", branchOf(id), folder, "HEAD"]);
     await git(folder, ["update-ref", BASE_REF, "HEAD"]);
+    registerCopy(projectId, id, target);
   } catch (error) {
     throw new Error(`Не удалось создать копию проекта: ${gitFailure(error)}`);
   }
@@ -92,13 +97,21 @@ export async function worktreeCwd(
   projectPath: string,
 ): Promise<string> {
   if (!WORKTREE_ID.test(id)) throw new Error("Некорректная изолированная копия");
-  const { inside } = await layout(projectPath);
+  const { root, inside } = await layout(projectPath);
   const folder = folderOf(projectId, id);
   try {
     await stat(folder);
   } catch {
     throw new Error("Изолированная копия уже удалена");
   }
+  const common = async (cwd: string) =>
+    realpath(await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]));
+  if (
+    (await common(root)) !== (await common(folder)) ||
+    (await git(folder, ["branch", "--show-current"])) !== branchOf(id) ||
+    (await realpath((await layout(folder)).root)) !== (await realpath(folder))
+  )
+    throw new Error("Папка или ветка изолированной копии изменилась");
   return join(folder, inside);
 }
 
@@ -114,10 +127,12 @@ export async function worktreeStatus(
     git(root, ["merge-base", "HEAD", await git(projectPath, ["rev-parse", "HEAD"])]),
   );
   const tracked = await rawGit(root, ["diff", "--name-only", "-z", base, "--"]);
+  const record = copyRecords(projectId).find((row) => row.id === id);
   const untracked = await rawGit(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   return {
     id,
     branch: branchOf(id),
+    ...(record ? { target: record.target, pinned: !!record.pinned } : {}),
     changed: new Set((tracked + untracked).split("\0").filter(Boolean)).size,
   };
 }
@@ -171,20 +186,51 @@ export async function mergeWorktree(
   const main = (await layout(projectPath)).root;
   if ((await git(copy, ["branch", "--show-current"])) !== branchOf(id))
     throw new Error("Ветка изолированной копии изменилась");
+  const record = copyRecords(projectId).find((item) => item.id === id);
+  if (record?.pinned) throw new Error("Сначала открепите копию");
+  if (
+    record &&
+    (!record.target || record.target !== (await git(main, ["branch", "--show-current"])))
+  )
+    throw new Error(
+      "Целевая ветка изменилась. Вернитесь на исходную ветку: " +
+        (record.target || "detached HEAD"),
+    );
   const revision = await commitCopy(copy, main, "Изменения агента из изолированной копии");
   const ahead = Number(await git(main, ["rev-list", "--count", `HEAD..${revision}`]));
-  if (!ahead) {
-    await removeWorktree(projectId, id, projectPath);
-    return { merged: false, message: "В копии нет изменений: она удалена" };
+  if (ahead) {
+    try {
+      await git(main, ["merge", "--no-edit", revision], IDENTITY);
+    } catch (error) {
+      await git(main, ["merge", "--abort"]).catch(() => undefined);
+      throw new Error(`Слить не удалось, проект не изменён: ${gitFailure(error)}`);
+    }
+  }
+  const merged = !!ahead;
+  const summary = merged ? "Изменения влиты в проект" : "В копии нет новых коммитов";
+  // Hooks may create new files or move HEAD. Preserve everything outside the reviewed revision.
+  if (
+    (await git(copy, ["rev-parse", "HEAD"])) !== revision ||
+    (await git(copy, [
+      "status",
+      "--porcelain",
+      "--ignored",
+      "--ignore-submodules=none",
+      "-unormal",
+    ]))
+  ) {
+    return {
+      merged,
+      message:
+        summary + ". Папка и ветка сохранены из-за локальных изменений или игнорируемых файлов.",
+    };
   }
   try {
-    await git(main, ["merge", "--no-edit", revision], IDENTITY);
+    await removeWorktree(projectId, id, projectPath, false);
   } catch (error) {
-    await git(main, ["merge", "--abort"]).catch(() => undefined);
-    throw new Error(`Слить не удалось, проект не изменён: ${gitFailure(error)}`);
+    throw new Error(summary + ". Очистка не завершена: " + gitFailure(error));
   }
-  await removeWorktree(projectId, id, projectPath);
-  return { merged: true, message: "Изменения влиты в проект, копия удалена" };
+  return { merged, message: summary + ", копия удалена" };
 }
 
 /**
@@ -202,12 +248,14 @@ export async function forkWorktree(
   if (!branch.startsWith("projector/"))
     throw new Error("Форк доступен только изолированной копии Projector");
   const revision = await commitCopy(source, main, "Состояние перед форком");
+  const target = await git(projectPath, ["branch", "--show-current"]);
   const id = randomBytes(4).toString("hex");
   const folder = folderOf(projectId, id);
   await mkdir(join(dataDir(), "worktrees"), { recursive: true, mode: 0o700 });
   try {
     await git(main, ["worktree", "add", "-b", branchOf(id), folder, revision]);
     await git(folder, ["update-ref", BASE_REF, "HEAD"]);
+    registerCopy(projectId, id, target);
   } catch (error) {
     throw new Error(`Не удалось создать форк копии: ${gitFailure(error)}`);
   }
@@ -219,11 +267,21 @@ export async function removeWorktree(
   projectId: string,
   id: string,
   projectPath: string,
+  force = true,
 ): Promise<void> {
   if (!WORKTREE_ID.test(id)) throw new Error("Некорректная изолированная копия");
   const { root } = await layout(projectPath);
-  await git(root, ["worktree", "remove", "--force", folderOf(projectId, id)]).catch(
-    () => undefined,
-  );
-  await git(root, ["branch", "-D", branchOf(id)]).catch(() => undefined);
+  if (copyRecords(projectId).find((item) => item.id === id)?.pinned)
+    throw new Error("Сначала открепите копию");
+  const folder = folderOf(projectId, id);
+  if ((await git(folder, ["branch", "--show-current"])) !== branchOf(id))
+    throw new Error("Ветка изолированной копии изменилась");
+  const head = await git(folder, ["rev-parse", "HEAD"]);
+  await git(root, ["worktree", "remove", ...(force ? ["--force"] : []), folder]);
+  try {
+    await git(root, ["update-ref", "--no-deref", "-d", "refs/heads/" + branchOf(id), head]);
+    forgetCopy(projectId, id);
+  } catch (error) {
+    throw new Error("Папка удалена, не удалось удалить ветку: " + gitFailure(error));
+  }
 }
