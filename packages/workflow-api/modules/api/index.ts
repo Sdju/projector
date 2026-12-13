@@ -10,6 +10,7 @@ export type WorkflowOptionSource = "agent" | "chat-role" | "router";
 
 declare module "zod" {
   interface GlobalMeta {
+    "x-projector-control"?: "textarea";
     "x-projector-options"?: WorkflowOptionSource;
   }
 }

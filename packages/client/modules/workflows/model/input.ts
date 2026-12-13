@@ -4,6 +4,7 @@ type InputKind =
   | "object"
   | "array"
   | "string"
+  | "textarea"
   | "number"
   | "integer"
   | "boolean"
@@ -54,6 +55,12 @@ function kindOf(schema: WorkflowInputSchema, value: unknown, choices: unknown[])
     return "array";
   if (type === "number" || type === "integer")
     return value === undefined || typeof value === "number" ? type : "json";
+  if (
+    type === "string" &&
+    schema["x-projector-control"] === "textarea" &&
+    (value === undefined || typeof value === "string")
+  )
+    return "textarea";
   if (type === "boolean" || type === "string")
     return value === undefined || typeof value === type ? type : "json";
   return "json";
@@ -109,7 +116,9 @@ export function makeInputDraft(
             : String(choices.indexOf(value))
           : kind === "json"
             ? (JSON.stringify(value, null, 2) ?? "")
-            : String(value ?? ""),
+            : typeof value === "string" || typeof value === "number"
+              ? String(value)
+              : "",
   };
 }
 

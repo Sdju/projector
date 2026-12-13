@@ -67,7 +67,7 @@ const html = `<!doctype html>
       inputSchema: {
         type: "object",
         properties: {
-          topic: { type: "string", title: "Тема", default: "Код" },
+          topic: { type: "string", title: "Тема", description: "Подробная подсказка под полем, которая занимает несколько строк и не должна смещать соседний список.", default: "Код" },
           depth: { type: "string", enum: ["fast", "deep"], default: "deep" },
           options: {
             type: "object", required: ["limit"],
@@ -80,6 +80,7 @@ const html = `<!doctype html>
           executor: { type: "string", "x-projector-options": "agent", default: "" },
           persona: { type: "string", "x-projector-options": "chat-role", default: "" },
           routing: { type: "string", "x-projector-options": "router", default: "" },
+          focus: { type: "string", "x-projector-control": "textarea", default: "" },
           tags: { type: "array", items: { type: "string" }, default: ["UI"] }
         },
         required: ["options"]
@@ -320,6 +321,13 @@ test(
         return { sameRow: Math.abs(topic.top - depth.top) < 1, topicLeft: topic.left < depth.left, equalHeight: topic.height === depth.height };
       })()`);
       expect(await fieldLayout()).toEqual({ sameRow: true, topicLeft: true, equalHeight: true });
+      expect(
+        await browser.evaluate(`(() => {
+        const area = document.querySelector("#detail textarea[name=focus]");
+        const grid = area.closest(".schema-root");
+        return area.offsetWidth === grid.clientWidth && area.offsetHeight > document.querySelector("#detail input[name=topic]").offsetHeight * 2;
+      })()`),
+      ).toBe(true);
       await browser.viewport(390, 900);
       expect(await fieldLayout()).toEqual({ sameRow: false, topicLeft: false, equalHeight: true });
       expect(
@@ -373,6 +381,7 @@ test(
         .filter((request) => request.url === "/api/workflows/runs" && request.method === "POST")
         .map((request) => JSON.parse(request.body)).filter((request) => request.workflowId === ${JSON.stringify(workflowId)})`);
       expect(await sent("builtin/review")).toEqual([]);
+      await setControl("#detail textarea[name=focus]", "Первая строка\nВторая строка");
       await setControl("#detail input[name=limit]", "4");
       await browser.click("#detail input[name=confirm]");
       await browser.click("#detail .schema-add");
@@ -386,6 +395,7 @@ test(
       ).toBe("true");
       const editedInput = {
         topic: "Новая тема",
+        focus: "Первая строка\nВторая строка",
         executor: "test-agent",
         persona: "reviewer",
         routing: "fast-route",

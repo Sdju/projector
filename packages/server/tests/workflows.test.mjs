@@ -89,17 +89,22 @@ test("workflow defaults are project-scoped, validated and overridden by explicit
       `import {defineWorkflow,z} from "@ai-projector/workflow-api";
     export default defineWorkflow({
       id:"user/options", title:"Options",
-      input:z.object({backend:z.string().default("").meta({"x-projector-options":"agent"}), focus:z.string().default("")}),
+      input:z.object({backend:z.string().default("").meta({"x-projector-options":"agent"}), focus:z.string().default("").meta({"x-projector-control":"textarea"})}),
       async run(ctx,input){return input}
     });`,
     );
     const descriptor = async (id) =>
       (await getWorkflowCatalog(id)).workflows.find((w) => w.id === workflowId);
-    const defaults = { backend: "agent-a", focus: "test" };
+    const defaults = { backend: "agent-a", focus: "first\nsecond" };
     await setWorkflowDefaults(workflowId, projectId, defaults);
     expect(await descriptor(projectId)).toMatchObject({
       savedInput: defaults,
-      inputSchema: { properties: { backend: { "x-projector-options": "agent" } } },
+      inputSchema: {
+        properties: {
+          backend: { "x-projector-options": "agent" },
+          focus: { "x-projector-control": "textarea" },
+        },
+      },
     });
     expect((await descriptor(undefined)).savedInput).toBeUndefined();
     await expect(setWorkflowDefaults(workflowId, projectId, { backend: false })).rejects.toThrow();
