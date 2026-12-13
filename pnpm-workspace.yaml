@@ -64,11 +64,6 @@ catalog:
   "zod": ^4.6.7
 overrides:
   vite@*: "catalog:"
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"
 minimumReleaseAge: 0
 minimumReleaseAgeExclude:
   - "@o-feod/eslint-structure-plugin@0.1.7"
