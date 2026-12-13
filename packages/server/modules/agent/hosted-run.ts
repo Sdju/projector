@@ -4,8 +4,10 @@ import type { AgentProcessSpec } from "@ai-projector/core/modules/os/index.ts";
 import type { AgentEventName, AgentRunHandle, AgentRunOptions } from "./backend.ts";
 import { relayRequest, unrelayRequests } from "./command-bridge.ts";
 import { runDirectory } from "./agent-runs.ts";
-import { attachHosted, startHosted } from "./hosted-process.ts";
+import { attachHosted, runnerFailure, startHosted } from "./hosted-process.ts";
 import { registerInjector } from "./injection.ts";
+
+const STDERR_LIMIT = 16_000;
 
 /**
  * The answer of a hosted run: its runner (see `hosted-runner.ts`) keeps going while this server is
@@ -39,6 +41,9 @@ export async function runHostedAgent(
   const answer = (id: string, result: object) => {
     if (proc.stdin.writable) proc.stdin.write(`${JSON.stringify({ id, result })}\n`);
   };
+  let reported = false;
+  let stderr = "";
+  proc.stderr.on("data", (chunk) => (stderr = (stderr + String(chunk)).slice(-STDERR_LIMIT)));
   const lines = createInterface({ input: proc.stdout });
   lines.on("line", (line) => {
     let message: {
@@ -63,7 +68,10 @@ export async function runHostedAgent(
       relayedIds.push(id);
       relayRequest(id, (result) => answer(id, result));
       options.emit(message.method, message.params);
-    } else if (message.event) options.emit(message.event, message.data);
+    } else if (message.event) {
+      if (message.event === "error") reported = true;
+      options.emit(message.event, message.data);
+    }
   });
   // A message the user adds during the answer goes to the runner's input.
   const unregister = injectable
@@ -84,7 +92,14 @@ export async function runHostedAgent(
   try {
     await new Promise<void>((resolve, reject) => {
       proc.once("error", reject);
-      proc.once("close", () => resolve());
+      proc.once("close", (code: number | null, signal: string | null) => {
+        // A runner that crashed before it could report (a module that fails to load, a kill) leaves
+        // only its exit and stderr; a stop by the user or a takeover by a newer server is no failure.
+        const crashed = (code !== null && code !== 0) || signal !== null;
+        if (crashed && !reported && !options.abort?.aborted)
+          reject(new Error(runnerFailure(code, signal, stderr)));
+        else resolve();
+      });
     });
   } finally {
     options.abort?.removeEventListener("abort", stop);

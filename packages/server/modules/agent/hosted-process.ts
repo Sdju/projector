@@ -18,6 +18,27 @@ const HOST_SCRIPT = fileURLToPath(new URL("../../../cli/app/agent-host.ts", impo
 /** How long a freshly started host gets to open its socket. */
 const START_TIMEOUT_MS = 8000;
 const STOP_TIMEOUT_MS = 5000;
+const FAILURE_LIMIT = 800;
+
+/** The error line of a Node crash says what went wrong; its stack only says where. */
+export function runnerFailure(code: number | null, signal: string | null, stderr: string): string {
+  const head = `Процесс ответа завершился аварийно (${signal ? `сигнал ${signal}` : `код ${code}`})`;
+  // oxlint-disable-next-line no-control-regex
+  const text = stderr.replace(/\u001b\[[0-9;]*m/g, "").trim();
+  if (!text) return head;
+  const lines = text.split("\n");
+  const at = lines.findIndex((line) => /^\w*Error\b.*:/.test(line));
+  const detail = at === -1 ? text.slice(-FAILURE_LIMIT) : lines[at]!.slice(0, FAILURE_LIMIT);
+  return `${head}: ${detail}`;
+}
+
+/** Whether the host recorded how the run ended, so the trace replays as a finished run. */
+function traceEnded(trace: string) {
+  return trace.split("\n").some((line) => {
+    const entry = parse(line);
+    return entry?.mark === "!" && !!(entry.message?.exit || entry.message?.error);
+  });
+}
 
 interface Entry {
   mark: "<" | ">" | "!";
@@ -97,9 +118,12 @@ async function spawnHosted(runId: string, spec: AgentProcessSpec): Promise<Agent
     try {
       return await openHosted(dir, address);
     } catch (error) {
-      if (Date.now() > deadline || (await os.processes.identity(pid)) === null) {
-        const tail = (await readFile(join(dir, "host.log"), "utf8").catch(() => "")).trim();
+      const gone = (await os.processes.identity(pid)) === null;
+      if (Date.now() > deadline || gone) {
         const trace = (await readFile(join(dir, "trace.log"), "utf8").catch(() => "")).trim();
+        // A runner that ended before the socket opened still left its events and exit in the trace.
+        if (gone && traceEnded(trace)) return openHosted(dir, address, true);
+        const tail = (await readFile(join(dir, "host.log"), "utf8").catch(() => "")).trim();
         const detail = tail || trace;
         throw new Error(
           detail ? `Не удалось запустить агента: ${detail.slice(-800)}` : String(error),
@@ -167,13 +191,13 @@ async function openHosted(
     emitLater("error", new Error(message));
     finish();
   };
-  function finish(stderrTail = "") {
+  function finish(exit: { code?: number | null; signal?: string | null; stderr?: string } = {}) {
     if (closed) return;
     closed = true;
-    if (stderrTail) stderr.write(stderrTail);
+    if (exit.stderr) stderr.write(exit.stderr);
     socket?.destroy();
     // After the stderr tail has reached its listener, so the failure message can quote it.
-    emitLater("close", null, null);
+    emitLater("close", exit.code ?? null, exit.signal ?? null);
   }
 
   /** Delivers what can be delivered; stops at a request the new connection has not written yet. */
@@ -183,14 +207,14 @@ async function openHosted(
       if (entry.mark === "!") {
         queue.shift();
         const event = (entry.message ?? {}) as {
-          exit?: { stderr?: string };
+          exit?: { code?: number | null; signal?: string | null; stderr?: string };
           error?: { code?: string; message?: string };
           replaced?: boolean;
         };
         if (event.replaced) replaced = true;
         if (event.error)
           emitLater("error", Object.assign(new Error(event.error.message), event.error));
-        if (event.exit || event.error || event.replaced) finish(event.exit?.stderr);
+        if (event.exit || event.error || event.replaced) finish(event.exit);
         continue;
       }
       if (entry.mark === "<") {
