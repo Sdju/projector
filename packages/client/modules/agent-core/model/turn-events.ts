@@ -4,6 +4,7 @@ import { formatToolInput } from "../lib/tool-input.ts";
 import { summarize, type ChatState } from "./chat-state.ts";
 import { statusPhaseText } from "./events.ts";
 import type { AgentEvent, AgentPart, AgentTurn } from "./types.ts";
+import { noticePart } from "./turn-notices.ts";
 
 /** Parts of a turn: the saved order, or text after tools for turns saved without one. */
 export function legacyParts(turn: AgentTurn): AgentPart[] {
@@ -196,21 +197,9 @@ export function applyAgentEvent(
       return true;
     }
     case "notice": {
-      const parts = (assistant.parts ??= legacyParts(assistant));
-      // An agent repeats a warning about its setup on every turn; one per answer is enough.
-      const known = parts.some(
-        (part) =>
-          part.type === "notice" &&
-          part.title === event.data.title &&
-          part.description === event.data.description,
-      );
-      if (known) return false;
-      parts.push({
-        type: "notice",
-        severity: event.data.severity,
-        title: event.data.title,
-        ...(event.data.description ? { description: event.data.description } : {}),
-      });
+      const part = noticePart([...(state.turns ?? []), assistant], event.data);
+      if (!part) return false;
+      (assistant.parts ??= legacyParts(assistant)).push(part);
       return true;
     }
     case "status":

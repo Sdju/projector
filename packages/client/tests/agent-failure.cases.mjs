@@ -219,4 +219,9 @@ test("an agent notice joins the answer once and stays out of its text", () => {
 
   expect(assistant.text).toBe("");
   expect(assistant.parts).toEqual([{ type: "notice", ...notice }]);
+
+  const next = turn("a2", "assistant", "");
+  state.turns.push(turn("u2", "user", "дальше"), next);
+  expect(applyAgentEvent(state, next, { event: "notice", data: notice }, () => {})).toBe(false);
+  expect(next.parts).toBeUndefined();
 });
