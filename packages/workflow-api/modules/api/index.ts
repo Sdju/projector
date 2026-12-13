@@ -6,6 +6,14 @@ import type {
   WorkflowSlotSpec,
 } from "./types.ts";
 
+export type WorkflowOptionSource = "agent" | "chat-role" | "router";
+
+declare module "zod" {
+  interface GlobalMeta {
+    "x-projector-options"?: WorkflowOptionSource;
+  }
+}
+
 export { z };
 export type {
   DecisionAnswer,

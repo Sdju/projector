@@ -1,6 +1,9 @@
+import type { WorkflowOptionSource } from "@ai-projector/workflow-api";
+
 export interface WorkflowInputSchema {
   type?: string | string[];
   title?: string;
+  "x-projector-options"?: WorkflowOptionSource;
   description?: string;
   default?: unknown;
   const?: unknown;

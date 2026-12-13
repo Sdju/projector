@@ -16,6 +16,7 @@ import {
   readSlotOverrides,
   readWorkflowRun,
   setProjectWorkflowTrust,
+  setWorkflowDefaults,
   startWorkflow,
   stopWorkflowRun,
   writeSlotOverride,
@@ -45,6 +46,20 @@ export const routes: RouteDefinition[] = [
       pageOnly(req);
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, { overrides: await readSlotOverrides() });
+    },
+  },
+  {
+    method: "PUT",
+    path: "/api/workflows/defaults",
+    handler: async ({ req, res }) => {
+      pageOnly(req, true);
+      const body = await readBody(req);
+      await setWorkflowDefaults(
+        asString(body.workflowId).trim(),
+        asString(body.projectId).trim() || undefined,
+        body.input,
+      );
+      json(res, 200, { ok: true });
     },
   },
   {
@@ -129,6 +144,7 @@ export const routes: RouteDefinition[] = [
         workflowId,
         projectId,
         canvas: body.canvas as StartWorkflowRequest["canvas"],
+        useDefaults: body.useDefaults !== false,
         input: body.input,
         resumeFromRunId,
         fromStepId,

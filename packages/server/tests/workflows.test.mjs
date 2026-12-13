@@ -12,6 +12,7 @@ import {
   reconcileStaleWorkflowRuns,
   runSlotWorkflow,
   runWorkflowAndWait,
+  setWorkflowDefaults,
   setProjectWorkflowTrust,
   startWorkflow,
   stopWorkflowRun,
@@ -78,6 +79,38 @@ async function withTempEnv(fn) {
     await rm(repo, { recursive: true, force: true });
   }
 }
+
+test("workflow defaults are project-scoped, validated and overridden by explicit input", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const workflowId = "user/options";
+    await mkdir(userWorkflowsDir(), { recursive: true });
+    await writeFile(
+      join(userWorkflowsDir(), "options.ts"),
+      `import {defineWorkflow,z} from "@ai-projector/workflow-api";
+    export default defineWorkflow({
+      id:"user/options", title:"Options",
+      input:z.object({backend:z.string().default("").meta({"x-projector-options":"agent"}), focus:z.string().default("")}),
+      async run(ctx,input){return input}
+    });`,
+    );
+    const descriptor = async (id) =>
+      (await getWorkflowCatalog(id)).workflows.find((w) => w.id === workflowId);
+    const defaults = { backend: "agent-a", focus: "test" };
+    await setWorkflowDefaults(workflowId, projectId, defaults);
+    expect(await descriptor(projectId)).toMatchObject({
+      savedInput: defaults,
+      inputSchema: { properties: { backend: { "x-projector-options": "agent" } } },
+    });
+    expect((await descriptor(undefined)).savedInput).toBeUndefined();
+    await expect(setWorkflowDefaults(workflowId, projectId, { backend: false })).rejects.toThrow();
+    const run = async (input) =>
+      (await runWorkflowAndWait({ workflowId, projectId, input })).output;
+    expect(await run()).toEqual(defaults);
+    expect(await run({ focus: "" })).toEqual({ ...defaults, focus: "" });
+    await setWorkflowDefaults(workflowId, projectId, null);
+    expect(await run({})).toEqual({ backend: "", focus: "" });
+  });
+});
 
 test("executes user TS workflow with steps, parallel branches, git/fs, ask and resume", async () => {
   await withTempEnv(async ({ repo, projectId }) => {

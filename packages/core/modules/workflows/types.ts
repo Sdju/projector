@@ -40,6 +40,7 @@ export interface WorkflowDescriptor {
   launchForm?: WorkflowLaunchForm;
   /** null means the workflow declares a parser without a serializable input schema. */
   inputSchema?: WorkflowInputSchema | null;
+  savedInput?: Record<string, unknown>;
 }
 
 export interface WorkflowSlotBinding {
@@ -137,6 +138,7 @@ export interface StartWorkflowRequest {
   workflowId: string;
   projectId?: string;
   input?: unknown;
+  useDefaults?: boolean;
   resumeFromRunId?: string;
   fromStepId?: string;
 }

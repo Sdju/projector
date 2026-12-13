@@ -3,14 +3,24 @@ import { computed, useId } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
+import WorkflowCatalogSelect from "./WorkflowCatalogSelect.vue";
 import type { WorkflowInputDraft } from "../model/input.ts";
 
-const props = defineProps<{ draft: WorkflowInputDraft; root?: boolean; itemIndex?: number }>();
+const props = defineProps<{
+  draft: WorkflowInputDraft;
+  projectId?: string;
+  root?: boolean;
+  itemIndex?: number;
+}>();
 const emit = defineEmits<{
   add: [draft: WorkflowInputDraft];
   remove: [draft: WorkflowInputDraft, key: number];
 }>();
 const id = useId();
+const source = computed(() => {
+  const value = props.draft.schema["x-projector-options"];
+  return value === "agent" || value === "chat-role" || value === "router" ? value : undefined;
+});
 const label = computed(
   () =>
     props.draft.schema.title ||
@@ -69,6 +79,7 @@ const bounds = computed(() => {
         >
           <WorkflowSchemaField
             :draft="child"
+            :project-id="projectId"
             :item-index="draft.kind === 'array' ? index : undefined"
             @add="emit('add', $event)"
             @remove="(parent, key) => emit('remove', parent, key)"
@@ -119,6 +130,17 @@ const bounds = computed(() => {
           {{ typeof choice === "string" ? choice || "Пустая строка" : JSON.stringify(choice) }}
         </option>
       </UiControl>
+      <WorkflowCatalogSelect
+        v-else-if="draft.kind === 'string' && source"
+        :id="id"
+        v-model="draft.value"
+        :name="draft.name"
+        :source="source"
+        :project-id="projectId"
+        :required="Boolean(draft.schema.minLength)"
+        :aria-describedby="draft.schema.description ? `${id}-hint` : undefined"
+        class="schema-control schema-select"
+      />
       <UiControl
         v-else-if="draft.kind === 'json'"
         :id="id"

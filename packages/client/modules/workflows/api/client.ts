@@ -21,6 +21,17 @@ export function fetchWorkflowCatalog(projectId?: string): Promise<WorkflowCatalo
   return request(`/api/workflows${query}`);
 }
 
+export function saveWorkflowDefaults(
+  workflowId: string,
+  projectId: string | undefined,
+  input: unknown,
+): Promise<unknown> {
+  return request("/api/workflows/defaults", {
+    method: "PUT",
+    body: JSON.stringify({ workflowId, projectId, input }),
+  });
+}
+
 export function setWorkflowSlot(
   slot: WorkflowSlotId,
   workflowId: string | null,

@@ -16,6 +16,7 @@ import {
 import WorkflowSchemaField from "./WorkflowSchemaField.vue";
 
 const props = defineProps<{
+  savedInput?: Record<string, unknown>;
   schema?: WorkflowInputSchema | null;
   projectId?: string;
   workflowId: string;
@@ -24,7 +25,9 @@ const json = ref(props.schema ? "" : "{}");
 const jsonMode = ref(false);
 const schemaOpen = ref(false);
 const modeError = ref("");
-const draft = ref(props.schema ? makeInputDraft("Входные данные", props.schema, true) : undefined);
+const draft = ref(
+  props.schema ? makeInputDraft("Входные данные", props.schema, true, props.savedInput) : undefined,
+);
 const schemaSource = computed(() => JSON.stringify(props.schema, null, 2));
 const id = useId();
 
@@ -139,6 +142,7 @@ commands.scope.registerCommand({
       <WorkflowSchemaField
         v-else
         :draft="draft"
+        :project-id="projectId"
         root
         @add="(parent) => commands.run('ide.workflow.input.item.add', { parentKey: parent.key })"
         @remove="

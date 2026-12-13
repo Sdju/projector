@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import {
   isWorkflowRunFinished,
-  z,
   type StartWorkflowRequest,
   type WorkflowPendingQuestion,
   type WorkflowRun,
@@ -15,6 +14,7 @@ import { HttpError } from "../http/index.ts";
 import { loadProjects } from "../projects/index.ts";
 import { bindWorkflowCanvas } from "./canvas.ts";
 import { createWorkflowContext } from "./context.ts";
+import { resolveRunInput } from "./input.ts";
 import { closeOpenWorkflowSteps } from "./finalize.ts";
 import { resolveSlotWorkflow, resolveWorkflow } from "./loader.ts";
 import {
@@ -90,17 +90,12 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     throw new HttpError(404, `Запуск "${options.resumeFromRunId}" не найден.`);
   const checkpoints = buildCheckpointMap(previous, options.fromStepId);
 
-  let parsedInput = options.input;
-  try {
-    if (definition.input) parsedInput = definition.input.parse(options.input);
-  } catch (error) {
-    if (!(error instanceof z.ZodError)) throw error;
-    const issues = error.issues.map((issue) => {
-      const path = issue.path.map(String).join(".");
-      return path ? `${path}: ${issue.message}` : issue.message;
-    });
-    throw new HttpError(400, issues.join("\n"));
-  }
+  const parsedInput = await resolveRunInput(
+    definition,
+    options.projectId,
+    options.input,
+    !previous && options.useDefaults !== false,
+  );
   const id = randomBytes(6).toString("hex");
   const now = Date.now();
   const run: WorkflowRun = {

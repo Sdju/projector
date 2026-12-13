@@ -1,3 +1,4 @@
+export { setWorkflowDefaults } from "./input.ts";
 export {
   BUILTIN_WORKFLOWS,
   BUILTIN_WORKFLOW_TEMPLATES,
