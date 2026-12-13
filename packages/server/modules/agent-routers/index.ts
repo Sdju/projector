@@ -15,6 +15,7 @@ export {
   markCandidateCooldown,
 } from "./cooldown.ts";
 export type { RouteStrategy, RouteChoice, RouteTaskContext } from "./strategy.ts";
+export { utilityOf, UTILITY_PARAMS } from "./strategy.ts";
 export {
   resolveAgentRoute,
   type AgentRouterDependencies,

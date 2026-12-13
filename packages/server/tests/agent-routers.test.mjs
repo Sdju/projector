@@ -14,6 +14,7 @@ import {
   resolveAgentRoute,
   routerSettings,
   saveAgentRouter,
+  utilityOf,
 } from "../modules/agent-routers/index.ts";
 import { registerAgentBackend, unregisterAgentBackend } from "../modules/agent/index.ts";
 import { antigravityBackend } from "../modules/agents/antigravity/index.ts";
@@ -445,6 +446,34 @@ describe("subscription cascades", () => {
       (await route("cascade", { ...limits, first: snapshot(windowAt(50, 360)) })).decision.chosen
         .backend,
     ).toBe("first");
+  });
+  it("weighs every window: spends a monthly remainder near reset despite a low 5h window", async () => {
+    expect((await route("utility")).targets.map((t) => t.backend)).toEqual([
+      "second",
+      "first",
+      "third",
+    ]);
+    const values = {
+      ...limits,
+      second: { ...limits.second, windows: { ...limits.second.windows, rolling: windowAt(95, 4) } },
+    };
+    expect((await route("pace", values)).decision.chosen.backend).toBe("third");
+    expect((await route("utility", values)).decision.chosen.backend).toBe("second");
+    values.second.windows.rolling.usedPercent = 99;
+    expect((await route("utility", values)).decision.chosen.backend).toBe("first");
+  });
+  it("keeps the utility limits of the v3.1 model", () => {
+    const monthly = { name: "monthly", periodSeconds: 2592000 };
+    const score = (remainingPercent, hoursToReset, extra = {}) =>
+      utilityOf({ windows: [{ ...monthly, remainingPercent, hoursToReset }], ...extra });
+    expect(score(10, 100).fear).toBe(0);
+    expect(score(5, 100).fear).toBeGreaterThan(score(8, 100).fear);
+    expect(score(5, 0.01).fear).toBeLessThan(score(5, 100).fear);
+    expect(score(50, 1).utility).toBeGreaterThan(score(50, 10).utility);
+    expect(score(80, 10).utility).toBeGreaterThan(score(20, 10).utility);
+    expect(score(50, undefined).utility).toBe(0);
+    expect(score(50, 10, { preferred: true }).utility - score(50, 10).utility).toBeCloseTo(0.1);
+    expect(utilityOf({})).toBeUndefined();
   });
   it("separates Gemini and third-party budgets and only applies Go to OpenCode Go", async () => {
     const values = {

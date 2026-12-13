@@ -161,11 +161,11 @@ export function useAgentRouters() {
     palette: false,
     title: "Сохранить роутер агентов",
     description:
-      "Создаёт новый роутер (без id) или обновляет существующий (с id). Принимает name, description, strategy (pace|cascade|ordered), unknownQuota (allow|skip), cooldownSeconds, candidates.",
+      "Создаёт новый роутер (без id) или обновляет существующий (с id). Принимает name, description, strategy (pace|cascade|ordered|utility), unknownQuota (allow|skip), cooldownSeconds, candidates.",
     arguments: {
       id: "string: id существующего роутера; пропустите для создания (необязательно)",
       name: "string: название роутера",
-      strategy: "string: pace | cascade | ordered",
+      strategy: "string: pace | cascade | ordered | utility",
       candidates:
         "array: список кандидатов { id, backend, selection?, minRemainingPercent?, quotaModelId?, minBalance? }",
     },

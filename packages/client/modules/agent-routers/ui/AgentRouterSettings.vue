@@ -66,16 +66,18 @@ const editing = computed(() => creating.value || Boolean(selectedRouter.value));
 
 const strategyHints: Record<AgentRouterStrategy, string> = {
   cascade:
-    "Выбираем первого по списку. При перерасходе больше 8 п. п. даём приоритет остальным. Если перерасход у всех, сохраняем порядок.",
-  pace: "Выбираем наибольший запас относительно плана. При равном запасе выбираем первого по списку.",
-  ordered:
-    "Первый доступный исполнитель с неисчерпанной квотой. Неизвестный остаток не мешает запуску.",
+    "Идём по списку, но пропускаем тех, кто тратит быстрее плана больше чем на 8 п. п. Если так у всех, берём первого.",
+  pace: "Список не важен: берём того, у кого больше всего неистраченного относительно плана. Список решает только ничью.",
+  ordered: "Всегда первый по списку, пока его квота не исчерпана. Расход не учитывается.",
+  utility:
+    "Берём того, у кого больше остатка сгорит на ближайшем сбросе. Обходим исполнителей, у которых в любом окне (5 ч, неделя, месяц) осталось меньше 10%. Первый по списку немного в приоритете.",
 };
 
 const STRATEGY_LABEL: Record<AgentRouterStrategy, string> = {
-  pace: "По графику расхода",
-  cascade: "Приоритет с учётом графика",
   ordered: "Строго по порядку",
+  cascade: "По порядку, без перерасхода",
+  pace: "Наибольший запас к плану",
+  utility: "Сначала то, что скоро сгорит",
 };
 
 async function ensureControls(backend: string) {
@@ -406,9 +408,9 @@ onMounted(() => void load().catch(() => undefined));
           /></UiField>
           <UiField v-slot="{ control }" label="Способ выбора"
             ><UiControl as="select" v-bind="control" v-model="draft.strategy" :disabled="busy">
-              <option value="cascade">{{ STRATEGY_LABEL.cascade }}</option>
-              <option value="pace">{{ STRATEGY_LABEL.pace }}</option>
-              <option value="ordered">{{ STRATEGY_LABEL.ordered }}</option>
+              <option v-for="(label, key) in STRATEGY_LABEL" :key="key" :value="key">
+                {{ label }}
+              </option>
             </UiControl></UiField
           >
         </div>

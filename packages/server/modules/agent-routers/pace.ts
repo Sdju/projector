@@ -7,6 +7,14 @@ import {
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import type { ProviderUsage } from "../providers/index.ts";
 
+/** Active quota window of a candidate; `hoursToReset` is absent when the reset time is unknown. */
+export interface PaceWindow {
+  readonly name: string;
+  readonly remainingPercent: number;
+  readonly hoursToReset?: number;
+  readonly periodSeconds?: number;
+}
+
 export function paceOf(
   windows: Iterable<
     readonly [string, { used: number; resetsAt: number | null; limited: boolean } | null]
@@ -17,6 +25,7 @@ export function paceOf(
 ) {
   if (!checkedAt || !Number.isFinite(checkedAt) || now - checkedAt > 900000) return;
   let worst: { delta: number; hot: boolean; reason: string } | undefined;
+  const active: PaceWindow[] = [];
   for (const [name, w] of windows) {
     if (!w || (w.resetsAt && w.resetsAt <= now / 1000)) continue;
     const def = definitions?.find((d) => d.name === name);
@@ -31,6 +40,12 @@ export function paceOf(
             : name);
     if (w.limited) return { exhausted: true, reason: label + " · квота исчерпана" };
     const period = def?.periodSeconds ?? limitPeriodSeconds(name);
+    active.push({
+      name,
+      remainingPercent: Math.max(0, Math.min(100, 100 - w.used)),
+      ...(w.resetsAt ? { hoursToReset: (w.resetsAt - now / 1000) / 3600 } : {}),
+      ...(period ? { periodSeconds: period } : {}),
+    });
     const plan = expectedUsagePercent(period, w.resetsAt, now);
     if (plan === null) continue;
     const delta = plan - w.used;
@@ -48,7 +63,7 @@ export function paceOf(
           "%",
       };
   }
-  return worst;
+  return worst && { ...worst, windows: active };
 }
 
 export function providerPace(

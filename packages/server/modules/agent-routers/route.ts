@@ -190,6 +190,8 @@ export async function resolveAgentRoute(
       backend: candidate.backend,
       selection: { ...candidate.selection },
       pace,
+      ...(pace && "windows" in pace ? { windows: pace.windows } : {}),
+      preferred: candidate.id === router.candidates[0]?.id,
       remainingPercent,
       balance: balanceAmount,
     });

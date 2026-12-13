@@ -1,4 +1,4 @@
-export const ROUTER_STRATEGIES = ["pace", "cascade", "ordered"] as const;
+export const ROUTER_STRATEGIES = ["pace", "cascade", "ordered", "utility"] as const;
 export type AgentRouterStrategy = (typeof ROUTER_STRATEGIES)[number];
 export type AgentRouterUnknownQuota = "allow" | "skip";
 export interface AgentRouterCandidate {
