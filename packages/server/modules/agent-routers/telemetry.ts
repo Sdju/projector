@@ -15,7 +15,15 @@ import {
 import type { RouteTaskContext } from "./strategy.ts";
 import type { AgentRouterDependencies } from "./route.ts";
 
-import { readLimits } from "./pace.ts";
+import { readAgentUsageLimits } from "../agent-usage/index.ts";
+import { recordAgentLimits } from "../usage-analytics/index.ts";
+
+async function readLimits(id: string) {
+  const value = await readAgentUsageLimits(id);
+  recordAgentLimits(id, value);
+  return value;
+}
+
 const TELEMETRY_READ_MS = 3_000;
 
 export type PreparedCandidate =

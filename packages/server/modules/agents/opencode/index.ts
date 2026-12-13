@@ -1,5 +1,6 @@
 import { acpSessions, createAcpBackend } from "../acp/index.ts";
 import type { AgentBackend } from "../../agent/index.ts";
+import { openCodeUsage } from "../../agents-integration/opencode/index.ts";
 import { createOpencodeDialect } from "./dialect.ts";
 import { prepareOpenCodeFollowUp, withOpenCodeBranches } from "./sessions.ts";
 import { opencodeUsageLog } from "./usage-log.ts";
@@ -32,6 +33,8 @@ export const opencodeProgram = {
 export const opencodeBackend: AgentBackend = {
   ...createAcpBackend(opencodeProgram),
   sessions: (cwd) => acpSessions("opencode", cwd, withOpenCodeBranches),
+  usage: { kind: "function", read: openCodeUsage, cache: false },
+  selectUsageWindows: ({ model }, names) => (model?.startsWith("opencode-go/") ? names : []),
   usageLog: opencodeUsageLog,
 };
 export { opencodeUsageLog };

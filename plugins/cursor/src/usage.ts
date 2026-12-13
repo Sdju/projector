@@ -10,6 +10,16 @@ export const GROK_USAGE_URL =
   "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
 const MONTH_SECONDS = 30 * 24 * 60 * 60;
 
+const GROK_AUTO_MODEL = /^(auto|default|(?:cursor-)?grok|composer|vega)(?:$|[^a-z])/i;
+
+export const selectGrokUsageWindows: NonNullable<AgentBackend["selectUsageWindows"]> = (
+  { model },
+  names,
+) => {
+  if (!names.includes("auto") && !names.includes("api")) return names;
+  return [!model || GROK_AUTO_MODEL.test(model) ? "auto" : "api"];
+};
+
 export const grokUsageWindows: readonly AgentUsageWindowDefinition[] = [
   {
     name: "auto",

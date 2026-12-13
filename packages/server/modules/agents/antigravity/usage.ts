@@ -5,6 +5,8 @@ import type {
   AntigravityUsageWindowName,
 } from "@ai-projector/core/modules/agents-integration/antigravity/index.ts";
 import { os } from "@ai-projector/core/modules/os/index.ts";
+import type { AgentUsage } from "@ai-projector/core/modules/usage-analytics/index.ts";
+import { readLatestLimitSamples } from "../../usage-analytics/index.ts";
 import { agentEnv } from "../../agent/index.ts";
 import { acpTerminalExecutable, launchOverride, mergeLaunchEnv } from "../acp/index.ts";
 
@@ -237,6 +239,25 @@ export function cachedAntigravityUsage(): AntigravityUsage {
       message: IDLE_MESSAGE,
     }
   );
+}
+
+/** Reads the last recorded manual measurement, including after a server restart. */
+export function readSavedAntigravityUsage(): AgentUsage {
+  const samples = readLatestLimitSamples().filter((sample) => sample.agent === "antigravity");
+  const checkedAt = Math.max(0, ...samples.map((sample) => sample.at));
+  if (!checkedAt) return { status: "unavailable", checkedAt, windows: null };
+  return {
+    status: "ready",
+    checkedAt,
+    windows: Object.fromEntries(
+      samples
+        .filter((sample) => sample.at === checkedAt)
+        .map(({ window, used, resetsAt, limited }) => [
+          window,
+          { usedPercent: used, resetsAt, limited },
+        ]),
+    ),
+  };
 }
 
 /** Explicit manual refresh via official `agy -p "/usage"` (deduped while in flight). */

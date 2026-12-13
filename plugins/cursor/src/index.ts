@@ -9,7 +9,7 @@ import { normalizeCursorSelection } from "./selection.ts";
 import { reportCursorTask } from "./task.ts";
 import { updateCursorTodos } from "./todos.ts";
 import { createCursorUsageLog } from "./usage-log.ts";
-import { createGrokUsageProvider, grokUsageWindows } from "./usage.ts";
+import { createGrokUsageProvider, grokUsageWindows, selectGrokUsageWindows } from "./usage.ts";
 
 /** Grok through its ACP-compatible stdio mode, with its picker, questions and plan. */
 export function grokProgram(api: PluginCodeApi): AcpProgram {
@@ -43,6 +43,7 @@ export function createAgents(api: PluginCodeApi): AgentBackend[] {
   const assertUsageRegion = (timeoutMs?: number) => api.network.assertUsageRegion(timeoutMs);
   backend.usage = createGrokUsageProvider(assertUsageRegion);
   backend.usageWindows = grokUsageWindows;
+  backend.selectUsageWindows = selectGrokUsageWindows;
   backend.usageLog = createCursorUsageLog(assertUsageRegion);
   backend.plan = { tools: ["create_plan", "update_todos"] };
   return [backend];

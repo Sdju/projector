@@ -4,6 +4,8 @@ import type {
   AgentRouterCandidate,
   AgentRouterEvaluation,
 } from "@ai-projector/core/modules/agent-router/index.ts";
+import { agentUsageWindowPolicy } from "../agent/index.ts";
+import { usageWindowsOf } from "../usage-analytics/index.ts";
 import { HttpError } from "../http/index.ts";
 import type {
   ProviderBalance,
@@ -68,6 +70,15 @@ function ineligible(
     reason,
     ...extra,
   };
+}
+
+function agentPace(candidate: AgentRouterCandidate, value: unknown, now: number) {
+  const windows = usageWindowsOf(value);
+  const { definitions, select } = agentUsageWindowPolicy(candidate.backend);
+  const selected = select?.(candidate.selection ?? {}, [...windows.keys()]);
+  const applicable = selected ? [...windows].filter(([name]) => selected.includes(name)) : windows;
+  const checkedAt = (value as { checkedAt?: number } | undefined)?.checkedAt;
+  return paceOf(applicable, checkedAt, now, definitions);
 }
 
 /**
@@ -163,12 +174,7 @@ export async function resolveAgentRoute(
 
     const pace = item.resolvedProvider
       ? providerPace(usages.get(item.resolvedProvider.id), remainingPercent, currentTime)
-      : paceOf(
-          candidate.backend,
-          limits.get(candidate.backend),
-          currentTime,
-          candidate.selection?.model,
-        );
+      : agentPace(candidate, limits.get(candidate.backend), currentTime);
     if (remainingPercent === 0 || (pace && "exhausted" in pace)) {
       evaluations.push(ineligible(candidate, pace?.reason ?? "Квота исчерпана"));
       continue;
