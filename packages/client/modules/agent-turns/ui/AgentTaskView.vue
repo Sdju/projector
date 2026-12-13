@@ -97,6 +97,9 @@ const outcome = computed(() => {
         <ProjectorIcon name="arrow-left" aria-hidden="true" />
       </UiButton>
     </template>
+    <template #tools>
+      <slot name="tools" />
+    </template>
     <template #actions>
       <UiButton
         v-if="task.kind === 'agent'"

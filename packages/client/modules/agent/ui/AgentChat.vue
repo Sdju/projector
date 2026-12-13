@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import { provideWidgetChat, widgetReplyKey } from "../../widget-runtime/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { workspaceRequest } from "../../workspace-api/index.ts";
@@ -52,6 +61,7 @@ import { useAnswerForm } from "../model/answer-form.ts";
 import { useAnswerDoctor } from "../model/answer-doctor.ts";
 import UiPanel from "../../../common/ui/UiPanel.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
+import UiTooltip from "../../../common/ui/UiTooltip.vue";
 import { useChatViewport } from "../model/chat-viewport.ts";
 import AgentChatHistory from "./AgentChatHistory.vue";
 import {
@@ -410,6 +420,9 @@ async function retryMessage(id: string) {
 async function openHistory() {
   await Promise.all([agentUnavailable.value ? undefined : loadSessions(), loadRecent()]);
 }
+/** Шапка задачи, вместо которой чат показывает свои инструменты: отдельной полосы над ней нет. */
+const taskHead = shallowRef<HTMLElement>();
+const setTaskHead = (el: unknown) => (taskHead.value = (el as HTMLElement | null) ?? undefined);
 const autoCompactEnabled = computed(
   () => selectedProviderOption(controls.value)?.backgroundAllowed !== false,
 );
@@ -496,65 +509,85 @@ onBeforeUnmount(() => release());
     @dragleave="chatDrop.dragleave"
     @drop="chatDrop.drop"
   >
-    <AgentChatOptions
-      :zen="zenMode"
-      :lens="lens.state.open"
-      :side="side.state.open"
-      :can-download="turns.length > 0"
-      :can-isolate="plain && !turns.length && !worktree"
-      v-model:isolate="isolate"
-      :backend="backend"
-      :chat="chatKey"
-      :loading="loading"
-      :feature-overrides="featureOverrides"
-      :judge-override="judgeOverride"
-      @lens="lens.toggle()"
-      @side="side.toggle()"
-      @download="saveChatMarkdown(turns, agentName, backend)"
-      @update:feature-overrides="setFeatureOverrides"
-      @update:judge-override="setJudgeOverride"
-    >
-      <span v-if="roleSnapshot" class="role-pill" :title="`Роль: ${roleSnapshot.name}`">
-        <RoleAvatar
-          :avatar="roleSnapshot.avatar"
-          :name="roleDisplayName(roleSnapshot)"
-          :size="18"
-        />
-        <span class="role-pill-name">{{ roleDisplayName(roleSnapshot) }}</span>
-      </span>
-      <AgentSessions
-        :native="{
-          sessions: agentUnavailable ? [] : sessions,
-          loading: sessionsLoading,
-          error: sessionsError,
-        }"
-        :disabled="busy"
-        :active="turns.findLast((turn) => turn.role === 'assistant')?.session?.id"
-        :editable="!plain || capabilities.editSessions"
-        :deletable="!plain || capabilities.deleteSessions"
-        :recent="{ items: recentChats, loading: recentLoading, error: recentError }"
-        :agent-unavailable="unavailable"
-        @open="openHistory"
-        @change="changeSession"
-        @remove="(target) => void removeSession(target).catch(() => {})"
-        @pick="(id) => void resumeSession(id).catch(() => {})"
-        @open-recent="openRecentChat"
-      />
-      <UiButton
-        v-if="turns.length"
-        shape="icon"
-        size="sm"
-        title="Новый чат"
-        aria-label="Новый чат"
-        :disabled="busy"
-        @click="newChat"
+    <Teleport :to="taskHead" :disabled="!taskHead">
+      <AgentChatOptions
+        :zen="zenMode"
+        :compact="!!taskHead"
+        :lens="lens.state.open"
+        :side="side.state.open"
+        :can-download="turns.length > 0"
+        :can-isolate="plain && !turns.length && !worktree"
+        v-model:isolate="isolate"
+        :backend="backend"
+        :chat="chatKey"
+        :loading="loading"
+        :feature-overrides="featureOverrides"
+        :judge-override="judgeOverride"
+        @lens="lens.toggle()"
+        @side="side.toggle()"
+        @download="saveChatMarkdown(turns, agentName, backend)"
+        @update:feature-overrides="setFeatureOverrides"
+        @update:judge-override="setJudgeOverride"
       >
-        <ProjectorIcon name="square-pen" aria-hidden="true" />
-      </UiButton>
-    </AgentChatOptions>
-    <p v-if="agentUnavailable" class="compact-hint" role="status">
-      Агент недоступен. Сохранённая история доступна для чтения.
-    </p>
+        <span v-if="roleSnapshot" class="role-pill" :title="`Роль: ${roleSnapshot.name}`">
+          <RoleAvatar
+            :avatar="roleSnapshot.avatar"
+            :name="roleDisplayName(roleSnapshot)"
+            :size="18"
+          />
+          <span class="role-pill-name">{{ roleDisplayName(roleSnapshot) }}</span>
+        </span>
+        <UiTooltip v-if="agentUnavailable">
+          <template #default="{ describedby }">
+            <span
+              class="readonly-mark"
+              tabindex="0"
+              role="status"
+              aria-label="Только чтение: агент недоступен"
+              :aria-describedby="describedby"
+            >
+              <ProjectorIcon name="lock" aria-hidden="true" />
+            </span>
+          </template>
+          <template #content>
+            <span class="readonly-title"><strong>Только чтение</strong></span>
+            <span class="readonly-line"
+              >Агент недоступен: сохранённая история открыта, новые сообщения отправить
+              нельзя.</span
+            >
+          </template>
+        </UiTooltip>
+        <AgentSessions
+          :native="{
+            sessions: agentUnavailable ? [] : sessions,
+            loading: sessionsLoading,
+            error: sessionsError,
+          }"
+          :disabled="busy"
+          :active="turns.findLast((turn) => turn.role === 'assistant')?.session?.id"
+          :editable="!plain || capabilities.editSessions"
+          :deletable="!plain || capabilities.deleteSessions"
+          :recent="{ items: recentChats, loading: recentLoading, error: recentError }"
+          :agent-unavailable="unavailable"
+          @open="openHistory"
+          @change="changeSession"
+          @remove="(target) => void removeSession(target).catch(() => {})"
+          @pick="(id) => void resumeSession(id).catch(() => {})"
+          @open-recent="openRecentChat"
+        />
+        <UiButton
+          v-if="turns.length"
+          shape="icon"
+          size="sm"
+          title="Новый чат"
+          aria-label="Новый чат"
+          :disabled="busy"
+          @click="newChat"
+        >
+          <ProjectorIcon name="square-pen" aria-hidden="true" />
+        </UiButton>
+      </AgentChatOptions>
+    </Teleport>
     <p v-if="plain && worktree && !turns.length" class="compact-hint">
       Рабочая копия · <code>projector/{{ worktree }}</code>
     </p>
@@ -636,7 +669,11 @@ onBeforeUnmount(() => release());
       embedded
       @back="viewingTask = ''"
       @tab="taskInTab(viewed.task.id)"
-    />
+    >
+      <template #tools>
+        <span :ref="setTaskHead" class="task-head-tools" />
+      </template>
+    </AgentTaskView>
     <div class="dock">
       <p v-if="editing && !zenMode" class="edit-hint" role="status">
         Правка сообщения: новое заменит выделенное и всё после него, старый вариант останется
@@ -781,6 +818,15 @@ onBeforeUnmount(() => release());
   font-size: var(--fs-2xs);
   font-weight: 500;
 }
+/* Место инструментов чата в шапке открытой задачи: строка шапки остаётся одна. */
+.task-head-tools {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.task-head-tools .role-pill {
+  margin-right: 0;
+}
 .role-pill-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -805,6 +851,34 @@ onBeforeUnmount(() => release());
   max-height: min(45vh, 420px);
   overflow-y: auto;
   scrollbar-width: thin;
+}
+/* Чат только для чтения: спокойная отметка-состояние вместо предупреждения в шапке. */
+.readonly-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--r-md);
+  color: var(--warn);
+  outline: none;
+  cursor: help;
+}
+.readonly-mark:hover,
+.readonly-mark:focus-visible {
+  background: var(--hover);
+}
+.readonly-mark svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.readonly-title {
+  display: block;
+  margin-bottom: var(--sp-1);
+}
+.readonly-line {
+  display: block;
 }
 .compact-hint {
   margin: 0 0 var(--sp-2);

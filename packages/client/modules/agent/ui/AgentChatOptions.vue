@@ -17,6 +17,8 @@ defineProps<{
   loading: boolean;
   featureOverrides?: string[];
   judgeOverride?: JudgeOverride;
+  /** Полоса стоит в чужой шапке: своих полей и растягивания у неё нет. */
+  compact?: boolean;
 }>();
 const isolate = defineModel<boolean>("isolate", { required: true });
 const emit = defineEmits<{
@@ -32,7 +34,15 @@ const judgeIsland = ref<InstanceType<typeof AgentJudgeIsland>>();
 </script>
 
 <template>
-  <UiInline v-show="!zen" :inert="zen" class="chat-tools" :gap="1" align="normal" justify="end">
+  <UiInline
+    v-show="!zen"
+    :inert="zen"
+    class="chat-tools"
+    :class="{ compact }"
+    :gap="1"
+    align="normal"
+    justify="end"
+  >
     <slot />
     <AgentChatMenu
       ref="chatMenu"
@@ -79,5 +89,12 @@ const judgeIsland = ref<InstanceType<typeof AgentJudgeIsland>>();
   max-width: calc(var(--chat-width) + 56px);
   margin: 0 auto;
   padding: var(--sp-2) var(--sp-5) 0;
+}
+/* В шапке задачи полоса — часть общей строки, а не своя полоса над чатом. */
+.chat-tools.compact {
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 </style>

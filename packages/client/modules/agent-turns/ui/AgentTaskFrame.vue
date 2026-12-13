@@ -3,7 +3,7 @@ import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiSpinner from "../../../common/ui/UiSpinner.vue";
 import { zenMode } from "../../../common/utilities/zen-mode.ts";
 
-/** Read-only task frame: kind icon, title, elapsed meta and actions; the body stays with the owner. */
+/** Read-only task frame: kind icon, title, elapsed meta, host tools and owner actions; the body stays with the owner. */
 withDefaults(
   defineProps<{
     title: string;
@@ -30,6 +30,7 @@ withDefaults(
         <div class="title u-truncate" :title="hint || title">{{ title }}</div>
         <div class="meta"><UiSpinner v-if="running" />{{ meta }}</div>
       </div>
+      <slot name="tools" />
       <slot name="actions" />
     </header>
     <slot />
