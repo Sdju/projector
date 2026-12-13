@@ -6,10 +6,13 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   answerWorkflowRun,
+  extractReviewJson,
   forkWorkflow,
   getWorkflowCatalog,
+  parseAgentReviewResult,
   readWorkflowRun,
   reconcileStaleWorkflowRuns,
+  reviewDiffWorkflow,
   runSlotWorkflow,
   runWorkflowAndWait,
   setWorkflowDefaults,
@@ -19,6 +22,7 @@ import {
   userWorkflowsDir,
   writeSlotOverride,
 } from "../modules/workflows/index.ts";
+import { resolveRunInput } from "../modules/workflows/input.ts";
 import { writeRunRecord } from "../modules/workflows/store.ts";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
@@ -159,6 +163,14 @@ test("executes user TS workflow with steps, parallel branches, git/fs, ask and r
     ).toMatchObject({
       default: { stageAll: false },
       properties: { stageAll: { type: "boolean", default: false } },
+    });
+    expect(catalog.workflows.find((w) => w.id === "builtin/review")?.inputSchema).toMatchObject({
+      properties: {
+        focus: { "x-projector-control": "textarea", default: "" },
+        backend: { "x-projector-options": "agent", default: "" },
+        role: { "x-projector-options": "chat-role", default: "" },
+        router: { "x-projector-options": "router", default: "" },
+      },
     });
     expect(catalog.workflows.find((w) => w.id === "user/demo")).toMatchObject({
       trusted: true,
@@ -1188,5 +1200,174 @@ test("Canvas workflow binds once, patches without a client and reattaches on ste
     } finally {
       store.close();
     }
+  });
+});
+
+test("builtin/review is bound to review.diff slot, forkable, and runs agent review with snippets", async () => {
+  let capturedTask = "";
+  registerAgentBackend({
+    id: "wf-review-agent",
+    label: "Workflow Review Agent",
+    available: () => true,
+    capabilities: { modes: false, reasoning: false },
+    async controls() {
+      return [];
+    },
+    async run(options) {
+      capturedTask = options.message;
+      const response = [
+        "Проверил изменения.",
+        "```json",
+        JSON.stringify(
+          {
+            summary: "Найдено одно замечание по проверке входных данных.",
+            comments: [
+              {
+                path: "./src/calc.ts",
+                from: 2,
+                to: 2,
+                text: "Нужна проверка деления на ноль.",
+              },
+              {
+                path: "src/calc.ts",
+                from: 2,
+                to: 2,
+                text: "Нужна проверка деления на ноль.",
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+        "```",
+      ].join("\n");
+      return {
+        done: (async () => {
+          options.emit("text", { text: response });
+          options.emit("done", {});
+        })(),
+        stop() {},
+      };
+    },
+  });
+
+  await withTempEnv(async ({ projectId, repo }) => {
+    const catalog = await getWorkflowCatalog(projectId);
+    const builtin = catalog.workflows.find((item) => item.id === "builtin/review");
+    expect(builtin).toMatchObject({
+      id: "builtin/review",
+      source: "builtin",
+      slot: "review.diff",
+      forkable: true,
+    });
+    expect(catalog.bindings.find((item) => item.slot === "review.diff")).toEqual({
+      slot: "review.diff",
+      workflowId: "builtin/review",
+      override: false,
+    });
+
+    await mkdir(join(repo, "src"), { recursive: true });
+    await writeFile(
+      join(repo, "src", "calc.ts"),
+      "export function divide(a: number, b: number) {\n  return a / b;\n}\n",
+    );
+
+    const defaults = { backend: "wf-review-agent", focus: "Сохранённый фокус" };
+    await setWorkflowDefaults("builtin/review", projectId, defaults);
+    const saved = async (id) =>
+      (await getWorkflowCatalog(id)).workflows.find((w) => w.id === "builtin/review").savedInput;
+    expect(await saved(projectId)).toEqual(defaults);
+    expect(await saved(undefined)).toBeUndefined();
+    expect(
+      await resolveRunInput(reviewDiffWorkflow, projectId, { router: "fast" }, true),
+    ).toMatchObject({ backend: "", router: "fast" });
+    expect(await resolveRunInput(reviewDiffWorkflow, projectId, undefined, false)).toMatchObject({
+      backend: "",
+      focus: "",
+    });
+    await expect(
+      setWorkflowDefaults("builtin/review", projectId, { scope: "unknown" }),
+    ).rejects.toThrow();
+    const { run, output } = await runSlotWorkflow("review.diff", {
+      projectId,
+      cwd: repo,
+      input: {
+        focus: "Проверь деление на ноль",
+      },
+    });
+
+    expect(run.status).toBe("done");
+    expect(run.input).toMatchObject({
+      backend: "wf-review-agent",
+      focus: "Проверь деление на ноль",
+    });
+    await setWorkflowDefaults("builtin/review", projectId, { router: "fast" });
+    expect(await resolveRunInput(reviewDiffWorkflow, projectId, undefined, true)).toMatchObject({
+      backend: "",
+      router: "fast",
+    });
+    await setWorkflowDefaults("builtin/review", projectId, null);
+    expect(await saved(projectId)).toBeUndefined();
+    expect(run.workflowId).toBe("builtin/review");
+    expect(run.steps.map((step) => step.id)).toEqual([
+      "collect-git",
+      "agent-review",
+      "parse-review",
+    ]);
+    expect(capturedTask).toContain("src/calc.ts");
+    expect(capturedTask).toContain("Проверь деление на ноль");
+    expect(output.summary).toBe("Найдено одно замечание по проверке входных данных.");
+    expect(output.jobId).toBeTruthy();
+    expect(output.comments).toEqual([
+      {
+        path: "src/calc.ts",
+        from: 2,
+        to: 2,
+        staged: false,
+        snippet: "  return a / b;",
+        text: "Нужна проверка деления на ноль.",
+      },
+    ]);
+
+    // When staged changes exist, default scope ("auto") reviews only staged files and ignores unstaged ones
+    execFileSync("git", ["-C", repo, "add", "src/calc.ts"], { encoding: "utf8" });
+    await writeFile(join(repo, "src", "draft.ts"), "export const draft = 1;\n");
+    capturedTask = "";
+    const stagedRun = await runSlotWorkflow("review.diff", {
+      projectId,
+      cwd: repo,
+      input: { backend: "wf-review-agent" },
+    });
+    expect(stagedRun.run.input.scope).toBe("auto");
+    expect(capturedTask).toContain("src/calc.ts");
+    expect(capturedTask).not.toContain("src/draft.ts");
+    expect(stagedRun.output.comments[0]?.staged).toBe(true);
+
+    const forked = await forkWorkflow({
+      sourceId: "builtin/review",
+      target: "user",
+      fileName: "my-review",
+      newId: "user/my-review",
+    });
+    expect(forked.workflowId).toBe("user/my-review");
+    const afterFork = await getWorkflowCatalog(projectId);
+    expect(afterFork.workflows.some((item) => item.id === "user/my-review")).toBe(true);
+  });
+});
+
+test("extractReviewJson and parseAgentReviewResult handle fenced, plain text, and empty output", async () => {
+  expect(extractReviewJson('Текст\n```json\n{"summary":"ok","comments":[]}\n```')).toEqual({
+    summary: "ok",
+    comments: [],
+  });
+
+  const plain = await parseAgentReviewResult("Проблем не обнаружено.", {
+    scope: "all",
+    files: [],
+  });
+  expect(plain).toEqual({ summary: "Проблем не обнаружено.", comments: [] });
+
+  await expect(parseAgentReviewResult("   ", { scope: "all", files: [] })).rejects.toMatchObject({
+    status: 502,
   });
 });

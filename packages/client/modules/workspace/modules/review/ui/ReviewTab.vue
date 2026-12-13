@@ -7,6 +7,7 @@ import UiViewerPage from "../../../../../common/ui/UiViewerPage.vue";
 import { computed, inject, nextTick, ref } from "vue";
 import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
 import { FileIcon, useFileIconTheme } from "../../../../file-icons/index.ts";
+import { statusLabel } from "../../../../workflows/index.ts";
 import {
   formatCommentCount,
   formatFileCount,
@@ -81,6 +82,17 @@ const groups = computed(() => {
 
 const totalCount = computed(() => review.comments.value.length);
 const fileCount = computed(() => new Set(review.comments.value.map((item) => item.path)).size);
+const activeStep = computed(() => {
+  const steps = review.agentRun.value?.steps;
+  if (!steps?.length) return undefined;
+  return (
+    steps.find((step) => step.status === "needs-user" || step.status === "running") ?? steps.at(-1)
+  );
+});
+const agentStatusText = computed(() => {
+  const run = review.agentRun.value;
+  return run ? statusLabel(run.status) : "";
+});
 
 function snippetLines(comment: ReviewComment) {
   if (!comment.snippet) return [];
@@ -156,49 +168,145 @@ useTabReadout(() => {
           </template>
           <span v-else class="summary-sub">Нет замечаний</span>
         </div>
-        <div v-if="totalCount" class="actions">
+        <div class="actions">
           <UiButton
             size="sm"
-            :active="onlyOpen"
-            :aria-pressed="onlyOpen"
-            title="Показать только открытые замечания"
-            @click="onlyOpen = !onlyOpen"
+            :appearance="totalCount ? 'quiet' : 'solid'"
+            :busy="review.agentRunning.value"
+            :disabled="review.agentRunning.value"
+            title="Запустить ревью изменений агентом (слот review.diff)"
+            data-command="ide.review.agent.run"
+            @click="run('ide.review.agent.run')"
           >
-            Только открытые ({{ openCount }})
+            <ProjectorIcon name="sparkles" class="btn-icon" aria-hidden="true" />
+            Ревью агентом
+          </UiButton>
+          <UiButton
+            shape="icon"
+            size="sm"
+            appearance="quiet"
+            tone="muted"
+            title="Настроить слот workflow (review.diff)"
+            aria-label="Настроить слот workflow"
+            data-command="ide.review.workflow.slots"
+            @click="run('ide.review.workflow.slots')"
+          >
+            <ProjectorIcon name="workflow" class="btn-icon" aria-hidden="true" />
+          </UiButton>
+          <template v-if="totalCount">
+            <UiButton
+              size="sm"
+              :active="onlyOpen"
+              :aria-pressed="onlyOpen"
+              title="Показать только открытые замечания"
+              @click="onlyOpen = !onlyOpen"
+            >
+              Только открытые ({{ openCount }})
+            </UiButton>
+            <UiButton
+              size="sm"
+              appearance="quiet"
+              tone="muted"
+              title="Удалить все замечания"
+              data-command="ide.review.clear"
+              @click="run('ide.review.clear')"
+            >
+              Очистить
+            </UiButton>
+            <UiButton
+              size="sm"
+              appearance="solid"
+              title="Положить замечания в черновик чата агента"
+              data-command="ide.review.toChat"
+              @click="run('ide.review.toChat')"
+            >
+              <ProjectorIcon name="message-square-share" class="btn-icon" aria-hidden="true" />
+              В чат
+            </UiButton>
+          </template>
+        </div>
+      </header>
+
+      <section v-if="review.agentRunning.value" class="agent-banner running" aria-live="polite">
+        <div class="agent-banner-copy">
+          <div class="agent-banner-title">
+            <ProjectorIcon name="sparkles" class="btn-icon" aria-hidden="true" />
+            <span>{{ review.agentRun.value?.workflowTitle || "Ревью изменений агентом" }}</span>
+            <span class="agent-status-pill">{{ agentStatusText }}</span>
+          </div>
+          <p v-if="activeStep" class="agent-banner-text">{{ activeStep.label }}</p>
+        </div>
+        <div class="agent-banner-actions">
+          <UiButton
+            size="sm"
+            appearance="quiet"
+            data-command="ide.review.workflow.open"
+            @click="run('ide.review.workflow.open')"
+          >
+            Открыть запуск
           </UiButton>
           <UiButton
             size="sm"
             appearance="quiet"
-            tone="muted"
-            title="Удалить все замечания"
-            data-command="ide.review.clear"
-            @click="run('ide.review.clear')"
+            tone="danger"
+            data-command="ide.review.agent.stop"
+            @click="run('ide.review.agent.stop')"
           >
-            Очистить
-          </UiButton>
-          <UiButton
-            size="sm"
-            appearance="solid"
-            title="Положить замечания в черновик чата агента"
-            data-command="ide.review.toChat"
-            @click="run('ide.review.toChat')"
-          >
-            <ProjectorIcon name="message-square-share" class="btn-icon" aria-hidden="true" />
-            В чат
+            Остановить
           </UiButton>
         </div>
-      </header>
+      </section>
 
-      <div v-if="!totalCount" class="empty">
+      <section v-else-if="review.agentError.value" class="agent-banner error" role="alert">
+        <div class="agent-banner-copy">
+          <div class="agent-banner-title">
+            <ProjectorIcon name="circle-alert" class="btn-icon" aria-hidden="true" />
+            <span>Ревью агентом не завершено</span>
+          </div>
+          <p class="agent-banner-text">{{ review.agentError.value }}</p>
+        </div>
+        <div v-if="review.agentRun.value" class="agent-banner-actions">
+          <UiButton
+            size="sm"
+            appearance="quiet"
+            data-command="ide.review.workflow.open"
+            @click="run('ide.review.workflow.open')"
+          >
+            Открыть запуск
+          </UiButton>
+        </div>
+      </section>
+
+      <section v-else-if="review.agentSummary.value" class="agent-banner summary">
+        <div class="agent-banner-copy">
+          <div class="agent-banner-title">
+            <ProjectorIcon name="sparkles" class="btn-icon" aria-hidden="true" />
+            <span>Резюме агента</span>
+          </div>
+          <p class="agent-banner-text">{{ review.agentSummary.value }}</p>
+        </div>
+        <div v-if="review.agentRun.value" class="agent-banner-actions">
+          <UiButton
+            size="sm"
+            appearance="quiet"
+            data-command="ide.review.workflow.open"
+            @click="run('ide.review.workflow.open')"
+          >
+            Запуск
+          </UiButton>
+        </div>
+      </section>
+
+      <div v-if="!totalCount && !review.agentRunning.value" class="empty">
         <ProjectorIcon name="message-square-plus" class="empty-icon" aria-hidden="true" />
         <p class="empty-title">Замечаний пока нет</p>
         <p class="empty-hint">
-          Откройте diff в панели Git — нажмите «+» рядом с номером строки или выделите фрагмент
-          кода.
+          Запустите ревью агентом или откройте diff в панели Git — нажмите «+» рядом с номером
+          строки либо выделите фрагмент кода.
         </p>
       </div>
 
-      <div v-else class="groups">
+      <div v-else-if="totalCount" class="groups">
         <section v-for="group in groups" :key="group.key" class="file-group">
           <div class="file-head">
             <button
@@ -373,7 +481,71 @@ useTabReadout(() => {
 .actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--sp-2);
+}
+.agent-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding: 10px var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+}
+.agent-banner.running {
+  border-color: color-mix(in srgb, var(--info) 40%, var(--line));
+  background: color-mix(in srgb, var(--info) 6%, var(--bg-2));
+}
+.agent-banner.error {
+  border-color: color-mix(in srgb, var(--err) 45%, var(--line));
+  background: color-mix(in srgb, var(--err) 7%, var(--bg-2));
+}
+.agent-banner.summary {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-2));
+}
+.agent-banner-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.agent-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+}
+.agent-banner.error .agent-banner-title {
+  color: var(--err);
+}
+.agent-status-pill {
+  padding: 1px 6px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+  color: var(--info);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+}
+.agent-banner-text {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 .btn-icon {
   width: 13px;

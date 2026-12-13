@@ -65,6 +65,13 @@ export type {
   GitSyncAction,
 } from "./contract.ts";
 export {
+  normalizeReviewDiffOutput,
+  type ReviewDiffComment,
+  type ReviewDiffOutput,
+  type ReviewDiffScope,
+  type ReviewDiffStartInput,
+} from "./review.ts";
+export {
   durationLabel,
   PIPELINE_ANNOTATION_LEVEL_LABEL,
   PIPELINE_ANNOTATION_LEVEL_TONE,

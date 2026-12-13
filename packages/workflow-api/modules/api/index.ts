@@ -76,6 +76,7 @@ export type {
 } from "./types.ts";
 
 export const BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID = "builtin/commit-message";
+export const BUILTIN_REVIEW_DIFF_WORKFLOW_ID = "builtin/review";
 
 export const WORKFLOW_SLOTS: readonly WorkflowSlotSpec[] = [
   {
@@ -88,6 +89,7 @@ export const WORKFLOW_SLOTS: readonly WorkflowSlotSpec[] = [
     id: "review.diff",
     title: "Ревью изменений",
     description: "Анализирует текущие изменения проекта и формирует замечания.",
+    builtinWorkflowId: BUILTIN_REVIEW_DIFF_WORKFLOW_ID,
   },
   {
     id: "agent.judge",

@@ -48,11 +48,19 @@ const emit = defineEmits<{
 interface ReviewHost {
   comments: { value: readonly { path: string; staged?: boolean }[] };
   sentAt: { value?: number };
+  agentRunning?: { value: boolean };
   open: () => void;
   sendToChat: () => Promise<unknown>;
+  startAgentReview?: () => Promise<unknown>;
 }
 const review = inject<ReviewHost | undefined>(Symbol.for("projector.review"), undefined);
 const reviewCount = computed(() => review?.comments.value.length ?? 0);
+const reviewAgentRunning = computed(() => review?.agentRunning?.value === true);
+function runAgentReview() {
+  if (!review) return;
+  review.open();
+  void review.startAgentReview?.().catch(() => {});
+}
 const reviewLabel = computed(() => {
   const n = reviewCount.value;
   const mod100 = n % 100;
@@ -240,6 +248,21 @@ defineExpose({
   >
     <UiSidebarHeader title="Git" :count="git.available ? git.changes.length : undefined">
       <template #actions>
+        <UiButton
+          v-if="review && writable && git.available"
+          shape="icon"
+          size="sm"
+          appearance="quiet"
+          class="review-agent-trigger"
+          :busy="reviewAgentRunning"
+          :disabled="!git.changes.length || reviewAgentRunning"
+          title="Запустить ревью изменений агентом"
+          aria-label="Запустить ревью изменений агентом"
+          data-command="ide.review.agent.run"
+          @click="runAgentReview"
+        >
+          <ProjectorIcon name="sparkles" class="review-trigger-icon" aria-hidden="true" />
+        </UiButton>
         <UiButton
           v-if="review && writable && git.available"
           size="sm"
@@ -465,6 +488,12 @@ defineExpose({
   padding: 0 7px;
   gap: 5px;
   color: var(--muted);
+}
+.review-agent-trigger {
+  color: var(--muted);
+}
+.review-agent-trigger:hover:not(:disabled) {
+  color: var(--accent);
 }
 .review-trigger.has-comments {
   color: var(--accent);

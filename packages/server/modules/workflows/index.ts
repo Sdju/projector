@@ -7,6 +7,12 @@ export {
   type CommitMessageWorkflowOutput,
 } from "./builtins.ts";
 export {
+  extractReviewJson,
+  parseAgentReviewResult,
+  reviewDiffWorkflow,
+  type ReviewDiffWorkflowInput,
+} from "./builtin-review.ts";
+export {
   forkWorkflow,
   getWorkflowCatalog,
   loadAllWorkflows,

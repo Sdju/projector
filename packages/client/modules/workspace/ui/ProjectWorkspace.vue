@@ -324,7 +324,7 @@ connectReviewWorkspace({
   projectId: props.projectId,
   register: registerEditor,
   run: (id, args) => editorCommands.scope.executeCommand(id, args),
-  openTab: () => openTab("review"),
+  openTab,
   openFile: (path, from, to, staged) =>
     openFile(path, from, undefined, staged, { endLine: to, preview: false }),
 });

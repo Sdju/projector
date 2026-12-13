@@ -60,6 +60,7 @@ import { routes as pickFolderRoutes } from "../routes/api/pick-folder.ts";
 import { routes as previewIconRoutes } from "../routes/api/preview-icon.ts";
 import { routes as projectsIndexRoutes } from "../routes/api/projects/index.ts";
 import { routes as projectWorkspaceRoutes } from "../routes/api/projects/[id]/workspace.ts";
+import { routes as projectReviewRoutes } from "../routes/api/projects/[id]/review.ts";
 import { routes as projectWorkspaceReadRoutes } from "../routes/api/projects/[id]/workspace-read.ts";
 import { routes as projectSiteRoutes } from "../routes/api/projects/[id]/site.ts";
 import { routes as projectTerminalsRoutes } from "../routes/api/projects/[id]/terminals.ts";
@@ -162,6 +163,7 @@ const dispatch = createRouteDispatcher([
   ...projectsIndexRoutes,
   ...projectSiteRoutes,
   ...projectWorkspaceRoutes,
+  ...projectReviewRoutes,
   ...projectWorkspaceReadRoutes,
   ...projectTerminalsRoutes,
   ...projectAppearanceRoutes,

@@ -4,11 +4,13 @@ import {
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import {
   BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID,
+  BUILTIN_REVIEW_DIFF_WORKFLOW_ID,
   defineWorkflow,
   z,
   type WorkflowDefinition,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { HttpError } from "../http/index.ts";
+import { REVIEW_DIFF_WORKFLOW_TEMPLATE, reviewDiffWorkflow } from "./builtin-review.ts";
 
 const MAX_DIFF_CHARS = 20_000;
 
@@ -130,9 +132,13 @@ export const commitMessageWorkflow = defineWorkflow<
   },
 });
 
-export const BUILTIN_WORKFLOWS: readonly WorkflowDefinition<any, any>[] = [commitMessageWorkflow];
+export const BUILTIN_WORKFLOWS: readonly WorkflowDefinition<any, any>[] = [
+  commitMessageWorkflow,
+  reviewDiffWorkflow,
+];
 
 export const BUILTIN_WORKFLOW_TEMPLATES: Record<string, string> = {
+  [BUILTIN_REVIEW_DIFF_WORKFLOW_ID]: REVIEW_DIFF_WORKFLOW_TEMPLATE,
   [BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID]: `import { defineWorkflow, z } from "@ai-projector/workflow-api";
 
 /**
