@@ -1,6 +1,17 @@
 import { onBeforeUnmount, onMounted, type Ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
+import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import type { OpenFile } from "../open-file.ts";
+
+/** Asks before closing a tab whose edits could not be saved to disk. */
+export function confirmUnsavedClose(path: string): Promise<boolean> {
+  return confirmDialog({
+    title: "Закрыть без сохранения?",
+    message: `Не удалось сохранить ${path}. Несохранённые изменения будут потеряны.`,
+    confirmLabel: "Закрыть",
+    tone: "danger",
+  });
+}
 
 /** Guards navigation and window close while any tab holds unsaved edits. */
 export function useDirtyGuard(ctx: {
@@ -11,7 +22,12 @@ export function useDirtyGuard(ctx: {
   async function canLeave() {
     const results = await Promise.all(ctx.tabs.value.map((file) => ctx.saveFile(file)));
     if (results.every(Boolean)) return true;
-    return window.confirm("Не удалось сохранить изменения файлов. Уйти без сохранения?");
+    return confirmDialog({
+      title: "Уйти без сохранения?",
+      message: "Не удалось сохранить изменения файлов. Несохранённые правки будут потеряны.",
+      confirmLabel: "Уйти",
+      tone: "danger",
+    });
   }
   function windowBlur() {
     for (const file of ctx.tabs.value) void ctx.saveFile(file);

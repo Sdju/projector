@@ -7,7 +7,7 @@ import type {
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
 import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
 import { openExternalLink } from "../../common/utilities/open-external-link.ts";
-import { dockerRequest } from "./client.ts";
+import { confirmDockerAction, dockerRequest } from "./client.ts";
 import { useDockerSync } from "./sync.ts";
 export function useDocker(
   projectId: string,
@@ -290,12 +290,13 @@ export function useDocker(
           const containerId = args.containerId ?? selected.value;
           if (!compose && !snapshot.value?.containers.some((item) => item.id === containerId))
             throw new Error("Выберите контейнер");
+          const target = compose
+            ? snapshot.value!.binding?.name
+            : snapshot.value!.containers.find((item) => item.id === containerId)?.name;
           if (
             (action === "remove" || action === "down") &&
             args.confirm !== true &&
-            !window.confirm(
-              `${title}? Контекст: ${snapshot.value!.context}. Объект: ${compose ? snapshot.value!.binding?.name : snapshot.value!.containers.find((item) => item.id === containerId)?.name}. Volumes сохраняются.`,
-            )
+            !(await confirmDockerAction(title, action, snapshot.value!.context, target))
           )
             return;
           const result = await dockerRequest<{ session: TerminalSession }>(

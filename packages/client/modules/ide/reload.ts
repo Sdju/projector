@@ -1,3 +1,5 @@
+import { confirmDialog } from "../../common/utilities/dialog.ts";
+
 /** Coordinates all Projector pages on this origin without persistent browser state. */
 export function createPageReload(reportError: (error: unknown) => void, changed: () => void) {
   const channel = new BroadcastChannel("projector:page-reload");
@@ -79,15 +81,19 @@ export function createPageReload(reportError: (error: unknown) => void, changed:
       window.location.reload();
     },
     async restartServer() {
-      if (
-        busy ||
-        !window.confirm(
-          "Перезапустить сервер Projector и открытые страницы? Все терминалы и дочерние процессы будут завершены. Сохраните изменения перед перезапуском.",
-        )
-      )
-        return;
+      if (busy) return;
       setBusy(true);
       try {
+        if (
+          !(await confirmDialog({
+            title: "Перезапустить сервер Projector?",
+            message:
+              "Открытые страницы перезагрузятся, все терминалы и дочерние процессы будут завершены. Сохраните изменения перед перезапуском.",
+            confirmLabel: "Перезапустить",
+            tone: "danger",
+          }))
+        )
+          return;
         const { pid } = await health();
         const response = await fetch("/api/app/restart", { method: "POST" });
         const data = await response.json();
@@ -102,16 +108,19 @@ export function createPageReload(reportError: (error: unknown) => void, changed:
     /** Сборка (для prod) и полный перезапуск сервера в другом режиме. */
     async switchMode(target: "dev" | "prod") {
       if (busy) return;
-      const { pid, mode } = await health();
-      if (mode === target) throw new Error(`Сервер уже работает в режиме ${target}`);
-      if (
-        !window.confirm(
-          `Переключить сервер Projector в режим ${target}${target === "prod" ? " (сначала выполняется сборка)" : ""}? Все терминалы и дочерние процессы будут завершены. Сохраните изменения перед переключением.`,
-        )
-      )
-        return;
       setBusy(true);
       try {
+        const { pid, mode } = await health();
+        if (mode === target) throw new Error(`Сервер уже работает в режиме ${target}`);
+        if (
+          !(await confirmDialog({
+            title: `Переключить сервер в режим ${target}?`,
+            message: `${target === "prod" ? "Сначала выполняется сборка. " : ""}Все терминалы и дочерние процессы будут завершены. Сохраните изменения перед переключением.`,
+            confirmLabel: "Переключить",
+            tone: "danger",
+          }))
+        )
+          return;
         const response = await fetch("/api/app/mode", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -129,16 +138,22 @@ export function createPageReload(reportError: (error: unknown) => void, changed:
     /** Переключает доступ по сети; пароль задаётся в настройках. */
     async switchNetwork(target: "local" | "lan") {
       if (busy) return;
-      const { pid, network } = await health();
-      if (network === target) throw new Error(`Сервер уже работает в режиме ${target}`);
-      if (
-        !window.confirm(
-          `Переключить доступ Projector в режим ${target === "lan" ? "локальной сети" : "только localhost"}? Сервер будет перезапущен, терминалы и дочерние процессы завершены.`,
-        )
-      )
-        return;
       setBusy(true);
       try {
+        const { pid, network } = await health();
+        if (network === target) throw new Error(`Сервер уже работает в режиме ${target}`);
+        if (
+          !(await confirmDialog({
+            title:
+              target === "lan"
+                ? "Открыть доступ по локальной сети?"
+                : "Ограничить доступ только localhost?",
+            message: "Сервер будет перезапущен, терминалы и дочерние процессы завершены.",
+            confirmLabel: "Переключить",
+            tone: "danger",
+          }))
+        )
+          return;
         const response = await fetch("/api/app/network", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

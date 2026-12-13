@@ -62,7 +62,7 @@ import { connectReviewWorkspace } from "../modules/review/index.ts";
 const props = defineProps<{
   projectId: string;
   projectSettingsDirty?: boolean;
-  beforeCloseProjectSettings?: () => boolean;
+  beforeCloseProjectSettings?: () => boolean | Promise<boolean>;
   saveProjectSettings?: () => void | Promise<void>;
   tabViews?: TabViews; // views of the kinds the embedding page owns
   sidebarViews?: SidebarViews;

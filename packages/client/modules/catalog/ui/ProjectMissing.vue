@@ -9,6 +9,7 @@ import { ref } from "vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import { useProjects } from "../../project/index.ts";
 import type { Project } from "../../project/index.ts";
 
@@ -53,7 +54,12 @@ async function relocate(target = path.value, createMissing = create.value) {
 async function remove() {
   if (
     busy.value ||
-    !window.confirm(`Убрать «${props.project.name}» из Projector? Файлы на диске не затрагиваются.`)
+    !(await confirmDialog({
+      title: `Убрать «${props.project.name}» из Projector?`,
+      message: "Файлы на диске не затрагиваются.",
+      confirmLabel: "Убрать",
+      tone: "danger",
+    }))
   )
     return;
   await guarded(() => catalog.remove(props.project.id));

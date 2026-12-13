@@ -1,3 +1,4 @@
+import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import { newId } from "../../../common/utilities/new-id.ts";
 import { computed, inject, onBeforeUnmount, provide, ref, watch, type InjectionKey } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
@@ -54,10 +55,15 @@ export function createProjectSettingsForm(
     discovered.value = null;
     selected.value = [];
   }
-  function canLeave() {
-    return (
-      !busy.value && (!dirty.value || window.confirm("Закрыть настройки без сохранения изменений?"))
-    );
+  async function canLeave() {
+    if (busy.value) return false;
+    if (!dirty.value) return true;
+    return confirmDialog({
+      title: "Закрыть настройки без сохранения?",
+      message: "Несохранённые изменения будут потеряны.",
+      confirmLabel: "Закрыть без сохранения",
+      tone: "danger",
+    });
   }
   onBeforeRouteLeave(canLeave);
   onBeforeRouteUpdate((to, from) => to.path === from.path || canLeave());
@@ -142,9 +148,13 @@ export function createProjectSettingsForm(
   async function remove() {
     if (
       busy.value ||
-      !window.confirm(
-        `Убрать «${project().name}» из Projector? Терминалы и запущенные процессы проекта будут завершены. Файлы останутся на диске.`,
-      )
+      !(await confirmDialog({
+        title: `Убрать «${project().name}» из Projector?`,
+        message:
+          "Терминалы и запущенные процессы проекта будут завершены. Файлы останутся на диске.",
+        confirmLabel: "Убрать",
+        tone: "danger",
+      }))
     )
       return;
     busy.value = true;

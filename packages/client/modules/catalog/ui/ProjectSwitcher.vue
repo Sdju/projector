@@ -14,6 +14,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } fr
 import { onClickOutside } from "@vueuse/core";
 import { useRouter } from "vue-router";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import {
   createLauncherClient,
   createLauncherModel,
@@ -126,9 +127,12 @@ async function removeProject(args: Record<string, unknown>) {
   if (!project) throw new Error("Проект не найден");
   if (project.id === props.project.id) throw new Error("Нельзя убрать открытый проект");
   if (
-    !window.confirm(
-      `Убрать «${project.name}» из Projector? Терминалы и запущенные процессы проекта будут завершены. Файлы останутся на диске.`,
-    )
+    !(await confirmDialog({
+      title: `Убрать «${project.name}» из Projector?`,
+      message: "Терминалы и запущенные процессы проекта будут завершены. Файлы останутся на диске.",
+      confirmLabel: "Убрать",
+      tone: "danger",
+    }))
   )
     return;
   removing.value = true;

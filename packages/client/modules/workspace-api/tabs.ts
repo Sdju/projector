@@ -68,7 +68,7 @@ export interface TabType<P extends TabParams = TabParams> {
 export interface TabBehavior {
   dirty?(): boolean;
   /** Return `false` to keep the tab open. */
-  beforeClose?(): boolean | undefined;
+  beforeClose?(): boolean | Promise<boolean> | undefined;
   /** Ctrl+S inside the tab. */
   save?(): void | Promise<void>;
 }

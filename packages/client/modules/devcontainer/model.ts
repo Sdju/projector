@@ -4,6 +4,7 @@ import type {
   DevcontainerState,
 } from "@ai-projector/core/modules/devcontainer/index.ts";
 import { useCommandScope } from "../../common/utilities/commands.ts";
+import { confirmDialog } from "../../common/utilities/dialog.ts";
 import { decideDevcontainer, fetchDevcontainer, stopDevcontainer } from "./client.ts";
 
 /**
@@ -76,7 +77,16 @@ export function useDevcontainer(projectId: string) {
     enabled: () => state.value?.active === true,
     run: async (args) => {
       const confirmed = (args as { confirm?: unknown } | undefined)?.confirm === true;
-      if (!confirmed && !window.confirm("Удалить Dev Container? Его терминалы завершатся.")) return;
+      if (
+        !confirmed &&
+        !(await confirmDialog({
+          title: "Удалить Dev Container?",
+          message: "Его терминалы и процессы внутри завершатся. Файлы проекта сохранятся.",
+          confirmLabel: "Удалить",
+          tone: "danger",
+        }))
+      )
+        return;
       return stopDevcontainer(projectId);
     },
   });

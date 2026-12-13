@@ -1,4 +1,5 @@
 import { deviceBase, deviceUrl } from "./device-url.ts";
+import { promptDialog } from "./dialog.ts";
 let currentPassword: string | null = null;
 
 type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -38,9 +39,12 @@ let hubRedirecting = false;
 let promptPending: Promise<string | null> | null = null;
 
 function requestPassword(): Promise<string | null> {
-  promptPending ??= new Promise<string | null>((resolve) => {
-    const value = window.prompt("Projector защищён паролем. Введите пароль доступа:");
-    resolve(value);
+  promptPending ??= promptDialog({
+    title: "Пароль доступа",
+    message: "Projector защищён паролем. Введите пароль доступа:",
+    inputType: "password",
+    confirmLabel: "Войти",
+    required: true,
   }).finally(() => {
     promptPending = null;
   });

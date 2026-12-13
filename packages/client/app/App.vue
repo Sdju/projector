@@ -19,6 +19,7 @@ import { useRunner } from "../modules/runner/index.ts";
 import { CommandPalette, provideIdeCommands } from "../modules/ide/index.ts";
 import { registerAppUpdateCommands } from "../modules/app-update/index.ts";
 import { registerMediaCommands } from "../modules/media/index.ts";
+import UiDialogHost from "../common/ui/UiDialogHost.vue";
 import UiMessage from "../common/ui/UiMessage.vue";
 import UiNoticeHost from "../common/ui/UiNoticeHost.vue";
 import { PluginOverlayHost } from "../modules/plugin-runtime/index.ts";
@@ -144,6 +145,7 @@ onUnmounted(() => {
 <template>
   <CommandPalette />
   <UiNoticeHost />
+  <UiDialogHost />
   <PluginOverlayHost :on-command="(id, args) => api.executeCommand(id, args)" />
   <UiMessage
     as="div"

@@ -1,6 +1,7 @@
 import { computed, type Ref } from "vue";
 import type { GitOverview } from "@ai-projector/core/modules/workspace/index.ts";
 import { commandArgs, type useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 import type { GitOverviewState } from "./git-overview.ts";
 
 export interface ChangeCommandContext {
@@ -95,13 +96,23 @@ export function registerChangeCommands(ctx: ChangeCommandContext) {
         if (
           action === "discard" &&
           !confirm &&
-          !window.confirm(
-            paths.length > 1
-              ? `Откатить рабочие изменения: ${paths.length} файлов${path ? ` в ${path}` : ""}? Новые файлы будут перемещены в .projector-trash, несохранённые черновики удалены.`
-              : selection[0]?.index === "?"
-                ? `Убрать новый файл ${paths[0]}? Он будет перемещён в .projector-trash.`
-                : `Откатить рабочие изменения ${paths[0]} до подготовленной версии? Несохранённый черновик тоже будет удалён.`,
-          )
+          !(await confirmDialog({
+            title:
+              paths.length > 1
+                ? `Откатить рабочие изменения (${paths.length})?`
+                : selection[0]?.index === "?"
+                  ? "Убрать новый файл?"
+                  : "Откатить рабочие изменения?",
+            message:
+              paths.length > 1
+                ? `Новые файлы${path ? ` в ${path}` : ""} будут перемещены в .projector-trash, несохранённые черновики удалены.`
+                : selection[0]?.index === "?"
+                  ? `Файл ${paths[0]} будет перемещён в .projector-trash.`
+                  : `Изменения в ${paths[0]} будут сброшены до подготовленной версии, несохранённый черновик тоже будет удалён.`,
+            items: paths.length > 1 ? paths : undefined,
+            confirmLabel: selection[0]?.index === "?" && paths.length === 1 ? "Убрать" : "Откатить",
+            tone: "danger",
+          }))
         )
           return;
         gitBusy.value = true;

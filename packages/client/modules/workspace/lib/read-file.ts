@@ -8,6 +8,7 @@ import {
   type FileScope,
   type FileSides,
 } from "@ai-projector/core/modules/workspace/index.ts";
+import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import { workspaceRequest, workspaceScopeRequest } from "../../workspace-api/index.ts";
 
 /**
@@ -30,7 +31,15 @@ export async function readFileConfirmed(
     });
   const file = await read(ask);
   if (file.large === undefined) return file;
-  if (!wanted() || !window.confirm(largeFileQuestion(path, file.large))) return undefined;
+  if (
+    !wanted() ||
+    !(await confirmDialog({
+      title: "Открыть большой файл?",
+      message: largeFileQuestion(path, file.large),
+      confirmLabel: "Открыть",
+    }))
+  )
+    return undefined;
   return read(false);
 }
 
@@ -63,10 +72,12 @@ export async function readOpenData(
 }
 
 /** A file picked from the system is not read by the server: the same question, by its size. */
-export function confirmBrowserFile(source: File): boolean {
-  return (
-    source.size < LARGE_FILE_BYTES ||
-    /\.(?:png|jpe?g|gif|webp|avif)$/i.test(source.name) ||
-    window.confirm(largeFileQuestion(source.name, source.size))
-  );
+export async function confirmBrowserFile(source: File): Promise<boolean> {
+  if (source.size < LARGE_FILE_BYTES || /\.(?:png|jpe?g|gif|webp|avif)$/i.test(source.name))
+    return true;
+  return confirmDialog({
+    title: "Открыть большой файл?",
+    message: largeFileQuestion(source.name, source.size),
+    confirmLabel: "Открыть",
+  });
 }

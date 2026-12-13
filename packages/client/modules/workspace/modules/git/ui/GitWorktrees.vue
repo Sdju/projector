@@ -17,6 +17,7 @@ import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiSidebarSearch from "../../../../../common/ui/UiSidebarSearch.vue";
 import { deviceUrl } from "../../../../../common/utilities/device-url.ts";
 import { commandArgs, type useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 
 import { type Tree, keyOf, folderName, label } from "../lib/worktrees.ts";
 const props = defineProps<{
@@ -170,7 +171,7 @@ register({
     action: "adopt, restore, pin, unpin, release или clean",
     ids: "Массив идентификаторов копий из обзора",
   },
-  run: (args) => {
+  run: async (args) => {
     const { action, ids } = commandArgs(args);
     if (
       typeof action !== "string" ||
@@ -185,22 +186,26 @@ register({
     if (items.length !== ids.length) throw new Error("Обновите обзор");
     if (
       action === "adopt" &&
-      !window.confirm(
-        "Подключить и закрепить копию? Целевая ветка для последующего слияния будет установлена вручную.\n" +
-          items.map((r) => r.branch + " → " + r.adoptTarget).join("\n"),
-      )
+      !(await confirmDialog({
+        title: "Подключить и закрепить копию?",
+        message: "Целевая ветка для последующего слияния будет установлена вручную.",
+        items: items.map((r) => `${r.branch} → ${r.adoptTarget}`),
+        confirmLabel: "Подключить",
+      }))
     )
       return;
     if (
       ["clean", "release"].includes(action) &&
-      !window.confirm(
-        (action === "clean"
-          ? "Удалить локальные ветки и их рабочие папки?"
-          : "Удалить папки и закрепить ветки?") +
-          "\n" +
-          items.map((r) => r.branch + " " + r.path).join("\n") +
-          "\nУбедитесь, что папки не используются терминалами или внешними процессами.",
-      )
+      !(await confirmDialog({
+        title:
+          action === "clean"
+            ? "Удалить локальные ветки и их рабочие папки?"
+            : "Удалить папки и закрепить ветки?",
+        message: "Убедитесь, что папки не используются терминалами или внешними процессами.",
+        items: items.map((r) => `${r.branch} — ${r.path}`),
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
     )
       return;
     return update(action, items);

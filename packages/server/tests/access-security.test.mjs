@@ -193,18 +193,25 @@ test("fetch isolates LAN credentials and prompts only on an explicit LAN challen
   const calls = [];
   const responses = [];
   let prompts = 0;
-  globalThis.window = {
-    location: { origin: "http://localhost:4177" },
-    prompt: () => {
-      prompts++;
-      return "new-test-password";
+  const { watch } = await import("vue");
+  const { dialogQueue, resolveDialog } = await import("../../client/common/utilities/dialog.ts");
+  globalThis.window = { location: { origin: "http://localhost:4177" } };
+  const stopDialogs = watch(
+    dialogQueue,
+    (items) => {
+      for (const item of items) {
+        prompts++;
+        resolveDialog(item.id, "new-test-password");
+      }
     },
-  };
+    { flush: "sync" },
+  );
   globalThis.fetch = async (url, init) => {
     calls.push({ url, authorization: new Headers(init?.headers).get("Authorization") });
     return responses.shift() ?? new Response("{}");
   };
   onTestFinished(() => {
+    stopDialogs();
     globalThis.fetch = previous.fetch;
     if (previous.window === undefined) delete globalThis.window;
     else globalThis.window = previous.window;

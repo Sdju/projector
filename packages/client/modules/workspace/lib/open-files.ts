@@ -26,7 +26,7 @@ import {
 import { dropPreviewExcept as dropPreviewTabs, opensAsPreview } from "./preview-tabs.ts";
 import { createDiffOpeners } from "./open-diff-files.ts";
 import { ensureTab } from "./service-tabs.ts";
-import { useDirtyGuard } from "./dirty-guard.ts";
+import { confirmUnsavedClose, useDirtyGuard } from "./dirty-guard.ts";
 import { useFileSync } from "./file-sync.ts";
 import { confirmBrowserFile, readOpenData } from "./read-file.ts";
 
@@ -198,7 +198,7 @@ export function useOpenFiles(ctx: OpenFilesContext) {
     loading.value = true;
     fileError.value = "";
     try {
-      if (!confirmBrowserFile(source)) return;
+      if (!(await confirmBrowserFile(source))) return;
       const data = await previewBrowserFile(source);
       if (generation !== fileGeneration) {
         if (data.image) URL.revokeObjectURL(data.image);
@@ -276,11 +276,10 @@ export function useOpenFiles(ctx: OpenFilesContext) {
   async function closeTab(key: string) {
     const tab = tabs.value.find((file) => file.key === key);
     if (!tab) return;
-    if (ctx.tabTypes.behaviorOf(tab.virtual)?.beforeClose?.() === false) return;
+    if ((await ctx.tabTypes.behaviorOf(tab.virtual)?.beforeClose?.()) === false) return;
     if (!(await saveFile(tab))) {
       ctx.reveal(tab.key);
-      if (!window.confirm(`Не удалось сохранить ${tab.path}. Закрыть без сохранения изменений?`))
-        return;
+      if (!(await confirmUnsavedClose(tab.path))) return;
     }
     const index = tabs.value.indexOf(tab);
     if (index === -1) return;

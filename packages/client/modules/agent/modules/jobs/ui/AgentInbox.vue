@@ -10,6 +10,7 @@ import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
 import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
 import { sectionRefreshKey } from "../../../../../common/ui/UiSectionRefresh.vue";
 import { useCommandScope, commandArgs } from "../../../../../common/utilities/commands.ts";
+import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 import { notify, reportError } from "../../../../../common/utilities/notice.ts";
 import { cancelAgentRun, requestNotifications, stopJob } from "../../../../agent-core/index.ts";
 import { deviceRoute } from "../../../../../common/utilities/device-url.ts";
@@ -241,15 +242,21 @@ async function trustNotice(notice: (typeof notices.value)[number]): Promise<void
   }
 }
 
-function confirmTrust(notice: (typeof notices.value)[number]): void {
-  let question: string;
-  if (notice.scope === "plugin")
-    question = `Доверять новому содержимому плагина «${notice.name}»? Его код снова будет выполняться.`;
-  else if (notice.kind === "devcontainer")
-    question = `Доверять изменённому devcontainer.json проекта «${notice.name}»? Команды контейнера снова будут выполняться.`;
-  else
-    question = `Доверять изменённому файлу проекта «${notice.name}»? Прежнее подтверждение будет заменено текущим содержимым.`;
-  if (window.confirm(question)) commands.run("ide.inbox.notice.trust", { key: notice.id });
+async function confirmTrust(notice: (typeof notices.value)[number]): Promise<void> {
+  let title: string;
+  let message: string;
+  if (notice.scope === "plugin") {
+    title = `Доверять плагину «${notice.name}»?`;
+    message = "Его код снова будет выполняться.";
+  } else if (notice.kind === "devcontainer") {
+    title = `Доверять devcontainer.json проекта «${notice.name}»?`;
+    message = "Команды контейнера снова будут выполняться.";
+  } else {
+    title = `Доверять изменённому файлу проекта «${notice.name}»?`;
+    message = "Прежнее подтверждение будет заменено текущим содержимым.";
+  }
+  if (await confirmDialog({ title, message, confirmLabel: "Доверять" }))
+    commands.run("ide.inbox.notice.trust", { key: notice.id });
 }
 
 function open(item: InboxItem): void {

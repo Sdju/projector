@@ -8,6 +8,7 @@ import UiField from "../../../common/ui/UiField.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
+import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import PresetFormBuilder from "./PresetFormBuilder.vue";
 import { computed, reactive, ref, useId, watch } from "vue";
 import {
@@ -150,8 +151,15 @@ function revert() {
   adopt(props.preset);
 }
 
-function remove() {
-  if (confirm(`Удалить пресет «${props.preset.title}»?`)) emit("remove");
+async function remove() {
+  if (
+    await confirmDialog({
+      title: `Удалить пресет «${props.preset.title}»?`,
+      confirmLabel: "Удалить",
+      tone: "danger",
+    })
+  )
+    emit("remove");
 }
 </script>
 
