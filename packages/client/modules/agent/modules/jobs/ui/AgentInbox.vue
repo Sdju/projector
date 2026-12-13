@@ -11,11 +11,13 @@ import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
 import { sectionRefreshKey } from "../../../../../common/ui/UiSectionRefresh.vue";
 import { useCommandScope, commandArgs } from "../../../../../common/utilities/commands.ts";
 import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
-import { notify, reportError } from "../../../../../common/utilities/notice.ts";
+import { failures, notify, reportError } from "../../../../../common/utilities/notice.ts";
+import { countRu } from "../../../../../common/utilities/plural.ts";
 import { cancelAgentRun, requestNotifications, stopJob } from "../../../../agent-core/index.ts";
 import { deviceRoute } from "../../../../../common/utilities/device-url.ts";
 import { appUpdateInboxPending, AppUpdateNotice } from "../../../../app-update/index.ts";
 import { useAgentInbox, type InboxGroup, type InboxItem } from "../model/inbox.ts";
+import AgentInboxErrors from "./AgentInboxErrors.vue";
 import AgentInboxNotice from "./AgentInboxNotice.vue";
 import AgentInboxRow from "./AgentInboxRow.vue";
 
@@ -87,6 +89,11 @@ const summary = computed(() =>
       text: `${noticeUnread.value} по доверию`,
       count: noticeUnread.value,
       alert: true,
+    },
+    {
+      key: "errors",
+      text: countRu(failures.value.length, "ошибка", "ошибки", "ошибок"),
+      count: failures.value.length,
     },
     unread.value
       ? { key: "unread", text: `${unread.value} завершили`, count: unread.value }
@@ -336,7 +343,14 @@ const groupBadge = (group: InboxGroup) =>
     </div>
 
     <UiLoader
-      v-if="!hostRefresh && loading && !items.length && !notices.length && !appUpdateInboxPending()"
+      v-if="
+        !hostRefresh &&
+        loading &&
+        !items.length &&
+        !notices.length &&
+        !failures.length &&
+        !appUpdateInboxPending()
+      "
       label="Читаю работы…"
     />
     <UiMessage v-if="error" tone="danger" size="xs" role="alert" class="message">{{
@@ -359,7 +373,9 @@ const groupBadge = (group: InboxGroup) =>
     </UiHint>
 
     <p
-      v-if="!loading && !items.length && !notices.length && !appUpdateInboxPending()"
+      v-if="
+        !loading && !items.length && !notices.length && !failures.length && !appUpdateInboxPending()
+      "
       class="empty"
     >
       Ничего не работает и не ждёт ответа. Задания и чаты появятся здесь для всех проектов и
@@ -367,6 +383,7 @@ const groupBadge = (group: InboxGroup) =>
     </p>
 
     <AppUpdateNotice />
+    <AgentInboxErrors />
     <section v-if="notices.length" class="group">
       <header class="group-head">
         <span class="project">Доверие</span>

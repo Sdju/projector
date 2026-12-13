@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import ProjectorIcon from "../icons/ProjectorIcon.vue";
 import UiPopupSurface from "./UiPopupSurface.vue";
-import { dismissNotice, dismissToast, notices, toasts, type Notice } from "../utilities/notice.ts";
+import {
+  dismissNotice,
+  dismissToast,
+  holdToast,
+  notices,
+  releaseToast,
+  toasts,
+  type Notice,
+} from "../utilities/notice.ts";
 
-/** Слой информационных тултипов (см. utilities/notice.ts). */
+/** Слой информационных тултипов и карточек ошибок (см. utilities/notice.ts). */
 const GAP = 8;
 const EDGE = 16;
 function place(notice: Notice) {
@@ -14,6 +22,13 @@ function place(notice: Notice) {
     top: `${below ? notice.y + notice.height + GAP : notice.y - GAP}px`,
     translate: below ? "-50% 0" : "-50% -100%",
   };
+}
+
+function leaveToastFocus(id: number, event: FocusEvent) {
+  const card = event.currentTarget as HTMLElement;
+  if (!(event.relatedTarget instanceof Node) || !card.contains(event.relatedTarget)) {
+    releaseToast(id, "focus");
+  }
 }
 </script>
 
@@ -37,31 +52,45 @@ function place(notice: Notice) {
         <span>{{ notice.text }}</span>
       </UiPopupSurface>
     </div>
-    <div class="toast-layer" role="region" aria-label="Ошибки">
-      <div v-for="toast in toasts" :key="toast.id" class="toast" role="alert">
-        <ProjectorIcon name="circle-alert" aria-hidden="true" />
-        <span class="toast-text">{{ toast.text }}</span>
-        <button
-          v-if="toast.action"
-          type="button"
-          class="toast-action"
-          @click="
-            toast.action.run();
-            dismissToast(toast.id);
-          "
-        >
-          {{ toast.action.label }}
-        </button>
-        <button
-          type="button"
-          class="toast-close"
-          aria-label="Закрыть"
-          title="Закрыть"
-          @click="dismissToast(toast.id)"
-        >
-          <ProjectorIcon name="x" aria-hidden="true" />
-        </button>
-      </div>
+    <div v-if="toasts.length" class="toast-layer" role="region" aria-label="Ошибки">
+      <article
+        v-for="toast in toasts"
+        :key="toast.id"
+        class="toast"
+        role="alert"
+        @mouseenter="holdToast(toast.id, 'pointer')"
+        @mouseleave="releaseToast(toast.id, 'pointer')"
+        @focusin="holdToast(toast.id, 'focus')"
+        @focusout="leaveToastFocus(toast.id, $event)"
+      >
+        <header class="toast-head">
+          <ProjectorIcon name="circle-alert" class="toast-icon" aria-hidden="true" />
+          <span class="toast-title">{{ toast.title }}</span>
+          <button
+            type="button"
+            class="toast-close"
+            aria-label="Закрыть"
+            title="Закрыть"
+            @click="dismissToast(toast.id)"
+          >
+            <ProjectorIcon name="x" aria-hidden="true" />
+          </button>
+        </header>
+        <p v-if="toast.hint" class="toast-hint">{{ toast.hint }}</p>
+        <p class="toast-text">{{ toast.text }}</p>
+        <footer v-if="toast.action" class="toast-footer">
+          <button
+            type="button"
+            class="toast-action"
+            @click="
+              toast.action.run();
+              dismissToast(toast.id);
+            "
+          >
+            {{ toast.action.label }}
+          </button>
+        </footer>
+      </article>
     </div>
   </Teleport>
 </template>
@@ -134,15 +163,18 @@ function place(notice: Notice) {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  width: min(380px, calc(100vw - 2 * var(--sp-4)));
-  pointer-events: none;
+  width: min(400px, calc(100vw - 2 * var(--sp-4)));
+  max-height: calc(100dvh - 40px - var(--sp-4));
+  overflow: auto;
 }
 .toast {
+  flex: none;
   display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2);
+  flex-direction: column;
+  gap: 2px;
   padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
-  border: 1px solid var(--err);
+  border: 1px solid color-mix(in srgb, var(--err) 55%, var(--line-strong));
+  border-left: 3px solid var(--err);
   border-radius: var(--r-md);
   background: var(--popup-surface-tint, var(--bg-2));
   backdrop-filter: var(--popup-surface-filter, none);
@@ -153,43 +185,72 @@ function place(notice: Notice) {
   pointer-events: auto;
   animation: notice-in var(--t-base);
 }
-.toast > svg {
+.toast-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.toast-icon {
   flex: none;
   width: 14px;
   height: 14px;
-  margin-top: 2px;
   color: var(--err);
 }
-.toast-text {
+.toast-title {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: var(--text);
 }
-.toast-action,
 .toast-close {
   flex: none;
-  border-radius: var(--r-sm);
-  color: var(--muted);
-}
-.toast-action {
-  padding: 0 var(--sp-2);
-  color: var(--text);
-  text-decoration: underline;
-}
-.toast-close {
   display: grid;
   place-items: center;
   width: 20px;
   height: 20px;
+  margin: -2px -2px 0 0;
+  border-radius: var(--r-sm);
+  color: var(--muted);
 }
 .toast-close svg {
   width: 12px;
   height: 12px;
 }
-.toast-action:hover,
 .toast-close:hover {
   background: var(--hover);
   color: var(--text);
+}
+.toast-hint {
+  margin: 0;
+  padding-left: calc(14px + var(--sp-2));
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+}
+.toast-text {
+  margin: 0;
+  padding-left: calc(14px + var(--sp-2));
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.toast-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+.toast-action {
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  text-decoration: underline;
+}
+.toast-action:hover {
+  background: var(--hover);
 }
 @keyframes notice-in {
   from {

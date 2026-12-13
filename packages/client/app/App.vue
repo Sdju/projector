@@ -20,12 +20,11 @@ import { CommandPalette, provideIdeCommands } from "../modules/ide/index.ts";
 import { registerAppUpdateCommands } from "../modules/app-update/index.ts";
 import { registerMediaCommands } from "../modules/media/index.ts";
 import UiDialogHost from "../common/ui/UiDialogHost.vue";
-import UiMessage from "../common/ui/UiMessage.vue";
 import UiNoticeHost from "../common/ui/UiNoticeHost.vue";
 import { PluginOverlayHost } from "../modules/plugin-runtime/index.ts";
 import AppShell from "./layouts/AppShell.vue";
 
-const { error: commandError, api } = provideIdeCommands();
+const { api } = provideIdeCommands();
 /** Media commands live at app level, not in the tab: an agent may use them while it is closed. */
 const mediaCommands = api.createScope("media", () => ({ surface: "media" }));
 registerMediaCommands(mediaCommands);
@@ -147,35 +146,8 @@ onUnmounted(() => {
   <UiNoticeHost />
   <UiDialogHost />
   <PluginOverlayHost :on-command="(id, args) => api.executeCommand(id, args)" />
-  <UiMessage
-    as="div"
-    tone="danger"
-    size="xs"
-    v-if="commandError"
-    class="command-error"
-    role="alert"
-  >
-    {{ commandError }}<button aria-label="Закрыть сообщение" @click="commandError = ''">×</button>
-  </UiMessage>
   <router-view v-if="route.name === 'launcher' || route.name === 'browser'" />
   <AppShell v-else :current-project="currentProject">
     <router-view />
   </AppShell>
 </template>
-
-<style scoped>
-.command-error {
-  position: fixed;
-  right: var(--sp-4);
-  bottom: var(--sp-4);
-  z-index: var(--z-popover);
-  max-width: min(480px, calc(100vw - 32px));
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--bg-2);
-  border: 1px solid var(--err);
-  border-radius: var(--r-md);
-}
-.command-error button {
-  margin-left: var(--sp-4);
-}
-</style>

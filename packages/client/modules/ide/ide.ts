@@ -11,7 +11,8 @@ import { commandHostKey } from "../../common/utilities/commands.ts";
 import { fullscreenAvailable, installApp, toggleFullscreen, usePwa } from "../pwa/index.ts";
 import { toggleZenMode, zenAvailable } from "../../common/utilities/zen-mode.ts";
 import { appearanceFonts, applyAppearanceFonts, saveAppearanceFonts } from "../appearance/index.ts";
-import { commandArgs } from "../../common/utilities/commands.ts";
+import { commandArgs, type CommandHost } from "../../common/utilities/commands.ts";
+import { reportError as showError } from "../../common/utilities/notice.ts";
 import {
   clampAppearanceFont,
   type AppearanceFonts,
@@ -33,7 +34,7 @@ const ideKey: InjectionKey<{
   };
   revision: Ref<number>;
   palette: Ref<PaletteSession | null>;
-  reportError: (value: unknown) => void;
+  reportError: CommandHost["reportError"];
 }> = Symbol("ide");
 export function useIdeCommands() {
   const host = inject(ideKey);
@@ -47,10 +48,15 @@ export function useOptionalIdeCommands() {
 export function provideIdeCommands() {
   const sdk = createCommandService(defaultKeybindings);
   const revision = ref(0);
-  const error = ref("");
   const palette = ref<PaletteSession | null>(null);
-  const reportError = (value: unknown) => {
-    error.value = value instanceof Error ? value.message : "Не удалось выполнить команду";
+  const reportError: CommandHost["reportError"] = (value, context) => {
+    const text =
+      value instanceof Error
+        ? value.message
+        : typeof value === "string"
+          ? value
+          : "Не удалось выполнить команду";
+    showError(text, undefined, undefined, { hint: context?.title });
   };
   const workbench = sdk.createScope("workbench", () => ({ surface: "workbench" }));
   registerWidgetCommands(workbench);
@@ -214,7 +220,10 @@ export function provideIdeCommands() {
     event.preventDefault();
     event.stopPropagation();
     // Calling this scope explicitly preserves the originating workspace scope.
-    void workbench.executeCommand(binding.command, binding.args).catch(reportError);
+    const title = workbench.describe(binding.command, binding.args)?.title;
+    void workbench.executeCommand(binding.command, binding.args).catch((error) => {
+      reportError(error, { command: binding.command, title });
+    });
   }
   const stopIdeCommands = listenIdeCommands(sdk);
   onMounted(() => {
@@ -255,9 +264,7 @@ export function provideIdeCommands() {
   const previous = browser.projector?.ide;
   browser.projector ??= {};
   browser.projector.ide = api;
-  void reloadKeybindings().catch((value) => {
-    error.value = value instanceof Error ? value.message : String(value);
-  });
+  void reloadKeybindings().catch(reportError);
   onBeforeUnmount(() => {
     stopIdeCommands();
     pageReload.dispose();
@@ -266,5 +273,5 @@ export function provideIdeCommands() {
     workbench.dispose();
     if (browser.projector?.ide === api) browser.projector.ide = previous;
   });
-  return { error, api };
+  return { api };
 }

@@ -39,7 +39,8 @@ export interface CommandHost {
     args?: unknown,
     options?: { scope?: string; signal?: AbortSignal },
   ): Promise<T>;
-  reportError(error: unknown): void;
+  /** `title` — название команды, чтобы карточка ошибки сказала, что именно не удалось. */
+  reportError(error: unknown, context?: { command?: string; title?: string }): void;
 }
 export const commandHostKey: InjectionKey<CommandHost> = Symbol("ide-commands");
 export function useCommandScope(
@@ -52,7 +53,9 @@ export function useCommandScope(
   onBeforeUnmount(() => scope.dispose());
   function run(id: string, args?: unknown) {
     scope.activate();
-    void scope.executeCommand(id, args).catch(host!.reportError);
+    void scope.executeCommand(id, args).catch((error) => {
+      host!.reportError(error, { command: id, title: scope.describe(id, args)?.title });
+    });
   }
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
