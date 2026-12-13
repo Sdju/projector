@@ -8,14 +8,28 @@ import {
 export interface UsagePollingOptions<T> {
   intervalMs?: number;
   nextCheckAt?: (value: T) => number;
+  /**
+   * Backend id of the server's usage watch. Its `agent-usage` events update the indicator at once,
+   * and the turn-end refresh asks for a fresh read instead of the cached answer.
+   */
+  watch?: string;
 }
 
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
 const TURN_END_DEBOUNCE_MS = 2_000;
 
 /**
+ * Asks the server watch for a new read: `user` skips its interval and backoff, `auto` (after a
+ * turn, opening analytics) skips only the interval so a failing sign-in is not probed every turn.
+ */
+export function withUsageFresh(url: string, mode: "user" | "auto"): string {
+  return `${url}${url.includes("?") ? "&" : "?"}fresh=${mode === "user" ? "1" : "auto"}`;
+}
+
+/**
  * One request at a time; hidden or unmounted indicators do not keep polling.
- * Shares snapshots across tabs via BroadcastChannel and refreshes promptly after an agent turn.
+ * Shares snapshots across tabs via BroadcastChannel, applies pushed `agent-usage` answers and
+ * refreshes promptly — with a fresh read — after an agent turn.
  */
 export function useUsagePolling<T>(
   url: string | (() => string),
@@ -34,30 +48,32 @@ export function useUsagePolling<T>(
   const resolveUrl = () => (typeof url === "function" ? url() : url);
   const syncKey = () => `usage:${resolveUrl()}`;
 
+  function accept(value: T, at: number) {
+    usage.value = value;
+    failed.value = false;
+    lastLoadedAt = at;
+    publishSharedSnapshot(syncKey(), value, at);
+  }
+
   function scheduleNext() {
     clearTimeout(timer);
     if (disposed) return;
     const nextCheckAt = usage.value && options.nextCheckAt?.(usage.value);
-    timer = setTimeout(refresh, Math.max(interval, (nextCheckAt ?? 0) - Date.now()));
+    timer = setTimeout(() => void refresh(), Math.max(interval, (nextCheckAt ?? 0) - Date.now()));
   }
 
-  async function refresh() {
+  async function refresh(fresh?: "user" | "auto") {
     if (disposed || controller || document.hidden) return;
     clearTimeout(timer);
     clearTimeout(turnTimer);
     controller = new AbortController();
     try {
-      const response = await fetch(resolveUrl(), {
+      const response = await fetch(fresh ? withUsageFresh(resolveUrl(), fresh) : resolveUrl(), {
         signal: controller.signal,
       });
       if (!response.ok) throw new Error("Usage unavailable");
       const value: T = await response.json();
-      if (!disposed) {
-        usage.value = value;
-        failed.value = false;
-        lastLoadedAt = Date.now();
-        publishSharedSnapshot(syncKey(), value, lastLoadedAt);
-      }
+      if (!disposed) accept(value, Date.now());
     } catch {
       if (!disposed) failed.value = true;
     } finally {
@@ -73,7 +89,20 @@ export function useUsagePolling<T>(
   function onTurnEnd() {
     if (disposed || document.hidden) return;
     clearTimeout(turnTimer);
-    turnTimer = setTimeout(() => void refresh(), TURN_END_DEBOUNCE_MS);
+    // A watched agent gets a new measurement; the others read their endpoint as before.
+    turnTimer = setTimeout(
+      () => void refresh(options.watch !== undefined ? "auto" : undefined),
+      TURN_END_DEBOUNCE_MS,
+    );
+  }
+
+  /** The server watch already measured: the page does not wait for its next cached read. */
+  function onUsageEvent(event: Event) {
+    if (disposed || !options.watch) return;
+    const detail = (event as CustomEvent<{ agent?: unknown; usage?: unknown }>).detail;
+    if (!detail || detail.agent !== options.watch || detail.usage == null) return;
+    accept(detail.usage as T, Date.now());
+    scheduleNext();
   }
 
   onMounted(() => {
@@ -95,8 +124,10 @@ export function useUsagePolling<T>(
       scheduleNext();
     });
     document.addEventListener("visibilitychange", visibilityChanged);
-    if (typeof window !== "undefined")
+    if (typeof window !== "undefined") {
       window.addEventListener("projector:agent-turn-end", onTurnEnd);
+      window.addEventListener("projector:agent-usage", onUsageEvent);
+    }
   });
 
   onBeforeUnmount(() => {
@@ -106,8 +137,10 @@ export function useUsagePolling<T>(
     controller?.abort();
     stopShared?.();
     document.removeEventListener("visibilitychange", visibilityChanged);
-    if (typeof window !== "undefined")
+    if (typeof window !== "undefined") {
       window.removeEventListener("projector:agent-turn-end", onTurnEnd);
+      window.removeEventListener("projector:agent-usage", onUsageEvent);
+    }
   });
 
   return { usage, failed, refresh };

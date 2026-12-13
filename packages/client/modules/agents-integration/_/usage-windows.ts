@@ -46,6 +46,16 @@ export function usageWindowView(
   };
 }
 
+/** «Только что» → «N мин назад» → «N ч назад»: подсказка честно называет возраст замера. */
+function usageAge(checkedAt: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - checkedAt) / 60_000));
+  if (minutes < 1) return "только что";
+  if (minutes < 60) return `${minutes} мин назад`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ч назад`;
+  return `${Math.floor(hours / 24)} дн назад`;
+}
+
 /** Окна приходят от адаптера; модель не знает провайдера, API и IDE-команд. */
 export function useUsageWindows<Name extends string>(options: {
   title: string;
@@ -54,6 +64,8 @@ export function useUsageWindows<Name extends string>(options: {
   initial: Name;
   usage: () => { status: string; message?: string | null } | null;
   windows: () => Partial<Record<Name, UsageWindowData | null>> | null | undefined;
+  /** Время последнего замера на сервере: подсказка показывает, насколько данные свежи. */
+  checkedAt?: () => number | null | undefined;
   failed: () => boolean;
   now: () => number;
 }) {
@@ -86,6 +98,7 @@ export function useUsageWindows<Name extends string>(options: {
     const usage = options.usage();
     if (!usage) return `${heading}\nЗагрузка лимитов…`;
     if (!windows.value) return `${heading}\n${usage.message ?? "Лимиты недоступны"}`;
+    const measured = options.checkedAt?.();
     return [
       `${heading} · остаток`,
       ...tooltipRows.value.map((row) => {
@@ -93,6 +106,7 @@ export function useUsageWindows<Name extends string>(options: {
         const data = windows.value?.[definition.name];
         return `${definition.label}: ${row.remaining}%${row.limited ? " · исчерпан" : ""} · ${row.countdown} (${resetTimestamp(data?.resetsAt)})`;
       }),
+      ...(measured ? [`Замер: ${usageAge(measured, options.now())}`] : []),
       "Клик — сменить лимит",
     ].join("\n");
   });

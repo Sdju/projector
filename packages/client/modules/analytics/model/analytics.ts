@@ -7,6 +7,7 @@ import {
   type UsageAnalytics,
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
+import { withUsageFresh } from "../../agents-integration/usage/index.ts";
 import { useAgentModes } from "../../agent/index.ts";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import { countRu } from "../../../common/utilities/plural.ts";
@@ -65,7 +66,9 @@ export function useUsageAnalytics() {
 
   /**
    * Asking each adapter for its limits has a side effect the charts need: the server records the
-   * answer. A failing service only leaves its card as it was.
+   * answer. Built-in adapters are measured by the server watch on its own clock; `fresh=auto` asks
+   * for a new read so opening the tab still refreshes the cards, while an agent in backoff keeps its
+   * last answer. A failing service only leaves its card as it was.
    */
   async function probeLimits(): Promise<void> {
     const urls = [
@@ -74,7 +77,9 @@ export function useUsageAnalytics() {
     probing.value = true;
     try {
       await Promise.allSettled(
-        [...urls, "/api/providers/balances"].map((url) => fetch(url, { cache: "no-store" })),
+        [...urls.map((url) => withUsageFresh(url, "auto")), "/api/providers/balances"].map((url) =>
+          fetch(url, { cache: "no-store" }),
+        ),
       );
     } finally {
       probing.value = false;

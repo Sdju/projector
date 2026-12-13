@@ -1,3 +1,4 @@
+import { USAGE_PERIOD_SECONDS } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { createAcpBackend } from "../acp/index.ts";
 import type { AgentBackend } from "../../agent/index.ts";
 import { kimiUsage } from "../../agents-integration/kimi/index.ts";
@@ -30,7 +31,27 @@ export const kimiProgram = {
 
 export const kimiBackend: AgentBackend = {
   ...createAcpBackend(kimiProgram),
-  usage: { kind: "function", read: kimiUsage, cache: false },
+  usage: { kind: "function", read: kimiUsage },
+  usageWindows: [
+    {
+      name: "rolling",
+      label: "5 часов",
+      shortLabel: "5ч",
+      periodSeconds: USAGE_PERIOD_SECONDS.hours5,
+    },
+    {
+      name: "weekly",
+      label: "Неделя",
+      shortLabel: "нед",
+      periodSeconds: USAGE_PERIOD_SECONDS.week,
+    },
+    {
+      name: "monthly",
+      label: "Месяц",
+      shortLabel: "мес",
+      periodSeconds: USAGE_PERIOD_SECONDS.month,
+    },
+  ],
   usageLog: kimiUsageLog,
 };
 export { kimiUsageLog };

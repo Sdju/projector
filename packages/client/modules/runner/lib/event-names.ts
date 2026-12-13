@@ -14,6 +14,7 @@ export const EVENT_NAMES = [
   "hub-activity",
   "terminal-started",
   "agent",
+  "agent-usage",
   "secret-show",
   "ide-command-request",
   "ide-command-cancel",

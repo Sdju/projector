@@ -34,6 +34,7 @@ import {
   type PluginCodeDiagnostic,
 } from "../modules/plugins/index.ts";
 import { registerUsageLogReader, unregisterUsageLogReader } from "../modules/usage-log/index.ts";
+import { startUsageWatch } from "../modules/usage-watch/index.ts";
 import {
   beginPluginRoutes,
   dropPluginRoutes,
@@ -115,7 +116,6 @@ async function applyDescriptor(
     delete backend.icon;
   } else if (!backend.icon && agent.icon) backend.icon = agent.icon;
   if (agent.usage?.kind === "command" && !backend.usage) backend.usage = agent.usage;
-  if (backend.usage) backend.usageUrl = `/api/agent/usage/${encodeURIComponent(agent.id)}`;
 }
 
 /** Plugins whose balance readers are currently registered; removed packages are cleaned up. */
@@ -295,6 +295,8 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
     }
   }
   registerBuiltinAgentFeatures();
+  // Plugin agents join the same limits watch as the built-ins: arm the ones read never yet.
+  startUsageWatch();
   host.projectorPluginAgentSnapshot = { signature, diagnostics };
   return diagnostics;
 }

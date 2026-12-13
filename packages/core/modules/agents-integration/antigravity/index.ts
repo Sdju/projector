@@ -22,8 +22,8 @@ export type AntigravityUsageWindowName =
   | "thirdPartyWeekly";
 
 /**
- * Quota windows measured manually via the official `agy -p "/usage"` command.
- * `idle` means no manual check has been triggered yet in this server session.
+ * Quota windows measured by the background watch with the official CLI (`agy usage --json`).
+ * `idle` means the first read of this server session has not finished yet.
  */
 export interface AntigravityUsage {
   status: "idle" | "ready" | "unavailable";

@@ -25,7 +25,10 @@ export function useAgentUsageIndicator<T, Name extends string>(options: {
   windows: (value: T | null) => Partial<Record<Name, UsageWindowData | null>> | null | undefined;
   command: { id: string; title: string; description: string };
 }) {
-  const { usage, failed } = useUsagePolling<T>(options.endpoint, options.polling);
+  const { usage, failed, refresh } = useUsagePolling<T>(options.endpoint, {
+    ...options.polling,
+    watch: options.agent,
+  });
   const now = useNow({ scheduler: (update) => useIntervalFn(update, 1000) });
   const windows = useUsageWindows<Name>({
     title: options.title,
@@ -34,6 +37,10 @@ export function useAgentUsageIndicator<T, Name extends string>(options: {
     initial: options.initial,
     usage: () => options.usage(usage.value),
     windows: () => options.windows(usage.value),
+    checkedAt: () => {
+      const value = usage.value as { checkedAt?: unknown } | null;
+      return typeof value?.checkedAt === "number" ? value.checkedAt : undefined;
+    },
     failed: () => failed.value,
     now: () => now.value.getTime(),
   });
@@ -43,5 +50,5 @@ export function useAgentUsageIndicator<T, Name extends string>(options: {
   }));
   commands.scope.registerCommand({ ...options.command, run: windows.cycle });
   publishAgentUsage(options.agent, windows.remaining, windows.tone);
-  return { usage, failed, commands, ...windows };
+  return { usage, failed, commands, refresh, ...windows };
 }

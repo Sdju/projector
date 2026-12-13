@@ -1,8 +1,9 @@
 import type { Component } from "vue";
 import type { IconName } from "../../../common/icons/registry.ts";
+import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
 import { clientAgents } from "../catalog/index.ts";
 import { ProviderBalanceIndicator } from "../provider/index.ts";
-import { PluginUsageIndicator } from "../usage/index.ts";
+import { AgentUsageIndicator, usageRefreshMenuItem } from "../usage/index.ts";
 
 /**
  * Один индикатор лимитов в статусной строке. Идентификатор не зависит от порядка отрисовки:
@@ -14,6 +15,8 @@ export interface UsageBarItem {
   icon: IconName;
   component: Component;
   props?: Record<string, unknown>;
+  /** Right-click actions the shared dock menu adds for this indicator. */
+  menu?: ContextMenuItem[];
 }
 
 /**
@@ -22,8 +25,9 @@ export interface UsageBarItem {
  */
 export function usageBarItems(enabled?: (program: string) => boolean): UsageBarItem[] {
   const items: UsageBarItem[] = clientAgents().flatMap((agent) => {
-    const usage = agent.usage ?? (agent.usageUrl ? PluginUsageIndicator : undefined);
+    const usage = agent.usage ?? (agent.usageUrl ? AgentUsageIndicator : undefined);
     if (!usage || !(enabled?.(agent.program) ?? true)) return [];
+    const shared = !agent.usage && Boolean(agent.usageUrl);
     return [
       {
         id: `usage:${agent.backend}`,
@@ -31,6 +35,8 @@ export function usageBarItems(enabled?: (program: string) => boolean): UsageBarI
         icon: agent.icon,
         component: usage,
         props: agent.usageProps,
+        // The shared menu item runs the indicator's own refresh command.
+        ...(shared ? { menu: [usageRefreshMenuItem(agent.backend, agent.title)] } : {}),
       },
     ];
   });

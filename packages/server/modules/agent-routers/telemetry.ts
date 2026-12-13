@@ -15,13 +15,10 @@ import {
 import type { RouteTaskContext } from "./strategy.ts";
 import type { AgentRouterDependencies } from "./route.ts";
 
-import { readAgentUsageLimits } from "../agent-usage/index.ts";
-import { recordAgentLimits } from "../usage-analytics/index.ts";
+import { readWatchedUsage } from "../usage-watch/index.ts";
 
 async function readLimits(id: string) {
-  const value = await readAgentUsageLimits(id);
-  recordAgentLimits(id, value);
-  return value;
+  return readWatchedUsage(id);
 }
 
 const TELEMETRY_READ_MS = 3_000;

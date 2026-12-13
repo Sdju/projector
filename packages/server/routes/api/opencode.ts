@@ -1,4 +1,3 @@
-import { openCodeUsage } from "../../modules/agents-integration/opencode/index.ts";
 import { loadOpenCodeTrajectory } from "../../modules/agents/opencode/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { loadAgentSession, projectWorktreeScope } from "../../modules/agent/index.ts";
@@ -6,19 +5,9 @@ import { splitFeaturePrompt } from "../../modules/agent-features/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
 import { readBody, asString, json, type RouteDefinition } from "../../modules/transport/index.ts";
-import { recordAgentLimits } from "../../modules/usage-analytics/index.ts";
 
+/** OpenCode limits use the shared `/api/agent/usage/opencode`; this route only serves trajectories. */
 export const routes: RouteDefinition[] = [
-  {
-    method: "GET",
-    path: "/api/opencode/usage",
-    handler: async ({ res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      const value = await openCodeUsage();
-      recordAgentLimits("opencode", value);
-      json(res, 200, value);
-    },
-  },
   {
     method: "POST",
     path: "/api/opencode/trajectory",

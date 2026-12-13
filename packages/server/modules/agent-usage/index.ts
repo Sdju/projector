@@ -6,17 +6,7 @@ import type {
 import { agentUsageProvider, type AgentUsageProvider } from "../agent/index.ts";
 import { usageWindowsOf } from "../usage-analytics/index.ts";
 
-const CACHE_MS = 60_000;
-const FAILURE_MS = 15_000;
 const MAX_OUTPUT = 1_000_000;
-const cache = new Map<string, { at: number; value: AgentUsage }>();
-const pending = new Map<string, Promise<AgentUsage>>();
-
-/** Drops cached limits; tests use it, HMR loses the map with the module anyway. */
-export function resetAgentUsageCache(): void {
-  cache.clear();
-  pending.clear();
-}
 
 interface Payload {
   [key: string]: unknown;
@@ -150,23 +140,13 @@ function run(provider: AgentUsageProvider, checkedAt: number): Promise<AgentUsag
   });
 }
 
-/** Limits of a registered agent; `usage` runs a command or the trusted provider function in-process. */
+/**
+ * Runs the agent's own limits provider — a command or the trusted function — and normalizes the
+ * answer. Freshness, timeouts between reads and sharing concurrent calls are the watch's job:
+ * this function always asks the provider.
+ */
 export async function readAgentUsageLimits(id: string, now = Date.now()): Promise<AgentUsage> {
   const provider = agentUsageProvider(id);
   if (!provider) return unavailable(now, "Агент не сообщает лимиты");
-  if (provider.kind === "function" && provider.cache === false) return runFunction(provider, now);
-  const cached = cache.get(id);
-  if (cached && now - cached.at < (cached.value.status === "ready" ? CACHE_MS : FAILURE_MS))
-    return cached.value;
-  const inFlight = pending.get(id);
-  if (inFlight) return inFlight;
-  const task = run(provider, now).then((value) => {
-    cache.set(id, { at: now, value });
-    return value;
-  });
-  pending.set(id, task);
-  void task.finally(() => {
-    if (pending.get(id) === task) pending.delete(id);
-  });
-  return task;
+  return run(provider, now);
 }

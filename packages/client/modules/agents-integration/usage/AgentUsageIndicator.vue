@@ -1,0 +1,142 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import {
+  USAGE_PERIOD_SECONDS,
+  type AgentUsage,
+  type AgentUsageWindowDefinition,
+} from "@ai-projector/core/modules/usage-analytics/index.ts";
+import UsageIndicator from "../_/UsageIndicator.vue";
+import { useAgentUsageIndicator } from "../_/use-agent-usage-indicator.ts";
+import type { UsageWindowData, UsageWindowDefinition } from "../_/usage-windows.ts";
+import { registerUsageRefresh } from "./usage-actions.ts";
+
+const props = defineProps<{
+  usageUrl?: string;
+  title?: string;
+  agentId?: string;
+  /** The agent icon; without one the shared indicator draws a terminal. */
+  icon?: string;
+  /** Windows the agent labels itself; absent uses the generic subscription windows. */
+  windows?: readonly AgentUsageWindowDefinition[];
+}>();
+
+const ticks = [25, 50, 75];
+const fallbackDefinitions: readonly UsageWindowDefinition[] = [
+  {
+    name: "rolling",
+    label: "5 часов",
+    shortLabel: "5ч",
+    periodSeconds: USAGE_PERIOD_SECONDS.hours5,
+    ticks,
+  },
+  {
+    name: "weekly",
+    label: "Неделя",
+    shortLabel: "нед",
+    periodSeconds: USAGE_PERIOD_SECONDS.week,
+    ticks,
+  },
+  {
+    name: "monthly",
+    label: "Месяц",
+    shortLabel: "мес",
+    periodSeconds: USAGE_PERIOD_SECONDS.month,
+    ticks,
+  },
+  {
+    name: "daily",
+    label: "День",
+    shortLabel: "день",
+    periodSeconds: 86400,
+    ticks,
+  },
+  {
+    name: "default",
+    label: "Лимит",
+    shortLabel: "лимит",
+    periodSeconds: 0,
+    ticks,
+  },
+];
+const definitions = props.windows?.length
+  ? props.windows.map((window): UsageWindowDefinition => ({
+      name: window.name,
+      label: window.label,
+      shortLabel: window.shortLabel,
+      periodSeconds: window.periodSeconds,
+      ticks: window.ticks?.length ? window.ticks : ticks,
+    }))
+  : fallbackDefinitions;
+const agent = props.agentId ?? "agent";
+const slug = agent.replace(/[^a-z0-9._-]/gi, "-");
+const cycleId = `ide.${slug}.usage.window.cycle`;
+const refreshId = `ide.${slug}.usage.refresh`;
+const refreshing = ref(false);
+const { selected, remaining, tone, tooltipRows, tooltip, commands, refresh } =
+  useAgentUsageIndicator<AgentUsage, string>({
+    agent,
+    title: props.title ?? "Агент",
+    endpoint: props.usageUrl ?? "",
+    definitions,
+    cycleOrder: definitions.map((definition) => definition.name),
+    initial: definitions[0]!.name,
+    usage: (value) => value,
+    windows: (value) =>
+      value?.windows as Partial<Record<string, UsageWindowData>> | null | undefined,
+    command: {
+      id: cycleId,
+      title: `Переключить отображаемый лимит ${props.title ?? "агента"}`,
+      description:
+        "Меняет окно индикатора лимитов агента, пропуская отсутствующие окна. Не тратит квоту.",
+    },
+  });
+
+/** The one manual action every agent gets: ask for a fresh read instead of the cached answer. */
+async function refreshNow(): Promise<void> {
+  if (refreshing.value) return;
+  refreshing.value = true;
+  try {
+    await refresh("user");
+  } finally {
+    refreshing.value = false;
+  }
+}
+
+commands.scope.registerCommand({
+  id: refreshId,
+  title: `Обновить лимиты ${props.title ?? "агента"} сейчас`,
+  description:
+    "Просит сервер перечитать лимиты этого агента немедленно, обходя обычный интервал и backoff после ошибок.",
+  enabled: () => !refreshing.value,
+  run: refreshNow,
+});
+
+// The dock's right-click menu carries the action: the menu does not know this scope's commands.
+let stopRefreshAction: (() => void) | undefined;
+onMounted(() => {
+  stopRefreshAction = registerUsageRefresh(agent, () => commands.run(refreshId));
+});
+onBeforeUnmount(() => stopRefreshAction?.());
+
+const displayTooltip = computed(() =>
+  refreshing.value ? `${props.title ?? "Агент"} · проверка лимитов…` : tooltip.value,
+);
+</script>
+
+<template>
+  <UsageIndicator
+    class="agent-usage"
+    :title="title ?? 'Агент'"
+    :tooltip="displayTooltip"
+    :remaining="remaining"
+    :tone="tone"
+    :prefix="selected.shortLabel"
+    :meter-label="`Остаток лимита ${title ?? 'агента'}: ${selected.label}`"
+    :rows="tooltipRows"
+    interactive
+    @cycle="commands.run(cycleId)"
+  >
+    <template #icon><ProjectorIcon :name="icon ?? 'terminal'" /></template>
+  </UsageIndicator>
+</template>

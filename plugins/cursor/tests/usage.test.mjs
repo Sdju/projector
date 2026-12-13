@@ -16,9 +16,9 @@ import {
   resetUsageNetworkContext,
 } from "../../../packages/server/modules/network/index.ts";
 import {
-  readAgentUsageLimits,
-  resetAgentUsageCache,
-} from "../../../packages/server/modules/agent-usage/index.ts";
+  readWatchedUsage,
+  resetUsageWatch,
+} from "../../../packages/server/modules/usage-watch/index.ts";
 import {
   registerAgentBackend,
   unregisterAgentBackend,
@@ -54,10 +54,10 @@ afterAll(() => {
   } catch {
     /* The registry may already be cleaned by the test. */
   }
-  resetAgentUsageCache();
+  resetUsageWatch();
 });
 beforeEach(() => {
-  resetAgentUsageCache();
+  resetUsageWatch();
   resetUsageNetworkContext();
 });
 
@@ -129,15 +129,12 @@ describe("Grok usage API is bounded, sanitized and cached", () => {
       grokCalls++;
       return Response.json({ ...payload, account: "SECRET" });
     };
-    const [a, b] = await Promise.all([
-      readAgentUsageLimits(agentId),
-      readAgentUsageLimits(agentId),
-    ]);
+    const [a, b] = await Promise.all([readWatchedUsage(agentId), readWatchedUsage(agentId)]);
     expect(a).toBe(b);
     expect(a.status).toBe("ready");
     expect(a.windows.auto.usedPercent).toBe(3.25);
     expect(a.windows.api.usedPercent).toBe(26.2);
-    expect(await readAgentUsageLimits(agentId)).toBe(a);
+    expect(await readWatchedUsage(agentId)).toBe(a);
     const headers = {};
     let body;
     const res = {
@@ -148,7 +145,8 @@ describe("Grok usage API is bounded, sanitized and cached", () => {
         body = value;
       },
     };
-    expect(await handleUsage({ res, method: "GET", path: `/api/agent/usage/${agentId}` })).toBe(
+    const usageUrl = new URL(`/api/agent/usage/${agentId}`, "http://localhost");
+    expect(await handleUsage({ res, method: "GET", path: usageUrl.pathname, url: usageUrl })).toBe(
       true,
     );
     expect(headers["Cache-Control"]).toBe("no-store");
@@ -157,13 +155,13 @@ describe("Grok usage API is bounded, sanitized and cached", () => {
     expect(body).not.toMatch(/SECRET|account/);
     expect(grokCalls).toBe(1);
     expect(regionCalls).toBe(1);
-    expect(await handleUsage({ res, method: "POST", path: `/api/agent/usage/${agentId}` })).toBe(
+    expect(await handleUsage({ res, method: "POST", path: usageUrl.pathname, url: usageUrl })).toBe(
       true,
     );
     expect(res.statusCode).toBe(405);
-    resetAgentUsageCache();
+    resetUsageWatch();
     resetUsageNetworkContext();
-    await readAgentUsageLimits(agentId);
+    await readWatchedUsage(agentId);
     expect(grokCalls).toBe(2);
     expect(regionCalls).toBe(2);
   });
@@ -180,12 +178,12 @@ describe("Grok usage API is bounded, sanitized and cached", () => {
         grokCalls++;
         throw new Error("must not run after failed probe");
       };
-      const result = await readAgentUsageLimits(agentId);
+      const result = await readWatchedUsage(agentId);
       expect(result.status).toBe("unavailable");
       expect(result.windows).toBe(null);
       expect(result.message).toMatch(/сетевой контекст/);
       expect(result.message).not.toMatch(/SECRET|GB/);
-      resetAgentUsageCache();
+      resetUsageWatch();
     }
     expect(grokCalls).toBe(0);
   });
@@ -198,11 +196,11 @@ describe("Grok usage API is bounded, sanitized and cached", () => {
     ]) {
       globalThis.fetch = async (url) =>
         url === "https://ipwho.is/" ? Response.json({ success: true, is_eu: true }) : response();
-      const result = await readAgentUsageLimits(agentId);
+      const result = await readWatchedUsage(agentId);
       expect(result.status).toBe("unavailable");
       expect(result.windows).toBe(null);
       expect(result.message).not.toMatch(/SECRET/);
-      resetAgentUsageCache();
+      resetUsageWatch();
       resetUsageNetworkContext();
     }
     globalThis.fetch = async (url) => {

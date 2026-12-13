@@ -1,4 +1,3 @@
-import { createRouteDispatcher } from "../modules/transport/index.ts";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,8 +5,6 @@ import { join } from "node:path";
 import { readGoUsage } from "../modules/agents-integration/opencode/client.ts";
 import { readOpenCodeGoKey } from "../modules/agents-integration/opencode/credentials.ts";
 import { goWindows, openCodeUsage } from "../modules/agents-integration/opencode/usage.ts";
-import { routes } from "../routes/api/opencode.ts";
-const handleOpenCode = createRouteDispatcher(routes);
 import { resetCountdown } from "../../client/common/utilities/reset-time.ts";
 
 const window = { status: "ok", percent: 42, resetsAt: "2026-10-10T12:00:00Z" };
@@ -103,7 +100,7 @@ describe("Go reads existing auth, bounds and sanitizes requests, shares cached A
     process.env.OPENCODE_AUTH_CONTENT = JSON.stringify({ "opencode-go": { key: "env-fixture" } });
     expect(await readOpenCodeGoKey()).toBe("env-fixture");
   });
-  test("concurrent polls, repeated reads and HTTP route share one request", async () => {
+  test("concurrent polls and repeated reads share one request", async () => {
     state.value = undefined;
     globalThis.fetch = async (url, options) => {
       calls++;
@@ -117,27 +114,12 @@ describe("Go reads existing auth, bounds and sanitizes requests, shares cached A
     expect(a).toBe(b);
     expect(a.status).toBe("ready");
     expect(await openCodeUsage()).toBe(a);
-    const headers = {};
-    let body;
-    const res = {
-      setHeader: (key, value) => {
-        headers[key] = value;
-      },
-      end: (value) => {
-        body = value;
-      },
-    };
-    expect(await handleOpenCode({ res, method: "GET", path: "/api/opencode/usage" })).toBe(true);
-    expect(headers["Cache-Control"]).toBe("no-store");
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(body)).toStrictEqual(a);
-    expect(body).not.toMatch(/SECRET|fixture|Authorization/);
     expect(calls).toBe(1);
-    expect(await handleOpenCode({ res, method: "POST", path: "/api/opencode/usage" })).toBe(false);
     state.value.checkedAt -= 60001;
     await openCodeUsage();
     expect(calls).toBe(2);
   });
+
   test("auth errors and malformed responses do not expose upstream bodies", async () => {
     for (const status of [401, 403, 429, 500]) {
       state.value = undefined;

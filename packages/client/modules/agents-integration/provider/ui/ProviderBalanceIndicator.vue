@@ -57,7 +57,7 @@ commands.scope.registerCommand({
   title: "Обновить баланс кошельков",
   description:
     "Заново запрашивает балансы всех включённых провайдеров с известным способом чтения (DeepSeek и виды из плагинов).",
-  run: refresh,
+  run: () => refresh(),
 });
 </script>
 

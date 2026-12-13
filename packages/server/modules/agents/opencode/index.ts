@@ -1,3 +1,4 @@
+import { USAGE_PERIOD_SECONDS } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { acpSessions, createAcpBackend } from "../acp/index.ts";
 import type { AgentBackend } from "../../agent/index.ts";
 import { openCodeUsage } from "../../agents-integration/opencode/index.ts";
@@ -33,7 +34,27 @@ export const opencodeProgram = {
 export const opencodeBackend: AgentBackend = {
   ...createAcpBackend(opencodeProgram),
   sessions: (cwd) => acpSessions("opencode", cwd, withOpenCodeBranches),
-  usage: { kind: "function", read: openCodeUsage, cache: false },
+  usage: { kind: "function", read: openCodeUsage },
+  usageWindows: [
+    {
+      name: "rolling",
+      label: "5 часов",
+      shortLabel: "5ч",
+      periodSeconds: USAGE_PERIOD_SECONDS.hours5,
+    },
+    {
+      name: "weekly",
+      label: "Неделя",
+      shortLabel: "нед",
+      periodSeconds: USAGE_PERIOD_SECONDS.week,
+    },
+    {
+      name: "monthly",
+      label: "Месяц",
+      shortLabel: "мес",
+      periodSeconds: USAGE_PERIOD_SECONDS.month,
+    },
+  ],
   selectUsageWindows: ({ model }, names) => (model?.startsWith("opencode-go/") ? names : []),
   usageLog: opencodeUsageLog,
 };

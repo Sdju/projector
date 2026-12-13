@@ -11,9 +11,8 @@ import {registerWorkspaceProfile} from '/packages/client/modules/workspace-api/i
 import {useDocker} from '/packages/client/modules/docker/model.ts';
 import DockerSidebar from '/packages/client/modules/docker/ui/DockerSidebar.vue';
 import DockerPanel from '/packages/client/modules/docker/ui/DockerPanel.vue';
-import CodexUsageIndicator from '/packages/client/modules/agents-integration/codex/ui/CodexUsageIndicator.vue';
-import OpenCodeUsageIndicator from '/packages/client/modules/agents-integration/opencode/ui/OpenCodeUsageIndicator.vue';
-import PluginUsageIndicator from '/packages/client/modules/agents-integration/usage/PluginUsageIndicator.vue';
+import AgentUsageIndicator from '/packages/client/modules/agents-integration/usage/AgentUsageIndicator.vue';
+import {usageRefreshMenuItem} from '/packages/client/modules/agents-integration/usage/usage-actions.ts';
 import {agentUsageSummary} from '/packages/client/modules/agents-integration/_/usage-summary.ts';
 import {iconFromSvg} from '/packages/client/modules/agents-integration/catalog/index.ts';
 import {registerIcon} from '/packages/client/common/icons/registry.ts';
@@ -72,66 +71,66 @@ let trackerApp,dockerApp,usageApp,state;
  let scenario='ready';
  const quota=(usedPercent,seconds,limited=false)=>({usedPercent,resetsAt:Date.now()/1000+seconds,limited});
  window.fetch=async(input,options)=>{
-  const usageEndpoint=input==='/api/agent/usage/plugin'||['codex','opencode'].some(provider=>input==='/api/'+provider+'/usage');
+  const usageEndpoint=typeof input==='string'&&input.startsWith('/api/agent/usage/');
   if(!usageEndpoint)return originalFetch(input,options);
   requests.push(input);
   await originalFetch('/__tick');
   if(scenario==='failed')return new Response('',{status:503});
-  if(scenario==='unavailable')return Response.json({status:'unavailable',message:'Fixture unavailable'});
+  if(scenario==='unavailable')return Response.json({status:'unavailable',windows:null,message:'Fixture unavailable',checkedAt:Date.now()});
   const windows={rolling:quota(20,3600),weekly:quota(40,86400),monthly:quota(10,7*86400),total:quota(20,7*86400),auto:quota(100,7*86400,true),api:quota(70,7*86400)};
-  if(scenario==='partial')windows.weekly=null;
-  return Response.json({status:'ready',windows,weekly:{...quota(30,86400),windowDurationMins:1440}});
+  return Response.json({status:'ready',windows,checkedAt:Date.now()});
  };
+ const weeklyWindow={name:'weekly',label:'Неделя',shortLabel:'нед',periodSeconds:604800};
  const pluginWindows=[{name:'total',label:'Всего',shortLabel:'вс',periodSeconds:30*86400},{name:'auto',label:'Авто',shortLabel:'авт',periodSeconds:30*86400},{name:'api',label:'API',shortLabel:'API',periodSeconds:30*86400}];
- registerIcon('test:plugin',iconFromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M1 1h22v22H1z"/></svg>'));
- const pluginProps={usageUrl:'/api/agent/usage/plugin',title:'Plugin',agentId:'plugin',windows:pluginWindows,icon:'test:plugin'};
- const adapters=[['codex',CodexUsageIndicator,1,null,70],['plugin',PluginUsageIndicator,3,'auto',80],['opencode',OpenCodeUsageIndicator,3,'monthly',60]];
- for(const [provider,Component,rowCount,nextWindow,remaining] of adapters){
-  const endpoint=provider==='plugin'?'/api/agent/usage/plugin':'/api/'+provider+'/usage';
-  const commandId=provider==='plugin'?'ide.plugin.plugin.usage.window.cycle':'ide.'+provider+'.usage.window.cycle';
-  // Shared failure presentation needs one adapter; retain each provider's ready mapping.
-  for(scenario of ['ready',...(provider==='plugin'?['unavailable','failed']:[])]){
-   usageApp=createApp(Component,provider==='plugin'?pluginProps:{});usageApp.provide(commandHostKey,host);usageApp.mount('#usage');
+ const adapters=[
+  {id:'codex',windows:[weeklyWindow],rows:1,remaining:60},
+  {id:'plugin',windows:pluginWindows,rows:3,remaining:80},
+ ];
+ // One indicator for every agent: the endpoint and the labels are the only per-agent input.
+ for(const adapter of adapters){
+  const props={usageUrl:'/api/agent/usage/'+adapter.id,title:adapter.id,agentId:adapter.id,windows:adapter.windows};
+  const endpoint='/api/agent/usage/'+adapter.id;
+  for(scenario of ['ready',...(adapter.id==='plugin'?['unavailable','failed']:[])]){
+   usageApp=createApp(AgentUsageIndicator,props);usageApp.provide(commandHostKey,host);usageApp.mount('#usage');
    const indicator=document.querySelector('#usage .usage-indicator');
    const tooltip=indicator.querySelector('[role="tooltip"]');
    const meter=()=>indicator.querySelector(':scope > .quota-bar');
-   check(indicator.getAttribute('aria-describedby')===tooltip.id,provider+' tooltip association');
-   check(tooltip.textContent.includes('загрузка')||tooltip.textContent.includes('Загрузка'),provider+' loading text');
-   await wait(()=>requests.at(-1)===endpoint&&!tooltip.textContent.includes('агрузка'),provider+' polling result');
-   check(indicator.tagName===(provider==='codex'?'SPAN':'BUTTON'),provider+' interaction semantics');
+   check(indicator.getAttribute('aria-describedby')===tooltip.id,adapter.id+' tooltip association');
+   check(tooltip.textContent.includes('Загрузка'),adapter.id+' loading text');
+   await wait(()=>requests.at(-1)===endpoint&&!tooltip.textContent.includes('агрузка'),adapter.id+' polling result');
+   check(indicator.tagName==='BUTTON',adapter.id+' interaction semantics');
    if(scenario==='ready'){
-    check(meter().getAttribute('aria-valuenow')===String(remaining),provider+' remaining');
-    check(tooltip.querySelectorAll('.quota-row').length===rowCount,provider+' tooltip rows');
+    check(meter().getAttribute('aria-valuenow')===String(adapter.remaining),adapter.id+' remaining');
+    check(tooltip.querySelectorAll('.quota-row').length===adapter.rows,adapter.id+' tooltip rows');
     indicator.focus();await nextTick();
-    check(document.activeElement===indicator,provider+' focusable');
-    check(getComputedStyle(tooltip).visibility==='visible',provider+' tooltip on focus');
-    check(tooltip.getBoundingClientRect().top>=0,provider+' tooltip stays in viewport');
-    check(agentUsageSummary[provider].remaining===remaining,provider+' shared summary');
-    const before=requests.length;
-    if(nextWindow){
-     const command=commands.get(commandId);
-     check(command.title&&command.description,provider+' command descriptions');
-     indicator.click();await nextTick();
-     check(indicator.getAttribute('aria-label').includes(provider==='plugin'?'Авто':'Месяц'),provider+' click cycles correct window');
-     check(requests.length===before,provider+' cycle does not refetch');
-     if(provider==='plugin'){
-     check(meter().classList.contains('tone-over')&&tooltip.querySelector('.exhausted'),provider+' exhausted window');
-     check(indicator.querySelector('.usage-icon svg path'),provider+' svg icon draws a path');
-    }
+    check(document.activeElement===indicator,adapter.id+' focusable');
+    check(getComputedStyle(tooltip).visibility==='visible',adapter.id+' tooltip on focus');
+    check(tooltip.getBoundingClientRect().top>=0,adapter.id+' tooltip stays in viewport');
+    check(agentUsageSummary[adapter.id].remaining===adapter.remaining,adapter.id+' shared summary');
+    const cycle=commands.get('ide.'+adapter.id+'.usage.window.cycle');
+    check(cycle.title&&cycle.description,adapter.id+' cycle command description');
+    const refresh=commands.get('ide.'+adapter.id+'.usage.refresh');
+    check(refresh.title&&refresh.description,adapter.id+' refresh command description');
+    await refresh.run();
+    check(requests.at(-1)===endpoint+'?fresh=1',adapter.id+' refresh forces a read');
+    const cycledBefore=requests.length;
+    indicator.click();await nextTick();
+    if(adapter.id==='plugin'){
+     check(indicator.getAttribute('aria-label').includes('Авто'),adapter.id+' click cycles correct window');
+     check(meter().classList.contains('tone-over')&&tooltip.querySelector('.exhausted'),adapter.id+' exhausted window');
+     check(indicator.querySelector('.usage-icon svg path'),adapter.id+' svg icon draws a path');
     }else{
-     indicator.click();await nextTick();
-     check(requests.length===before&&meter().getAttribute('aria-valuenow')==='70','Codex never cycles');
-     check(meter().classList.contains('tone-over'),'Codex uses API window duration for pace');
+     check(meter().getAttribute('aria-valuenow')==='60',adapter.id+' single window never changes');
     }
+    check(requests.length===cycledBefore,adapter.id+' cycle does not refetch');
    }else{
-    check(!meter().hasAttribute('aria-valuenow')&&tooltip.querySelectorAll('.quota-row').length===0,provider+' unavailable meter');
-    check(tooltip.textContent.includes(scenario==='failed'?'не удалось':'Fixture unavailable')||tooltip.textContent.includes('Не удалось'),provider+' failure text');
+    check(!meter().hasAttribute('aria-valuenow')&&tooltip.querySelectorAll('.quota-row').length===0,adapter.id+' unavailable meter');
+    check(tooltip.textContent.includes(scenario==='failed'?'Не удалось':'Fixture unavailable'),adapter.id+' failure text');
    }
    usageApp.unmount();usageApp=null;
-   check(!agentUsageSummary[provider],provider+' summary cleanup');
+   check(!agentUsageSummary[adapter.id],adapter.id+' summary cleanup');
   }
  }
- window.fetch=originalFetch;
  document.getElementById('result').textContent='PASS';
 }catch(error){document.getElementById('result').textContent='FAIL: '+error.stack;}
 finally{trackerApp?.unmount();dockerApp?.unmount();usageApp?.unmount();}})();

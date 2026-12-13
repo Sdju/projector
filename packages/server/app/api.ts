@@ -77,9 +77,7 @@ import { routes as pluginsRoutes } from "../routes/api/plugins.ts";
 import { routes as filesExcludeRoutes } from "../routes/api/ide/files-exclude.ts";
 import { routes as dockerRoutes } from "../routes/api/docker.ts";
 import { routes as antigravityRoutes } from "../routes/api/antigravity.ts";
-import { routes as codexRoutes } from "../routes/api/codex.ts";
 import { routes as openCodeRoutes } from "../routes/api/opencode.ts";
-import { routes as kimiRoutes } from "../routes/api/kimi.ts";
 import { routes as analyticsRoutes } from "../routes/api/analytics.ts";
 import { routes as mediaRoutes } from "../routes/api/media.ts";
 import "./media-adapters.ts";
@@ -97,9 +95,7 @@ const dispatch = createRouteDispatcher([
   ...workflowsRoutes,
   ...analyticsRoutes,
   ...antigravityRoutes,
-  ...kimiRoutes,
   ...openCodeRoutes,
-  ...codexRoutes,
   ...dockerRoutes,
   ...filesExcludeRoutes,
   ...editorSettingsRoutes,

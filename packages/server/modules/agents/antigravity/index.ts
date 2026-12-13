@@ -12,12 +12,11 @@ import {
 } from "./skill.ts";
 import { classifyAntigravityTurnFailure, watchAntigravityPromptOutcome } from "./turn-outcome.ts";
 import {
-  cachedAntigravityUsage,
+  ANTIGRAVITY_USAGE_TIMEOUT_MS,
   parseAntigravityCliUsage,
   parseAntigravityResetTime,
-  readSavedAntigravityUsage,
-  refreshAntigravityUsage,
-  resetAntigravityUsageCache,
+  readAntigravityUsage,
+  runAntigravityUsageCommand,
 } from "./usage.ts";
 import { antigravityUsageLog, readAntigravityUsageFile } from "./usage-log.ts";
 import { antigravityRateModel } from "./usage-proto.ts";
@@ -45,7 +44,11 @@ export const antigravityProgram: AcpProgram = {
 
 export const antigravityBackend: AgentBackend = {
   ...createAcpBackend(antigravityProgram),
-  usage: { kind: "function", read: readSavedAntigravityUsage, cache: false },
+  usage: {
+    kind: "function",
+    read: () => readAntigravityUsage(),
+    timeoutMs: ANTIGRAVITY_USAGE_TIMEOUT_MS,
+  },
   selectUsageWindows({ model = "" }, names) {
     const group = /gemini/i.test(model)
       ? "gemini"
@@ -89,17 +92,16 @@ export {
   antigravitySkillFile,
   antigravitySkillState,
   antigravityUsageLog,
-  cachedAntigravityUsage,
   classifyAntigravityTurnFailure,
   createAntigravityDialect,
   handleAntigravityPermission,
   installAntigravitySkill,
   parseAntigravityCliUsage,
   parseAntigravityResetTime,
+  readAntigravityUsage,
   readAntigravityUsageFile,
-  refreshAntigravityUsage,
   removeAntigravitySkill,
   renderAntigravitySkill,
-  resetAntigravityUsageCache,
+  runAntigravityUsageCommand,
   watchAntigravityPromptOutcome,
 };

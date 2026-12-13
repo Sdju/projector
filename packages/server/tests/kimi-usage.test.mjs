@@ -1,12 +1,9 @@
-import { createRouteDispatcher } from "../modules/transport/index.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { mkdtemp, mkdir, readFile, stat, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { kimiWindows } from "../modules/agents-integration/kimi/usage.ts";
 import { kimiUsage } from "../modules/agents-integration/kimi/index.ts";
-import { routes } from "../routes/api/kimi.ts";
-const handleKimi = createRouteDispatcher(routes);
 
 const payload = {
   usages: {
@@ -192,7 +189,7 @@ describe("Kimi reads CLI credentials, bounds and sanitizes requests, shares cach
     expect((await kimiUsage()).status).toBe("ready");
   });
 
-  test("concurrent polls and the HTTP route share one cached request", async () => {
+  test("concurrent polls share one request and the cached answer", async () => {
     state.value = undefined;
     calls = 0;
     await writeCredential();
@@ -204,23 +201,7 @@ describe("Kimi reads CLI credentials, bounds and sanitizes requests, shares cach
     expect(a).toBe(b);
     expect(a.status).toBe("ready");
     expect(await kimiUsage()).toBe(a);
-    const headers = {};
-    let body;
-    const res = {
-      setHeader: (key, value) => {
-        headers[key] = value;
-      },
-      end: (value) => {
-        body = value;
-      },
-    };
-    expect(await handleKimi({ res, method: "GET", path: "/api/kimi/usage" })).toBe(true);
-    expect(headers["Cache-Control"]).toBe("no-store");
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(body)).toStrictEqual(a);
-    expect(body).not.toMatch(/SECRET|fixture|Authorization|refresh_token/);
     expect(calls).toBe(1);
-    expect(await handleKimi({ res, method: "POST", path: "/api/kimi/usage" })).toBe(false);
     state.value.checkedAt -= 60001;
     await kimiUsage();
     expect(calls).toBe(2);

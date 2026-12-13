@@ -26,6 +26,9 @@ vi.mock("../modules/agent/index.ts", () => ({
   bindAgentEventStreams: () => () => {},
   startChatResume: vi.fn(),
   stopUnavailableHostedAgents: vi.fn().mockResolvedValue(undefined),
+  // The limits watch enumerates providers; the composition is mocked in this test.
+  listAgentBackends: () => [],
+  agentUsageProvider: () => undefined,
 }));
 vi.mock("../modules/environments/index.ts", () => ({
   reconcileOnStartup: vi.fn().mockResolvedValue(undefined),

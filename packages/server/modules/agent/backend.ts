@@ -175,8 +175,6 @@ export interface AgentUsageFunctionProvider {
   kind: "function";
   /** Returns the same JSON a command provider would print; errors become an unavailable answer. */
   read(checkedAt: number): unknown;
-  /** Skip the shared cache when the adapter owns freshness or reads a persisted snapshot. */
-  cache?: false;
   timeoutMs?: number;
 }
 
@@ -257,8 +255,6 @@ export interface AgentBackend {
   ): readonly string[];
   /** Native journal reader for the analytics page; absent when the agent keeps no token log. */
   usageLog?: UsageLogReader;
-  /** The generic limits endpoint the client polls, when `usage` is present. */
-  usageUrl?: string;
 }
 
 /** What rewinding files changed (or, for a dry run, would change). */

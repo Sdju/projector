@@ -117,7 +117,7 @@ export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
         defaultFeatures,
         nativePromptOnly,
         capabilities,
-        usageUrl,
+        usage,
         usageWindows,
       }) => ({
         id,
@@ -134,7 +134,8 @@ export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
         ...(defaultFeatures?.length ? { defaultFeatures } : {}),
         ...(nativePromptOnly ? { nativePromptOnly } : {}),
         ...(capabilities ? { capabilities } : {}),
-        ...(usageUrl ? { usageUrl } : {}),
+        // One endpoint for every agent that answers limits, built-in or plugin.
+        ...(usage ? { usageUrl: `/api/agent/usage/${encodeURIComponent(id)}` } : {}),
         ...(usageWindows?.length ? { usageWindows } : {}),
       }),
     );

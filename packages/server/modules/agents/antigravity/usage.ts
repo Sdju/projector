@@ -1,146 +1,24 @@
-import { stripVTControlCharacters } from "node:util";
-import type {
-  AntigravityUsage,
-  AntigravityUsageWindow,
-  AntigravityUsageWindowName,
-} from "@ai-projector/core/modules/agents-integration/antigravity/index.ts";
 import { os } from "@ai-projector/core/modules/os/index.ts";
-import type { AgentUsage } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import { readLatestLimitSamples } from "../../usage-analytics/index.ts";
+import type { AntigravityUsage } from "@ai-projector/core/modules/agents-integration/antigravity/index.ts";
 import { agentEnv } from "../../agent/index.ts";
 import { acpTerminalExecutable, launchOverride, mergeLaunchEnv } from "../acp/index.ts";
+import { parseAntigravityCliUsage } from "./usage-parse.ts";
+
+export { parseAntigravityCliUsage, parseAntigravityResetTime } from "./usage-parse.ts";
 
 const TIMEOUT_MS = 45_000;
+/** An old CLI answers on the second invocation: the provider waits for both runs. */
+export const ANTIGRAVITY_USAGE_TIMEOUT_MS = 2 * TIMEOUT_MS + 5_000;
 const MAX_OUTPUT_BYTES = 512 * 1024;
-const IDLE_MESSAGE = 'Нажмите «Обновить» для проверки лимитов через agy -p "/usage"';
-const QUOTA_LINE =
-  /^(.+?)\s+(Weekly|Five\s+Hour|5[- ]?Hour)\s+Limit\s+Remaining\s+(\d+(?:\.\d+)?)%(?:\s+(.+))?$/i;
-const CLI_TIMESTAMP =
-  /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::(\d{2}))?\s*(Z|UTC|[+-]\d{2}(?::?\d{2})?)$/i;
+/** `agy usage --json` reads the account quota locally: no turn, no tokens, no conversation row. */
+const SUBCOMMAND_ARGS = ["usage", "--json"];
+/** Older CLIs answer the prompt form the same way; `/usage` expands locally in print mode. */
+const PROMPT_ARGS = ["-p", "/usage", "--output-format", "json"];
 
-const recordOf = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-
-/** Parses `agy -p "/usage"` timestamps (`2026-12-01T14:44:02Z`, `2026-12-01 19:44 +05`); epoch 0 becomes `null`. */
-export function parseAntigravityResetTime(raw: string | undefined): number | null {
-  const value = raw?.trim();
-  if (!value) return null;
-  const match = CLI_TIMESTAMP.exec(value);
-  let iso = value;
-  if (match) {
-    const [, date, hm, sec = "00", zone] = match;
-    let offset = zone!.toUpperCase();
-    if (offset === "UTC") offset = "Z";
-    else if (/^[+-]\d{2}$/.test(offset)) offset = `${offset}:00`;
-    else if (/^[+-]\d{4}$/.test(offset)) offset = `${offset.slice(0, 3)}:${offset.slice(3)}`;
-    iso = `${date}T${hm}:${sec}${offset}`;
-  }
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  return Math.floor(parsed / 1000);
-}
-
-function windowNameFromBucket(id: string, window: string): AntigravityUsageWindowName | null {
-  const weekly = window === "weekly";
-  const session = window === "5h";
-  if (!weekly && !session) return null;
-  if (id.startsWith("gemini-")) return weekly ? "geminiWeekly" : "geminiRolling";
-  if (id.startsWith("3p-")) return weekly ? "thirdPartyWeekly" : "thirdPartyRolling";
-  return null;
-}
-
-function windowNameOf(group: string, period: string): AntigravityUsageWindowName | null {
-  const normalizedGroup = group.trim().toLowerCase();
-  const weekly = period.trim().toLowerCase().startsWith("week");
-  if (normalizedGroup.includes("gemini")) return weekly ? "geminiWeekly" : "geminiRolling";
-  if (
-    normalizedGroup.includes("claude") ||
-    normalizedGroup.includes("gpt") ||
-    normalizedGroup.includes("3p") ||
-    normalizedGroup.includes("third")
-  )
-    return weekly ? "thirdPartyWeekly" : "thirdPartyRolling";
-  return null;
-}
-
-function parseStructuredUsage(payload: unknown): AntigravityUsage["windows"] {
-  const root = recordOf(payload);
-  const data = recordOf(recordOf(root?.command)?.data) ?? root;
-  const groups = Array.isArray(data?.groups) ? data.groups : [];
-  const top = Array.isArray(data?.buckets) ? data.buckets : [];
-  const buckets: unknown[] = [];
-  for (const group of groups) {
-    const entry = recordOf(group);
-    if (Array.isArray(entry?.buckets)) buckets.push(...entry.buckets);
-  }
-  buckets.push(...top);
-  const result: Partial<Record<AntigravityUsageWindowName, AntigravityUsageWindow>> = {};
-  for (const item of buckets) {
-    const bucket = recordOf(item);
-    if (!bucket || bucket.disabled === true) continue;
-    const id = typeof bucket.id === "string" ? bucket.id : "";
-    const window = typeof bucket.window === "string" ? bucket.window : "";
-    const name = windowNameFromBucket(id, window);
-    if (!name) continue;
-    const remaining = bucket.remaining_fraction;
-    if (typeof remaining !== "number" || !Number.isFinite(remaining)) continue;
-    const clamped = Math.max(0, Math.min(1, remaining));
-    const entry: AntigravityUsageWindow = {
-      usedPercent: Math.round((1 - clamped) * 10_000) / 100,
-      resetsAt: parseAntigravityResetTime(
-        typeof bucket.reset_time === "string" ? bucket.reset_time : undefined,
-      ),
-      limited: clamped <= 0,
-    };
-    const previous = result[name];
-    if (!previous || entry.usedPercent > previous.usedPercent) result[name] = entry;
-  }
-  return Object.keys(result).length ? result : null;
-}
-
-function parsePlainUsage(output: string): AntigravityUsage["windows"] {
-  const clean = stripVTControlCharacters(output);
-  const result: Partial<Record<AntigravityUsageWindowName, AntigravityUsageWindow>> = {};
-  for (const rawLine of clean.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    const match = QUOTA_LINE.exec(line);
-    if (!match) continue;
-    const [, group, period, percentText, resetText] = match;
-    const name = windowNameOf(group!, period!);
-    if (!name) continue;
-    const remaining = Number(percentText);
-    if (!Number.isFinite(remaining)) continue;
-    const clamped = Math.max(0, Math.min(100, remaining));
-    const entry: AntigravityUsageWindow = {
-      usedPercent: Math.round((100 - clamped) * 100) / 100,
-      resetsAt: parseAntigravityResetTime(resetText),
-      limited: clamped <= 0,
-    };
-    const previous = result[name];
-    if (!previous || entry.usedPercent > previous.usedPercent) result[name] = entry;
-  }
-  return Object.keys(result).length ? result : null;
-}
-
-/** Parses JSON (or plain-text fallback) stdout produced by `agy -p "/usage" --output-format json`. */
-export function parseAntigravityCliUsage(output: string): AntigravityUsage["windows"] {
-  const trimmed = output.trim();
-  if (trimmed.startsWith("{")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      const structured = parseStructuredUsage(parsed);
-      if (structured) return structured;
-      const root = recordOf(parsed);
-      if (typeof root?.response === "string") return parsePlainUsage(root.response);
-    } catch {
-      // Fall through to plain-text parsing if stdout was not JSON.
-    }
-  }
-  return parsePlainUsage(output);
-}
+const host = globalThis as typeof globalThis & {
+  /** `false` once a CLI without `usage` answered: this install needs the prompt form. */
+  projectorAntigravityUsageSubcommand?: boolean;
+};
 
 function scrubApiKeys(env: Record<string, string | undefined>): Record<string, string | undefined> {
   const cleaned: Record<string, string | undefined> = {};
@@ -152,8 +30,8 @@ function scrubApiKeys(env: Record<string, string | undefined>): Record<string, s
   return cleaned;
 }
 
-/** Runs the official `agy -p "/usage" --output-format json` command once with bounded timeout and output cap. */
-export async function runAntigravityUsageCommand(timeoutMs = TIMEOUT_MS): Promise<string> {
+/** Runs one `agy` invocation with bounded timeout and output cap; `label` names it in errors. */
+async function runAgy(args: string[], label: string, timeoutMs: number): Promise<string> {
   const override = launchOverride("antigravity");
   const baseEnv = scrubApiKeys(await os.tools.agentEnv(agentEnv()));
   const env = mergeLaunchEnv(baseEnv, override?.env);
@@ -162,7 +40,7 @@ export async function runAntigravityUsageCommand(timeoutMs = TIMEOUT_MS): Promis
   return new Promise((resolve, reject) => {
     const child = os.tools.spawnProcess({
       command,
-      args: ["-p", "/usage", "--output-format", "json"],
+      args,
       env,
       stdio: ["ignore", "pipe", "pipe"],
       shell: os.platform === "win32" && !command.includes("/") && !command.includes("\\"),
@@ -189,16 +67,12 @@ export async function runAntigravityUsageCommand(timeoutMs = TIMEOUT_MS): Promis
         resolve(text ?? "");
       }
     };
-    const timer = setTimeout(
-      () => finish(new Error('agy -p "/usage" не ответил вовремя')),
-      timeoutMs,
-    );
+    const timer = setTimeout(() => finish(new Error(`agy ${label} не ответил вовремя`)), timeoutMs);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
-      if (stdout.length > MAX_OUTPUT_BYTES)
-        finish(new Error('Ответ agy -p "/usage" слишком большой'));
+      if (stdout.length > MAX_OUTPUT_BYTES) finish(new Error(`Ответ agy ${label} слишком большой`));
     });
     child.stderr.on("data", (chunk: string) => {
       stderr = (stderr + chunk).slice(-4000);
@@ -216,86 +90,69 @@ export async function runAntigravityUsageCommand(timeoutMs = TIMEOUT_MS): Promis
       finish(
         new Error(
           tail
-            ? `agy -p "/usage" завершился с ошибкой: ${tail}`
-            : `agy -p "/usage" завершился с кодом ${code ?? "unknown"}`,
+            ? `agy ${label} завершился с ошибкой: ${tail}`
+            : `agy ${label} завершился с кодом ${code ?? "unknown"}`,
         ),
       );
     });
   });
 }
 
-const globalState = globalThis as typeof globalThis & {
-  projectorAntigravityUsage?: { value?: AntigravityUsage; pending?: Promise<AntigravityUsage> };
-};
-const state = (globalState.projectorAntigravityUsage ??= {});
-
-/** Returns only the last manually measured snapshot without ever spawning `agy`. */
-export function cachedAntigravityUsage(): AntigravityUsage {
-  return (
-    state.value ?? {
-      status: "idle",
-      windows: null,
-      checkedAt: 0,
-      message: IDLE_MESSAGE,
-    }
+/** An old CLI rejects the subcommand instead of answering; only that case retries as a prompt. */
+function missingUsageSubcommand(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : "";
+  return /unknown (command|flag|shorthand)|unexpected argument|invalid command|flag provided but not defined/i.test(
+    message,
   );
 }
 
-/** Reads the last recorded manual measurement, including after a server restart. */
-export function readSavedAntigravityUsage(): AgentUsage {
-  const samples = readLatestLimitSamples().filter((sample) => sample.agent === "antigravity");
-  const checkedAt = Math.max(0, ...samples.map((sample) => sample.at));
-  if (!checkedAt) return { status: "unavailable", checkedAt, windows: null };
-  return {
-    status: "ready",
-    checkedAt,
-    windows: Object.fromEntries(
-      samples
-        .filter((sample) => sample.at === checkedAt)
-        .map(({ window, used, resetsAt, limited }) => [
-          window,
-          { usedPercent: used, resetsAt, limited },
-        ]),
-    ),
-  };
+/** Some CLIs print their own help with exit code 0 for an unknown subcommand. */
+function looksLikeCliHelp(output: string): boolean {
+  return /^\s*Usage:\s*agy\b/i.test(output);
 }
 
-/** Explicit manual refresh via official `agy -p "/usage"` (deduped while in flight). */
-export function refreshAntigravityUsage(
+/**
+ * Reads the account quota once with the official CLI: `agy usage --json` (1.5.22+), falling back
+ * to `agy -p "/usage" --output-format json` on older installs. Both forms answer locally — no
+ * agent turn, no tokens, no conversation row in the native history.
+ */
+export async function runAntigravityUsageCommand(timeoutMs = TIMEOUT_MS): Promise<string> {
+  if (host.projectorAntigravityUsageSubcommand !== false) {
+    try {
+      const output = await runAgy(SUBCOMMAND_ARGS, "usage --json", timeoutMs);
+      if (!looksLikeCliHelp(output)) {
+        host.projectorAntigravityUsageSubcommand = true;
+        return output;
+      }
+      host.projectorAntigravityUsageSubcommand = false;
+    } catch (error) {
+      if (!missingUsageSubcommand(error)) throw error;
+      host.projectorAntigravityUsageSubcommand = false;
+    }
+  }
+  return runAgy(PROMPT_ARGS, '"/usage"', timeoutMs);
+}
+
+/** One measured answer for the background watch; failures become an `unavailable` snapshot. */
+export async function readAntigravityUsage(
   runner: () => Promise<string> = () => runAntigravityUsageCommand(),
 ): Promise<AntigravityUsage> {
-  if (state.pending) return state.pending;
-  state.pending = Promise.resolve()
-    .then(async (): Promise<AntigravityUsage> => {
-      try {
-        const windows = parseAntigravityCliUsage(await runner());
-        return {
-          status: windows ? "ready" : "unavailable",
-          windows,
-          checkedAt: Date.now(),
-          message: windows ? null : 'Не удалось разобрать ответ agy -p "/usage"',
-        };
-      } catch (error) {
-        return {
+  try {
+    const windows = parseAntigravityCliUsage(await runner());
+    return windows
+      ? { status: "ready", windows, checkedAt: Date.now(), message: null }
+      : {
           status: "unavailable",
           windows: null,
           checkedAt: Date.now(),
-          message: error instanceof Error ? error.message : "Antigravity CLI недоступен",
+          message: "Не удалось разобрать ответ agy usage",
         };
-      }
-    })
-    .then((value) => {
-      state.value = value;
-      return value;
-    })
-    .finally(() => {
-      state.pending = undefined;
-    });
-  return state.pending;
-}
-
-/** Test helper: clears cached in-memory quota snapshot. */
-export function resetAntigravityUsageCache(): void {
-  state.value = undefined;
-  state.pending = undefined;
+  } catch (error) {
+    return {
+      status: "unavailable",
+      windows: null,
+      checkedAt: Date.now(),
+      message: error instanceof Error ? error.message : "Antigravity CLI недоступен",
+    };
+  }
 }

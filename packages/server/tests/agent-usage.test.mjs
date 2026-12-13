@@ -1,10 +1,10 @@
-import { beforeEach, expect, onTestFinished, test } from "vite-plus/test";
+import { expect, onTestFinished, test } from "vite-plus/test";
 import {
   agentUsageProvider,
   registerAgentBackend,
   unregisterAgentBackend,
 } from "../modules/agent/index.ts";
-import { readAgentUsageLimits, resetAgentUsageCache } from "../modules/agent-usage/index.ts";
+import { readAgentUsageLimits } from "../modules/agent-usage/index.ts";
 
 registerAgentBackend(
   { id: "usage-default", label: "Default", run: async () => {} },
@@ -23,8 +23,6 @@ function register(id, usage, run = async () => {}) {
     }
   });
 }
-
-beforeEach(() => resetAgentUsageCache());
 
 test("a command provider returns normalized windows", async () => {
   register("usage-ready", {

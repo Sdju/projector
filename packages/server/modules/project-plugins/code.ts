@@ -65,7 +65,6 @@ async function applyDescriptor(
     delete backend.icon;
   } else if (!backend.icon && agent.icon) backend.icon = agent.icon;
   if (agent.usage?.kind === "command" && !backend.usage) backend.usage = agent.usage;
-  if (backend.usage) backend.usageUrl = `/api/agent/usage/${encodeURIComponent(backend.id)}`;
 }
 
 function signatureOf(entries: PluginInfo[]): string {

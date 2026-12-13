@@ -1,3 +1,4 @@
+import { USAGE_PERIOD_SECONDS } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { createAcpBackend } from "../acp/index.ts";
 import type { AgentBackend } from "../../agent/index.ts";
 import { codexUsage } from "../../agents-integration/codex/index.ts";
@@ -22,7 +23,15 @@ export const codexProgram = {
 
 export const codexBackend: AgentBackend = {
   ...createAcpBackend(codexProgram),
-  usage: { kind: "function", read: codexUsage, cache: false },
+  usage: { kind: "function", read: codexUsage },
+  usageWindows: [
+    {
+      name: "weekly",
+      label: "Неделя",
+      shortLabel: "нед",
+      periodSeconds: USAGE_PERIOD_SECONDS.week,
+    },
+  ],
   usageLog: codexUsageLog,
 };
 export { codexUsageLog };

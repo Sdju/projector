@@ -34,6 +34,7 @@ import { reconcileOnStartup } from "../modules/environments/index.ts";
 import { restoreRestartedProjects } from "../modules/restart/index.ts";
 import { reconcileStaleWorkflowRuns } from "../modules/workflows/index.ts";
 import { scheduleAppUpdateCheck } from "../modules/app-update/index.ts";
+import { startUsageWatch, stopUsageWatch } from "../modules/usage-watch/index.ts";
 import {
   discoverPlugins,
   pluginsDirectory,
@@ -87,6 +88,8 @@ export function bindRuntime(
     console.error("Ключ IDE MCP:", error instanceof Error ? error.message : error),
   );
   runtime.projectorRuntimeMode = mode;
+  // Idempotent: after a dev reload the watch resumes from the reads kept on globalThis.
+  startUsageWatch();
   const subscriptions = [
     bindAgentEventStreams(),
     bindIdeCommandEvents(),
@@ -201,6 +204,7 @@ export function bindRuntime(
   else httpServer.once("listening", listening);
   return () => {
     httpServer.off("listening", listening);
+    stopUsageWatch();
     stopHub();
     for (const dispose of transports) dispose?.();
     deactivate();

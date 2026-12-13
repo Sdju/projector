@@ -16,10 +16,7 @@ import {
   saveAgentRouter,
 } from "../modules/agent-routers/index.ts";
 import { registerAgentBackend, unregisterAgentBackend } from "../modules/agent/index.ts";
-import {
-  antigravityBackend,
-  resetAntigravityUsageCache,
-} from "../modules/agents/antigravity/index.ts";
+import { antigravityBackend } from "../modules/agents/antigravity/index.ts";
 import { opencodeBackend } from "../modules/agents/opencode/index.ts";
 import { closeAnalyticsStore, recordAgentLimits } from "../modules/usage-analytics/index.ts";
 import { createAgents as createCursorAgents } from "../../../plugins/cursor/src/index.ts";
@@ -146,18 +143,24 @@ describe("router store & Projector failover execution", () => {
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
-  it("routes Antigravity from the last persisted manual measurement", async () => {
-    const backend = { ...antigravityBackend, id: "antigravity-router-test", builtin: false };
+  it("routes Antigravity from the watch snapshot", async () => {
+    const checkedAt = Date.now();
+    const backend = {
+      ...antigravityBackend,
+      id: "antigravity-router-test",
+      builtin: false,
+      // The router asks the same watch as the UI: the agent's provider is the only specific part.
+      usage: {
+        kind: "function",
+        read: () => ({
+          status: "ready",
+          checkedAt,
+          windows: { geminiWeekly: { usedPercent: 40, resetsAt: checkedAt / 1000 + 3600 } },
+        }),
+      },
+    };
     registerAgentBackend(backend, { asDefault: false });
     try {
-      const checkedAt = Date.now();
-      recordAgentLimits("antigravity", {
-        status: "ready",
-        checkedAt,
-        windows: { geminiWeekly: { usedPercent: 40, resetsAt: checkedAt / 1000 + 3600 } },
-      });
-      closeAnalyticsStore();
-      resetAntigravityUsageCache();
       const router = normalizeAgentRouter({
         id: "manual-limits",
         name: "Manual limits",

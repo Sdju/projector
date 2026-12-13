@@ -64,10 +64,7 @@ export function createPluginAgent(agent: PluginAgentContribution): AgentBackend 
   const backend = createAcpBackend(acp);
   if (agent.caption) backend.caption = agent.caption;
   if (agent.icon && !isPluginIconFile(agent.icon)) backend.icon = agent.icon;
-  if (agent.usage?.kind === "command") {
-    backend.usage = agent.usage;
-    backend.usageUrl = `/api/agent/usage/${encodeURIComponent(agent.id)}`;
-  }
+  if (agent.usage?.kind === "command") backend.usage = agent.usage;
   if (agent.defaultFeatures?.length) backend.defaultFeatures = [...agent.defaultFeatures];
   return backend;
 }

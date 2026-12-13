@@ -7,6 +7,7 @@ import {
   type ShallowRef,
 } from "vue";
 import type { IconName } from "../../../common/icons/registry.ts";
+import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
 import { useAgentModes } from "../../agent/index.ts";
 import { usageBarItems } from "../../agents-integration/status-bar/index.ts";
 import {
@@ -81,6 +82,8 @@ export interface DockItem {
   component?: Component;
   props?: Record<string, unknown>;
   action?: DockAction;
+  /** Own right-click actions of the widget, shown above placement and visibility. */
+  menu?: ContextMenuItem[];
 }
 
 /**
@@ -101,6 +104,7 @@ export function useDockCatalog() {
       align: layout.alignOf(item.id),
       component: item.component,
       props: item.props,
+      ...(item.menu?.length ? { menu: item.menu } : {}),
     })),
   );
   const actions = computed<DockItem[]>(() =>

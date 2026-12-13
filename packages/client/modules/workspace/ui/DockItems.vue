@@ -121,9 +121,12 @@ const contextItems = computed<ContextMenuItem[]>(() => {
   const item = target.value;
   if (!item) return [];
   const other: DockEdge = props.edge === "top" ? "bottom" : "top";
+  const own = item.menu ?? [];
   return [
+    ...own,
     {
       id: `place-${other}`,
+      separator: own.length > 0,
       label: other === "top" ? "Наверх" : "Вниз",
       icon: other === "top" ? "arrow-up" : "arrow-down",
       command: "ide.workbench.dock.item.place",
