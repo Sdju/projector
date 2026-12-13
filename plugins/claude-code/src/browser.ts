@@ -173,7 +173,7 @@ function mountUsage(
     "visibility:hidden",
     "pointer-events:none",
   ].join(";");
-  tip.textContent = "Claude Code · Неделя\nЗагрузка лимитов…";
+  tip.textContent = "Claude Code · лимиты\nЗагрузка лимитов…";
 
   const style = doc.createElement("style");
   style.textContent =
@@ -187,15 +187,11 @@ function mountUsage(
   let failed = false;
 
   function paint() {
-    const heading = (name: WindowName) => {
-      const definition = WINDOWS.find((item) => item.name === name)!;
-      return `Claude Code · ${definition.label}`;
-    };
     if (failed) {
       prefix.textContent = WINDOWS.find((item) => item.name === selected)!.shortLabel;
       value.textContent = "—";
       root.style.color = "var(--muted)";
-      tip.textContent = `${heading(selected)}\nНе удалось обновить лимиты`;
+      tip.textContent = "Claude Code · лимиты\nНе удалось обновить лимиты";
       context.publishSummary(null, null);
       return;
     }
@@ -203,7 +199,7 @@ function mountUsage(
       prefix.textContent = "нед";
       value.textContent = "…";
       root.style.color = "var(--muted)";
-      tip.textContent = `${heading("weekly")}\nЗагрузка лимитов…`;
+      tip.textContent = "Claude Code · лимиты\nЗагрузка лимитов…";
       context.publishSummary(null, null);
       return;
     }
@@ -211,7 +207,7 @@ function mountUsage(
       prefix.textContent = WINDOWS.find((item) => item.name === selected)!.shortLabel;
       value.textContent = "—";
       root.style.color = "var(--muted)";
-      tip.textContent = `${heading(selected)}\n${payload.message ?? "Лимиты недоступны"}`;
+      tip.textContent = `Claude Code · лимиты\n${payload.message ?? "Лимиты недоступны"}`;
       context.publishSummary(null, null);
       return;
     }
@@ -225,7 +221,7 @@ function mountUsage(
       prefix.textContent = "нед";
       value.textContent = "—";
       root.style.color = "var(--muted)";
-      tip.textContent = `${heading(selected)}\nЛимиты недоступны`;
+      tip.textContent = "Claude Code · лимиты\nЛимиты недоступны";
       context.publishSummary(null, null);
       return;
     }
@@ -236,13 +232,13 @@ function mountUsage(
     value.textContent = `${remaining}%`;
     root.style.color = TONE_COLOR[tone];
     tip.textContent = [
-      `${heading(current.definition.name)} · остаток`,
+      "Claude Code · остаток",
       ...rows.map((row) => {
         const left = remainingOf(row.data);
         const limited = row.data.limited ? " · исчерпан" : "";
-        return `${row.definition.label}: ${left}%${limited} · ${countdown(row.data.resetsAt, now)}`;
+        return `${row.definition.shortLabel}: ${left}%${limited} · ${countdown(row.data.resetsAt, now)}`;
       }),
-      "Клик — сменить лимит",
+      "Клик — другой лимит",
     ].join("\n");
     context.publishSummary(remaining, tone);
   }

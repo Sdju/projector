@@ -82,9 +82,13 @@ let trackerApp,dockerApp,usageApp,state;
  };
  const weeklyWindow={name:'weekly',label:'Неделя',shortLabel:'нед',periodSeconds:604800};
  const pluginWindows=[{name:'total',label:'Всего',shortLabel:'вс',periodSeconds:30*86400},{name:'auto',label:'Авто',shortLabel:'авт',periodSeconds:30*86400},{name:'api',label:'API',shortLabel:'API',periodSeconds:30*86400}];
+ const groupedWindows=[{name:'rolling',label:'5 часов',shortLabel:'5ч',group:'Gemini',periodSeconds:18000},{name:'weekly',label:'Неделя',shortLabel:'нед',group:'Gemini',periodSeconds:604800},{name:'total',label:'Всего',shortLabel:'мес',group:'Claude и GPT',groupShort:'Claude',periodSeconds:2592000}];
+ const monthlyWindows=[{name:'rolling',label:'Модели Grok',shortLabel:'мес',group:'Модели Grok',groupShort:'Grok',periodSeconds:2592000},{name:'weekly',label:'Другие модели',shortLabel:'мес',group:'Другие модели',groupShort:'Другие',periodSeconds:2592000}];
  const adapters=[
   {id:'codex',windows:[weeklyWindow],rows:1,remaining:60},
   {id:'plugin',windows:pluginWindows,rows:3,remaining:80},
+  {id:'grouped',windows:groupedWindows,rows:3,remaining:80},
+  {id:'monthly',windows:monthlyWindows,rows:2,remaining:80},
  ];
  // One indicator for every agent: the endpoint and the labels are the only per-agent input.
  for(const adapter of adapters){
@@ -102,6 +106,15 @@ let trackerApp,dockerApp,usageApp,state;
    if(scenario==='ready'){
     check(meter().getAttribute('aria-valuenow')===String(adapter.remaining),adapter.id+' remaining');
     check(tooltip.querySelectorAll('.quota-row').length===adapter.rows,adapter.id+' tooltip rows');
+    if(adapter.id==='grouped'){
+     check(meter().textContent.includes('Gemini 5ч'),adapter.id+' grouped prefix');
+     check(tooltip.querySelectorAll('.quota-group').length===2,adapter.id+' quota groups');
+     check(tooltip.querySelector('.quota-group').textContent==='Gemini',adapter.id+' group name');
+    }
+    if(adapter.id==='monthly'){
+     check(meter().textContent.startsWith('Grok ·'),adapter.id+' group prefix without a repeated period');
+     check(tooltip.querySelectorAll('.quota-group').length===2,adapter.id+' monthly quota groups');
+    }
     indicator.focus();await nextTick();
     check(document.activeElement===indicator,adapter.id+' focusable');
     check(getComputedStyle(tooltip).visibility==='visible',adapter.id+' tooltip on focus');
@@ -119,6 +132,10 @@ let trackerApp,dockerApp,usageApp,state;
      check(indicator.getAttribute('aria-label').includes('Авто'),adapter.id+' click cycles correct window');
      check(meter().classList.contains('tone-over')&&tooltip.querySelector('.exhausted'),adapter.id+' exhausted window');
      check(indicator.querySelector('.usage-icon svg path'),adapter.id+' svg icon draws a path');
+    }else if(adapter.id==='grouped'){
+     check(meter().getAttribute('aria-valuenow')==='60',adapter.id+' click cycles to the next window');
+    }else if(adapter.id==='monthly'){
+     check(meter().textContent.startsWith('Другие ·'),adapter.id+' click names the other monthly quota');
     }else{
      check(meter().getAttribute('aria-valuenow')==='60',adapter.id+' single window never changes');
     }

@@ -163,17 +163,17 @@ export function windowLabel(window: string): string {
     case "total":
       return "Всего";
     case "auto":
-      return "Авто-модели";
+      return "Модели Grok · месяц";
     case "api":
-      return "API-модели";
+      return "Другие модели · месяц";
     case "geminiRolling":
       return "Gemini · 5 часов";
     case "geminiWeekly":
       return "Gemini · неделя";
     case "thirdPartyRolling":
-      return "Claude/GPT · 5 часов";
+      return "Claude и GPT · 5 часов";
     case "thirdPartyWeekly":
-      return "Claude/GPT · неделя";
+      return "Claude и GPT · неделя";
     default:
       return window;
   }

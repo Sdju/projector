@@ -11,12 +11,15 @@ export interface UsageWindowDefinition<Name extends string = string> {
   name: Name;
   label: string;
   shortLabel: string;
+  group?: string;
+  groupShort?: string;
   periodSeconds: number;
   ticks: readonly number[];
 }
 export interface UsageWindowView {
   name: string;
   label: string;
+  group?: string;
   remaining: number;
   countdown: string;
   limited: boolean;
@@ -32,6 +35,7 @@ export function usageWindowView(
   return {
     name: definition.name,
     label: definition.shortLabel,
+    ...(definition.group ? { group: definition.group } : {}),
     remaining: Math.round(100 - data.usedPercent),
     countdown: resetCountdown(data.resetsAt, now),
     limited: data.limited ?? false,
@@ -107,7 +111,7 @@ export function useUsageWindows<Name extends string>(options: {
         return `${definition.label}: ${row.remaining}%${row.limited ? " · исчерпан" : ""} · ${row.countdown} (${resetTimestamp(data?.resetsAt)})`;
       }),
       ...(measured ? [`Замер: ${usageAge(measured, options.now())}`] : []),
-      "Клик — сменить лимит",
+      "Клик — другой лимит",
     ].join("\n");
   });
   function cycle() {

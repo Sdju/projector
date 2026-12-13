@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import UiInline from "../../../common/ui/UiInline.vue";
-import { useId } from "vue";
+import { computed, useId } from "vue";
 import UsageMeter from "./UsageMeter.vue";
 import type { UsagePaceTone } from "./usage-pace.ts";
 import type { UsageWindowView } from "./usage-windows.ts";
 
-defineProps<{
+const props = defineProps<{
   title: string;
   tooltip: string;
   remaining: number | null;
@@ -20,6 +20,18 @@ defineProps<{
 }>();
 const emit = defineEmits<{ cycle: [] }>();
 const tooltipId = useId();
+
+/** Windows with the same `group` share a heading: one quota family is not mixed with another. */
+const groups = computed(() => {
+  const result: { name: string | null; rows: UsageWindowView[] }[] = [];
+  for (const row of props.rows) {
+    const name = row.group || null;
+    const existing = result.find((group) => group.name === name);
+    if (existing) existing.rows.push(row);
+    else result.push({ name, rows: [row] });
+  }
+  return result;
+});
 </script>
 
 <template>
@@ -47,18 +59,21 @@ const tooltipId = useId();
     />
     <span :id="tooltipId" class="quota-tooltip" role="tooltip">
       <template v-if="rows.length">
-        <span class="tooltip-heading">{{ title }} · сброс через</span>
-        <span v-for="row in rows" :key="row.name" class="quota-row">
-          <span>{{ row.label }}</span>
-          <UsageMeter
-            :remaining="row.remaining"
-            :countdown="row.countdown"
-            :exhausted="row.limited"
-            :ticks="row.ticks"
-            :tone="row.tone"
-          />
-        </span>
-        <span v-if="interactive" class="tooltip-hint">Клик — сменить лимит</span>
+        <span class="tooltip-heading">{{ title }} · остаток</span>
+        <template v-for="group in groups" :key="group.name ?? 'windows'">
+          <span v-if="group.name" class="quota-group">{{ group.name }}</span>
+          <span v-for="row in group.rows" :key="row.name" class="quota-row">
+            <span class="quota-name">{{ row.label }}</span>
+            <UsageMeter
+              :remaining="row.remaining"
+              :countdown="row.countdown"
+              :exhausted="row.limited"
+              :ticks="row.ticks"
+              :tone="row.tone"
+            />
+          </span>
+        </template>
+        <span v-if="interactive" class="tooltip-hint">Клик — другой лимит</span>
       </template>
       <template v-else>{{ tooltip }}</template>
     </span>
@@ -103,12 +118,27 @@ const tooltipId = useId();
   display: block;
   margin-bottom: 5px;
 }
+.quota-group {
+  display: block;
+  margin: 7px 0 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tooltip-heading + .quota-group {
+  margin-top: 5px;
+}
 .quota-row {
   display: grid;
-  grid-template-columns: 26px 160px;
+  grid-template-columns: minmax(28px, max-content) 172px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-bottom: 4px;
+}
+.quota-name {
+  white-space: nowrap;
 }
 .quota-row:last-child {
   margin-bottom: 0;
@@ -128,6 +158,7 @@ const tooltipId = useId();
   border-radius: 5px;
   background: var(--bg);
   color: var(--text);
+  text-align: left;
   white-space: pre-line;
   overflow-wrap: anywhere;
   width: max-content;

@@ -184,10 +184,15 @@ function usageWindowsOf(value: unknown): AgentUsageWindowDefinition[] | undefine
           (tick): tick is number => typeof tick === "number" && Number.isFinite(tick),
         )
       : [];
+    const group = typeof window.group === "string" && window.group ? window.group : undefined;
+    const groupShort =
+      typeof window.groupShort === "string" && window.groupShort ? window.groupShort : undefined;
     windows.push({
       name: window.name,
       label: window.label,
       shortLabel: window.shortLabel,
+      ...(group ? { group } : {}),
+      ...(groupShort ? { groupShort } : {}),
       periodSeconds: window.periodSeconds,
       ...(ticks.length ? { ticks } : {}),
     });

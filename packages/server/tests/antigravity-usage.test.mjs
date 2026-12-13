@@ -488,6 +488,18 @@ test("Antigravity limits are a normal provider of the shared pipeline", () => {
     "thirdPartyRolling",
     "thirdPartyWeekly",
   ]);
+  expect(antigravityBackend.usageWindows?.map((window) => window.shortLabel)).toEqual([
+    "5ч",
+    "нед",
+    "5ч",
+    "нед",
+  ]);
+  expect(antigravityBackend.usageWindows?.map((window) => window.group)).toEqual([
+    "Gemini",
+    "Gemini",
+    "Claude и GPT",
+    "Claude и GPT",
+  ]);
 });
 
 /** A fake `agy` on PATH: the real command must answer with `usage --json` and nothing else. */

@@ -64,6 +64,8 @@ const definitions = props.windows?.length
       name: window.name,
       label: window.label,
       shortLabel: window.shortLabel,
+      ...(window.group ? { group: window.group } : {}),
+      ...(window.groupShort ? { groupShort: window.groupShort } : {}),
       periodSeconds: window.periodSeconds,
       ticks: window.ticks?.length ? window.ticks : ticks,
     }))
@@ -122,6 +124,13 @@ onBeforeUnmount(() => stopRefreshAction?.());
 const displayTooltip = computed(() =>
   refreshing.value ? `${props.title ?? "Агент"} · проверка лимитов…` : tooltip.value,
 );
+/** One period for every window is already clear from the tooltip; the status bar names the quota. */
+const uniformPeriod = new Set(definitions.map((definition) => definition.shortLabel)).size === 1;
+const prefix = computed(() => {
+  const group = selected.value.groupShort ?? selected.value.group;
+  if (!group) return selected.value.shortLabel;
+  return uniformPeriod ? group : `${group} ${selected.value.shortLabel}`;
+});
 </script>
 
 <template>
@@ -131,7 +140,7 @@ const displayTooltip = computed(() =>
     :tooltip="displayTooltip"
     :remaining="remaining"
     :tone="tone"
-    :prefix="selected.shortLabel"
+    :prefix="prefix"
     :meter-label="`Остаток лимита ${title ?? 'агента'}: ${selected.label}`"
     :rows="tooltipRows"
     interactive

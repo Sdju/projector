@@ -145,6 +145,10 @@ export interface AgentUsageWindowDefinition {
   label: string;
   /** Short label beside the meter. */
   shortLabel: string;
+  /** Related windows share a heading, e.g. the model family that owns the quota. */
+  group?: string;
+  /** Short `group` for the status bar when the full name does not fit. */
+  groupShort?: string;
   /** Cycle length used for the pace estimate; zero disables it. */
   periodSeconds: number;
   /** Meter marks in percent; the shared indicator supplies its own when absent. */

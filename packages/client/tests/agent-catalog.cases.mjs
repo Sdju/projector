@@ -194,7 +194,16 @@ test("the server fills missing limits and their window labels into a local descr
       label: "Server Usage",
       program: "local-usage",
       usageUrl: "/api/agent/usage/local-usage-test",
-      usageWindows: [{ name: "total", label: "Всего", shortLabel: "вс", periodSeconds: 2592000 }],
+      usageWindows: [
+        {
+          name: "total",
+          label: "Всего",
+          shortLabel: "вс",
+          group: "Подписка",
+          groupShort: "План",
+          periodSeconds: 2592000,
+        },
+      ],
     },
   ]);
   await refreshClientAgents();
@@ -206,7 +215,16 @@ test("the server fills missing limits and their window labels into a local descr
   expect(agent.usage).toBeUndefined();
   expect(agent.usageProps).toMatchObject({
     agentId: "local-usage-test",
-    windows: [{ name: "total", label: "Всего", shortLabel: "вс", periodSeconds: 2592000 }],
+    windows: [
+      {
+        name: "total",
+        label: "Всего",
+        shortLabel: "вс",
+        group: "Подписка",
+        groupShort: "План",
+        periodSeconds: 2592000,
+      },
+    ],
   });
 
   serve([]);
