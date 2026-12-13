@@ -85,7 +85,10 @@ async function answerSecretRequest(id: string, value: string | null): Promise<vo
 </script>
 
 <template>
-  <AgentPermissions :permissions="permissions" @decide="decide" />
-  <AgentQuestions :requests="questions" :compact="compact" @answer="answer" />
-  <AgentSecrets :requests="secrets" @answer="answerSecretRequest" />
+  <!-- One root: the row's `requests` class must land on a real element, not on a fragment. -->
+  <div>
+    <AgentPermissions :permissions="permissions" @decide="decide" />
+    <AgentQuestions :requests="questions" :compact="compact" @answer="answer" />
+    <AgentSecrets :requests="secrets" @answer="answerSecretRequest" />
+  </div>
 </template>

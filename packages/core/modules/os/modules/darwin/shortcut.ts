@@ -40,7 +40,9 @@ export async function shortcutAvailable(shortcut: string) {
   if (state?.active && state.shortcut === shortcut && (await residentAlive()))
     return { supported: true, available: true };
   try {
-    const { probeHotkey } = await import(new URL("./shell.ts", import.meta.url).href);
+    const { probeHotkey } = await import(
+      /* @vite-ignore */ new URL("./shell.ts", import.meta.url).href
+    );
     return { supported: true, available: await probeHotkey(shortcut) };
   } catch {
     return { supported: false, available: false };

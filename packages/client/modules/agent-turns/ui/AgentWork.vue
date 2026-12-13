@@ -29,6 +29,9 @@ const props = defineProps<{
   lens?: AgentLens;
 }>();
 const emit = defineEmits<{ open: [path: string] }>();
+// The work group has several roots (details, compact sheet, scrim teleport): chat data-* hooks
+// from AgentTurn must land on the group itself, where plugins look for them.
+defineOptions({ inheritAttrs: false });
 
 const compact = useCompactViewport();
 // On a phone the body is a bottom sheet: its height is bounded by the viewport, and it always
@@ -124,6 +127,7 @@ const elapsed = computed(() => {
 
 <template>
   <details
+    v-bind="$attrs"
     :ref="bindWork"
     class="work"
     :class="{ 'island-open': compact && menu.open.value }"

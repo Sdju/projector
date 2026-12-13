@@ -50,15 +50,19 @@ export {
   activateSurface,
 } from "./windows.ts";
 export const catalog = () =>
-  import(new URL("./catalog.ts", import.meta.url).href) as Promise<typeof import("./catalog.ts")>;
+  import(/* @vite-ignore */ new URL("./catalog.ts", import.meta.url).href) as Promise<
+    typeof import("./catalog.ts")
+  >;
 export const resident = () =>
-  import(new URL("./resident.ts", import.meta.url).href) as Promise<typeof import("./resident.ts")>;
+  import(/* @vite-ignore */ new URL("./resident.ts", import.meta.url).href) as Promise<
+    typeof import("./resident.ts")
+  >;
 
 export async function desktopPid(service: string): Promise<number | undefined> {
   if (!process.env.DBUS_SESSION_BUS_ADDRESS) return;
-  const { sessionBus, call } = await (import(new URL("./bus.ts", import.meta.url).href) as Promise<
-    typeof import("./bus.ts")
-  >);
+  const { sessionBus, call } = await (import(
+    /* @vite-ignore */ new URL("./bus.ts", import.meta.url).href
+  ) as Promise<typeof import("./bus.ts")>);
   const bus = sessionBus();
   try {
     const reply = await call(
@@ -79,11 +83,12 @@ export async function desktopPid(service: string): Promise<number | undefined> {
 }
 export async function shortcutStatus() {
   const { shortcutStatus } = await (import(
+    /* @vite-ignore */
     new URL("./shortcut.ts", import.meta.url).href
   ) as Promise<typeof import("./shortcut.ts")>);
-  const { sessionBus } = await (import(new URL("./bus.ts", import.meta.url).href) as Promise<
-    typeof import("./bus.ts")
-  >);
+  const { sessionBus } = await (import(
+    /* @vite-ignore */ new URL("./bus.ts", import.meta.url).href
+  ) as Promise<typeof import("./bus.ts")>);
   const bus = sessionBus();
   try {
     return await shortcutStatus(bus);
@@ -92,12 +97,12 @@ export async function shortcutStatus() {
   }
 }
 export async function shortcutAvailable(shortcut: string) {
-  const { available } = await (import(new URL("./shortcut.ts", import.meta.url).href) as Promise<
-    typeof import("./shortcut.ts")
-  >);
-  const { sessionBus } = await (import(new URL("./bus.ts", import.meta.url).href) as Promise<
-    typeof import("./bus.ts")
-  >);
+  const { available } = await (import(
+    /* @vite-ignore */ new URL("./shortcut.ts", import.meta.url).href
+  ) as Promise<typeof import("./shortcut.ts")>);
+  const { sessionBus } = await (import(
+    /* @vite-ignore */ new URL("./bus.ts", import.meta.url).href
+  ) as Promise<typeof import("./bus.ts")>);
   const bus = sessionBus();
   try {
     return await available(bus, shortcut);
@@ -119,7 +124,9 @@ export {
 } from "../../../os-posix/index.ts";
 
 const secrets = () =>
-  import(new URL("./secrets.ts", import.meta.url).href) as Promise<typeof import("./secrets.ts")>;
+  import(/* @vite-ignore */ new URL("./secrets.ts", import.meta.url).href) as Promise<
+    typeof import("./secrets.ts")
+  >;
 export const secretsAvailable = async () => (await secrets()).secretsAvailable();
 export const getSecret = async (...args: Parameters<typeof import("./secrets.ts").getSecret>) =>
   (await secrets()).getSecret(...args);

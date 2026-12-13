@@ -51,13 +51,18 @@ export {
 } from "./windows.ts";
 
 export const catalog = () =>
-  import(new URL("./catalog.ts", import.meta.url).href) as Promise<typeof import("./catalog.ts")>;
+  import(/* @vite-ignore */ new URL("./catalog.ts", import.meta.url).href) as Promise<
+    typeof import("./catalog.ts")
+  >;
 
 export const resident = () =>
-  import(new URL("./resident.ts", import.meta.url).href) as Promise<typeof import("./resident.ts")>;
+  import(/* @vite-ignore */ new URL("./resident.ts", import.meta.url).href) as Promise<
+    typeof import("./resident.ts")
+  >;
 
 export async function desktopPid(service: string): Promise<number | undefined> {
   const { desktopPid: readPid } = await (import(
+    /* @vite-ignore */
     new URL("./resident.ts", import.meta.url).href
   ) as Promise<typeof import("./resident.ts")>);
   return readPid(service);
@@ -65,6 +70,7 @@ export async function desktopPid(service: string): Promise<number | undefined> {
 
 export async function shortcutStatus() {
   const { shortcutStatus: readStatus } = await (import(
+    /* @vite-ignore */
     new URL("./shortcut.ts", import.meta.url).href
   ) as Promise<typeof import("./shortcut.ts")>);
   return readStatus();
@@ -72,6 +78,7 @@ export async function shortcutStatus() {
 
 export async function shortcutAvailable(shortcut: string) {
   const { shortcutAvailable: readAvailable } = await (import(
+    /* @vite-ignore */
     new URL("./shortcut.ts", import.meta.url).href
   ) as Promise<typeof import("./shortcut.ts")>);
   return readAvailable(shortcut);
@@ -90,7 +97,9 @@ export {
 } from "./agent-process.ts";
 
 const secrets = () =>
-  import(new URL("./secrets.ts", import.meta.url).href) as Promise<typeof import("./secrets.ts")>;
+  import(/* @vite-ignore */ new URL("./secrets.ts", import.meta.url).href) as Promise<
+    typeof import("./secrets.ts")
+  >;
 export const secretsAvailable = async () => (await secrets()).secretsAvailable();
 export const getSecret = async (...args: Parameters<typeof import("./secrets.ts").getSecret>) =>
   (await secrets()).getSecret(...args);

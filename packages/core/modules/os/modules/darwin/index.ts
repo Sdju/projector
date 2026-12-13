@@ -64,7 +64,11 @@ export {
   spawnAgentProcess,
 } from "../../../os-posix/index.ts";
 export const catalog = () =>
-  import(new URL("./catalog.ts", import.meta.url).href) as Promise<typeof import("./catalog.ts")>;
+  import(/* @vite-ignore */ new URL("./catalog.ts", import.meta.url).href) as Promise<
+    typeof import("./catalog.ts")
+  >;
 export const resident = () =>
-  import(new URL("./resident.ts", import.meta.url).href) as Promise<typeof import("./resident.ts")>;
+  import(/* @vite-ignore */ new URL("./resident.ts", import.meta.url).href) as Promise<
+    typeof import("./resident.ts")
+  >;
 export { gtkAvailable } from "./gtk.ts";
