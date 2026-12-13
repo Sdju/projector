@@ -469,9 +469,14 @@ async function handleFork(target: "project" | "user"): Promise<void> {
 }
 
 .wf-launch-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-4));
+  z-index: 1;
   justify-content: flex-end;
-  padding-top: var(--sp-3);
+  margin-bottom: calc(-1 * var(--sp-4));
+  padding: var(--sp-3) 0 var(--sp-4);
   border-top: 1px solid var(--line);
+  background: var(--bg-2);
 }
 
 .wf-custom-fields {

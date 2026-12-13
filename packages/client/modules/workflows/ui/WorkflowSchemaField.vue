@@ -162,7 +162,7 @@ const bounds = computed(() => {
 <style scoped>
 .schema-field {
   display: grid;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   padding: 0;
   margin: 0;
   min-inline-size: 0;
@@ -199,9 +199,6 @@ const bounds = computed(() => {
 .schema-root > .schema-child-group,
 .schema-root > .schema-hint {
   grid-column: 1 / -1;
-}
-.schema-root > .schema-child {
-  align-items: start;
 }
 .schema-label {
   padding: 0;

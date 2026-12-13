@@ -7,6 +7,7 @@ import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
 import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
+import UiTooltip from "../../../common/ui/UiTooltip.vue";
 import {
   chatTabCommand,
   fetchRecentChats,
@@ -321,11 +322,21 @@ defineExpose({ refresh, refreshing: loading });
 
           <div v-if="isExpanded(entry.role.id, entry.totalChats > 0)" class="chat-list">
             <div v-for="chat in entry.chats" :key="chat.chat" class="chat-row">
-              <button type="button" class="chat-open" :title="chat.title" @click="openRecent(chat)">
-                <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
-                <span class="chat-title">{{ chat.title || "Без названия" }}</span>
-                <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
-              </button>
+              <UiTooltip class="chat-tooltip">
+                <template #default="{ describedby }">
+                  <button
+                    type="button"
+                    class="chat-open"
+                    :aria-describedby="describedby"
+                    @click="openRecent(chat)"
+                  >
+                    <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
+                    <span class="chat-title">{{ chat.title || "Без названия" }}</span>
+                    <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
+                  </button>
+                </template>
+                <template #content>{{ chat.title || "Без названия" }}</template>
+              </UiTooltip>
               <button
                 type="button"
                 class="chat-del"
@@ -380,11 +391,21 @@ defineExpose({ refresh, refreshing: loading });
           </div>
           <div v-if="isExpanded(`deleted:${group.roleId}`, false)" class="chat-list">
             <div v-for="chat in group.chats" :key="chat.chat" class="chat-row">
-              <button type="button" class="chat-open" :title="chat.title" @click="openRecent(chat)">
-                <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
-                <span class="chat-title">{{ chat.title || "Без названия" }}</span>
-                <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
-              </button>
+              <UiTooltip class="chat-tooltip">
+                <template #default="{ describedby }">
+                  <button
+                    type="button"
+                    class="chat-open"
+                    :aria-describedby="describedby"
+                    @click="openRecent(chat)"
+                  >
+                    <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
+                    <span class="chat-title">{{ chat.title || "Без названия" }}</span>
+                    <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
+                  </button>
+                </template>
+                <template #content>{{ chat.title || "Без названия" }}</template>
+              </UiTooltip>
               <button
                 type="button"
                 class="chat-del"
@@ -422,11 +443,21 @@ defineExpose({ refresh, refreshing: loading });
           </div>
           <div v-if="isExpanded('plain', !roles.length)" class="chat-list">
             <div v-for="chat in plainChats" :key="chat.chat" class="chat-row">
-              <button type="button" class="chat-open" :title="chat.title" @click="openRecent(chat)">
-                <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
-                <span class="chat-title">{{ chat.title || "Без названия" }}</span>
-                <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
-              </button>
+              <UiTooltip class="chat-tooltip">
+                <template #default="{ describedby }">
+                  <button
+                    type="button"
+                    class="chat-open"
+                    :aria-describedby="describedby"
+                    @click="openRecent(chat)"
+                  >
+                    <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
+                    <span class="chat-title">{{ chat.title || "Без названия" }}</span>
+                    <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
+                  </button>
+                </template>
+                <template #content>{{ chat.title || "Без названия" }}</template>
+              </UiTooltip>
               <button
                 type="button"
                 class="chat-del"
@@ -458,11 +489,16 @@ defineExpose({ refresh, refreshing: loading });
 .body {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
-  padding: var(--sp-2);
+  scrollbar-width: none;
+  padding: var(--sp-2) 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+}
+.body::-webkit-scrollbar {
+  display: none;
 }
 .empty {
   display: grid;
@@ -480,6 +516,7 @@ defineExpose({ refresh, refreshing: loading });
 }
 .role-group {
   display: grid;
+  min-width: 0;
   gap: 2px;
 }
 .plain-group:not(:first-child) {
@@ -493,6 +530,7 @@ defineExpose({ refresh, refreshing: loading });
 .role-row {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 4px;
   border-radius: var(--r-sm);
 }
@@ -590,20 +628,26 @@ defineExpose({ refresh, refreshing: loading });
 }
 .chat-list {
   display: grid;
+  min-width: 0;
   gap: 1px;
-  padding-left: 20px;
 }
 .chat-row {
+  position: relative;
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 2px;
   border-radius: var(--r-sm);
 }
 .chat-row:hover {
   background: var(--bg-3);
 }
-.chat-open {
+.chat-tooltip {
   flex: 1;
+  min-width: 0;
+}
+.chat-open {
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -635,22 +679,27 @@ defineExpose({ refresh, refreshing: loading });
   color: var(--faint);
 }
 .chat-del {
+  position: absolute;
+  right: 2px;
   display: grid;
   place-items: center;
   width: 20px;
   height: 20px;
   border: 0;
   border-radius: var(--r-sm);
-  background: transparent;
+  background: var(--bg-3);
   color: var(--faint);
   opacity: 0;
   cursor: pointer;
   padding: 0;
-  margin-right: 2px;
 }
 .chat-row:hover .chat-del,
 .chat-row:focus-within .chat-del {
   opacity: 1;
+}
+.chat-row:hover .chat-time,
+.chat-row:focus-within .chat-time {
+  opacity: 0;
 }
 .chat-del:hover {
   color: var(--err, var(--text));

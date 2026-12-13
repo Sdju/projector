@@ -362,7 +362,11 @@ select option {
 }
 
 @supports (appearance: base-select) and selector(::picker(select)) {
-  [data-theme-effects] select:not([multiple]):is(:not([size]), [size="1"]),
+  [data-theme-effects] select:not([multiple]):is(:not([size]), [size="1"]) {
+    display: inline-flex;
+    align-items: center;
+    appearance: base-select;
+  }
   [data-theme-effects] select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
     appearance: base-select;
   }

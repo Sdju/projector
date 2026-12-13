@@ -285,7 +285,7 @@ const focus = () => {
   align-items: center;
   flex-shrink: 0;
   gap: 2px;
-  height: 40px;
+  height: 36px;
   padding: 0 var(--sp-2);
   border-bottom: 1px solid var(--line);
 }
