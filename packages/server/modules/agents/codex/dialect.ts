@@ -4,10 +4,12 @@ import {
   isOver,
   shorten,
   type AcpDialect,
-  type AcpNotice,
   type AcpTaskPatch,
   type AcpUpdate,
 } from "../acp/index.ts";
+import { codexNotice } from "./notices.ts";
+
+export { codexNotice };
 
 /**
  * Codex reports a subagent as two calls, "Start subagent <name>" and "Complete subagent <name>",
@@ -62,26 +64,6 @@ function endSummary(update: AcpUpdate, output: string): string {
   if (output.trim()) return shorten(output);
   if (exit?.code === undefined) return "";
   return exit.code === 0 ? "Завершено без вывода" : `Код выхода ${exit.code}`;
-}
-
-const MODEL_CHANGE = /recorded with model `([^`]+)` but is resuming with `([^`]+)`/;
-
-/**
- * Codex resumes a thread with the model of its own config and warns when that differs from the
- * model the thread was recorded with; the chat's chosen model is applied only after that. The
- * warning holds only if the turn really runs on another model, and then names that one.
- */
-export function codexNotice(notice: AcpNotice, model: string): AcpNotice | undefined {
-  const change = MODEL_CHANGE.exec(notice.title);
-  if (!change) return notice;
-  const recorded = change[1]!;
-  const current = model.replace(/\[[^\]]*\]$/, "") || change[2]!;
-  if (current === recorded) return undefined;
-  return {
-    severity: "warning",
-    title: `Сессия начата на модели ${recorded}, продолжается на ${current}`,
-    description: "Смена модели посреди сессии может ухудшить ответы Codex.",
-  };
 }
 
 export function createCodexDialect(): AcpDialect {

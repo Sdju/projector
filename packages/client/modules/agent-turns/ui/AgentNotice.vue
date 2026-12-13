@@ -26,6 +26,7 @@ const icon = computed(() => (props.notice.severity === "info" ? "info" : "circle
   >
     <UiDisclosureSummary variant="fit" class="notice-summary">
       <ProjectorIcon :name="icon" class="notice-icon" aria-hidden="true" />
+      <span v-if="notice.source" class="notice-source">{{ notice.source }}</span>
       <span class="notice-title u-truncate" :title="notice.title">{{ notice.title }}</span>
       <ProjectorIcon name="chevron-right" class="notice-chevron" aria-hidden="true" />
     </UiDisclosureSummary>
@@ -46,6 +47,7 @@ const icon = computed(() => (props.notice.severity === "info" ? "info" : "circle
   >
     <div class="notice-summary plain">
       <ProjectorIcon :name="icon" class="notice-icon" aria-hidden="true" />
+      <span v-if="notice.source" class="notice-source">{{ notice.source }}</span>
       <span class="notice-title u-truncate" :title="notice.title">{{ notice.title }}</span>
     </div>
   </div>
@@ -81,6 +83,10 @@ svg {
 }
 .error .notice-icon {
   color: var(--err);
+}
+.notice-source {
+  flex-shrink: 0;
+  color: var(--faint);
 }
 .notice-title {
   min-width: 0;

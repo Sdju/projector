@@ -20,5 +20,6 @@ export function noticePart(
     severity: notice.severity,
     title: notice.title,
     ...(notice.description ? { description: notice.description } : {}),
+    ...(notice.source ? { source: notice.source } : {}),
   };
 }

@@ -54,6 +54,8 @@ export interface AgentNotice {
   severity: "info" | "warning" | "error";
   title: string;
   description?: string;
+  /** The agent that sent it, as the chat names it. */
+  source?: string;
 }
 
 /** The answer in the order it happened: text and tool calls interleave. */

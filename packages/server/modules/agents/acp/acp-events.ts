@@ -74,7 +74,7 @@ export function createAcpEventMapper(
   let modelId = "";
   const showNotice = (notice: AcpNotice) => {
     const shown = dialect.notice ? dialect.notice(notice, modelId) : notice;
-    if (shown) emit("notice", shown);
+    if (shown) emit("notice", { ...shown, source: label });
   };
   const background = createBackgroundHold();
   const reportFailure = (failure: AcpStreamFailure) => {
