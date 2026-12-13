@@ -49,12 +49,21 @@ export type AgentToolView = AgentToolChip & {
   task?: AgentTask;
 };
 
+/** What the agent told the user aside from the answer: a warning about its setup, say. */
+export interface AgentNotice {
+  severity: "info" | "warning" | "error";
+  title: string;
+  description?: string;
+}
+
 /** The answer in the order it happened: text and tool calls interleave. */
 export type AgentPart =
   | { type: "text"; text: string }
   | { type: "tool"; id: string }
   /** A message the user added while the answer was being written. */
   | { type: "note"; text: string }
+  /** Shown in the answer but never sent back to the agent as part of it. */
+  | ({ type: "notice" } & AgentNotice)
   /** What the agent reasoned before answering; kept apart from the answer text. */
   | { type: "thought"; text: string }
   /** An action the judge allowed without asking; shown in the work block. */

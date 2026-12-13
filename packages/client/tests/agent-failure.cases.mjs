@@ -205,3 +205,18 @@ test("a saved run is not settled: the page will rejoin it", async () => {
   expect(state.turns[1].run).toBe("run-live");
   expect(state.turns[1].tools[0].status).toBe("running");
 });
+
+test("an agent notice joins the answer once and stays out of its text", () => {
+  const state = createState();
+  const assistant = turn("a1", "assistant", "");
+  state.turns = [turn("u1", "user", "почини"), assistant];
+  const notice = { severity: "warning", title: "Смена модели", description: "Подробнее" };
+
+  expect(applyAgentEvent(state, assistant, { event: "notice", data: notice }, () => {})).toBe(true);
+  expect(applyAgentEvent(state, assistant, { event: "notice", data: notice }, () => {})).toBe(
+    false,
+  );
+
+  expect(assistant.text).toBe("");
+  expect(assistant.parts).toEqual([{ type: "notice", ...notice }]);
+});

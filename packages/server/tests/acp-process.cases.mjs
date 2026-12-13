@@ -32,4 +32,5 @@ test("shared initialize merges the program's client capabilities one level", asy
   );
   expect(calls[0].clientCapabilities._meta).toEqual({ parameterizedModelPicker: true });
   expect(calls[0].clientCapabilities.elicitation).toEqual({ form: {} });
+  expect(calls[0].clientCapabilities.session).toEqual({ notices: {} });
 });

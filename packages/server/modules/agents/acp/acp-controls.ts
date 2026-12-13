@@ -156,6 +156,11 @@ export function resolveSessionControls(
   return normalize ? sorted(normalize(base, result)) : base;
 }
 
+/** The id of the model the controls select, as the agent names it. */
+export function modelIdOf(controls: AgentControl[]): string {
+  return controls.find((control) => control.category === "model")?.current ?? "";
+}
+
 export function shownModel(controls: AgentControl[]): string {
   const model = controls.find((control) => control.category === "model");
   if (!model) return "";

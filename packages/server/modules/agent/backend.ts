@@ -51,6 +51,7 @@ export type AgentEventName =
   | "status"
   | "session"
   | "input"
+  | "notice"
   | "text"
   | "tool"
   | "tool-output"

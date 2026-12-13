@@ -1539,3 +1539,61 @@ test("live and replay decode the same ACP text, diff and raw output", () => {
     events.filter(({ event }) => event === "tool-result").map(({ data }) => data.output),
   );
 });
+
+const modelChange = {
+  sessionUpdate: "notice",
+  severity: "warning",
+  title:
+    "This session was recorded with model `gpt-6.3-astra` but is resuming with `gpt-6.2-sol`. Consider switching back to `gpt-6.3-astra` as it may affect Codex performance.",
+};
+
+test("an ACP notice is shown apart from the answer", () => {
+  const events = [];
+  const mapper = createAcpEventMapper((type, data) => events.push([type, data]), "Agent");
+  mapper.handleUpdate("s", {
+    sessionUpdate: "notice",
+    severity: "_custom",
+    title: " Config reloaded ",
+    description: "",
+  });
+  mapper.handleUpdate("s", { sessionUpdate: "notice", severity: "error", title: "" });
+  expect(events).toEqual([["notice", { severity: "info", title: "Config reloaded" }]]);
+  expect(mapper.text).toBe("");
+});
+
+test("notices held while the session opens are shown once the controls apply", () => {
+  const events = [];
+  const mapper = createAcpEventMapper(
+    (type, data) => events.push([type, data]),
+    "Codex",
+    createCodexDialect(),
+  );
+  mapper.holdNotices();
+  mapper.handleUpdate("s", modelChange);
+  mapper.handleUpdate("s", { sessionUpdate: "notice", severity: "warning", title: "Hook failed" });
+  expect(events).toEqual([]);
+  mapper.releaseNotices("gpt-6.3-astra");
+  expect(events).toEqual([["notice", { severity: "warning", title: "Hook failed" }]]);
+});
+
+test("Codex names the model the turn really runs on when it differs from the recorded one", () => {
+  const events = [];
+  const mapper = createAcpEventMapper(
+    (type, data) => events.push([type, data]),
+    "Codex",
+    createCodexDialect(),
+  );
+  mapper.holdNotices();
+  mapper.handleUpdate("s", modelChange);
+  mapper.releaseNotices("gpt-6.1-terra[high]");
+  expect(events).toEqual([
+    [
+      "notice",
+      {
+        severity: "warning",
+        title: "Сессия начата на модели gpt-6.3-astra, продолжается на gpt-6.1-terra",
+        description: "Смена модели посреди сессии может ухудшить ответы Codex.",
+      },
+    ],
+  ]);
+});

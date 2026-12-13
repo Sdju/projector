@@ -20,7 +20,7 @@ export function chatMarkdown(turns: AgentTurn[], title: string): string {
         continue;
       }
       // Reasoning stays in the chat: the export keeps the answer and what was done.
-      if (part.type === "thought") continue;
+      if (part.type === "thought" || part.type === "notice") continue;
       if (part.type === "note") {
         body.push(`**Вы добавили:** ${part.text.trim()}`);
         continue;

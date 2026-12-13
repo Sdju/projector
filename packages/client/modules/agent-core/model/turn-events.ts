@@ -195,6 +195,24 @@ export function applyAgentEvent(
       (assistant.parts ??= legacyParts(assistant)).push({ type: "note", text: event.data.text });
       return true;
     }
+    case "notice": {
+      const parts = (assistant.parts ??= legacyParts(assistant));
+      // An agent repeats a warning about its setup on every turn; one per answer is enough.
+      const known = parts.some(
+        (part) =>
+          part.type === "notice" &&
+          part.title === event.data.title &&
+          part.description === event.data.description,
+      );
+      if (known) return false;
+      parts.push({
+        type: "notice",
+        severity: event.data.severity,
+        title: event.data.title,
+        ...(event.data.description ? { description: event.data.description } : {}),
+      });
+      return true;
+    }
     case "status":
       state.phase = statusPhaseText(event.data);
       return false;

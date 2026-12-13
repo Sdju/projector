@@ -219,6 +219,26 @@ onBeforeUnmount(() => {
         >
           {{ segment.text }}
         </p>
+        <div
+          v-else-if="segment.type === 'notice'"
+          class="notice"
+          :class="segment.severity"
+          :role="segment.severity === 'info' ? 'note' : 'alert'"
+          data-message-part="notice"
+          :data-part-key="segment.key"
+        >
+          <ProjectorIcon
+            :name="segment.severity === 'info' ? 'info' : 'circle-alert'"
+            class="notice-icon"
+            aria-hidden="true"
+          />
+          <div class="notice-body">
+            <p class="notice-title">{{ segment.title }}</p>
+            <p v-if="segment.description" class="notice-description">
+              {{ segment.description }}
+            </p>
+          </div>
+        </div>
         <AgentWork
           v-else-if="!zenMode"
           data-message-part="work"
@@ -418,6 +438,45 @@ onBeforeUnmount(() => {
 }
 .note {
   margin: 0 0 var(--sp-3) auto;
+}
+.notice {
+  display: flex;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.notice.warning {
+  border-left-color: var(--warn);
+}
+.notice.error {
+  border-left-color: var(--err);
+}
+.notice-icon {
+  flex: none;
+  margin-top: 2px;
+}
+.notice.warning .notice-icon {
+  color: var(--warn);
+}
+.notice.error .notice-icon {
+  color: var(--err);
+}
+.notice-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notice-title {
+  margin: 0;
+  color: var(--text);
+}
+.notice-description {
+  margin: var(--sp-1) 0 0;
 }
 .assistant-body {
   min-width: 0;

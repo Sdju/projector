@@ -140,6 +140,8 @@ export async function initializeAcp(
         terminal: false,
         // Agents ask their questions through forms; without this they answer for the user.
         elicitation: { form: {} },
+        // Without this, agents print their warnings into the answer text.
+        session: { notices: {} },
       },
       extra,
     ),
