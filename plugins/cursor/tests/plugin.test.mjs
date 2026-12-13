@@ -68,7 +68,7 @@ test("the Grok plugin installs, trusts, loads its code entry and disappears when
   expect(backend.icon).toBeUndefined();
   expect(backend.iconSvg).toMatch(/<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
   expect(backend.iconSvg).toMatch(/viewBox="0 0 24 24"/);
-  expect(backend.usageWindows?.map((window) => window.name)).toEqual(["total"]);
+  expect(backend.usageWindows?.map((window) => window.name)).toEqual(["auto", "api"]);
   expect(usageLogReaders().find((reader) => reader.agent === "cursor")).toMatchObject({
     label: "Grok",
   });

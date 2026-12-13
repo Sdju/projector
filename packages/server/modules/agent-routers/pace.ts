@@ -45,6 +45,8 @@ export async function readLimits(id: string): Promise<unknown> {
   return value;
 }
 
+const GROK_AUTO_MODEL = /^(auto|default|(?:cursor-)?grok|composer|vega)(?:$|[^a-z])/i;
+
 export function paceOf(
   id: string,
   value: unknown,
@@ -53,23 +55,28 @@ export function paceOf(
   definitions = listAgentBackends().find((a) => a.id === id)?.usageWindows,
 ) {
   if (id === "opencode" && !model.startsWith("opencode-go/")) return;
+  const windows = usageWindowsOf(value);
   const group =
-    id !== "antigravity"
-      ? undefined
-      : /gemini/i.test(model)
+    id === "antigravity"
+      ? /gemini/i.test(model)
         ? "gemini"
         : /claude|gpt/i.test(model)
           ? "thirdParty"
-          : null;
+          : null
+      : id === "cursor" && (windows.has("auto") || windows.has("api"))
+        ? !model || GROK_AUTO_MODEL.test(model)
+          ? "auto"
+          : "api"
+        : undefined;
   if (group === null) return;
   const checkedAt = (value as { checkedAt?: number } | undefined)?.checkedAt;
   if (!checkedAt || !Number.isFinite(checkedAt) || now - checkedAt > 900000) return;
   let worst: { delta: number; hot: boolean; reason: string } | undefined;
-  for (const [name, w] of usageWindowsOf(value)) {
-    if (group && !name.startsWith(group)) continue;
+  for (const [name, w] of windows) {
+    if (group && (id === "antigravity" ? !name.startsWith(group) : name !== group)) continue;
     if (!w || (w.resetsAt && w.resetsAt <= now / 1000)) continue;
     const def = definitions?.find((d) => d.name === name);
-    const standard = group ? name.slice(group.length).toLowerCase() : name;
+    const standard = id === "antigravity" && group ? name.slice(group.length).toLowerCase() : name;
     const label =
       def?.label ??
       (standard === "weekly"
@@ -80,7 +87,11 @@ export function paceOf(
             ? USAGE_PERIOD_SECONDS.rolling / 3600 + " ч"
             : name);
     if (w.limited) return { exhausted: true, reason: label + " · квота исчерпана" };
-    const period = def?.periodSeconds ?? limitPeriodSeconds(standard);
+    const period =
+      def?.periodSeconds ??
+      limitPeriodSeconds(
+        id === "cursor" && (name === "auto" || name === "api") ? "monthly" : standard,
+      );
     const plan = expectedUsagePercent(period, w.resetsAt, now);
     if (plan === null) continue;
     const delta = plan - w.used;

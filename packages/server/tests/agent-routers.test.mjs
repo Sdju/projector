@@ -401,6 +401,47 @@ describe("subscription cascades", () => {
     });
     expect(result.targets.map((t) => t.selection.model)).toEqual(["gemini-pro", "other/model"]);
   });
+  it("separates Grok own models (auto) and third-party models (api) budgets for cursor", async () => {
+    const values = {
+      cursor: {
+        status: "ready",
+        checkedAt: now,
+        windows: { auto: windowAt(3, 240), api: windowAt(95, 240) },
+      },
+      codex: snapshot(windowAt(50, 240)),
+    };
+    const thirdParty = await route("pace", values, {
+      candidates: [
+        { id: "grok-claude", backend: "cursor", selection: { model: "claude-opus-5-5" } },
+        { id: "codex", backend: "codex", selection: { model: "gpt-6.3" } },
+      ],
+    });
+    expect(thirdParty.decision.chosen.candidateId).toBe("codex");
+    const ownModel = await route("pace", values, {
+      candidates: [
+        { id: "grok-own", backend: "cursor", selection: { model: "grok-4.6" } },
+        { id: "codex", backend: "codex", selection: { model: "gpt-6.3" } },
+      ],
+    });
+    expect(ownModel.decision.chosen.candidateId).toBe("grok-own");
+    const exhaustedApi = await route(
+      "ordered",
+      {
+        cursor: {
+          status: "ready",
+          checkedAt: now,
+          windows: { auto: windowAt(3, 240), api: windowAt(100, 240) },
+        },
+      },
+      {
+        candidates: [
+          { id: "grok-claude", backend: "cursor", selection: { model: "claude-opus-5-5" } },
+          { id: "grok-own", backend: "cursor", selection: { model: "grok-4.6" } },
+        ],
+      },
+    );
+    expect(exhaustedApi.targets.map((t) => t.candidate.id)).toEqual(["grok-own"]);
+  });
   it("uses provider credits only with a current period for pace", async () => {
     const router = normalizeAgentRouter({
       id: "router-provider",

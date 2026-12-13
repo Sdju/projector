@@ -10,10 +10,12 @@
 совместимости с установленными плагинами, настройками и старыми чатами. В интерфейсе агент
 называется Grok. Расширения `cursor/*` остаются частью протокола CLI.
 
-`backend.usage` вызывает официальный `agent usage --json` и показывает месячное окно «Всего».
-Журнал расхода (`backend.usageLog`) по-прежнему читает события дашборда и сохраняет локальный
-JSONL; поддержаны авторизация `~/.grok/auth.json`, `GROK_AUTH_CONTENT` и прежние пути Cursor.
-Projector отдаёт лимиты через `/api/agent/usage/cursor`, пока плагин включён.
+`backend.usage` читает официальный `GetCurrentPeriodUsage` с токеном из `~/.grok/auth.json`
+(`cursor::session.key` или прежний `accessToken`) и показывает оба месячных окна подписки:
+«Модели Grok» (`auto`) и «Другие модели» (`api`). Журнал расхода (`backend.usageLog`) читает
+события дашборда и сохраняет локальный JSONL; поддержаны авторизация `~/.grok/auth.json`,
+`GROK_AUTH_CONTENT` и прежние пути Cursor. Projector отдаёт лимиты через `/api/agent/usage/cursor`,
+пока плагин включён.
 
 ## Сборка
 

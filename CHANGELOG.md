@@ -18,6 +18,7 @@
 - **Встроенный навык `plugins` и доступ серверных плагинов к корню проекта.** Добавлен системный навык `plugins` с руководством и примером по разработке локальных и проектных плагинов; в серверном `PluginCodeApi` появились `api.projectId`, `api.projectRoot` (для проектных плагинов, запускаемых из кеша) и `api.host.projectRoot(projectId)`.
 - **API для проектных виджетов (`useWidgetApi`).** Доверенные скрипты проектных виджетов (`.projector/widgets.json`) теперь получают `api` / `useWidgetApi()` с метаданными чата (`chatId`, `agentId`, `projectId`), `signal`, `commands.run`, `workspace.openFile` и `plugins.httpUrl` / `plugins.runCommand` для прямого взаимодействия с плагинами без отправки сообщений агенту.
 - **Усилия размышления Grok Build (`plugins/cursor`).** Плагин через `normalizeControls` читает `_meta.reasoningEfforts` / `supportsReasoningEffort` у моделей сессии (как в Orca): у каждой модели своё меню усилий, при смене модели в композере чип Brain обновляется сразу; общий ACP применяет `reasoning_effort`, даже если `thought_level` появился только после смены модели. `fast` без `category` остаётся флагом.
+- **Раздельные квоты Grok (`plugins/cursor`) и роутинг сторонних моделей.** Плагин снова читает оба месячных лимита подписки из `GetCurrentPeriodUsage` («Модели Grok» / `auto` и «Другие модели» / `api`) и поддерживает новый формат токена `cursor::session.key` в `~/.grok/auth.json`. Роутер агентов (`pace`) теперь сопоставляет модели Grok/Composer/Vega с квотой `auto`, а сторонние модели (Claude, GPT и др.) — с квотой `api`.
 
 ### Агенты
 
