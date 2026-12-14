@@ -2,9 +2,11 @@ import {
   createAgentRouter,
   deleteAgentRouter,
   readAgentRouter,
+  readForcedQuotaScopes,
   resolveAgentRoute,
   routerSettings,
   saveAgentRouter,
+  saveForcedQuotaScopes,
 } from "../../modules/agent-routers/index.ts";
 import { normalizeAgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
@@ -148,6 +150,25 @@ export const routes: RouteDefinition[] = [
         const message = error instanceof Error ? error.message : "Не удалось удалить роутер";
         throw new HttpError(message.startsWith("Неизвестный") ? 404 : 400, message);
       }
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/agent/quota-force",
+    handler: async ({ req, res }) => {
+      pageOnly(req);
+      res.setHeader("Cache-Control", "no-store");
+      json(res, 200, { forced: await readForcedQuotaScopes() });
+    },
+  },
+  {
+    method: "PUT",
+    path: "/api/agent/quota-force",
+    handler: async ({ req, res }) => {
+      pageOnly(req, true);
+      res.setHeader("Cache-Control", "no-store");
+      const body = await readBody(req);
+      json(res, 200, { forced: await saveForcedQuotaScopes(body.forced) });
     },
   },
 ];

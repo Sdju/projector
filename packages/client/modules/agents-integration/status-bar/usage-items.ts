@@ -3,7 +3,13 @@ import type { IconName } from "../../../common/icons/registry.ts";
 import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
 import { clientAgents } from "../catalog/index.ts";
 import { ProviderBalanceIndicator } from "../provider/index.ts";
-import { AgentUsageIndicator, usageRefreshMenuItem } from "../usage/index.ts";
+import {
+  AgentUsageIndicator,
+  forcedQuotaIds,
+  loadQuotaForce,
+  quotaForceMenuItems,
+  usageRefreshMenuItem,
+} from "../usage/index.ts";
 
 /**
  * Один индикатор лимитов в статусной строке. Идентификатор не зависит от порядка отрисовки:
@@ -24,10 +30,16 @@ export interface UsageBarItem {
  * в список: его сервис не должен опрашиваться только ради скрытой строки.
  */
 export function usageBarItems(enabled?: (program: string) => boolean): UsageBarItem[] {
+  void loadQuotaForce().catch(() => undefined);
+  void forcedQuotaIds();
   const items: UsageBarItem[] = clientAgents().flatMap((agent) => {
     const usage = agent.usage ?? (agent.usageUrl ? AgentUsageIndicator : undefined);
     if (!usage || !(enabled?.(agent.program) ?? true)) return [];
     const shared = !agent.usage && Boolean(agent.usageUrl);
+    const menu = [
+      ...(shared ? [usageRefreshMenuItem(agent.backend, agent.title)] : []),
+      ...quotaForceMenuItems(agent),
+    ];
     return [
       {
         id: `usage:${agent.backend}`,
@@ -35,8 +47,8 @@ export function usageBarItems(enabled?: (program: string) => boolean): UsageBarI
         icon: agent.icon,
         component: usage,
         props: agent.usageProps,
-        // The shared menu item runs the indicator's own refresh command.
-        ...(shared ? { menu: [usageRefreshMenuItem(agent.backend, agent.title)] } : {}),
+        // Refresh and force run through the indicator's own actions, not the dock catalog.
+        ...(menu.length ? { menu } : {}),
       },
     ];
   });

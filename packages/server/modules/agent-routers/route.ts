@@ -4,6 +4,11 @@ import type {
   AgentRouterCandidate,
   AgentRouterEvaluation,
 } from "@ai-projector/core/modules/agent-router/index.ts";
+import {
+  applyForcedQuotaOrder,
+  matchingQuotaScope,
+  normalizeForcedQuotaScopes,
+} from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { agentUsageWindowPolicy } from "../agent/index.ts";
 import { usageWindowsOf } from "../usage-analytics/index.ts";
 import { HttpError } from "../http/index.ts";
@@ -22,7 +27,7 @@ import {
 } from "./strategy.ts";
 import { balanceNumberOf, percentText, remainingPercentOf } from "./quota.ts";
 import { providerPace, paceOf } from "./pace.ts";
-import { readAgentRouter } from "./store.ts";
+import { readAgentRouter, readForcedQuotaScopes } from "./store.ts";
 import { prepareCandidates, readRouterTelemetry } from "./telemetry.ts";
 
 export interface ResolvedRouteTarget {
@@ -57,6 +62,8 @@ export interface AgentRouterDependencies {
   lastChoices?: Map<string, string>;
   /** Dry runs read the last choice but do not replace it. */
   rememberChoice?: boolean;
+  /** Quota families that beat the strategy; absent reads the saved list. */
+  forcedScopes?: () => readonly string[] | Promise<readonly string[]>;
 }
 
 const lastChoices = new Map<string, string>();
@@ -243,17 +250,46 @@ export async function resolveAgentRoute(
   }
 
   const select = dependencies.select ?? strategies[router.strategy];
-  const order = await select(choices, context);
+  const strategyOrder = await select(choices, context);
   const byId = new Map(eligible.map((t) => [t.candidate.id, t]));
   if (
-    order.length !== eligible.length ||
-    new Set(order).size !== eligible.length ||
-    order.some((id) => !byId.has(id))
+    strategyOrder.length !== eligible.length ||
+    new Set(strategyOrder).size !== eligible.length ||
+    strategyOrder.some((id) => !byId.has(id))
   )
     throw new HttpError(
       422,
       "Стратегия должна вернуть всех доступных исполнителей ровно по одному разу",
     );
+  const forced = new Set(
+    normalizeForcedQuotaScopes(await (dependencies.forcedScopes ?? readForcedQuotaScopes)()),
+  );
+  const forcedCandidates = new Set<string>();
+  if (forced.size) {
+    for (const target of eligible) {
+      const { definitions, select: windowsOf } = agentUsageWindowPolicy(target.backend);
+      const match = matchingQuotaScope(
+        target.backend,
+        target.selection,
+        forced,
+        definitions,
+        windowsOf,
+      );
+      if (!match) continue;
+      forcedCandidates.add(target.candidate.id);
+      const reason = `Форсирован ${match.label}`;
+      target.reason = reason;
+      const evaluation = evaluations.find(
+        (entry) => entry.candidateId === target.candidate.id && entry.eligible,
+      );
+      if (evaluation) evaluation.reason = reason;
+    }
+  }
+  const order = applyForcedQuotaOrder(
+    router.candidates.map((candidate) => candidate.id),
+    strategyOrder,
+    forcedCandidates,
+  );
   const targets = order.map((id) => byId.get(id)!);
   const chosen = targets[0]!;
   if (dependencies.rememberChoice !== false) memory.set(router.id, chosen.candidate.id);

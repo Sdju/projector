@@ -17,6 +17,7 @@ const props = defineProps<{
   valueText?: string;
   compact?: boolean;
   interactive?: boolean;
+  forced?: boolean;
 }>();
 const emit = defineEmits<{ cycle: [] }>();
 const tooltipId = useId();
@@ -55,6 +56,7 @@ const groups = computed(() => {
       :value-text="valueText"
       :compact="compact"
       :tone="tone"
+      :forced="forced"
       :aria-label="meterLabel"
     />
     <span :id="tooltipId" class="quota-tooltip" role="tooltip">
@@ -70,6 +72,7 @@ const groups = computed(() => {
               :exhausted="row.limited"
               :ticks="row.ticks"
               :tone="row.tone"
+              :forced="row.forced"
             />
           </span>
         </template>

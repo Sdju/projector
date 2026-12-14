@@ -25,6 +25,7 @@ export interface UsageWindowView {
   limited: boolean;
   ticks: readonly number[];
   tone: UsagePaceTone | null;
+  forced?: boolean;
 }
 
 export function usageWindowView(

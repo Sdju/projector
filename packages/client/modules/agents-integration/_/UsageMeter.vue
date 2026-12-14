@@ -11,6 +11,8 @@ defineProps<{
   ticks?: readonly number[];
   exhausted?: boolean;
   compact?: boolean;
+  /** Forced in the router: the bar fill is a gradient instead of a flat tint. */
+  forced?: boolean;
   tone?: UsagePaceTone | null;
 }>();
 </script>
@@ -24,6 +26,7 @@ defineProps<{
         unavailable: remaining === null && valueText === undefined,
         exhausted,
         compact,
+        forced,
         'tooltip-bar': countdown !== undefined,
       },
     ]"
@@ -68,6 +71,41 @@ defineProps<{
   position: absolute;
   inset: 0 auto 0 0;
   background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.forced {
+  background: linear-gradient(
+    90deg,
+    var(--bg-sunken),
+    color-mix(in srgb, currentColor 22%, var(--bg-sunken)),
+    var(--bg-sunken)
+  );
+  background-size: 220% 100%;
+  animation: quota-force-sheen 12s ease-in-out infinite alternate;
+}
+.forced .quota-fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, currentColor 14%, transparent),
+    color-mix(in srgb, currentColor 42%, transparent),
+    color-mix(in srgb, currentColor 14%, transparent)
+  );
+  background-size: 220% 100%;
+  animation: quota-force-sheen 12s ease-in-out infinite alternate;
+}
+@keyframes quota-force-sheen {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forced,
+  .forced .quota-fill {
+    animation: none;
+    background-size: 100% 100%;
+  }
 }
 .quota-label {
   position: relative;

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import {
+  quotaScopeId,
   USAGE_PERIOD_SECONDS,
   usageWindowTicks,
   type AgentUsage,
@@ -11,6 +12,7 @@ import UsageIndicator from "../_/UsageIndicator.vue";
 import { useAgentUsageIndicator } from "../_/use-agent-usage-indicator.ts";
 import type { UsageWindowData, UsageWindowDefinition } from "../_/usage-windows.ts";
 import { registerUsageRefresh } from "./usage-actions.ts";
+import { isQuotaScopeForced } from "./quota-force.ts";
 
 const props = defineProps<{
   usageUrl?: string;
@@ -124,6 +126,13 @@ onBeforeUnmount(() => stopRefreshAction?.());
 const displayTooltip = computed(() =>
   refreshing.value ? `${props.title ?? "Агент"} · проверка лимитов…` : tooltip.value,
 );
+const forced = computed(() => isQuotaScopeForced(quotaScopeId(agent, selected.value.group)));
+const displayRows = computed(() =>
+  tooltipRows.value.map((row) => ({
+    ...row,
+    forced: isQuotaScopeForced(quotaScopeId(agent, row.group)),
+  })),
+);
 /** One period for every window is already clear from the tooltip; the status bar names the quota. */
 const uniformPeriod = new Set(definitions.map((definition) => definition.shortLabel)).size === 1;
 const prefix = computed(() => {
@@ -140,9 +149,10 @@ const prefix = computed(() => {
     :tooltip="displayTooltip"
     :remaining="remaining"
     :tone="tone"
+    :forced="forced"
     :prefix="prefix"
     :meter-label="`Остаток лимита ${title ?? 'агента'}: ${selected.label}`"
-    :rows="tooltipRows"
+    :rows="displayRows"
     interactive
     @cycle="commands.run(cycleId)"
   >

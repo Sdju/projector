@@ -6,18 +6,21 @@ import {
   normalizeAgentRouter,
   type AgentRouter,
 } from "@ai-projector/core/modules/agent-router/index.ts";
+import { normalizeForcedQuotaScopes } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { setAsideBroken, withFileLock, writeFileAtomic } from "../atomic-files/index.ts";
 
 interface StoredRouters {
   version: 1;
   archived?: unknown[];
   routers: AgentRouter[];
+  forcedScopes?: string[];
 }
 
 export interface AgentRouterSettings {
   routers: AgentRouter[];
   file: string;
   created?: AgentRouter;
+  forcedScopes?: string[];
 }
 
 export const routersFile = () => join(dataDir(), "agent", "routers.json");
@@ -31,6 +34,7 @@ function stateOf(text: string): StoredRouters {
     routers?: unknown;
     builtinAuto?: unknown;
     archived?: unknown[];
+    forcedScopes?: unknown;
   };
   const routers: AgentRouter[] = [];
   const archived = Array.isArray(raw.archived) ? [...raw.archived] : [];
@@ -57,7 +61,13 @@ function stateOf(text: string): StoredRouters {
     if (!current) archived.push(item);
     if (router && !routers.some((r) => r.id === router.id)) routers.push(router);
   }
-  return { version: 1, routers, ...(archived.length ? { archived } : {}) };
+  const forcedScopes = normalizeForcedQuotaScopes(raw.forcedScopes);
+  return {
+    version: 1,
+    routers,
+    ...(archived.length ? { archived } : {}),
+    ...(forcedScopes.length ? { forcedScopes } : {}),
+  };
 }
 
 async function readState(): Promise<StoredRouters> {
@@ -80,12 +90,33 @@ function newRouterId(existing: readonly AgentRouter[]): string {
   }
 }
 
-export async function routerSettings(): Promise<AgentRouterSettings> {
-  const state = await readState();
+function settingsOf(state: StoredRouters, created?: AgentRouter): AgentRouterSettings {
   return {
     routers: state.routers,
     file: routersFile(),
+    ...(created ? { created } : {}),
+    ...(state.forcedScopes?.length ? { forcedScopes: state.forcedScopes } : {}),
   };
+}
+
+export async function routerSettings(): Promise<AgentRouterSettings> {
+  return settingsOf(await readState());
+}
+
+export async function readForcedQuotaScopes(): Promise<string[]> {
+  const state = await readState();
+  return state.forcedScopes ?? [];
+}
+
+export async function saveForcedQuotaScopes(value: unknown): Promise<string[]> {
+  return withFileLock(routersFile(), async () => {
+    const state = await readState();
+    const forcedScopes = normalizeForcedQuotaScopes(value);
+    if (forcedScopes.length) state.forcedScopes = forcedScopes;
+    else delete state.forcedScopes;
+    await writeState(state);
+    return forcedScopes;
+  });
 }
 
 export async function readAgentRouter(id: string): Promise<AgentRouter | undefined> {
@@ -109,11 +140,7 @@ export async function createAgentRouter(value: unknown): Promise<AgentRouterSett
     }
     state.routers = [...state.routers, router];
     await writeState(state);
-    return {
-      routers: state.routers,
-      file: routersFile(),
-      created: router,
-    };
+    return settingsOf(state, router);
   });
 }
 
@@ -131,10 +158,7 @@ export async function saveAgentRouter(id: string, value: unknown): Promise<Agent
     }
     state.routers = state.routers.map((item) => (item.id === id ? router : item));
     await writeState(state);
-    return {
-      routers: state.routers,
-      file: routersFile(),
-    };
+    return settingsOf(state);
   });
 }
 
@@ -146,9 +170,6 @@ export async function deleteAgentRouter(id: string): Promise<AgentRouterSettings
     }
     state.routers = state.routers.filter((router) => router.id !== id);
     await writeState(state);
-    return {
-      routers: state.routers,
-      file: routersFile(),
-    };
+    return settingsOf(state);
   });
 }

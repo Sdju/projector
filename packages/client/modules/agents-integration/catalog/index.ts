@@ -95,6 +95,7 @@ function withRuntimeAgent(agent: ClientAgent): ClientAgent {
             agentId: agent.backend,
             title: agent.title,
             usageUrl: agent.usageUrl,
+            ...(agent.usageProps?.windows ? { windows: agent.usageProps.windows } : {}),
             packageName: runtime.packageName,
             instance: runtime.instance,
           },

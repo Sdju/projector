@@ -367,12 +367,13 @@ describe("subscription cascades", () => {
     third: snapshot(windowAt(50, 360)),
   };
   async function route(strategy, values = limits, extra = {}, lastChoices = new Map()) {
+    const { forcedScopes, ...routerExtra } = extra;
     const router = normalizeAgentRouter({
       id: "router-test",
       name: "Smart Model",
       strategy,
       candidates,
-      ...extra,
+      ...routerExtra,
     });
     return resolveAgentRoute(
       router,
@@ -384,6 +385,7 @@ describe("subscription cascades", () => {
         assertRunnable: () => {},
         cooldownUntil: () => undefined,
         lastChoices,
+        ...(forcedScopes ? { forcedScopes: () => forcedScopes } : { forcedScopes: () => [] }),
       },
     );
   }
@@ -561,6 +563,51 @@ describe("subscription cascades", () => {
       },
     );
     expect(exhaustedApi.targets.map((t) => t.candidate.id)).toEqual(["grok-own"]);
+  });
+  it("forces a quota family ahead of pace, and two forces follow the router list", async () => {
+    const values = {
+      cursor: {
+        status: "ready",
+        checkedAt: now,
+        windows: { auto: windowAt(3, 240), api: windowAt(95, 240) },
+      },
+    };
+    const pair = {
+      candidates: [
+        {
+          id: "grok-claude",
+          backend: "quota-test-cursor",
+          selection: { model: "claude-opus-5-5" },
+        },
+        { id: "grok-own", backend: "quota-test-cursor", selection: { model: "grok-4.6" } },
+      ],
+    };
+    const forcedApi = await route("pace", values, {
+      ...pair,
+      forcedScopes: ["quota-test-cursor::Другие модели"],
+    });
+    expect(forcedApi.decision.chosen.candidateId).toBe("grok-claude");
+    expect(forcedApi.decision.chosen.reason).toMatch(/Форсирован Другие/);
+    const both = await route("pace", values, {
+      ...pair,
+      forcedScopes: ["quota-test-cursor::Другие модели", "quota-test-cursor::Модели Grok"],
+    });
+    expect(both.targets.map((t) => t.candidate.id)).toEqual(["grok-claude", "grok-own"]);
+    const exhausted = await route(
+      "pace",
+      {
+        cursor: {
+          status: "ready",
+          checkedAt: now,
+          windows: { auto: windowAt(3, 240), api: windowAt(100, 240) },
+        },
+      },
+      {
+        ...pair,
+        forcedScopes: ["quota-test-cursor::Другие модели"],
+      },
+    );
+    expect(exhausted.decision.chosen.candidateId).toBe("grok-own");
   });
   it("uses provider credits only with a current period for pace", async () => {
     const router = normalizeAgentRouter({
