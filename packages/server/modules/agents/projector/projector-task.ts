@@ -157,6 +157,11 @@ export async function runProjectorTask(
     targets = [{ resolved }];
   }
   const resolved = targets[0]!.resolved;
+  const thinking = selection.thinking?.trim();
+  const params =
+    thinking && thinking !== "off" && thinking !== "none" && thinking !== "false"
+      ? thinking
+      : undefined;
   const timeout =
     TASK_LIMITS.seconds > 0 ? AbortSignal.timeout(TASK_LIMITS.seconds * 1_000) : undefined;
   const signal = request.signal
@@ -173,6 +178,7 @@ export async function runProjectorTask(
     background: false,
     subagent: role.name ?? "Projector task",
     model: resolved.modelName,
+    ...(params ? { params } : {}),
     prompt: request.prompt.slice(0, 2_000),
     tool: "task",
     startedAt,

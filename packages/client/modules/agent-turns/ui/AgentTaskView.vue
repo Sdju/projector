@@ -5,7 +5,13 @@ import { zenMode } from "../../../common/utilities/zen-mode.ts";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import { useElapsedClock } from "../../agent-core/index.ts";
-import { taskElapsed, taskStatusLabel, type AgentTaskDetail } from "../../agent-core/index.ts";
+import {
+  resolveTaskRun,
+  taskElapsed,
+  taskRunParts,
+  taskStatusLabel,
+  type AgentTaskDetail,
+} from "../../agent-core/index.ts";
 import { useOptionalIdeCommands } from "../../ide/index.ts";
 import { provideChatContext } from "../../agent-core/index.ts";
 import { useTaskLens } from "../model/task-lens.ts";
@@ -32,11 +38,12 @@ provideChatContext(props.projectId, ide?.api);
 
 const task = computed(() => props.detail.task);
 const now = useElapsedClock();
+const run = computed(() =>
+  taskRunParts(resolveTaskRun(task.value, props.detail.call?.input)).join(" · "),
+);
 const meta = computed(() =>
   [
     taskStatusLabel[task.value.status],
-    task.value.subagent ? `агент: ${task.value.subagent}` : "",
-    task.value.model ? `модель: ${task.value.model}` : "",
     task.value.background ? "в фоне" : "",
     task.value.tools ? `вызовов: ${task.value.tools}` : "",
     taskElapsed(task.value, now.value),
@@ -80,6 +87,7 @@ const outcome = computed(() => {
     class="task-view"
     label="Задача агента"
     :title="task.title || 'Задача'"
+    :run="run"
     :meta="meta"
     :running="task.status === 'running'"
     :kind="task.kind"

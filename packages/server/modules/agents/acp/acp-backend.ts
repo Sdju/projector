@@ -19,7 +19,13 @@ import { elicitForm } from "./acp-elicitation.ts";
 import { type AcpConnection, NO_TIMEOUT } from "./acp-client.ts";
 import { openSession } from "./acp-session-open.ts";
 export { openSession } from "./acp-session-open.ts";
-import { applySelection, modelIdOf, resolveSessionControls, shownModel } from "./acp-controls.ts";
+import {
+  applySelection,
+  modelIdOf,
+  resolveSessionControls,
+  shownModel,
+  taskRunFromControls,
+} from "./acp-controls.ts";
 import { isCompactCommand } from "./acp-dialect.ts";
 import { createAcpEventMapper, stopReasonError } from "./acp-events.ts";
 import { settleAcpAnswer } from "./acp-follow-up.ts";
@@ -210,7 +216,7 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
         program.normalizeControls,
       );
       runModel = modelIdOf(applied);
-      mapper.setModel(shownModel(applied));
+      mapper.setRun(taskRunFromControls(applied));
       options.emit("controls", { controls: applied });
       options.emit("status", {
         phase: "thinking",

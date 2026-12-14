@@ -32,7 +32,7 @@ test.concurrent(
     // The row names the model that works inside the task.
     expect(
       await browser.evaluate(
-        '[...document.querySelectorAll(".task-bar .list .note")].some((node) => node.textContent.includes("модель: test-model"))',
+        '[...document.querySelectorAll(".task-bar .list .run, .task-bar .list .note")].some((node) => node.textContent.includes("модель: test-model"))',
       ),
     ).toBe(true);
     expect(await browser.evaluate('document.querySelector(".finished").open')).toBe(false);

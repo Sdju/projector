@@ -8,12 +8,14 @@ withDefaults(
   defineProps<{
     title: string;
     hint?: string;
+    /** Agent, model and knobs; kept out of the truncated status line. */
+    run?: string;
     meta: string;
     running?: boolean;
     kind?: string;
     label: string;
   }>(),
-  { hint: "" },
+  { hint: "", run: "" },
 );
 </script>
 
@@ -28,7 +30,12 @@ withDefaults(
       />
       <div class="titles">
         <div class="title u-truncate" :title="hint || title">{{ title }}</div>
-        <div class="meta"><UiSpinner v-if="running" />{{ meta }}</div>
+        <div class="meta">
+          <UiSpinner v-if="running" />
+          <span v-if="run" class="run" :title="run">{{ run }}</span>
+          <span v-if="run && meta" class="sep" aria-hidden="true">·</span>
+          <span class="status">{{ meta }}</span>
+        </div>
       </div>
       <slot name="tools" />
       <slot name="actions" />
@@ -74,6 +81,20 @@ withDefaults(
   display: flex;
   gap: var(--sp-1);
   align-items: center;
+  min-width: 0;
   color: var(--faint);
+}
+.run {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+.sep,
+.status {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 </style>

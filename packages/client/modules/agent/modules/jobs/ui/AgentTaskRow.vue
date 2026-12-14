@@ -3,7 +3,12 @@ import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import { computed } from "vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import { useElapsedClock } from "../../../../agent-core/index.ts";
-import { taskElapsed, taskSummaryLine } from "../../../../agent-core/index.ts";
+import {
+  resolveTaskRun,
+  taskElapsed,
+  taskRunParts,
+  taskSummaryLine,
+} from "../../../../agent-core/index.ts";
 import { toolLabel } from "../../../../agent-core/index.ts";
 import { useTaskLens } from "../../../../agent-turns/index.ts";
 import type { AgentBackendId, AgentSelection, AgentTask } from "../../../../agent-core/index.ts";
@@ -21,11 +26,10 @@ const emit = defineEmits<{ view: [id: string]; tab: [id: string] }>();
 const now = useElapsedClock();
 const duration = computed(() => taskElapsed(props.task, now.value));
 
+const run = computed(() => taskRunParts(resolveTaskRun(props.task)).join(" · "));
 function note() {
   const task = props.task;
   const parts = [
-    task.subagent ? `агент: ${task.subagent}` : "",
-    task.model ? `модель: ${task.model}` : "",
     task.tools ? `вызовов: ${task.tools}` : "",
     duration.value,
     task.status === "running" && task.lastTool
@@ -68,6 +72,7 @@ const { lens, lensNote, toggleLens } = useTaskLens({
         aria-hidden="true"
       />
       <span class="name u-truncate">{{ task.title || "Задача" }}</span>
+      <span v-if="run && !lens.state.open" class="run u-truncate" :title="run">{{ run }}</span>
       <span
         v-if="lens.state.open"
         class="note u-truncate"
@@ -151,6 +156,12 @@ li.current {
   min-width: 0;
   flex: 0 1 auto;
   color: var(--text);
+}
+.run {
+  min-width: 0;
+  max-width: 14rem;
+  flex: 0 1 auto;
+  color: var(--muted);
 }
 .note {
   min-width: 0;

@@ -47,6 +47,7 @@ function taskStatus(status: string): AgentTask["status"] {
  */
 export function createClaudeEventMapper(emit: AgentEmitter) {
   const toolNames = new Map<string, string>();
+  const toolModels = new Map<string, string>();
   const streamed = new Set<string>();
   const thoughtStreamed = new Set<string>();
   let messageId = "";
@@ -54,6 +55,7 @@ export function createClaudeEventMapper(emit: AgentEmitter) {
   let started = false;
   let failed = false;
   let sessionId = "";
+  let sessionModel = "";
   // The first request of the answer shows what the resumed conversation found in the cache.
   let firstRequest: ReturnType<typeof usageOf> | undefined;
 
@@ -87,21 +89,29 @@ export function createClaudeEventMapper(emit: AgentEmitter) {
         return;
       case "task_started":
         if (message.skip_transcript || message.ambient) return;
-        task({
-          id: message.task_id,
-          kind:
+        {
+          const kind =
             message.task_type === "local_bash"
               ? "shell"
               : message.subagent_type || message.task_type === "local_agent"
                 ? "agent"
-                : "other",
-          title: message.description,
-          status: "running",
-          background: message.is_backgrounded === true,
-          ...(message.subagent_type ? { subagent: message.subagent_type } : {}),
-          ...(message.prompt ? { prompt: message.prompt } : {}),
-          ...(message.tool_use_id ? { tool: message.tool_use_id } : {}),
-        });
+                : "other";
+          const named = (message as { model?: unknown }).model;
+          const fromMessage = typeof named === "string" ? named.trim() : "";
+          const fromTool = message.tool_use_id ? (toolModels.get(message.tool_use_id) ?? "") : "";
+          const model = kind === "agent" ? fromMessage || fromTool || sessionModel : "";
+          task({
+            id: message.task_id,
+            kind,
+            title: message.description,
+            status: "running",
+            background: message.is_backgrounded === true,
+            ...(message.subagent_type ? { subagent: message.subagent_type } : {}),
+            ...(model ? { model } : {}),
+            ...(message.prompt ? { prompt: message.prompt } : {}),
+            ...(message.tool_use_id ? { tool: message.tool_use_id } : {}),
+          });
+        }
         return;
       case "task_progress":
         task({
@@ -158,6 +168,7 @@ export function createClaudeEventMapper(emit: AgentEmitter) {
           return;
         }
         sessionId = message.session_id;
+        sessionModel = typeof message.model === "string" ? message.model : "";
         emit("session", { id: message.session_id, backend: "claude-code" });
         emit("status", {
           phase: "thinking",
@@ -200,6 +211,13 @@ export function createClaudeEventMapper(emit: AgentEmitter) {
             if (toolNames.has(block.id)) continue;
             const name = block.name;
             toolNames.set(block.id, name);
+            const rawModel =
+              block.input && typeof block.input === "object"
+                ? (block.input as { model?: unknown }).model
+                : undefined;
+            const inputModel = typeof rawModel === "string" ? rawModel.trim() : "";
+            if (inputModel && !/^(default|unspecified)$/i.test(inputModel))
+              toolModels.set(block.id, inputModel);
             const meta = claudeToolMeta(name, block.input);
             emit("tool", {
               id: block.id,

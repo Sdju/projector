@@ -1,7 +1,14 @@
 import { makeFailure, type AgentCommand, type AgentEmitter } from "../../agent/index.ts";
 import { createBackgroundHold } from "./acp-background-hold.ts";
 import {
+  hasTaskKnobs,
+  mergeTaskRun,
+  taskRunFields,
+  taskRunFromUnknown,
+} from "@ai-projector/core/modules/agent-task/index.ts";
+import {
   createPlainDialect,
+  inputOf,
   isOver,
   readNotice,
   type AcpCompaction,
@@ -65,6 +72,10 @@ export function createAcpEventMapper(
 ) {
   let text = "";
   let model = "";
+  /** Effort / flags of the parent session: a subagent inherits them when it does not name its own. */
+  let runParams = "";
+  /** Subagent tasks that already received their opening run; later patches must not overwrite it with the parent's. */
+  const openedAgents = new Set<string>();
   /** An error the agent printed before the answer started; a real chunk cancels it. */
   let printedFailure: AcpStreamFailure | undefined;
   let failureReported = false;
@@ -90,13 +101,32 @@ export function createAcpEventMapper(
     emit("error", { error: info.message, failure: info });
   };
   const poll = () => emitTasks(dialect.poll?.(options.sessionId?.() ?? "") ?? []);
-  const emitTasks = (patches: AcpTaskPatch[]) => {
+  const emitTasks = (patches: AcpTaskPatch[], update?: Record<string, unknown>) => {
     for (const patch of patches) {
-      background.track(patch);
+      const next = fillAgentRun(patch, update);
+      background.track(next);
       // `hold: false` is also for the chat: soft keep-alive must not keep rejoining the run.
-      emit("task", patch);
+      emit("task", next);
     }
   };
+  /** Opening patches of a subagent get a model/params from the tool, else from this session. */
+  function fillAgentRun(patch: AcpTaskPatch, update?: Record<string, unknown>): AcpTaskPatch {
+    if (patch.kind !== "agent") return patch;
+    const first = !openedAgents.has(patch.id);
+    openedAgents.add(patch.id);
+    const rawInput = update ? { ...inputOf(update), _meta: update._meta } : undefined;
+    const fromInput = rawInput ? taskRunFromUnknown(rawInput) : {};
+    const explicit = mergeTaskRun({ model: patch.model, params: patch.params }, fromInput);
+    if (!first) return { ...patch, ...taskRunFields(explicit) };
+    const fallback =
+      explicit.model || explicit.params || hasTaskKnobs(rawInput)
+        ? { model }
+        : { model, params: runParams };
+    return {
+      ...patch,
+      ...taskRunFields(mergeTaskRun(explicit, fallback)),
+    };
+  }
   /** A compaction took the context away: show its progress and keep its result in the chat. */
   function applyCompaction(compaction: AcpCompaction): void {
     const inputId = compaction.id ? `compaction:${compaction.id}` : undefined;
@@ -133,7 +163,7 @@ export function createAcpEventMapper(
 
   function finishTool(update: Record<string, unknown>, id: string, name: string): void {
     const output = dialect.output(id) || toolOutput(update);
-    emitTasks(dialect.end(update, id, output));
+    emitTasks(dialect.end(update, id, output), update);
     const shown = dialect.result(update, id, output);
     if (update.status === "failed")
       emit("tool-result", { id, name, error: shown || "Ошибка инструмента" });
@@ -243,7 +273,7 @@ export function createAcpEventMapper(
         ...(typeof update.kind === "string" ? { kind: update.kind } : {}),
         ...(parent ? { parent } : {}),
       });
-      emitTasks(dialect.call(update, id));
+      emitTasks(dialect.call(update, id), update);
       streamOutput(update, id);
       if (update.status === "completed" || update.status === "failed") finishTool(update, id, name);
       return;
@@ -263,7 +293,7 @@ export function createAcpEventMapper(
           ...(parent ? { parent } : {}),
         });
       }
-      emitTasks(dialect.call(update, id));
+      emitTasks(dialect.call(update, id), update);
       streamOutput(update, id);
       if (update.status === "completed" || update.status === "failed") finishTool(update, id, name);
     }
@@ -280,6 +310,11 @@ export function createAcpEventMapper(
     },
     setModel(name: string) {
       model = name;
+    },
+    /** The session's model and knobs: a subagent inherits them when its tool does not name its own. */
+    setRun(run: { model?: string; params?: string }) {
+      model = run.model ?? "";
+      runParams = run.params ?? "";
     },
     /** Keeps notices back until `releaseNotices`, while the session opens. */
     holdNotices() {

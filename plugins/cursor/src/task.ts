@@ -23,6 +23,18 @@ export async function reportCursorTask(
   const title = text(params.description, 500) || subagent || "задача";
   const prompt = text(params.prompt, 2000);
   const duration = typeof params.durationMs === "number" ? params.durationMs : undefined;
+  const rawModel = text(params.model, 200).trim();
+  const model = rawModel && !/^(default|unspecified)$/i.test(rawModel) ? rawModel : "";
+  const rawEffort = (
+    text(params.effort, 80) ||
+    text(params.reasoning_effort, 80) ||
+    text(params.reasoningEffort, 80)
+  ).trim();
+  const effort =
+    rawEffort && !/^(off|none|false|default|unspecified)$/i.test(rawEffort) ? rawEffort : "";
+  const knobs = [effort, params.fast === true || params.fast === "true" ? "fast" : ""].filter(
+    Boolean,
+  );
   options.emit("task", {
     id,
     kind: "agent",
@@ -30,6 +42,8 @@ export async function reportCursorTask(
     status: "done",
     background: false,
     ...(subagent ? { subagent } : {}),
+    ...(model ? { model } : {}),
+    ...(knobs.length ? { params: knobs.join(" · ") } : {}),
     ...(prompt ? { prompt } : {}),
     ...(duration !== undefined ? { durationMs: duration } : {}),
   });

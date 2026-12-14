@@ -295,6 +295,9 @@ test("generate_image and task extensions emit chat events, not protocol names ou
       description: "Explore",
       prompt: "look around",
       subagentType: "explore",
+      model: "grok-4.7",
+      reasoning_effort: "high",
+      fast: true,
       durationMs: 12,
     },
   );
@@ -305,6 +308,8 @@ test("generate_image and task extensions emit chat events, not protocol names ou
     title: "Explore",
     status: "done",
     subagent: "explore",
+    model: "grok-4.7",
+    params: "high · fast",
     durationMs: 12,
   });
 });

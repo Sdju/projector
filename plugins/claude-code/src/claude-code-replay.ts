@@ -56,6 +56,7 @@ export function taskOfCall(
       background,
       tool: id,
       ...(text("subagent_type") ? { subagent: text("subagent_type") } : {}),
+      ...(text("model") ? { model: text("model") } : {}),
       ...(text("prompt") ? { prompt: text("prompt") } : {}),
     };
   if (name === "Bash" && background)

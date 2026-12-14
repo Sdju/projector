@@ -131,6 +131,7 @@ export function taskRecord(task: TrajectoryTask): TrajectoryRecord {
       ...(task.background === undefined ? {} : { background: task.background }),
       ...(task.subagent === undefined ? {} : { subagent: task.subagent }),
       ...(task.model === undefined ? {} : { model: task.model }),
+      ...(task.params === undefined ? {} : { params: task.params }),
       ...(task.tools === undefined ? {} : { tools: task.tools }),
       ...(task.tokens === undefined ? {} : { tokens: task.tokens }),
     },

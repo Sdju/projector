@@ -3,7 +3,12 @@ import { jobItems } from "../modules/agent/modules/jobs/model/activity.ts";
 import { jobTurn } from "../modules/agent/modules/jobs/model/job-turn.ts";
 import { canContinueInChat } from "../modules/agent/modules/jobs/model/job-continue.ts";
 import { jobBarSections } from "../modules/agent/modules/jobs/lib/job-bar.ts";
-import { taskReadout, taskSummaryLine } from "../modules/agent-core/lib/task-detail.ts";
+import {
+  resolveTaskRun,
+  taskReadout,
+  taskRunParts,
+  taskSummaryLine,
+} from "../modules/agent-core/lib/task-detail.ts";
 import { registerBuiltinClientAgents } from "../app/agents.ts";
 
 registerBuiltinClientAgents();
@@ -121,6 +126,17 @@ test("a task summary loses markdown before it reaches the compact row", () => {
   expect(taskSummaryLine(undefined)).toBe("");
 });
 
+test("a task run falls back to the tool input when the patch omitted the model", () => {
+  expect(
+    taskRunParts(
+      resolveTaskRun(
+        { subagent: "explore" },
+        JSON.stringify({ model: "grok-4.7", reasoning_effort: "high", fast: true }),
+      ),
+    ),
+  ).toEqual(["агент: explore", "модель: grok-4.7", "high · fast"]);
+});
+
 test("a task readout names the agent and the model that worked on it", () => {
   const readout = taskReadout({
     task: {
@@ -131,11 +147,13 @@ test("a task readout names the agent and the model that worked on it", () => {
       background: false,
       subagent: "Исследователь",
       model: "deepseek-v4",
+      params: "high",
     },
     calls: [],
   });
   expect(readout).toContain("Субагент: Исследователь");
   expect(readout).toContain("Модель: deepseek-v4");
+  expect(readout).toContain("Параметры: high");
 });
 
 test("a page hears about a job that waits for the user or ended, once", async () => {

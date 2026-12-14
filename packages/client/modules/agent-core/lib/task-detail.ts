@@ -1,5 +1,7 @@
+import { taskRunFromUnknown } from "@ai-projector/core/modules/agent-task/index.ts";
 import type { AgentTask, AgentToolChip, AgentTurn } from "../model/types.ts";
 import { formatElapsed } from "./elapsed.ts";
+import { parseToolInput } from "./tool-input.ts";
 
 /** A task with what the chat knows about it: the call that started it and the calls it made. */
 export interface AgentTaskDetail {
@@ -53,6 +55,31 @@ export function taskElapsed(task: AgentTask, now: number): string {
   return "";
 }
 
+/** Agent, model and knobs as the row shows them; the tool input fills blanks of older tasks. */
+export function resolveTaskRun(
+  task: Pick<AgentTask, "subagent" | "model" | "params">,
+  input?: string,
+) {
+  const parsed = input ? taskRunFromUnknown(parseToolInput(input)) : {};
+  return {
+    ...(task.subagent ? { subagent: task.subagent } : {}),
+    ...(task.model || parsed.model ? { model: task.model || parsed.model } : {}),
+    ...(task.params || parsed.params ? { params: task.params || parsed.params } : {}),
+  };
+}
+
+export function taskRunParts(run: {
+  subagent?: string;
+  model?: string;
+  params?: string;
+}): string[] {
+  return [
+    run.subagent ? `агент: ${run.subagent}` : "",
+    run.model ? `модель: ${run.model}` : "",
+    run.params ?? "",
+  ].filter(Boolean);
+}
+
 export const taskStatusLabel = {
   running: "Выполняется",
   done: "Готово",
@@ -77,10 +104,12 @@ export function taskSummaryLine(text: string | undefined): string {
 /** One line for the tab readout of the built-in agent. */
 export function taskReadout(detail: AgentTaskDetail): string {
   const { task, call, calls } = detail;
+  const run = resolveTaskRun(task, call?.input);
   return [
     `${task.title || "Задача"} — ${taskStatusLabel[task.status]}`,
-    task.subagent ? `Субагент: ${task.subagent}` : "",
-    task.model ? `Модель: ${task.model}` : "",
+    run.subagent ? `Субагент: ${run.subagent}` : "",
+    run.model ? `Модель: ${run.model}` : "",
+    run.params ? `Параметры: ${run.params}` : "",
     call?.input ? `Задание: ${call.input.slice(0, 1000)}` : "",
     calls.length ? `Вызовы: ${calls.map((c) => `${c.name} — ${c.status}`).join("; ")}` : "",
     task.summary ? `Итог: ${task.summary}` : "",

@@ -53,6 +53,7 @@ export interface TrajectoryTask {
   background?: boolean;
   subagent?: string;
   model?: string;
+  params?: string;
   session?: string;
   tool?: string;
   prompt?: string;

@@ -13,6 +13,7 @@ const system = (subtype, extra) => ({
 test("subagent and background command messages become task events", () => {
   const events = [];
   const mapper = createClaudeEventMapper((type, data) => events.push([type, data]));
+  mapper.handle(system("init", { session_id: "s", model: "claude-opus-4" }));
   mapper.handle(
     system("task_started", {
       task_id: "a1",
@@ -42,15 +43,58 @@ test("subagent and background command messages become task events", () => {
   mapper.handle(
     system("task_notification", { task_id: "a1", status: "completed", summary: "Готово" }),
   );
-  expect(events.map(([, data]) => data.id)).toEqual(["a1", "b1", "a1", "a1"]);
-  expect(events[0][1]).toMatchObject({
+  expect(events.filter(([type]) => type === "task").map(([, data]) => data.id)).toEqual([
+    "a1",
+    "b1",
+    "a1",
+    "a1",
+  ]);
+  const tasks = events.filter(([type]) => type === "task").map(([, data]) => data);
+  expect(tasks[0]).toMatchObject({
     kind: "agent",
     subagent: "Explore",
+    model: "claude-opus-4",
     tool: "tu",
     background: false,
   });
-  expect(events[1][1]).toMatchObject({ kind: "shell", background: true });
-  expect(events[3][1]).toEqual({ id: "a1", status: "done", summary: "Готово" });
+  expect(tasks[1]).toMatchObject({ kind: "shell", background: true });
+  expect(tasks[3]).toEqual({ id: "a1", status: "done", summary: "Готово" });
+});
+
+test("claude subagent prefers explicit tool_use model over session model", () => {
+  const events = [];
+  const mapper = createClaudeEventMapper((type, data) => events.push([type, data]));
+  mapper.handle(system("init", { session_id: "s", model: "claude-opus-4" }));
+  mapper.handle({
+    type: "assistant",
+    message: {
+      id: "m1",
+      content: [
+        {
+          type: "tool_use",
+          id: "tu-haiku",
+          name: "Agent",
+          input: { subagent_type: "Explore", model: "claude-haiku-4", description: "Scan" },
+        },
+      ],
+    },
+  });
+  mapper.handle(
+    system("task_started", {
+      task_id: "a2",
+      description: "Scan",
+      task_type: "local_agent",
+      subagent_type: "Explore",
+      tool_use_id: "tu-haiku",
+    }),
+  );
+  const task = events.find(([type]) => type === "task")?.[1];
+  expect(task).toMatchObject({
+    id: "a2",
+    kind: "agent",
+    subagent: "Explore",
+    model: "claude-haiku-4",
+  });
 });
 
 test("task events are merged into one row of the answer", () => {

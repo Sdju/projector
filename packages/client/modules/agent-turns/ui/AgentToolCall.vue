@@ -4,13 +4,17 @@ import UiDisclosureSummary from "../../../common/ui/UiDisclosureSummary.vue";
 import { computed, inject, nextTick, ref, watch } from "vue";
 import AgentCodeBlock from "./AgentCodeBlock.vue";
 import ImageModal from "../../../common/ui/ImageModal.vue";
-import { formatElapsed, useElapsedClock } from "../../agent-core/index.ts";
+import { taskRunFromUnknown } from "@ai-projector/core/modules/agent-task/index.ts";
 import {
+  formatElapsed,
   formatToolInput,
   inputHint,
   isEditTool,
   parseToolInput,
+  resolveTaskRun,
+  taskRunParts,
   toolFilePath,
+  useElapsedClock,
 } from "../../agent-core/index.ts";
 import { isImageFile, skillName } from "../../agent-core/index.ts";
 import { skillCallName, toolLabel } from "../../agent-core/index.ts";
@@ -79,13 +83,10 @@ const taskNote = computed(() => {
   if (visual.value !== "task") return "";
   const description = typeof data.value?.description === "string" ? data.value.description : "";
   const task = props.tool.task;
-  return [
-    description,
-    task?.subagent ? `агент: ${task.subagent}` : "",
-    task?.model ? `модель: ${task.model}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const run = task
+    ? taskRunParts(resolveTaskRun(task, props.tool.input))
+    : taskRunParts(taskRunFromUnknown(data.value));
+  return [description, ...run].filter(Boolean).join(" · ");
 });
 // A read of `SKILL.md` is the skill being loaded: its folder names it in the row.
 const skill = computed(() => skillName(path.value));

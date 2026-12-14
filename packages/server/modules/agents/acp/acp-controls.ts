@@ -167,6 +167,33 @@ export function shownModel(controls: AgentControl[]): string {
   return model.options.find((option) => option.value === model.current)?.name ?? model.current;
 }
 
+/**
+ * The model and knobs the session actually runs with, for stamping onto a subagent that did
+ * not name its own. Effort and on-flags only: chat mode is not a model parameter.
+ */
+export function taskRunFromControls(controls: AgentControl[]): { model?: string; params?: string } {
+  const model = shownModel(controls);
+  const parts: string[] = [];
+  for (const control of controls) {
+    if (control.category !== "effort" && control.category !== "flag") continue;
+    if (!control.current) continue;
+    if (control.boolean && control.current !== "true") continue;
+    if (
+      !control.boolean &&
+      /^(false|0|off|none|default|unspecified)$/i.test(control.current.trim())
+    )
+      continue;
+    const option = control.options.find((item) => item.value === control.current);
+    const label = option?.name || control.current;
+    if (!label || /^(выкл|off|none)$/i.test(label.trim())) continue;
+    parts.push(label);
+  }
+  return {
+    ...(model ? { model } : {}),
+    ...(parts.length ? { params: parts.join(" · ") } : {}),
+  };
+}
+
 /** Copies per-model `efforts` from a previous catalog when `set_config_option` omits `models`. */
 function preserveModelEfforts(controls: AgentControl[], previous: AgentControl[]): AgentControl[] {
   const prevModel = previous.find((control) => control.category === "model");

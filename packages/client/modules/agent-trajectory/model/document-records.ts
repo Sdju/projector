@@ -107,6 +107,7 @@ function taskOf(value: unknown): TrajectoryTask | undefined {
   for (const key of [
     "subagent",
     "model",
+    "params",
     "session",
     "tool",
     "prompt",

@@ -1632,3 +1632,133 @@ test("a deprecated Codex feature names the config and the edit that fixes it", a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a subagent task inherits the session model when the tool does not name one", () => {
+  const events = [];
+  const dialect = extendPlainDialect({
+    call(_update, id) {
+      return [
+        {
+          id,
+          kind: "agent",
+          title: "Explore src",
+          status: "running",
+          background: false,
+          subagent: "explore",
+          tool: id,
+        },
+      ];
+    },
+  });
+  const mapper = createAcpEventMapper((type, data) => events.push([type, data]), "Grok", dialect);
+  mapper.setRun({ model: "grok-4.7", params: "high · fast" });
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "t1",
+    title: "Task",
+    rawInput: { description: "Explore src", subagentType: "explore" },
+  });
+  expect(events.find(([type]) => type === "task")?.[1]).toMatchObject({
+    id: "t1",
+    subagent: "explore",
+    model: "grok-4.7",
+    params: "high · fast",
+  });
+});
+
+test("a subagent's own model and effort win over the parent session", () => {
+  const events = [];
+  const dialect = extendPlainDialect({
+    call(_update, id) {
+      return [
+        {
+          id,
+          kind: "agent",
+          title: "Audit",
+          status: "running",
+          background: false,
+          subagent: "research",
+          tool: id,
+        },
+      ];
+    },
+  });
+  const mapper = createAcpEventMapper((type, data) => events.push([type, data]), "Grok", dialect);
+  mapper.setRun({ model: "parent", params: "low" });
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "t2",
+    title: "spawn_subagent",
+    rawInput: { subagent_type: "research", model: "grok-4.6", reasoning_effort: "xhigh" },
+  });
+  expect(events.find(([type]) => type === "task")?.[1]).toMatchObject({
+    model: "grok-4.6",
+    params: "xhigh",
+    subagent: "research",
+  });
+});
+
+test("explicit subagent model or disabled knobs do not inherit parent params, and follow-up patches keep the child run", () => {
+  const events = [];
+  const dialect = extendPlainDialect({
+    call(_update, id) {
+      return [
+        {
+          id,
+          kind: "agent",
+          title: "Check",
+          status: "running",
+          background: false,
+          subagent: "explore",
+          tool: id,
+        },
+      ];
+    },
+    end(_update, id) {
+      return [
+        {
+          id,
+          kind: "agent",
+          title: "Check",
+          status: "running",
+          background: true,
+          tool: id,
+        },
+      ];
+    },
+  });
+  const mapper = createAcpEventMapper((type, data) => events.push([type, data]), "Grok", dialect);
+  mapper.setRun({ model: "opus", params: "xhigh · fast" });
+
+  // Explicit model without knobs: does not inherit parent's xhigh · fast.
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "t1",
+    title: "Task",
+    rawInput: { model: "haiku" },
+  });
+  // Follow-up agent patch without rawInput: must not stamp parent's opus / xhigh · fast.
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "t1",
+    status: "completed",
+  });
+  // Explicit off knob without model: inherits model, but not parent's params.
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "t2",
+    title: "Task",
+    rawInput: { reasoning_effort: "off", fast: false },
+  });
+
+  const tasks = events.filter(([type]) => type === "task").map(([, data]) => data);
+  const t1Open = tasks[0];
+  const t1FollowUp = tasks.find((t) => t.id === "t1" && t.background === true);
+  const t2Open = tasks.find((t) => t.id === "t2");
+  expect(t1Open.model).toBe("haiku");
+  expect(t1Open.params).toBeUndefined();
+  expect(t1FollowUp.model).toBeUndefined();
+  expect(t1FollowUp.params).toBeUndefined();
+  expect(t2Open.model).toBe("opus");
+  expect(t2Open.params).toBeUndefined();
+});
