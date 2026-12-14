@@ -4,7 +4,7 @@
     {
       "id": "preset-release-projector",
       "title": "Публикация Projector",
-      "description": "Запускает project/release-projector и открывает Canvas «Публикация Projector».",
+      "description": "Публикует пакеты в npm и обновляет hub. Проверьте этапы и bump на этой вкладке до запуска.",
       "prompt": "",
       "workflowId": "project/release-projector",
       "canvasTitle": "Публикация Projector",
@@ -18,7 +18,7 @@
     {
       "id": "preset-canvas-demo",
       "title": "Демо Canvas",
-      "description": "Запускает project/canvas-preset-demo и пишет шаги в Canvas «Демо Canvas».",
+      "description": "Без LLM и без записи в файлы. Проверьте тему и паузу на этой вкладке, затем нажмите кнопку запуска.",
       "prompt": "",
       "workflowId": "project/canvas-preset-demo",
       "canvasTitle": "Демо Canvas",

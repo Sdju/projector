@@ -160,6 +160,11 @@ export function presetIsWorkflow(preset: Pick<AgentPreset, "workflowId">): boole
   return !!preset.workflowId?.trim();
 }
 
+/** Workflow preset that should open a Canvas instead of a dialog or a run tab. */
+export function presetBindsCanvas(preset: Pick<AgentPreset, "canvasId" | "canvasTitle">): boolean {
+  return !!(preset.canvasId?.trim() || preset.canvasTitle?.trim());
+}
+
 /**
  * Merges a preset's base `workflowInput`, submitted form values, and optional `prompt`
  * into the `input` payload passed to `ide.workflow.run`.

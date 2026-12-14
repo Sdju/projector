@@ -113,7 +113,7 @@ export function createPresetCanvas(
 export function patchPresetCanvas(
   projectId: string,
   canvasId: string,
-  body: { baseRevision: number; upsert?: unknown[]; remove?: string[] },
+  body: { baseRevision: number; order?: string[]; upsert?: unknown[]; remove?: string[] },
 ): Promise<PresetCanvasDocument> {
   return call<PresetCanvasDocument>(canvasUrl(projectId, canvasId), {
     method: "PUT",

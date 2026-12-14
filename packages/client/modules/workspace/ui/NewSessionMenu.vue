@@ -22,6 +22,8 @@ import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts"
 import { useSessionLaunchers } from "../lib/session-launchers.ts";
 import {
   loadStartPresets,
+  preparePresetCanvas,
+  presetBindsCanvas,
   startWorkflowPreset,
   workflowPresetsOf,
   WorkflowPresetFormDialog,
@@ -172,8 +174,26 @@ async function launchWorkflowPreset(preset: AgentPresetView, formData?: unknown)
     launchingPreset.value = false;
   }
 }
+async function openCanvasPreset(preset: AgentPresetView) {
+  if (props.busy || launchingPreset.value) return;
+  launchError.value = "";
+  launchingPreset.value = true;
+  try {
+    const canvas = await preparePresetCanvas(preset, props.projectId);
+    close();
+    emit("command", "ide.canvas.open", { canvasId: canvas.id, title: canvas.title });
+  } catch (cause) {
+    launchError.value = cause instanceof Error ? cause.message : "Не удалось открыть Canvas";
+  } finally {
+    launchingPreset.value = false;
+  }
+}
 function pickWorkflowPreset(preset: AgentPresetView) {
   if (props.busy || launchingPreset.value) return;
+  if (presetBindsCanvas(preset)) {
+    void openCanvasPreset(preset);
+    return;
+  }
   if (preset.form) {
     close();
     formPreset.value = preset;
@@ -263,7 +283,8 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
             :title="preset.title"
             :description="preset.description || preset.workflowId"
           />
-          <UiBadge v-if="preset.form" tone="info">форма</UiBadge>
+          <UiBadge v-if="presetBindsCanvas(preset)" tone="info">Canvas</UiBadge>
+          <UiBadge v-else-if="preset.form" tone="info">форма</UiBadge>
         </UiActionRow>
       </UiStack>
     </template>

@@ -65,7 +65,7 @@ import UiTooltip from "../../../common/ui/UiTooltip.vue";
 import { useChatViewport } from "../model/chat-viewport.ts";
 import AgentChatHistory from "./AgentChatHistory.vue";
 import { type AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
-import { startWorkflowPreset } from "../../agent-presets/index.ts";
+import { executeWorkflowPreset } from "../../agent-presets/index.ts";
 import AgentWelcome from "./AgentWelcome.vue";
 import AgentChatTimeline from "./AgentChatTimeline.vue";
 import { AgentComposer, AgentControls } from "../modules/composer/index.ts";
@@ -346,18 +346,13 @@ async function runWorkflowPreset(preset: AgentPresetView, formData?: unknown) {
   if (!preset.workflowId) return;
   error.value = "";
   try {
-    const run = await startWorkflowPreset(preset, props.projectId, formData);
-    if (run.canvas) {
-      await api.executeCommand("ide.canvas.open", {
-        canvasId: run.canvas.id,
-        title: run.canvas.title,
-      });
-    } else {
-      await api.executeCommand("ide.workflow.run.open", {
-        runId: run.id,
-        title: run.workflowTitle,
-      });
-    }
+    const result = await executeWorkflowPreset(preset, props.projectId, formData);
+    await api.executeCommand(
+      result.kind === "canvas" ? "ide.canvas.open" : "ide.workflow.run.open",
+      result.kind === "canvas"
+        ? { canvasId: result.id, title: result.title }
+        : { runId: result.id, title: result.title },
+    );
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Не удалось запустить workflow";
   }

@@ -27,6 +27,8 @@ import {
 } from "../model/store.ts";
 import {
   loadStartPresets,
+  preparePresetCanvas,
+  presetBindsCanvas,
   startWorkflowPreset,
   workflowPresetsOf,
   WorkflowPresetFormDialog,
@@ -157,7 +159,26 @@ async function launchPreset(preset: AgentPresetView, formData?: unknown): Promis
   }
 }
 
+async function openCanvasPreset(preset: AgentPresetView): Promise<void> {
+  if (busyId.value) return;
+  localError.value = "";
+  busyId.value = preset.id;
+  try {
+    if (!props.projectId) throw new Error("Canvas для пресета доступен только в проекте");
+    const canvas = await preparePresetCanvas(preset, props.projectId);
+    emit("openCanvas", canvas.id, canvas.title);
+  } catch (cause) {
+    localError.value = cause instanceof Error ? cause.message : String(cause);
+  } finally {
+    busyId.value = null;
+  }
+}
+
 function pickPreset(preset: AgentPresetView): void {
+  if (presetBindsCanvas(preset)) {
+    void openCanvasPreset(preset);
+    return;
+  }
   if (preset.form) {
     formPreset.value = preset;
     return;
@@ -298,7 +319,8 @@ defineExpose({
           <div class="wf-aside-row-main">
             <div class="wf-aside-row-title">
               <span class="wf-aside-row-title-text">{{ preset.title }}</span>
-              <UiBadge v-if="preset.form" tone="info">форма</UiBadge>
+              <UiBadge v-if="presetBindsCanvas(preset)" tone="info">Canvas</UiBadge>
+              <UiBadge v-else-if="preset.form" tone="info">форма</UiBadge>
             </div>
             <div class="wf-aside-row-sub">
               {{ preset.description || preset.workflowId }}
@@ -310,10 +332,19 @@ defineExpose({
               size="sm"
               :disabled="busyId === preset.id"
               :busy="busyId === preset.id"
-              :title="preset.form ? 'Заполнить форму и запустить' : 'Запустить'"
+              :title="
+                presetBindsCanvas(preset)
+                  ? 'Открыть форму на Canvas'
+                  : preset.form
+                    ? 'Заполнить форму и запустить'
+                    : 'Запустить'
+              "
               @click="pickPreset(preset)"
             >
-              <ProjectorIcon :name="preset.form ? 'list-checks' : 'play'" :size="13" />
+              <ProjectorIcon
+                :name="presetBindsCanvas(preset) || preset.form ? 'list-checks' : 'play'"
+                :size="13"
+              />
             </UiButton>
           </div>
         </div>
