@@ -78,6 +78,7 @@ onMounted(() => dialog.value?.open());
         >
           <WorkflowGraph
             class="workflow-graph-expanded"
+            embedded
             :steps="steps"
             :selected-step-id="selectedStepId"
             @select="emit('select', $event)"

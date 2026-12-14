@@ -19,6 +19,7 @@ import {
   stopWorkflowRun,
 } from "../api/client.ts";
 import { registerWorkflowCommands } from "../model/commands.ts";
+import { isWorkflowRunLive, lastResumeStep } from "../model/presentation.ts";
 import WorkflowGraph from "./WorkflowGraph.vue";
 
 const props = defineProps<{
@@ -45,6 +46,9 @@ const onWorkflowsChanged = () => {
 
 const selectedStep = computed(() =>
   selectedRun.value?.steps.find((step) => step.id === selectedStepId.value),
+);
+const resumeTarget = computed(() =>
+  selectedRun.value ? lastResumeStep(selectedRun.value) : undefined,
 );
 
 async function refresh(): Promise<void> {
@@ -83,6 +87,9 @@ async function resumeWorkflow(fromStepId: string): Promise<void> {
   errorMessage.value = "";
   busy.value = true;
   try {
+    if (isWorkflowRunLive(previous.status)) {
+      await stopWorkflowRun(previous.id);
+    }
     const run = await startWorkflowRun({
       workflowId: previous.workflowId,
       projectId: props.projectId,
@@ -342,14 +349,37 @@ onBeforeUnmount(() => {
             </div>
             <div class="wf-run-actions">
               <button
-                v-if="selectedRun.status === 'running' || selectedRun.status === 'needs-user'"
+                v-if="isWorkflowRunLive(selectedRun.status)"
                 type="button"
                 class="wf-btn"
                 @click="handleStop(selectedRun.id)"
               >
                 Остановить
               </button>
-              <button v-else type="button" class="wf-btn" @click="handleDeleteRun(selectedRun.id)">
+              <button
+                v-if="resumeTarget && selectedRun.status === 'running'"
+                type="button"
+                class="wf-btn"
+                :disabled="busy"
+                @click="resumeWorkflow(resumeTarget.id)"
+              >
+                Остановить и повторить этап
+              </button>
+              <button
+                v-if="resumeTarget && !isWorkflowRunLive(selectedRun.status)"
+                type="button"
+                class="wf-btn"
+                :disabled="busy"
+                @click="resumeWorkflow(resumeTarget.id)"
+              >
+                Повторить последний этап
+              </button>
+              <button
+                v-if="!isWorkflowRunLive(selectedRun.status)"
+                type="button"
+                class="wf-btn"
+                @click="handleDeleteRun(selectedRun.id)"
+              >
                 Удалить
               </button>
             </div>

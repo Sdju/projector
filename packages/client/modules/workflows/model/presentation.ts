@@ -195,3 +195,26 @@ export function formatWorkflowJson(value: unknown): string {
     return String(value);
   }
 }
+
+export function isWorkflowRunLive(status: WorkflowRunStatus): boolean {
+  return status === "queued" || status === "running" || status === "needs-user";
+}
+
+/** Step to re-run so a blocked pipeline does not start from the first node. */
+export function lastResumeStep(run: {
+  status: WorkflowRunStatus;
+  steps: WorkflowStepRecord[];
+}): WorkflowStepRecord | undefined {
+  if (!run.steps.length) return undefined;
+  const latest = (status: WorkflowStepStatus) =>
+    [...run.steps].reverse().find((step) => step.status === status);
+  const failed = latest("error");
+  if (failed) return failed;
+  if (run.status === "stopped") {
+    return latest("running") ?? latest("needs-user") ?? run.steps.at(-1);
+  }
+  if (run.status === "running" || run.status === "queued") {
+    return latest("running") ?? run.steps.at(-1);
+  }
+  return undefined;
+}

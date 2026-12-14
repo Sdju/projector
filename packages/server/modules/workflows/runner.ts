@@ -23,6 +23,7 @@ import {
   type ActiveWorkflowRun,
 } from "./run-state.ts";
 import { persistFinalWorkflowRun, STOPPED_WORKFLOW_ERROR } from "./stale.ts";
+import { buildCheckpointMap } from "./checkpoints.ts";
 import {
   listRunRecords,
   pruneOldWorkflowRuns,
@@ -41,18 +42,6 @@ async function resolveProjectCwd(
   const project = projects.find((item) => item.id === projectId);
   if (!project) throw new HttpError(404, `Проект "${projectId}" не найден.`);
   return realpath(project.path);
-}
-
-function buildCheckpointMap(previous?: WorkflowRun, fromStepId?: string): Map<string, unknown> {
-  const checkpoints = new Map<string, unknown>();
-  if (!previous) return checkpoints;
-  for (const step of previous.steps) {
-    if (fromStepId && step.id === fromStepId) break;
-    if (step.status === "done") {
-      checkpoints.set(step.id, step.output);
-    }
-  }
-  return checkpoints;
 }
 
 const MAX_WORKFLOW_CALL_DEPTH = 10;

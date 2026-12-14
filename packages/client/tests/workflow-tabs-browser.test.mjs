@@ -221,6 +221,21 @@ test(
         await browser.evaluate('document.querySelectorAll("#run .wf-graph-node").length'),
       ).toBe(3);
       expect(
+        await browser.evaluate(
+          'document.querySelector("#run .wf-graph.is-viewport .image-canvas") !== null',
+        ),
+      ).toBe(true);
+      expect(
+        await browser.evaluate(
+          'document.querySelector("#run .wf-graph.is-viewport .view-controls .zoom")?.textContent',
+        ),
+      ).toMatch(/%/);
+      expect(
+        await browser.evaluate(
+          'document.querySelector("#run .wf-tab-actions")?.textContent.includes("Повторить последний этап")',
+        ),
+      ).toBe(false);
+      expect(
         await browser.evaluate('document.querySelector("#run .wf-step-explanation").textContent'),
       ).toContain("Приостанавливает запуск до ответа");
       expect(

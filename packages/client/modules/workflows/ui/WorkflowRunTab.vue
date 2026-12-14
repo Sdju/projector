@@ -17,6 +17,8 @@ import {
   formatWorkflowDuration,
   formatWorkflowTime,
   formatWorkflowTokens,
+  isWorkflowRunLive,
+  lastResumeStep,
   missingInputHint,
   missingOutputHint,
   runStatusTone,
@@ -132,6 +134,8 @@ const totalTokens = computed(
 const durationLabel = computed(() =>
   run.value?.startedAt ? formatWorkflowDuration(run.value.startedAt, run.value.endedAt) : "—",
 );
+const resumeTarget = computed(() => (run.value ? lastResumeStep(run.value) : undefined));
+const runIsLive = computed(() => (run.value ? isWorkflowRunLive(run.value.status) : false));
 
 useTabReadout(() => {
   const current = run.value;
@@ -184,11 +188,16 @@ async function handleResume(fromStepId?: string): Promise<void> {
   actionError.value = "";
   busy.value = true;
   try {
+    const previousId = run.value.id;
+    if (fromStepId && isWorkflowRunLive(run.value.status)) {
+      await stopWorkflowRun(previousId);
+      await refresh();
+    }
     const next = await startWorkflowRun({
       workflowId: run.value.workflowId,
       projectId: run.value.projectId ?? props.projectId,
       input: run.value.input,
-      ...(fromStepId ? { resumeFromRunId: run.value.id, fromStepId } : {}),
+      ...(fromStepId ? { resumeFromRunId: previousId, fromStepId } : {}),
     });
     await refreshWorkflowsBucket(props.projectId);
     emit("openRun", next.id, next.workflowTitle);
@@ -198,6 +207,18 @@ async function handleResume(fromStepId?: string): Promise<void> {
     busy.value = false;
   }
 }
+
+commands.scope.registerCommand({
+  id: "ide.workflow.run.resumeLast",
+  title: "Повторить последний этап Workflow",
+  description:
+    "Останавливает текущий запуск при необходимости и начинает новый с последней ошибочной или прерванной ноды.",
+  run: () => {
+    const step = resumeTarget.value;
+    if (!step) throw new Error("Нет этапа для повторного запуска.");
+    return handleResume(step.id);
+  },
+});
 
 async function handleDelete(): Promise<void> {
   if (!run.value) return;
@@ -259,19 +280,35 @@ async function handleDelete(): Promise<void> {
           <UiButton size="sm" @click="emit('openWorkflow', run.workflowId, run.workflowTitle)">
             <ProjectorIcon name="workflow" />Описание workflow
           </UiButton>
-          <UiButton
-            v-if="
-              run.status === 'running' || run.status === 'needs-user' || run.status === 'queued'
-            "
-            size="sm"
-            tone="danger"
-            :busy="busy"
-            @click="handleStop"
-          >
+          <UiButton v-if="runIsLive" size="sm" tone="danger" :busy="busy" @click="handleStop">
             <ProjectorIcon name="square" />Остановить
           </UiButton>
-          <template v-else>
-            <UiButton size="sm" appearance="solid" :busy="busy" @click="handleResume()">
+          <UiButton
+            v-if="resumeTarget && (run.status === 'running' || run.status === 'queued')"
+            size="sm"
+            :busy="busy"
+            :title="`Остановить запуск и повторить ноду «${resumeTarget.label}»`"
+            @click="handleResume(resumeTarget.id)"
+          >
+            <ProjectorIcon name="rotate-ccw" />Остановить и повторить этап
+          </UiButton>
+          <template v-if="!runIsLive">
+            <UiButton
+              v-if="resumeTarget"
+              size="sm"
+              appearance="solid"
+              :busy="busy"
+              :title="`Повторить ноду «${resumeTarget.label}» и все следующие`"
+              @click="handleResume(resumeTarget.id)"
+            >
+              <ProjectorIcon name="rotate-ccw" />Повторить последний этап
+            </UiButton>
+            <UiButton
+              size="sm"
+              :appearance="resumeTarget ? 'outline' : 'solid'"
+              :busy="busy"
+              @click="handleResume()"
+            >
               <ProjectorIcon name="rotate-cw" />Запустить снова
             </UiButton>
             <UiButton size="sm" tone="muted" :busy="busy" @click="handleDelete">
@@ -356,7 +393,7 @@ async function handleDelete(): Promise<void> {
             <h3>Схема нод</h3>
           </div>
           <div class="wf-graph-actions">
-            <span class="wf-section-hint">Выберите ноду, чтобы увидеть детали</span>
+            <span class="wf-section-hint">Колесо — масштаб, перетаскивание — холст</span>
             <UiButton
               v-if="run.steps.length"
               shape="icon"
@@ -425,8 +462,19 @@ async function handleDelete(): Promise<void> {
             >
               <ProjectorIcon name="bot" />Задание агента
             </UiButton>
-            <UiButton size="sm" :busy="busy" @click="handleResume(selectedStep.id)">
-              <ProjectorIcon name="rotate-ccw" />Повторить отсюда
+            <UiButton
+              size="sm"
+              :busy="busy"
+              :title="
+                runIsLive
+                  ? 'Остановить текущий запуск и начать новый с этой ноды'
+                  : 'Новый запуск с этой ноды; предыдущие готовые ноды берутся из кэша'
+              "
+              @click="handleResume(selectedStep.id)"
+            >
+              <ProjectorIcon name="rotate-ccw" />{{
+                runIsLive ? "Остановить и повторить отсюда" : "Повторить отсюда"
+              }}
             </UiButton>
           </div>
         </div>

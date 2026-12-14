@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import {
   formatWorkflowDuration,
   formatWorkflowJson,
+  lastResumeStep,
   missingInputHint,
   missingOutputHint,
   stepStatusHint,
@@ -48,6 +49,24 @@ test("workflow values have useful summaries and preserve multiline text", () => 
   expect(workflowValueSummary("")).toBe("Пустая строка");
   expect(formatWorkflowJson("первая\nвторая")).toBe("первая\nвторая");
   expect(formatWorkflowJson({ ok: true })).toBe('{\n  "ok": true\n}');
+});
+
+test("last resume step is the failed or interrupted node, not a full restart", () => {
+  const steps = [
+    { id: "collect", label: "Собрать", kind: "shell", status: "done", startedAt: 1 },
+    { id: "review", label: "Ревью", kind: "llm", status: "error", startedAt: 2, error: "quota" },
+  ];
+  expect(lastResumeStep({ status: "error", steps })?.id).toBe("review");
+  expect(lastResumeStep({ status: "done", steps: [steps[0]] })).toBeUndefined();
+  expect(
+    lastResumeStep({
+      status: "running",
+      steps: [
+        steps[0],
+        { id: "agent", label: "Агент", kind: "agent", status: "running", startedAt: 3 },
+      ],
+    })?.id,
+  ).toBe("agent");
 });
 
 test("workflow durations cover milliseconds, seconds and minutes", () => {
