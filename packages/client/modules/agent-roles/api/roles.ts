@@ -75,6 +75,13 @@ export function writeChatRole(id: string, role: Partial<AgentRole>): Promise<Age
   });
 }
 
+export function reorderChatRoles(ids: string[]): Promise<AgentRoleSettings> {
+  return call<AgentRoleSettings>("/api/agent/roles/order", {
+    method: "PUT",
+    body: JSON.stringify({ ids }),
+  });
+}
+
 export function removeChatRole(id: string): Promise<AgentRoleSettings> {
   return call<AgentRoleSettings>(`/api/agent/roles/${encodeURIComponent(id)}`, {
     method: "DELETE",

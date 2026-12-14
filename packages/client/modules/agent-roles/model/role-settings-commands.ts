@@ -26,6 +26,7 @@ export interface RoleSettingsCommandsOptions {
   createChat: () => Promise<unknown>;
   saveChat: (id: string, role: Partial<AgentRole>) => Promise<unknown>;
   removeChat: (id: string) => Promise<unknown>;
+  reorderChat: (ids: string[]) => Promise<unknown>;
 }
 
 /** The `ide.agent.roles.*` commands of the settings page, hidden from the palette like the rest. */
@@ -187,6 +188,21 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
       const args = commandArgs(value);
       if (typeof args.role !== "string" || !args.role) throw new Error("role: id chat-роли");
       return options.removeChat(args.role);
+    },
+  });
+  commands.scope.registerCommand({
+    id: "ide.agent.roles.reorder",
+    palette: false,
+    title: "Изменить порядок chat-ролей",
+    description:
+      "Ставит chat-роли в указанный порядок. ids — массив id из ide.agent.roles.list; неизвестные и служебные роли игнорируются, отсутствующие в списке остаются на своих местах. Порядок виден в навигации настроек и в меню новой сессии.",
+    arguments: { ids: "array: id chat-ролей в нужном порядке" },
+    enabled: () => !busy.value,
+    run: (value) => {
+      const args = commandArgs(value);
+      if (!Array.isArray(args.ids)) throw new Error("ids: массив id chat-ролей");
+      const ids = args.ids.filter((id): id is string => typeof id === "string" && !!id);
+      return options.reorderChat(ids);
     },
   });
 }

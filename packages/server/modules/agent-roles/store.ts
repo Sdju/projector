@@ -20,6 +20,7 @@ import {
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import { setAsideBroken, writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
 import { projectRoleState } from "./project.ts";
+import { reorderByIds } from "./order.ts";
 
 /** The user's choices for the built-in service roles: `$XDG_DATA_HOME/projector/agent/roles.json`. */
 export const rolesFile = () => join(dataDir(), "agent", "roles.json");
@@ -211,6 +212,19 @@ export async function saveChatRole(id: string, value: unknown): Promise<AgentRol
       throw new Error("Некорректная роль: укажите название и агента");
     state.roles = state.roles.map((item) => (item.id === id ? role : item));
     await writeState(state);
+    return roleSettings();
+  });
+}
+
+/** Puts chat roles in the given order; unknown and service ids are ignored. */
+export async function reorderChatRoles(ids: readonly string[]): Promise<AgentRoleSettings> {
+  return withFileLock(rolesFile(), async () => {
+    const state = await readState();
+    const next = reorderByIds(state.roles, ids, (role) => role.id);
+    if (next.some((role, index) => role.id !== state.roles[index]?.id)) {
+      state.roles = next;
+      await writeState(state);
+    }
     return roleSettings();
   });
 }

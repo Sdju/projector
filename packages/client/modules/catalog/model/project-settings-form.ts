@@ -12,6 +12,7 @@ import {
   useProjects,
 } from "../../project/index.ts";
 import type { Project, ProjectCommand } from "../../project/index.ts";
+import { reorderByIds } from "../../../common/utilities/item-order.ts";
 
 /**
  * Состояние формы настроек проекта. Разделы лежат в разных компонентах рабочей области настроек,
@@ -83,9 +84,7 @@ export function createProjectSettingsForm(
   }
   /** Puts the scenarios in the given order; the navigation and the run menu follow it. */
   function setCommandOrder(ids: string[]) {
-    const byId = new Map(draft.value.commands.map((command) => [command.id, command]));
-    const next = ids.map((id) => byId.get(id)).filter((command) => !!command);
-    if (next.length === draft.value.commands.length) draft.value.commands = next;
+    draft.value.commands = reorderByIds(draft.value.commands, ids, (command) => command.id);
   }
   function setDefaultCommand(id: string) {
     draft.value.defaultCommandId = id;

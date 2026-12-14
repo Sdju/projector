@@ -9,6 +9,7 @@ import {
   projectRolesRelativeFile,
   projectRolesTrustFile,
   readProjectAgentRole,
+  reorderProjectRoles,
   saveProjectRole,
   setProjectRoleTrust,
 } from "../modules/agent-roles/index.ts";
@@ -86,6 +87,33 @@ test("project roles are inert until their file is trusted", async () => {
 
   await deleteProjectRole("p1", role.id);
   expect((await projectRoleState("p1")).roles).toEqual([]);
+});
+
+test("project roles can be reordered and an unchanged order keeps trust", async () => {
+  const first = await createProjectRole("p1", {
+    name: "Первая",
+    agent: "projector",
+    selection: {},
+  });
+  const a = first.roles[0].id;
+  const second = await createProjectRole("p1", {
+    name: "Вторая",
+    agent: "projector",
+    selection: {},
+  });
+  const b = second.roles.find((role) => role.id !== a).id;
+  await setProjectRoleTrust("p1", true);
+  expect((await projectRoleState("p1")).roles.map((role) => role.id)).toEqual([a, b]);
+
+  const kept = await reorderProjectRoles("p1", [a, b]);
+  expect(kept.trusted).toBe(true);
+  expect(kept.roles.map((role) => role.id)).toEqual([a, b]);
+
+  const moved = await reorderProjectRoles("p1", [b, a]);
+  expect(moved.trusted).toBe(false);
+  expect(moved.roles.map((role) => role.id)).toEqual([b, a]);
+  const stored = JSON.parse(await readFile(join(project, projectRolesRelativeFile), "utf8"));
+  expect(stored.roles.map((role) => role.id)).toEqual([b, a]);
 });
 
 test("a broken or escaping role file is reported and cannot be trusted", async () => {

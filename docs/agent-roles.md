@@ -5,7 +5,7 @@
 ## Виды ролей и хранилище
 
 1. **Служебные роли** (`doctor`, `lens`, `judge`, `listener`, `commit-message`) — встроенные одиночные вызовы Projector без инструментов и истории. Нельзя удалить или запустить как чат, фоновое задание или `task`.
-2. **Глобальные chat-роли** — пользовательские пресеты (агент, `selection` контролов, `permissionMode`, `isolate`, `displayName`, `avatar`, `prompt`, `template`, `skills`, `mcp`). Хранятся вместе с переопределениями служебных ролей в `$XDG_DATA_HOME/projector/agent/roles.json` (атомарная запись, права `0600`). Повреждённый JSON переносится в `roles.json.broken-<время>`, служебные роли откатываются к наследованию, chat-роли не загружаются.
+2. **Глобальные chat-роли** — пользовательские пресеты (агент, `selection` контролов, `permissionMode`, `isolate`, `displayName`, `avatar`, `prompt`, `template`, `skills`, `mcp`). Хранятся вместе с переопределениями служебных ролей в `$XDG_DATA_HOME/projector/agent/roles.json` (атомарная запись, права `0600`). Порядок массива `roles` — порядок в навигации настроек и в меню новой сессии; его меняют перетаскиванием в боковой панели настроек, `PUT /api/agent/roles/order` или `ide.agent.roles.reorder`. Служебные роли в этом списке не переставляются. Повреждённый JSON переносится в `roles.json.broken-<время>`, служебные роли откатываются к наследованию, chat-роли не загружаются.
 3. **Проектные роли** — chat-роли в `.projector/roles.json` репозитория; неактивны без явного доверия к текущему хешу файла.
 
 ## Служебные роли
@@ -62,7 +62,7 @@
 
 ## Проектные роли (`.projector/roles.json`)
 
-- Хранят chat-роли (`kind: "chat"`) **как для Projector, так и для внешних агентов**; отклоняются только не-`chat` записи и зарезервированные id служебных ролей (`isServiceRoleId`).
+- Хранят chat-роли (`kind: "chat"`) **как для Projector, так и для внешних агентов**; отклоняются только не-`chat` записи и зарезервированные id служебных ролей (`isServiceRoleId`). Порядок в файле меняют перетаскиванием в настройках проекта, `PUT /api/agent/project-roles/order` или `ide.agent.projectRoles.reorder` (как любая запись, это отзывает доверие).
 - Действуют только в своём проекте и перекрывают глобальную роль с тем же `id`.
 - **Доверие и безопасность**:
   - Пока файл не доверен, роли полностью неактивны (скрыты из меню, фоновых заданий и `task`).
@@ -79,5 +79,5 @@
 
 - **Core**: `packages/core/modules/agent-role` (`AgentRole`, `AgentRoleSnapshot`, нормализация, `resolveRoleSelection`, `mediaModelSelection`).
 - **Server**: `packages/server/modules/agent-roles` (`store.ts`, `project.ts`, `listener.ts`, `runtime.ts`, `avatars.ts`), `packages/server/modules/agent-mcp`, `packages/server/modules/agent/role-store.ts`, `packages/server/modules/agents/projector/projector-system.ts`, роуты `routes/api/agent-roles.ts`, `routes/api/agent-listener.ts`, `routes/api/agent-project-roles.ts` (мутации требуют совпадающего `Origin`).
-- **Client**: `packages/client/modules/agent-roles`, `packages/client/modules/agent-core/model/role-apply.ts`, команды `ide.agent.roles.*`, `ide.agent.role.{open,edit}`, `ide.agent.projectRoles.*`.
+- **Client**: `packages/client/modules/agent-roles`, `packages/client/modules/agent-core/model/role-apply.ts`, команды `ide.agent.roles.*`, `ide.agent.role.{open,edit}`, `ide.agent.projectRoles.*`. Перестановка вложенных страниц настроек общая: `SettingsSection.reorder` и `SettingsItem.locked` в `packages/client/modules/settings`.
 - **Ключевые тесты**: `packages/server/tests/agent-roles.test.mjs`, `agent-project-roles.test.mjs`, `agent-listener.test.mjs`, `agent-mcp.test.mjs`, `projector-task.test.mjs`.

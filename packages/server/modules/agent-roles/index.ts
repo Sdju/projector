@@ -2,6 +2,7 @@ export {
   createChatRole,
   deleteChatRole,
   readAgentRole,
+  reorderChatRoles,
   rolesFile,
   roleSettings,
   saveChatRole,
@@ -19,9 +20,11 @@ export {
   projectRolesRelativeFile,
   projectRolesTrustFile,
   readProjectAgentRole,
+  reorderProjectRoles,
   saveProjectRole,
   setProjectRoleTrust,
 } from "./project.ts";
+export { roleIdsOf } from "./order.ts";
 export { roleContext, rolePromptText, roleTemplateTitle, selectedNames } from "./runtime.ts";
 export {
   listenerState,

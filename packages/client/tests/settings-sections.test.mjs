@@ -6,6 +6,7 @@ import {
   settingsPageItems,
   settingsPageOf,
 } from "../modules/settings/query.ts";
+import { placeId, reorderByIds } from "../common/utilities/item-order.ts";
 
 function stub() {
   return {
@@ -27,6 +28,19 @@ function stub() {
     ],
   };
 }
+
+test("placeId and reorderByIds permute a list without dropping hidden items", () => {
+  expect(placeId(["a", "b", "c"], "c", "a", false)).toEqual(["c", "a", "b"]);
+  expect(placeId(["a", "b", "c"], "a", "b", true)).toEqual(["b", "a", "c"]);
+  expect(placeId(["a", "b"], "a", "a", true)).toBeUndefined();
+  expect(
+    reorderByIds([{ id: "a" }, { id: "b" }, { id: "c" }], ["c", "a"], (item) => item.id),
+  ).toEqual([{ id: "c" }, { id: "b" }, { id: "a" }]);
+  expect(reorderByIds([{ id: "a" }, { id: "b" }], ["x", "b"], (item) => item.id)).toEqual([
+    { id: "a" },
+    { id: "b" },
+  ]);
+});
 
 test("nested form pages resolve separately from parent and live items", () => {
   const section = stub();

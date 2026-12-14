@@ -6,6 +6,7 @@ export {
   applyAgentRoles,
   loadAgentRoles,
   loadChatRoles,
+  reorderAgentChatRoles,
   roleControls,
   useAgentRoleSettings,
   type ChatRoleListItem,
@@ -30,6 +31,7 @@ export {
 export {
   loadProjectRoleState,
   projectRolesOf,
+  reorderProjectRoleState,
   useProjectRoleSettings,
 } from "./model/project-roles.ts";
 export {

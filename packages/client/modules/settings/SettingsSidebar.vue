@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { SettingsSection } from "./sections.ts";
+import type { SettingsItem, SettingsSection } from "./sections.ts";
+import { placeId } from "../../common/utilities/item-order.ts";
 import { ref, reactive } from "vue";
 import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
 import UiSidebarSection from "../../common/ui/UiSidebarSection.vue";
@@ -83,27 +84,39 @@ function listDragOver(event: DragEvent, section: SettingsSection) {
   itemTarget.value = hit && hit.id !== itemDrag.value ? hit.id : "";
   itemAfter.value = hit?.after ?? false;
 }
+function canReorder(section: SettingsSection, item?: SettingsItem): item is SettingsItem {
+  return !!section.reorder && !!item && !item.locked;
+}
 function listDrop(event: DragEvent, section: SettingsSection) {
   if (!itemDrag.value || !section.reorder || !section.items) return;
   event.preventDefault();
   const hit = rowAt(event.currentTarget as HTMLElement, event.clientY);
   const dragged = itemDrag.value;
+  const source = section.items.find((item) => item.id === dragged);
   itemDragEnd();
-  if (!hit || hit.id === dragged) return;
-  const ids = section.items.map((item) => item.id).filter((key) => key !== dragged);
-  const at = ids.indexOf(hit.id);
-  if (at < 0) return;
-  ids.splice(at + (hit.after ? 1 : 0), 0, dragged);
-  section.reorder(ids);
+  if (!hit || !canReorder(section, source)) return;
+  const ids = placeId(
+    section.items.map((item) => item.id),
+    dragged,
+    hit.id,
+    hit.after,
+  );
+  if (ids) section.reorder(ids);
 }
 function itemKey(event: KeyboardEvent, section: SettingsSection, index: number) {
   if (!event.altKey || !section.reorder || !section.items) return;
+  const item = section.items[index];
   const to = event.key === "ArrowUp" ? index - 1 : event.key === "ArrowDown" ? index + 1 : -1;
-  const ids = section.items.map((item) => item.id);
-  if (to < 0 || to >= ids.length) return;
+  const neighbor = section.items[to];
+  if (!canReorder(section, item) || !canReorder(section, neighbor)) return;
   event.preventDefault();
-  [ids[index], ids[to]] = [ids[to]!, ids[index]!];
-  section.reorder(ids);
+  const ids = placeId(
+    section.items.map((entry) => entry.id),
+    item.id,
+    neighbor.id,
+    event.key === "ArrowDown",
+  );
+  if (ids) section.reorder(ids);
 }
 </script>
 
@@ -170,7 +183,7 @@ function itemKey(event: KeyboardEvent, section: SettingsSection, index: number) 
                 v-for="(item, at) in section.items"
                 :key="item.id"
                 :data-id="item.id"
-                :draggable="!!section.reorder"
+                :draggable="canReorder(section, item)"
                 :class="{
                   dragging: itemDrag === item.id,
                   'drop-before': itemTarget === item.id && !itemAfter,
@@ -229,7 +242,7 @@ function itemKey(event: KeyboardEvent, section: SettingsSection, index: number) 
               v-for="(item, at) in section.items"
               :key="item.id"
               :data-id="item.id"
-              :draggable="!!section.reorder"
+              :draggable="canReorder(section, item)"
               :class="{
                 dragging: itemDrag === item.id,
                 'drop-before': itemTarget === item.id && !itemAfter,
@@ -360,7 +373,11 @@ function itemKey(event: KeyboardEvent, section: SettingsSection, index: number) 
 .plain-items li {
   position: relative;
 }
+.plain-items li[draggable="true"] {
+  cursor: grab;
+}
 .plain-items li.dragging {
+  cursor: grabbing;
   opacity: 0.45;
 }
 .plain-items li.drop-before::before,
@@ -453,7 +470,11 @@ function itemKey(event: KeyboardEvent, section: SettingsSection, index: number) 
 .items li {
   position: relative;
 }
+.items li[draggable="true"] {
+  cursor: grab;
+}
 .items li.dragging {
+  cursor: grabbing;
   opacity: 0.45;
 }
 .items li.drop-before::before,

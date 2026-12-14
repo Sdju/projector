@@ -33,6 +33,8 @@ export interface SettingsItem {
   hint?: string;
   /** Marks the page as needing attention. */
   problem?: boolean;
+  /** Stays put when the section has `reorder` (built-ins mixed with user items). */
+  locked?: boolean;
   /** Own form; without it the parent component reads the selected item id. */
   component?: Component;
   props?: Record<string, unknown>;

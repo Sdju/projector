@@ -41,6 +41,16 @@ export function writeProjectRole(
   });
 }
 
+export function reorderProjectRoles(
+  projectId: string,
+  ids: string[],
+): Promise<AgentProjectRoleState> {
+  return call<AgentProjectRoleState>("/api/agent/project-roles/order", {
+    method: "PUT",
+    body: JSON.stringify({ projectId, ids }),
+  });
+}
+
 export function removeProjectRole(projectId: string, id: string): Promise<AgentProjectRoleState> {
   return call<AgentProjectRoleState>(
     `/api/agent/project-roles/${encodeURIComponent(id)}?projectId=${encodeURIComponent(projectId)}`,

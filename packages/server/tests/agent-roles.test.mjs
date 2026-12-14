@@ -15,6 +15,7 @@ import {
   createChatRole,
   deleteChatRole,
   readAgentRole,
+  reorderChatRoles,
   resetServiceRole,
   roleContext,
   rolePromptText,
@@ -164,6 +165,27 @@ describe("agent roles", () => {
     const removed = await deleteChatRole(role.id);
     expect(removed.roles.some((item) => item.id === role.id)).toBe(false);
     expect(await readAgentRole(role.id)).toBeUndefined();
+  });
+
+  it("reorders chat roles and ignores service ids", async () => {
+    const first = (await createChatRole({ name: "Первая", agent: "projector", selection: {} }))
+      .created;
+    const second = (await createChatRole({ name: "Вторая", agent: "projector", selection: {} }))
+      .created;
+    const chatIds = (settings) =>
+      settings.roles.filter((role) => role.kind === "chat").map((role) => role.id);
+    expect(chatIds(await roleSettings())).toEqual([first.id, second.id]);
+
+    const moved = await reorderChatRoles([second.id, "doctor", first.id]);
+    expect(chatIds(moved)).toEqual([second.id, first.id]);
+    expect(moved.roles.filter((role) => role.kind === "service").map((role) => role.id)).toEqual([
+      ...SERVICE_ROLE_IDS,
+    ]);
+    const stored = JSON.parse(await readFile(rolesFile(), "utf8"));
+    expect(stored.roles.map((role) => role.id)).toEqual([second.id, first.id]);
+
+    const same = await reorderChatRoles([second.id, first.id]);
+    expect(chatIds(same)).toEqual([second.id, first.id]);
   });
 
   it("does not let chat-role changes touch the service roles", async () => {

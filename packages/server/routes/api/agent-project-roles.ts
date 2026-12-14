@@ -2,6 +2,8 @@ import {
   createProjectRole,
   deleteProjectRole,
   projectRoleState,
+  reorderProjectRoles,
+  roleIdsOf,
   saveProjectRole,
   setProjectRoleTrust,
 } from "../../modules/agent-roles/index.ts";
@@ -88,6 +90,24 @@ export const routes: RouteDefinition[] = [
       } catch (error) {
         if (error instanceof HttpError) throw error;
         throw new HttpError(400, error instanceof Error ? error.message : "Неверное доверие");
+      }
+    },
+  },
+  {
+    method: "PUT",
+    path: "/api/agent/project-roles/order",
+    handler: async ({ req, res }) => {
+      pageOnly(req, true);
+      res.setHeader("Cache-Control", "no-store");
+      const body = await readBody(req);
+      const projectId = projectIdOf(body.projectId);
+      try {
+        const state = await reorderProjectRoles(projectId, roleIdsOf(body.ids));
+        void auditProjectTrust(projectId);
+        json(res, 200, state);
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(400, error instanceof Error ? error.message : "Неверный порядок ролей");
       }
     },
   },

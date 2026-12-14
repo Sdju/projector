@@ -18,6 +18,7 @@ import {
   RoleAvatar,
   agentRolesCatalog,
   loadAgentRoles,
+  reorderAgentChatRoles,
   roleOf,
   roleSection,
 } from "../agent-roles/index.ts";
@@ -103,6 +104,11 @@ const sections = computed(() =>
           roleId: roleOf(current.value),
           onOpen: (id?: string) => select(id ? roleSection(id) : "agent-roles"),
         },
+        reorder: (ids: string[]) => {
+          void reorderAgentChatRoles(ids.map(roleOf).filter((id): id is string => !!id)).catch(
+            () => undefined,
+          );
+        },
         items: ordered.map((role) =>
           role.kind === "service"
             ? {
@@ -110,6 +116,7 @@ const sections = computed(() =>
                 title: roleDisplayName(role),
                 icon: serviceRoleIcons[role.id] ?? "settings",
                 hint: "служебная",
+                locked: true,
               }
             : {
                 id: roleSection(role.id),

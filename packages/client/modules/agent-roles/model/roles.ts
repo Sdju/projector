@@ -3,6 +3,7 @@ import {
   createChatRole,
   readAgentRoles,
   removeChatRole,
+  reorderChatRoles,
   resetServiceRole,
   writeChatRole,
   writeServiceRole,
@@ -26,6 +27,7 @@ import {
   mediaOptionsFor,
 } from "./role-media.ts";
 import { firstProjectId, readControls, type RoleControl } from "../../agent-selection/index.ts";
+import { reorderByIds } from "../../../common/utilities/item-order.ts";
 export type { RoleMediaOption } from "./role-media.ts";
 export {
   listener,
@@ -108,6 +110,25 @@ export function applyAgentRoles(data: AgentRoleSettings): void {
   state.data = settingsOf(data);
   state.loaded = true;
   state.error = "";
+}
+
+/** Reorders chat roles in the catalog and on disk; service roles stay where they are. */
+export async function reorderAgentChatRoles(ids: string[]): Promise<AgentRoleSettings> {
+  const previous = state.data.roles;
+  const service = previous.filter((role) => role.kind === "service");
+  const chat = previous.filter((role) => role.kind === "chat");
+  applyAgentRoles({
+    ...state.data,
+    roles: [...service, ...reorderByIds(chat, ids, (role) => role.id)],
+  });
+  try {
+    const data = await reorderChatRoles(ids);
+    applyAgentRoles(data);
+    return data;
+  } catch (cause) {
+    applyAgentRoles({ ...state.data, roles: previous });
+    throw cause;
+  }
 }
 
 /** Chat roles of the current project: trusted project roles override global roles with the same id. */
@@ -267,6 +288,15 @@ export function useAgentRoleSettings() {
     }
   }
 
+  async function reorderChat(ids: string[]): Promise<AgentRoleSettings> {
+    busy.value = "order";
+    try {
+      return await perform(() => reorderAgentChatRoles(ids));
+    } finally {
+      busy.value = "";
+    }
+  }
+
   async function removeChat(id: string): Promise<AgentRoleSettings> {
     const known = state.data.roles.find((item) => item.id === id && item.kind === "chat");
     if (!known) throw new Error(`Неизвестная роль: ${id}`);
@@ -294,6 +324,7 @@ export function useAgentRoleSettings() {
     createChat,
     saveChat,
     removeChat,
+    reorderChat,
   });
 
   return {
@@ -316,6 +347,7 @@ export function useAgentRoleSettings() {
     createChat,
     saveChat,
     removeChat,
+    reorderChat,
     commands,
   };
 }

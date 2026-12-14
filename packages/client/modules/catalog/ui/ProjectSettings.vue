@@ -17,6 +17,7 @@ import {
   projectRoleOf,
   projectRoleSection,
   projectRolesOf,
+  reorderProjectRoleState,
 } from "../../agent-roles/index.ts";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
 import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
@@ -115,6 +116,12 @@ const sections = computed<SettingsSection[]>(() => [
       onOpen: (id?: string) => {
         selected.value = id ? projectRoleSection(id) : "roles";
       },
+    },
+    reorder: (ids: string[]) => {
+      void reorderProjectRoleState(
+        props.project.id,
+        ids.map(projectRoleOf).filter((id): id is string => !!id),
+      ).catch(() => undefined);
     },
     items: (projectRolesOf(props.project.id)?.roles ?? []).map((role) => {
       const agent = clientAgents().find((item) => item.backend === role.agent);

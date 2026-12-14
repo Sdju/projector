@@ -8,15 +8,38 @@ import {
   createProjectRole,
   readProjectRoles,
   removeProjectRole,
+  reorderProjectRoles,
   setProjectRoleTrust,
   writeProjectRole,
 } from "../api/project-roles.ts";
+import { reorderByIds } from "../../../common/utilities/item-order.ts";
 
 /** Shared per-project role state so ProjectSettings sidebar and AgentProjectRoles stay in sync. */
 const projectStates = reactive<Record<string, AgentProjectRoleState | undefined>>({});
 
 export function projectRolesOf(projectId: string): AgentProjectRoleState | undefined {
   return projectId ? projectStates[projectId] : undefined;
+}
+
+export async function reorderProjectRoleState(
+  projectId: string,
+  ids: string[],
+): Promise<AgentProjectRoleState | undefined> {
+  if (!projectId) return undefined;
+  const previous = projectStates[projectId];
+  if (previous)
+    projectStates[projectId] = {
+      ...previous,
+      roles: reorderByIds(previous.roles, ids, (role) => role.id),
+    };
+  try {
+    const loaded = await reorderProjectRoles(projectId, ids);
+    projectStates[projectId] = loaded;
+    return loaded;
+  } catch (cause) {
+    if (previous) projectStates[projectId] = previous;
+    throw cause;
+  }
 }
 
 export async function loadProjectRoleState(
@@ -124,6 +147,16 @@ export function useProjectRoleSettings(projectId: () => string) {
     }
   }
 
+  async function reorder(ids: string[]): Promise<AgentProjectRoleState | undefined> {
+    const id = projectId();
+    busy.value = "order";
+    try {
+      return await perform(() => reorderProjectRoleState(id, ids));
+    } finally {
+      busy.value = "";
+    }
+  }
+
   async function remove(roleId: string): Promise<AgentProjectRoleState> {
     const id = projectId();
     busy.value = roleId;
@@ -224,6 +257,21 @@ export function useProjectRoleSettings(projectId: () => string) {
     },
   });
   commands.scope.registerCommand({
+    id: "ide.agent.projectRoles.reorder",
+    palette: false,
+    title: "Изменить порядок ролей проекта",
+    description:
+      "Ставит chat-роли в .projector/roles.json в указанный порядок. ids — массив id; неизвестные игнорируются. Запись отзывает доверие к файлу, как любая другая правка.",
+    arguments: { ids: "array: id ролей проекта в нужном порядке" },
+    enabled: () => !busy.value,
+    run: (value) => {
+      const args = commandArgs(value);
+      if (!Array.isArray(args.ids)) throw new Error("ids: массив id ролей проекта");
+      const ids = args.ids.filter((id): id is string => typeof id === "string" && !!id);
+      return reorder(ids);
+    },
+  });
+  commands.scope.registerCommand({
     id: "ide.agent.projectRoles.trust",
     palette: false,
     title: "Доверять ролям проекта",
@@ -252,6 +300,7 @@ export function useProjectRoleSettings(projectId: () => string) {
     create,
     save,
     remove,
+    reorder,
     commands,
   };
 }

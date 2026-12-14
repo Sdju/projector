@@ -21,6 +21,7 @@ import {
   type TrustRecord,
 } from "../trusted-project-file/index.ts";
 import { writeFileAtomic } from "../atomic-files/index.ts";
+import { reorderByIds } from "./order.ts";
 
 /** Roles a project keeps in its repository; inert until the user trusts this exact file. */
 export const projectRolesRelativeFile = ".projector/roles.json";
@@ -154,6 +155,17 @@ export async function saveProjectRole(
       throw new Error("Некорректная роль: укажите название и агента");
     return roles.map((item) => (item.id === id ? role : item));
   });
+}
+
+/** Puts project chat roles in the given order; unknown ids are ignored. Trust is reset like any write. */
+export async function reorderProjectRoles(
+  projectId: string,
+  ids: readonly string[],
+): Promise<AgentProjectRoleState> {
+  const state = await projectRoleState(projectId);
+  const preview = reorderByIds(state.roles, ids, (role) => role.id);
+  if (preview.every((role, index) => role.id === state.roles[index]?.id)) return state;
+  return modify(projectId, (roles) => reorderByIds(roles, ids, (role) => role.id));
 }
 
 export async function deleteProjectRole(

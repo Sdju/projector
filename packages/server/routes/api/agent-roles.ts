@@ -3,7 +3,9 @@ import {
   deleteChatRole,
   readAgentRole,
   readRoleAvatar,
+  reorderChatRoles,
   resetServiceRole,
+  roleIdsOf,
   roleSettings,
   saveChatRole,
   saveRoleAvatar,
@@ -95,6 +97,19 @@ export const routes: RouteDefinition[] = [
         "X-Content-Type-Options": "nosniff",
       });
       res.end(avatar.bytes);
+    },
+  },
+  {
+    method: "PUT",
+    path: "/api/agent/roles/order",
+    handler: async ({ req, res }) => {
+      pageOnly(req, true);
+      res.setHeader("Cache-Control", "no-store");
+      try {
+        json(res, 200, await reorderChatRoles(roleIdsOf((await readBody(req)).ids)));
+      } catch (error) {
+        throw new HttpError(400, error instanceof Error ? error.message : "Неверный порядок ролей");
+      }
     },
   },
   {
