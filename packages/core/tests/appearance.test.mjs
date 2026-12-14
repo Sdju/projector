@@ -8,7 +8,11 @@ import {
   hexFromHct,
   hueDistance,
 } from "../modules/appearance/index.ts";
-import { mergeThemeValues, validateThemeSettings } from "../modules/plugins/index.ts";
+import {
+  mergeThemeValues,
+  themeEffectStyle,
+  validateThemeSettings,
+} from "../modules/plugins/index.ts";
 
 function luminance(hex) {
   const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
@@ -68,6 +72,13 @@ test("Frozen Glass rebuilds CSS tokens from a cool HCT seed", () => {
   expect(() => mergeThemeValues(frozenGlass.settings, undefined, { seed: "sunset" })).toThrow(
     /опорный цвет/i,
   );
+  const wallpaper = "/api/appearance/wallpaper?v=0123456789abcdef0123456789abcdef";
+  expect(mergeThemeValues(frozenGlass.settings, undefined, { backgroundUrl: wallpaper })).toEqual(
+    expect.objectContaining({ backgroundUrl: wallpaper }),
+  );
+  expect(
+    themeEffectStyle(frozenGlass.settings, { backgroundUrl: wallpaper })["--theme-wallpaper"],
+  ).toBe(`url(${JSON.stringify(wallpaper)})`);
 });
 
 test("a custom Frozen Glass colour keeps hue and frosts chroma and tone", () => {

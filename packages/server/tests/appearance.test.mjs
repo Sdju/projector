@@ -142,8 +142,9 @@ test("appearance API reads and writes the saved choice", async () => {
     body: Buffer.from([137, 80, 78, 71]),
   });
   expect(upload.status).toBe(201);
-  expect(await upload.json()).toStrictEqual({ url: "/api/appearance/wallpaper" });
-  const wallpaper = await fetch(`${base}/api/appearance/wallpaper`);
+  const uploaded = await upload.json();
+  expect(uploaded.url).toMatch(/^\/api\/appearance\/wallpaper\?v=[0-9a-f]{32}$/);
+  const wallpaper = await fetch(`${base}${uploaded.url}`);
   expect(wallpaper.status).toBe(200);
   expect(wallpaper.headers.get("content-type")).toBe("image/png");
   expect(Buffer.from(await wallpaper.arrayBuffer())).toStrictEqual(Buffer.from([137, 80, 78, 71]));
@@ -162,7 +163,7 @@ test("appearance API reads and writes the saved choice", async () => {
   expect(settings.choice).toBe("frozen-glass");
   expect(settings.themeSettings["frozen-glass"]).toStrictEqual({
     seed: "ice",
-    backgroundUrl: "/api/appearance/wallpaper",
+    backgroundUrl: expect.stringMatching(/^\/api\/appearance\/wallpaper\?v=[0-9a-f]{32}$/),
     blur: 24,
   });
   expect(settings.fonts.terminal).toBe(18);

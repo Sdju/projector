@@ -122,7 +122,8 @@ function normalizeValue(field: ThemeSetting, value: unknown): string | number {
     throw new Error("Укажите ссылку на изображение длиной до 4096 символов");
   const url = value.trim();
   if (!url) return "";
-  if (url === "/api/appearance/wallpaper") return url;
+  // Optional ?v= busts the CSS background cache after a new file is stored at the same path.
+  if (/^\/api\/appearance\/wallpaper(?:\?v=[0-9a-f]{32})?$/i.test(url)) return url;
   const parsed = URL.parse(url);
   if (
     !parsed ||

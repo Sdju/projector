@@ -604,9 +604,12 @@ const appearance = {
   themeSettings: {},
   themes: [],
 };
+let wallpaperUploads = 0;
 window.fetch = async (input, options) => {
   if (input === '/api/appearance/wallpaper' && options?.method === 'POST') {
-    return Response.json({ url: '/api/appearance/wallpaper' }, { status: 201 });
+    wallpaperUploads += 1;
+    const v = wallpaperUploads.toString(16).padStart(32, '0');
+    return Response.json({ url: '/api/appearance/wallpaper?v=' + v }, { status: 201 });
   }
   if (input === '/api/appearance') {
     if (options?.method === 'PUT') {
@@ -753,16 +756,19 @@ appearanceTest(
       input.files = transfer.files;
       input.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
+    const uploadedWallpaper = "/api/appearance/wallpaper?v=00000000000000000000000000000001";
     await expect
       .poll(() => browser.evaluate(`document.querySelector(${JSON.stringify(wallpaper)}).value`))
-      .toBe("/api/appearance/wallpaper");
-    await browser.click(button);
+      .toBe(uploadedWallpaper);
     await expect
       .poll(() => browser.evaluate("window.fixture.saved()"))
       .toStrictEqual({
-        backgroundUrl: "/api/appearance/wallpaper",
+        backgroundUrl: uploadedWallpaper,
         blur: 40,
       });
+    await expect
+      .poll(() => browser.evaluate("getComputedStyle(document.documentElement).backgroundImage"))
+      .toContain(uploadedWallpaper);
     const iceAccent = await browser.evaluate(
       "document.documentElement.style.getPropertyValue('--accent')",
     );
@@ -773,7 +779,7 @@ appearanceTest(
     await expect
       .poll(() => browser.evaluate("window.fixture.saved()"))
       .toStrictEqual({
-        backgroundUrl: "/api/appearance/wallpaper",
+        backgroundUrl: uploadedWallpaper,
         blur: 40,
         seed: "indigo",
       });

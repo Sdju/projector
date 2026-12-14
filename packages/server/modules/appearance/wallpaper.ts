@@ -43,7 +43,7 @@ export async function saveWallpaper(
   } finally {
     await rm(temporary, { force: true });
   }
-  return { url: "/api/appearance/wallpaper" };
+  return { url: `/api/appearance/wallpaper?v=${randomUUID().replaceAll("-", "")}` };
 }
 
 export async function importWallpaper(url: string) {

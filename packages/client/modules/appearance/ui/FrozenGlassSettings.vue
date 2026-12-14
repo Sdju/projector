@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { frozenGlass, frozenGlassStyle } from "@ai-projector/core/modules/appearance/index.ts";
 import type { ThemeValues } from "@ai-projector/core/modules/plugins/index.ts";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
@@ -90,6 +90,8 @@ async function upload(file: File | undefined) {
     objectUrl = "";
     values.value = { ...values.value, [wallpaper.id]: data.url };
     previewUrl.value = data.url;
+    await nextTick();
+    emit("submit");
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : "Не удалось загрузить изображение";
   } finally {
