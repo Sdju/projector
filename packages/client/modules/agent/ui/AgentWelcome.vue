@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { guiAgents, useAgentModes } from "../../agent-core/index.ts";
 import {
   AgentPresetsStart,
+  chatPresetsOf,
   loadStartPresets,
   type StartPresets,
 } from "../../agent-presets/index.ts";
@@ -37,6 +38,7 @@ const emit = defineEmits<{
 const { isEnabled } = useAgentModes();
 const coders = computed(() => guiAgents().filter((agent) => isEnabled(agent.program)));
 const presets = ref<StartPresets["presets"]>([]);
+const chatPresets = computed(() => chatPresetsOf(presets.value));
 const presetError = ref("");
 async function loadPresets() {
   try {
@@ -91,7 +93,7 @@ const suggestions = [
     <p v-if="plain">Работает в папке проекта, как в терминале.</p>
     <p v-if="presetError" class="preset-error">{{ presetError }}</p>
     <AgentPresetsStart
-      :presets="presets"
+      :presets="chatPresets"
       @suggest="emit('suggest', $event)"
       @form="startPresetForm"
       @workflow="emit('workflow', $event)"

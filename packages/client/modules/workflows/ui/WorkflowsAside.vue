@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type {
   WorkflowDescriptor,
   WorkflowSource,
@@ -25,6 +25,13 @@ import {
   statusLabel,
   useWorkflowsStore,
 } from "../model/store.ts";
+import {
+  loadStartPresets,
+  startWorkflowPreset,
+  workflowPresetsOf,
+  WorkflowPresetFormDialog,
+} from "../../agent-presets/index.ts";
+import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
 
 const props = defineProps<{
   projectId?: string;
@@ -41,6 +48,8 @@ const query = ref("");
 const busyId = ref<string | null>(null);
 const localError = ref("");
 const collapsed = ref<Record<string, boolean>>({});
+const workflowPresets = ref<AgentPresetView[]>([]);
+const formPreset = ref<AgentPresetView>();
 
 function isSectionOpen(key: string): boolean {
   if (query.value.trim()) return true;
@@ -52,6 +61,39 @@ function toggleSection(key: string): void {
 }
 
 const { catalog, runs, loading, error, refresh } = useWorkflowsStore(() => props.projectId);
+
+let presetLoadGeneration = 0;
+async function loadWorkflowPresets(): Promise<void> {
+  const generation = ++presetLoadGeneration;
+  try {
+    const loaded = await loadStartPresets(props.projectId);
+    if (generation === presetLoadGeneration) {
+      workflowPresets.value = workflowPresetsOf(loaded.presets);
+    }
+  } catch {
+    if (generation === presetLoadGeneration) workflowPresets.value = [];
+  }
+}
+
+watch(
+  () => props.projectId,
+  () => {
+    formPreset.value = undefined;
+    void loadWorkflowPresets();
+  },
+  { immediate: true },
+);
+
+const visibleWorkflowPresets = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  if (!q) return workflowPresets.value;
+  return workflowPresets.value.filter(
+    (preset) =>
+      preset.title.toLowerCase().includes(q) ||
+      (preset.description ?? "").toLowerCase().includes(q) ||
+      (preset.workflowId ?? "").toLowerCase().includes(q),
+  );
+});
 
 const activeRuns = computed(() =>
   runs.value.filter(
@@ -95,6 +137,30 @@ const groupedWorkflows = computed(() =>
 
 function boundSlotFor(workflowId: string): string | undefined {
   return catalog.value?.bindings.find((binding) => binding.workflowId === workflowId)?.slot;
+}
+
+async function launchPreset(preset: AgentPresetView, formData?: unknown): Promise<void> {
+  if (busyId.value) return;
+  localError.value = "";
+  busyId.value = preset.id;
+  try {
+    const run = await startWorkflowPreset(preset, props.projectId, formData);
+    formPreset.value = undefined;
+    await refresh();
+    emit("openRun", run.id, run.workflowTitle);
+  } catch (cause) {
+    localError.value = cause instanceof Error ? cause.message : String(cause);
+  } finally {
+    busyId.value = null;
+  }
+}
+
+function pickPreset(preset: AgentPresetView): void {
+  if (preset.form) {
+    formPreset.value = preset;
+    return;
+  }
+  void launchPreset(preset);
 }
 
 async function quickRun(wf: WorkflowDescriptor): Promise<void> {
@@ -169,7 +235,13 @@ registerWorkflowCommands({
   },
 });
 
-defineExpose({ refresh, refreshing: loading });
+defineExpose({
+  refresh: async () => {
+    await refresh();
+    await loadWorkflowPresets();
+  },
+  refreshing: loading,
+});
 </script>
 
 <template>
@@ -208,6 +280,44 @@ defineExpose({ refresh, refreshing: loading });
 
     <UiScrollArea class="wf-aside-scroll">
       <UiSidebarSection
+        v-if="visibleWorkflowPresets.length"
+        title="Пресеты"
+        :count="visibleWorkflowPresets.length"
+        :open="isSectionOpen('presets')"
+        @toggle="toggleSection('presets')"
+      >
+        <div
+          v-for="preset in visibleWorkflowPresets"
+          :key="`${preset.source}-${preset.id}`"
+          class="wf-aside-row is-clickable"
+          @click="pickPreset(preset)"
+        >
+          <ProjectorIcon name="waypoints" :size="14" class="wf-aside-icon" />
+          <div class="wf-aside-row-main">
+            <div class="wf-aside-row-title">
+              <span class="wf-aside-row-title-text">{{ preset.title }}</span>
+              <UiBadge v-if="preset.form" tone="info">форма</UiBadge>
+            </div>
+            <div class="wf-aside-row-sub">
+              {{ preset.description || preset.workflowId }}
+            </div>
+          </div>
+          <div class="wf-aside-row-actions" @click.stop>
+            <UiButton
+              shape="icon"
+              size="sm"
+              :disabled="busyId === preset.id"
+              :busy="busyId === preset.id"
+              :title="preset.form ? 'Заполнить форму и запустить' : 'Запустить'"
+              @click="pickPreset(preset)"
+            >
+              <ProjectorIcon :name="preset.form ? 'list-checks' : 'play'" :size="13" />
+            </UiButton>
+          </div>
+        </div>
+      </UiSidebarSection>
+
+      <UiSidebarSection
         v-if="activeRuns.length"
         title="Активные запуски"
         :count="activeRuns.length"
@@ -240,7 +350,7 @@ defineExpose({ refresh, refreshing: loading });
         :key="group.key"
         :title="group.label"
         :count="group.items.length"
-        :bordered="index > 0 || activeRuns.length > 0"
+        :bordered="index > 0 || activeRuns.length > 0 || visibleWorkflowPresets.length > 0"
         :open="isSectionOpen(`group:${group.key}`)"
         @toggle="toggleSection(`group:${group.key}`)"
       >
@@ -301,7 +411,9 @@ defineExpose({ refresh, refreshing: loading });
         v-if="recentRuns.length"
         title="Недавние запуски"
         :count="recentRuns.length"
-        :bordered="groupedWorkflows.length > 0 || activeRuns.length > 0"
+        :bordered="
+          groupedWorkflows.length > 0 || activeRuns.length > 0 || visibleWorkflowPresets.length > 0
+        "
         :open="isSectionOpen('recent')"
         @toggle="toggleSection('recent')"
       >
@@ -327,7 +439,12 @@ defineExpose({ refresh, refreshing: loading });
         v-if="catalog?.slots.length"
         title="Слоты IDE"
         :count="catalog.slots.length"
-        :bordered="groupedWorkflows.length > 0 || activeRuns.length > 0 || recentRuns.length > 0"
+        :bordered="
+          groupedWorkflows.length > 0 ||
+          activeRuns.length > 0 ||
+          recentRuns.length > 0 ||
+          visibleWorkflowPresets.length > 0
+        "
         :open="isSectionOpen('slots')"
         @toggle="toggleSection('slots')"
       >
@@ -350,6 +467,15 @@ defineExpose({ refresh, refreshing: loading });
         </div>
       </UiSidebarSection>
     </UiScrollArea>
+    <WorkflowPresetFormDialog
+      v-if="formPreset"
+      :preset="formPreset"
+      :project-id="projectId"
+      :busy="busyId === formPreset.id"
+      :error="localError"
+      @cancel="formPreset = undefined"
+      @submit="(data) => void launchPreset(formPreset!, data)"
+    />
   </div>
 </template>
 

@@ -4,6 +4,7 @@ import {
   removeAgentPreset,
   writeAgentPreset,
 } from "../api.ts";
+import { startWorkflowPreset } from "./workflow-launch.ts";
 import { commandArgs } from "../../../common/utilities/commands.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 import type {
@@ -138,7 +139,7 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
     undefined,
     {
       description:
-        "Возвращает пресеты, которые предлагаются на пустом экране чата: глобальные и пресеты проекта. У каждого есть id, title, prompt, необязательные description и form (Vue-разметка формы). Пресеты проекта попадают в стартовый экран только при trusted: true в блоке project; файл доверяет пользователь в настройках проекта.",
+        "Возвращает пресеты: глобальные и пресеты проекта. У каждого есть id, title, prompt, необязательные description, form и workflowId. Пресет агента показывается на пустом чате; пресет workflow — в меню «Новая сессия» и в панели Workflows. Пресеты проекта видны только при trusted: true.",
     },
   );
   register(
@@ -170,7 +171,7 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
     undefined,
     {
       description:
-        "Создаёт пресет, который появится на пустом экране любого агента. Может запускать как агента (по умолчанию), так и workflow (если указан workflowId). scope: global (по умолчанию) или project (.projector/presets.json). form — необязательная Vue-разметка формы; её значения уйдут агенту или в input workflow.",
+        "Создаёт пресет. Без workflowId это стартовый чип пустого чата. С workflowId — запуск workflow из меню «Новая сессия» и панели Workflows, без выбора агента. scope: global (по умолчанию) или project. form — Vue-разметка; значения уходят агенту или в input workflow.",
       arguments: {
         title: "название пресета (до 80 символов)",
         prompt:
@@ -232,9 +233,41 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
     undefined,
     {
       description:
-        "Удаляет пресет из личных или из файла проекта. Уже открытые чаты не меняются: пресет участвует только в стартовом экране.",
+        "Удаляет пресет из личных или из файла проекта. Уже открытые чаты и запуски workflow не меняются.",
       arguments: {
         preset: "id пресета",
+        scope: "global или project (необязательно)",
+      },
+    },
+  );
+  register(
+    "ide.agent.preset.run",
+    "Запустить пресет workflow",
+    async (value) => {
+      const args = commandArgs(value);
+      const id = typeof args.preset === "string" ? args.preset : "";
+      if (!id) throw new Error("preset: id пресета");
+      const bundle = await readAgentPresets(projectId);
+      const known = findPreset(bundle, id, sourceArg(args.scope));
+      if (!known) throw new Error(`Неизвестный пресет: ${id}`);
+      if (known.source === "project" && !bundle.project?.trusted) {
+        throw new Error("Пресеты проекта не доверены");
+      }
+      if (!known.preset.workflowId) {
+        throw new Error(
+          "Этот пресет запускает агента — откройте чат и нажмите чип на пустом экране.",
+        );
+      }
+      return startWorkflowPreset({ ...known.preset, source: known.source }, projectId, args.input);
+    },
+    () => true,
+    undefined,
+    {
+      description:
+        "Запускает пресет с workflowId без открытия чата. Аргументы: { preset, input?, scope? }. input сливается с базовым JSON и prompt пресета. Форма в UI заполняется отдельно; здесь можно передать те же поля.",
+      arguments: {
+        preset: "id пресета из ide.agent.presets.list",
+        input: "дополнительные поля input workflow (необязательно)",
         scope: "global или project (необязательно)",
       },
     },

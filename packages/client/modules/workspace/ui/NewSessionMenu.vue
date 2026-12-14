@@ -20,6 +20,13 @@ import { loadChatRoles, RoleAvatar } from "../../agent-roles/index.ts";
 import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import { useSessionLaunchers } from "../lib/session-launchers.ts";
+import {
+  loadStartPresets,
+  startWorkflowPreset,
+  workflowPresetsOf,
+  WorkflowPresetFormDialog,
+} from "../../agent-presets/index.ts";
+import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
 
 /**
  * Запуск сессии: остров со списком Shell, агентов и ролей. Кнопка бывает двух видов:
@@ -52,6 +59,10 @@ const {
   toggleMode,
 } = launchers;
 const chatRoles = ref<Awaited<ReturnType<typeof loadChatRoles>>>([]);
+const workflowPresets = ref<AgentPresetView[]>([]);
+const formPreset = ref<AgentPresetView>();
+const launchError = ref("");
+const launchingPreset = ref(false);
 const roleRows = computed(() =>
   chatRoles.value.flatMap((role) => {
     if (role.kind !== "chat") return [];
@@ -82,6 +93,18 @@ async function loadRoles() {
     chatRoles.value = [];
   }
 }
+let presetLoadGeneration = 0;
+async function loadWorkflowPresets() {
+  const generation = ++presetLoadGeneration;
+  try {
+    const loaded = await loadStartPresets(props.projectId);
+    if (generation === presetLoadGeneration) {
+      workflowPresets.value = workflowPresetsOf(loaded.presets);
+    }
+  } catch {
+    if (generation === presetLoadGeneration) workflowPresets.value = [];
+  }
+}
 const menu = useIslandMenu({
   anchor: split.value ? "right" : "left",
   initialFocus: ".row:not(:disabled)",
@@ -90,8 +113,23 @@ const menu = useIslandMenu({
 });
 const { open, toggle, close, active } = menu;
 watch(open, (value) => {
-  if (value) void loadRoles();
+  if (value) {
+    launchError.value = "";
+    void loadRoles();
+    void loadWorkflowPresets();
+  }
 });
+watch(
+  () => props.projectId,
+  () => {
+    ++presetLoadGeneration;
+    workflowPresets.value = [];
+    formPreset.value = undefined;
+  },
+);
+const roleOffset = computed(() => workflowPresets.value.length);
+const agentOffset = computed(() => roleOffset.value + roleRows.value.length);
+const builtinIndex = computed(() => agentOffset.value + rows.value.length);
 const listId = useId();
 
 /** The status bar is hidden on mobile, so the limits shown below are polled only while this menu is open. */
@@ -114,6 +152,30 @@ function pick(program: string) {
   if (props.busy) return;
   close();
   launchers.launch(program);
+}
+async function launchWorkflowPreset(preset: AgentPresetView, formData?: unknown) {
+  if (props.busy || launchingPreset.value) return;
+  launchError.value = "";
+  launchingPreset.value = true;
+  try {
+    const run = await startWorkflowPreset(preset, props.projectId, formData);
+    close();
+    formPreset.value = undefined;
+    emit("command", "ide.workflow.run.open", { runId: run.id, title: run.workflowTitle });
+  } catch (cause) {
+    launchError.value = cause instanceof Error ? cause.message : "Не удалось запустить workflow";
+  } finally {
+    launchingPreset.value = false;
+  }
+}
+function pickWorkflowPreset(preset: AgentPresetView) {
+  if (props.busy || launchingPreset.value) return;
+  if (preset.form) {
+    close();
+    formPreset.value = preset;
+    return;
+  }
+  void launchWorkflowPreset(preset);
 }
 function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) {
   return tone === "spare"
@@ -177,17 +239,41 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
     >
       <ProjectorIcon name="plus" aria-hidden="true" /><span>Новая сессия</span>
     </UiIslandHeader>
+    <p v-if="launchError" class="launch-error" role="alert">{{ launchError }}</p>
+    <template v-if="workflowPresets.length">
+      <UiIslandLabel>Пресеты workflow</UiIslandLabel>
+      <UiStack flow="flex" gap="none" class="list" role="menu" aria-label="Пресеты workflow">
+        <UiActionRow
+          v-for="(preset, index) in workflowPresets"
+          :key="`${preset.source}-${preset.id}`"
+          class="row"
+          role="menuitem"
+          :disabled="busy || launchingPreset"
+          :tabindex="index === active ? 0 : -1"
+          data-command="ide.agent.preset.run"
+          @mousemove="active = index"
+          @click="pickWorkflowPreset(preset)"
+        >
+          <ProjectorIcon name="waypoints" class="row-icon" aria-hidden="true" />
+          <UiActionCopy
+            :title="preset.title"
+            :description="preset.description || preset.workflowId"
+          />
+          <UiBadge v-if="preset.form" tone="info">форма</UiBadge>
+        </UiActionRow>
+      </UiStack>
+    </template>
     <template v-if="roleRows.length">
-      <UiIslandLabel divided>Роли</UiIslandLabel>
+      <UiIslandLabel :divided="workflowPresets.length > 0">Роли</UiIslandLabel>
       <UiStack flow="flex" gap="none" class="list" role="menu" aria-label="Роли агентов">
         <div v-for="(row, index) in roleRows" :key="row.role.id" class="entry">
           <UiActionRow
             class="row"
             role="menuitem"
             :disabled="busy || (!row.agent && !row.role.routerId)"
-            :tabindex="index === active ? 0 : -1"
+            :tabindex="roleOffset + index === active ? 0 : -1"
             data-command="ide.agent.role.open"
-            @mousemove="active = index"
+            @mousemove="active = roleOffset + index"
             @click="pickRole(row.role.id)"
           >
             <RoleAvatar
@@ -218,9 +304,9 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
           class="row"
           role="menuitem"
           :disabled="busy"
-          :tabindex="roleRows.length + index === active ? 0 : -1"
+          :tabindex="agentOffset + index === active ? 0 : -1"
           :data-command="commandOf(row.program)"
-          @mousemove="active = roleRows.length + index"
+          @mousemove="active = agentOffset + index"
           @click="pick(row.program)"
         >
           <ProjectorIcon :name="row.icon" class="row-icon" aria-hidden="true" />
@@ -264,8 +350,8 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
         class="row"
         role="menuitem"
         data-command="ide.workbench.agent.open"
-        :tabindex="active === roleRows.length + rows.length ? 0 : -1"
-        @mousemove="active = roleRows.length + rows.length"
+        :tabindex="active === builtinIndex ? 0 : -1"
+        @mousemove="active = builtinIndex"
         @click="openChat"
       >
         <ProjectorIcon :name="builtin.icon" class="row-icon" aria-hidden="true" />
@@ -280,9 +366,18 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
       </UiActionRow>
     </template>
     <UiIslandFooter hide-on-compact
-      >↑↓ выбрать · Enter запустить сессию в папке проекта</UiIslandFooter
+      >↑↓ выбрать · Enter запустить сессию или workflow</UiIslandFooter
     >
   </UiIsland>
+  <WorkflowPresetFormDialog
+    v-if="formPreset"
+    :preset="formPreset"
+    :project-id="projectId"
+    :busy="launchingPreset"
+    :error="launchError"
+    @cancel="formPreset = undefined"
+    @submit="(data) => void launchWorkflowPreset(formPreset!, data)"
+  />
 </template>
 
 <style scoped>
@@ -360,5 +455,10 @@ function hintTone(tone: "spare" | "normal" | "hot" | "over" | null | undefined) 
   width: 16px;
   height: 16px;
   flex-shrink: 0;
+}
+.launch-error {
+  margin: 0 var(--sp-2) var(--sp-1);
+  color: var(--danger);
+  font-size: var(--fs-2xs);
 }
 </style>

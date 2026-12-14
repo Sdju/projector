@@ -370,7 +370,13 @@ async function remove() {
 
     <UiMessage v-if="error" tone="danger" size="xs" flush role="alert">{{ error }}</UiMessage>
 
-    <UiHint class="footer-hint"> Пресет появляется на пустом экране чата у всех агентов. </UiHint>
+    <UiHint class="footer-hint">
+      {{
+        isWorkflow
+          ? "Пресет workflow запускается из меню «Новая сессия» и из панели Workflows — агента выбирать не нужно."
+          : "Пресет агента появляется на пустом экране чата у всех агентов."
+      }}
+    </UiHint>
   </UiCard>
 </template>
 

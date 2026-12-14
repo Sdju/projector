@@ -54,6 +54,12 @@ function stubPresets() {
         } else state.presets.push(preset);
         return reply(state);
       }
+      if (href.startsWith("/api/workflows/runs") && method === "POST") {
+        const body = JSON.parse(init.body);
+        return reply({
+          run: { id: "run-1", workflowId: body.workflowId, workflowTitle: "Build" },
+        });
+      }
       return reply(state);
     }),
   );
@@ -66,6 +72,7 @@ test("preset commands are registered with agent descriptions", () => {
     "ide.agent.preset.create",
     "ide.agent.preset.save",
     "ide.agent.preset.delete",
+    "ide.agent.preset.run",
   ]);
   for (const { meta } of commands.values()) expect(meta.description.length).toBeGreaterThan(30);
 });
@@ -124,4 +131,19 @@ test("create requires a title and something to send", async () => {
   await expect(
     commands.get("ide.agent.preset.create").run({ title: "Пусто", prompt: " " }),
   ).rejects.toThrow(/prompt, form или workflowId/);
+});
+
+test("preset.run launches a workflow preset and rejects an agent chip", async () => {
+  const state = stubPresets();
+  state.presets.push({
+    id: "preset-wf",
+    title: "Сборка",
+    prompt: "",
+    workflowId: "project/build",
+  });
+  await expect(
+    commands.get("ide.agent.preset.run").run({ preset: "preset-global" }),
+  ).rejects.toThrow(/агента/);
+  const run = await commands.get("ide.agent.preset.run").run({ preset: "preset-wf" });
+  expect(run).toMatchObject({ id: "run-1", workflowId: "project/build" });
 });

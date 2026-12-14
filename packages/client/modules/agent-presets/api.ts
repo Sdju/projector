@@ -48,6 +48,21 @@ export function removeAgentPreset(id: string, projectId?: string): Promise<Agent
   });
 }
 
+export async function startPresetWorkflowRun(body: {
+  workflowId: string;
+  projectId?: string;
+  input?: unknown;
+}): Promise<{ id: string; workflowId: string; workflowTitle: string }> {
+  const data = await call<{
+    run?: { id: string; workflowId: string; workflowTitle: string };
+  }>("/api/workflows/runs", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (!data.run?.id) throw new Error("Не удалось запустить workflow");
+  return data.run;
+}
+
 export interface PresetWorkflowOption {
   id: string;
   title: string;
