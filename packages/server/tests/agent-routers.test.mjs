@@ -655,6 +655,24 @@ describe("subscription cascades", () => {
       "third",
     ]);
   });
+  it("treats a known quota without a reset time as a fresh full period", async () => {
+    const values = {
+      first: snapshot({ usedPercent: 0, resetsAt: null }),
+      second: snapshot(windowAt(50, 360)),
+      third: { status: "ready", checkedAt: now, windows: {} },
+    };
+    for (const strategy of ["utility", "pace", "cascade"]) {
+      const result = await route(strategy, values, { unknownQuota: "skip" });
+      expect(result.targets.map((target) => target.backend)).toEqual(["first", "second"]);
+      expect(result.decision.evaluations).toContainEqual(
+        expect.objectContaining({
+          candidateId: "first",
+          eligible: true,
+          reason: expect.stringContaining("потрачено 0%, по плану 0%"),
+        }),
+      );
+    }
+  });
   it("keeps stale, reset and missing limits last or skips them", async () => {
     const values = {
       first: { ...limits.first, checkedAt: now - 3600000 },

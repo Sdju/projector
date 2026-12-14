@@ -40,16 +40,17 @@ export function paceOf(
             : name);
     if (w.limited) return { exhausted: true, reason: label + " · квота исчерпана" };
     const period = def?.periodSeconds ?? limitPeriodSeconds(name);
+    const resetsAt = w.resetsAt ?? (period ? now / 1000 + period : null);
     active.push({
       name,
       remainingPercent: Math.max(0, Math.min(100, 100 - w.used)),
-      ...(w.resetsAt ? { hoursToReset: (w.resetsAt - now / 1000) / 3600 } : {}),
+      ...(resetsAt ? { hoursToReset: (resetsAt - now / 1000) / 3600 } : {}),
       ...(period ? { periodSeconds: period } : {}),
     });
-    const plan = expectedUsagePercent(period, w.resetsAt, now);
+    const plan = expectedUsagePercent(period, resetsAt, now);
     if (plan === null) continue;
     const delta = plan - w.used;
-    const tone = usagePaceTone(w.used, w.resetsAt, period, now);
+    const tone = usagePaceTone(w.used, resetsAt, period, now);
     if (!worst || delta < worst.delta)
       worst = {
         delta,
