@@ -165,6 +165,9 @@ table {
 }
 th {
   z-index: var(--z-sticky);
+  /* Непрозрачная плашка --bg-2 выбивается из стеклянных тем; размытие прячет строки под шапкой. */
+  background: var(--theme-chrome, var(--bg-2));
+  backdrop-filter: var(--theme-backdrop, none);
 }
 th:first-child,
 td:first-child {

@@ -265,10 +265,12 @@ onMounted(async () => {
 <style scoped>
 .keybindings-editor {
   font-size: var(--fs-xs);
-  background: var(--bg);
+  background: var(--theme-panel-background, var(--bg));
 }
 .keybindings-editor.embedded {
   height: max(360px, calc(100dvh - 260px));
+  /* Карточка настроек уже даёт фон; свой непрозрачный закрыл бы обои темы. */
+  background: transparent;
 }
 .embedded header {
   padding: 0;
