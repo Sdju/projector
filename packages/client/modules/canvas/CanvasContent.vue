@@ -3,6 +3,8 @@ import { computed } from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
 import CanvasAction from "./CanvasAction.vue";
+import CanvasView from "./CanvasView.vue";
+import type { CanvasScope } from "./scope.ts";
 
 const props = defineProps<{
   ids: string[];
@@ -10,6 +12,7 @@ const props = defineProps<{
   doc: CanvasDocument;
   projectId: string;
   execute: (id: string, args: unknown) => Promise<unknown>;
+  canvasScope?: CanvasScope;
 }>();
 const widgets = registeredWidgets();
 const items = computed(() => props.ids.map((id) => props.blocks.get(id)!));
@@ -19,6 +22,13 @@ const containers = { card: widgets.Card, columns: widgets.Columns, row: widgets.
   <template v-for="block in items" :key="block.id">
     <h2 v-if="block.type === 'heading'">{{ block.text }}</h2>
     <p v-else-if="block.type === 'text'">{{ block.text }}</p>
+    <CanvasView
+      v-else-if="block.type === 'view'"
+      :block="block"
+      :doc="doc"
+      :project-id="projectId"
+      :canvas-scope="canvasScope"
+    />
     <component
       v-else-if="block.type === 'group'"
       :is="containers[block.layout]"

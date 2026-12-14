@@ -1,8 +1,16 @@
 import { z } from "zod";
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+const dataKey = z
+  .string()
+  .regex(/^[a-zA-Z0-9_.-]{1,80}$/)
+  .refine(
+    (key) => !Object.hasOwn(Object.prototype, key) && key !== "prototype",
+    "Недопустимое имя ключа данных",
+  );
 const label = z.string().trim().min(1).max(200);
 const text = z.string().max(64000);
+const dataRecord = z.record(dataKey, z.json());
 const field = z
   .strictObject({
     name: id.refine(
@@ -50,6 +58,12 @@ const action = {
 };
 const block = z.discriminatedUnion("type", [
   z.strictObject({ id, type: z.literal("text"), text }),
+  z.strictObject({
+    id,
+    type: z.literal("view"),
+    template: text.trim().min(1),
+    script: text.optional(),
+  }),
   z.strictObject({
     id,
     type: z.literal("agent"),
@@ -129,7 +143,12 @@ export function validCanvasLayout(items: CanvasBlock[]) {
   return true;
 }
 export const canvasCreate = z
-  .strictObject({ title: label, blocks })
+  .strictObject({
+    title: label,
+    blocks,
+    script: text.optional(),
+    data: dataRecord.optional(),
+  })
   .refine(
     (doc) => validCanvasLayout(doc.blocks),
     "Проверьте текстовые цели агентов, ссылки групп, циклы и глубину до 12 уровней",
@@ -140,12 +159,31 @@ export const canvasPatch = z
     order: z.array(id).min(1).max(200).optional(),
     upsert: blocks.default([]),
     remove: z.array(id).max(200).default([]),
+    script: z.union([text, z.null()]).optional(),
+    setData: dataRecord.optional(),
+    removeData: z.array(dataKey).max(200).default([]),
   })
   .refine(
     (p) =>
-      (!!p.order || p.upsert.length + p.remove.length > 0) &&
-      !p.upsert.some((b) => p.remove.includes(b.id)),
-    "Укажите новый порядок или изменяемые и удаляемые блоки без пересечений",
+      (!!p.order ||
+        p.upsert.length + p.remove.length > 0 ||
+        p.script !== undefined ||
+        (!!p.setData && Object.keys(p.setData).length > 0) ||
+        p.removeData.length > 0) &&
+      !p.upsert.some((b) => p.remove.includes(b.id)) &&
+      (!p.setData || !p.removeData.some((key) => Object.hasOwn(p.setData!, key))),
+    "Укажите изменения блоков, скрипта или данных без пересечений",
+  );
+export const canvasDataPatch = z
+  .strictObject({
+    set: dataRecord.optional(),
+    remove: z.array(dataKey).max(200).default([]),
+  })
+  .refine(
+    (p) =>
+      ((!!p.set && Object.keys(p.set).length > 0) || p.remove.length > 0) &&
+      (!p.set || !p.remove.some((key) => Object.hasOwn(p.set!, key))),
+    "Укажите изменяемые или удаляемые ключи данных без пересечений",
   );
 export const canvasMetadata = z.discriminatedUnion("action", [
   z.strictObject({
@@ -164,4 +202,4 @@ export type CanvasDocument = z.infer<typeof canvasCreate> & {
   archived?: boolean;
   runs?: Record<string, string>;
 };
-export type CanvasSummary = Omit<CanvasDocument, "blocks" | "runs">;
+export type CanvasSummary = Omit<CanvasDocument, "blocks" | "runs" | "data" | "script">;

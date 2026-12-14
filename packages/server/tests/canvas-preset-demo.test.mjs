@@ -53,7 +53,18 @@ test("canvas demo paints steps and asks when bound", async () => {
   expect(ctx.ask).toHaveBeenCalledOnce();
   expect(ctx.patches.length).toBe(3);
   const last = ctx.patches.at(-1);
-  expect(last.order).toEqual(["heading", "board", "progress", "pipeline", "score", "run"]);
+  expect(last.order).toEqual([
+    "heading",
+    "plotter",
+    "calc",
+    "board",
+    "progress",
+    "pipeline",
+    "score",
+    "run",
+  ]);
+  expect(ctx.patches[0].script).toContain("usePersist");
+  expect(last.setData).toMatchObject({ progress: 70 });
   expect(
     ctx.doc.blocks.find((block) => block.id === "pipeline").items.every((item) => item.done),
   ).toBe(true);
@@ -71,6 +82,7 @@ test("canvas demo skips patches and questions when unbound and askConfirm is fal
     canvas: null,
     decision: "ship",
     shipped: true,
+    userScale: 1,
   });
   expect(ctx.ask).not.toHaveBeenCalled();
   expect(ctx.patches).toEqual([]);

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import CanvasContent from "./CanvasContent.vue";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, provide, ref, shallowRef, watch } from "vue";
 import type { CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { useTabReadout } from "../../common/utilities/tab-readout.ts";
+import { ensureProjectWidgets, widgetProjectKey } from "../widget-runtime/index.ts";
 
 import { canvasRequest, changes, subscribeCanvas } from "./api.ts";
+import { useCanvasScope } from "./scope.ts";
 
 const props = defineProps<{
   projectId: string;
@@ -15,11 +17,17 @@ const emit = defineEmits<{ title: [title: string] }>();
 
 const doc = shallowRef<CanvasDocument>();
 const error = ref("");
+provide(
+  widgetProjectKey,
+  computed(() => props.projectId),
+);
+const canvasScope = useCanvasScope(doc, () => props.projectId);
 watch(
   () => [props.projectId, props.canvasId] as const,
   ([project, id], _, cleanup) => {
     doc.value = undefined;
     error.value = "";
+    void ensureProjectWidgets(project);
     let request = 0;
     function receive(event: Event) {
       const data = (event as CustomEvent<CanvasDocument>).detail;
@@ -65,6 +73,9 @@ const layout = computed(() => {
 <template>
   <article class="canvas" :aria-label="doc?.title">
     <p v-if="error" role="alert">{{ error }}</p>
+    <p v-else-if="canvasScope.scriptError.value || canvasScope.saveError.value" role="alert">
+      {{ canvasScope.scriptError.value || canvasScope.saveError.value }}
+    </p>
     <CanvasContent
       v-if="doc"
       :key="doc.id"
@@ -73,6 +84,7 @@ const layout = computed(() => {
       :doc="doc"
       :project-id="projectId"
       :execute="execute"
+      :canvas-scope="canvasScope"
     />
     <p v-else-if="!error">Загрузка Canvas…</p>
   </article>

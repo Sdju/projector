@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, useId, watch } from "vue";
+import { computed, inject, onBeforeUnmount, provide, ref, useId, watch } from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { useCommandScope } from "../../common/utilities/commands.ts";
 import CanvasQuestion from "./CanvasQuestion.vue";
@@ -9,6 +9,7 @@ import { registeredWidgets } from "../widget-runtime/index.ts";
 import { startWorkflowRun, statusLabel, useWorkflowRunLive } from "../workflows/index.ts";
 import { runCanvasAgent } from "./agent.ts";
 import { canvasRequest } from "./api.ts";
+import { canvasScopeKey } from "./scope.ts";
 
 const props = defineProps<{
   block: Extract<CanvasBlock, { type: "workflow" | "agent" }>;
@@ -56,8 +57,13 @@ const destination = computed(() => {
       : "Роль · " + b.executor.role;
 });
 let active = true;
+const canvasScope = inject(canvasScopeKey, null);
+const unregisterAction = canvasScope?.registerAction(props.block.id, () =>
+  scope.executeCommand(command),
+);
 onBeforeUnmount(() => {
   active = false;
+  unregisterAction?.();
   controller.abort();
 });
 scope.registerCommand({
@@ -75,6 +81,8 @@ scope.registerCommand({
     try {
       const block = props.block;
       const input = { ...block.input, ...form.values() };
+      // The workflow reads data on the server: save values still waiting in usePersist first.
+      await canvasScope?.flush();
       const latest = await canvasRequest(props.projectId, props.doc.id);
       if (
         !active ||

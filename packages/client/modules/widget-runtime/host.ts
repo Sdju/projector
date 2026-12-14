@@ -26,6 +26,10 @@ export interface WidgetHostInput {
   strict: Ref<boolean>;
   /** The script threw. */
   fail(error: unknown): void;
+  /** Names shared between components; defaults to the message scope. */
+  shared?: Record<string, unknown>;
+  /** Values for the extra parameters the script was compiled with (`compileScript(source, names)`). */
+  args?: () => unknown[];
 }
 
 const GLOBALS = new Set(
@@ -48,7 +52,7 @@ export function createWidgetHost(input: WidgetHostInput): Component {
       const message = inject(messageScopeKey, null);
       // The component's own names (its script, `reply`) and, behind them, the message's shared ones.
       const state = reactive<Record<string, unknown>>({ reply: sendReply });
-      const shared = message?.shared ?? {};
+      const shared = input.shared ?? message?.shared ?? {};
       const owns = (key: PropertyKey) => key in state || key in shared;
       const scope = new Proxy({} as Record<PropertyKey, unknown>, {
         has: (_, key) => owns(key),
@@ -73,7 +77,14 @@ export function createWidgetHost(input: WidgetHostInput): Component {
             if (script)
               Object.assign(
                 state,
-                scriptScope.run(() => script(...Object.values(scriptHelpers), sendReply, scope)),
+                scriptScope.run(() =>
+                  script(
+                    ...Object.values(scriptHelpers),
+                    ...(input.args?.() ?? []),
+                    sendReply,
+                    scope,
+                  ),
+                ),
               );
           } catch (error) {
             input.fail(error);

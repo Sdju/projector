@@ -40,7 +40,9 @@ export function bindWorkflowCanvas(
         throw new HttpError(409, "Действие Canvas недоступно");
       if (operation === "bind") {
         if (
-          (previous ? owner !== previous.id : doc.revision !== options.canvas?.baseRevision) ||
+          (previous
+            ? owner !== previous.id
+            : !store.fresh(project!, id, options.canvas?.baseRevision)) ||
           (owner && isLiveWorkflowRun(owner))
         )
           throw new HttpError(409, "Действие Canvas изменилось или уже выполняется");

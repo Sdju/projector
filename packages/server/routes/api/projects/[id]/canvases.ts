@@ -21,7 +21,9 @@ async function handle({ req, res, params }: RouteContext) {
     const id = params.canvasId;
     const result = write
       ? id
-        ? store.patch(project, id, body)
+        ? req.method === "PATCH"
+          ? store.patchData(project, id, body)
+          : store.patch(project, id, body)
         : store.create(project, body)
       : id
         ? store.read(project, id)
@@ -44,4 +46,5 @@ export const routes: RouteDefinition[] = [
   { method: "POST", path, handler: handle },
   { method: "GET", path: path + "/:canvasId", handler: handle },
   { method: "PUT", path: path + "/:canvasId", handler: handle },
+  { method: "PATCH", path: path + "/:canvasId/data", handler: handle },
 ];

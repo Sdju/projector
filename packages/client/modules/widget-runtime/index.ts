@@ -31,6 +31,15 @@ export {
 } from "./api.ts";
 export { formPresetKey, formChromeKey, type FormPreset, type FormChrome } from "./form.ts";
 export { useMessageScope, messageScopeKey, widgetProjectKey, type MessageScope } from "./scope.ts";
+export {
+  compileScript,
+  compileTemplate,
+  loadCompiler,
+  scriptHelpers,
+  type RenderFn,
+  type ScriptFn,
+} from "./compile.ts";
+export { createWidgetHost, type WidgetHostInput } from "./host.ts";
 export { autoClose, parseWidgetSource } from "./autoclose.ts";
 export {
   answerProblem,

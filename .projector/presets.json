@@ -18,7 +18,7 @@
     {
       "id": "preset-canvas-demo",
       "title": "Демо Canvas",
-      "description": "Без LLM и без записи в файлы. Проверьте тему и паузу на этой вкладке, затем нажмите кнопку запуска.",
+      "description": "Без LLM и без записи в файлы. Показывает view-блоки (SVG-плоттер + калькулятор), общий script, usePersist и живые обновления data из workflow.",
       "prompt": "",
       "workflowId": "project/canvas-preset-demo",
       "canvasTitle": "Демо Canvas",

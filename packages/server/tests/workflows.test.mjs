@@ -1168,12 +1168,14 @@ test("Canvas workflow binds once, patches without a client and reattaches on ste
       });
       const read = () => store.read(projectId, id);
       const options = { projectId, workflowId, canvas: { id, blockId: "go", baseRevision: 1 } };
+      // A usePersist write after the tab read revision 1 must not block the launch.
+      expect(store.patchData(projectId, id, { set: { scale: 2 } }).revision).toBe(2);
       const run = await startWorkflow(options);
       await expect.poll(() => run.pending?.stepId).toBe("approve");
-      expect(read()).toMatchObject({ runs: { go: run.id }, revision: 3 });
+      expect(read()).toMatchObject({ runs: { go: run.id }, revision: 4, data: { scale: 2 } });
       expect(read().blocks[1].text).toBe("ready");
       await expect(
-        startWorkflow({ ...options, canvas: { ...options.canvas, baseRevision: 3 } }),
+        startWorkflow({ ...options, canvas: { ...options.canvas, baseRevision: 4 } }),
       ).rejects.toMatchObject({ status: 409 });
       const rev = run.rev;
       await expect(answerWorkflowRun(run.id, "old", rev - 1)).rejects.toMatchObject({
@@ -1191,12 +1193,12 @@ test("Canvas workflow binds once, patches without a client and reattaches on ste
       });
       await expect.poll(() => next.pending?.stepId).toBe("approve");
       expect(next.steps[0].cached).toBe(true);
-      expect(read()).toMatchObject({ runs: { go: next.id }, revision: 5 });
+      expect(read()).toMatchObject({ runs: { go: next.id }, revision: 6 });
       await answerWorkflowRun(next.id, "again", next.rev);
       await expect.poll(() => next.status).toBe("done");
       expect(read().blocks[1].text).toBe("again");
       await expect.poll(async () => (await readWorkflowRun(next.id)) !== next).toBe(true);
-      expect(store.patch(projectId, id, { baseRevision: 6, remove: ["go"] }).runs).toBeUndefined();
+      expect(store.patch(projectId, id, { baseRevision: 7, remove: ["go"] }).runs).toBeUndefined();
     } finally {
       store.close();
     }

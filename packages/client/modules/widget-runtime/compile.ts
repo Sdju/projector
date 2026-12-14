@@ -70,16 +70,18 @@ export const scriptHelpers = {
 export type ScriptFn = (...args: unknown[]) => Record<string, unknown> | undefined;
 const scripts = new Map<string, ScriptFn>();
 
-export function compileScript(script: string): ScriptFn {
-  const known = scripts.get(script);
+export function compileScript(script: string, extraArgs: string[] = []): ScriptFn {
+  const key = extraArgs.length ? `${extraArgs.join(",")}\0${script}` : script;
+  const known = scripts.get(key);
   if (known) return known;
   const fn = new Function(
     ...Object.keys(scriptHelpers),
+    ...extraArgs,
     "reply",
     "scope",
     `with (scope) {\n${script}\n}`,
   ) as ScriptFn;
   if (scripts.size >= 200) scripts.delete(scripts.keys().next().value!);
-  scripts.set(script, fn);
+  scripts.set(key, fn);
   return fn;
 }

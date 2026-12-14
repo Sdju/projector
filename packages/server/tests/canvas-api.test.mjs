@@ -253,3 +253,75 @@ test("Canvas agent binds one executor to an existing text output", async () => {
     ).toBe(200);
   });
 });
+
+test("Canvas persists view blocks, shared script, data, and key-level PATCH /data", async () => {
+  await withServer(async (origin) => {
+    const path = "/api/projects/p1/canvases";
+    const created = await (
+      await request(origin, path, "POST", {
+        title: "Калькулятор",
+        script: "const x = usePersist('x', 1); return { x };",
+        data: { x: 2, note: "start" },
+        blocks: [
+          {
+            id: "calc",
+            type: "view",
+            template: "<Card title='Calc'>{{ x }}</Card>",
+            script: "const y = ref(3); return { y };",
+          },
+        ],
+      })
+    ).json();
+    expect(created).toMatchObject({
+      revision: 1,
+      script: "const x = usePersist('x', 1); return { x };",
+      data: { x: 2, note: "start" },
+    });
+    const url = path + "/" + created.id;
+
+    // PATCH /data merges keys without requiring baseRevision
+    const patchedData = await (
+      await request(origin, url + "/data", "PATCH", {
+        set: { x: 10, extra: [1, 2] },
+        remove: ["note"],
+      })
+    ).json();
+    expect(patchedData).toMatchObject({
+      revision: 2,
+      data: { x: 10, extra: [1, 2] },
+    });
+
+    // Rejects overlapping set/remove and prototype keys
+    expect(
+      (await request(origin, url + "/data", "PATCH", { set: { a: 1 }, remove: ["a"] })).status,
+    ).toBe(400);
+    expect(
+      (await request(origin, url + "/data", "PATCH", { set: { constructor: 1 } })).status,
+    ).toBe(400);
+
+    // PUT supports script null-clear + setData/removeData. The base revision predates the data
+    // write: data alone does not conflict with blocks, script, and metadata.
+    const updated = await (
+      await request(origin, url, "PUT", {
+        baseRevision: 1,
+        script: null,
+        setData: { total: 42 },
+        removeData: ["extra"],
+      })
+    ).json();
+    expect(updated.revision).toBe(3);
+    expect(updated.script).toBeUndefined();
+    expect(updated.data).toEqual({ x: 10, total: 42 });
+
+    // A structural change after the base revision still conflicts.
+    expect(
+      (await request(origin, url, "PUT", { baseRevision: 2, setData: { total: 1 } })).status,
+    ).toBe(409);
+
+    // Archived canvas rejects PATCH /data
+    expect((await request(origin, url, "PUT", { baseRevision: 3, action: "archive" })).status).toBe(
+      200,
+    );
+    expect((await request(origin, url + "/data", "PATCH", { set: { x: 99 } })).status).toBe(409);
+  });
+});
