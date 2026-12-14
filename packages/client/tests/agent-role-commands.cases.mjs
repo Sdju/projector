@@ -102,6 +102,14 @@ test("edit rejects an unknown role", async () => {
   expect(opened).toEqual([]);
 });
 
+test("open does not pin the tab title so the chat can rename it", async () => {
+  stubRoles();
+  await commands.get("ide.agent.role.open").run({ role: globalRole.id });
+  expect(opened[0][0]).toBe("ide.workbench.agent.open");
+  expect(opened[0][1].title).toBeUndefined();
+  expect(JSON.parse(opened[0][1].role).name).toBe("Reviewer");
+});
+
 test("a cascade opens the chosen backend tab with a fixed role snapshot", async () => {
   stubRoles({
     global: [{ ...globalRole, routerId: "router-smart", selection: { provider: "old:model" } }],
@@ -118,6 +126,7 @@ test("a cascade opens the chosen backend tab with a fixed role snapshot", async 
   });
   const result = await commands.get("ide.agent.role.open").run({ role: globalRole.id });
   expect(result.agent).toBe("codex");
+  expect(opened[0][1].title).toBeUndefined();
   const snapshot = JSON.parse(opened[0][1].role);
   expect(snapshot.routerId).toBeUndefined();
   expect(snapshot.selection).toEqual({ model: "chosen" });

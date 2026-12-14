@@ -31,7 +31,11 @@ import { closeHistoryStore } from "../modules/agent/history-store.ts";
 import { readRecentChats } from "../modules/agent/recent-chats.ts";
 import { createState } from "../../client/modules/agent-core/model/chat-state.ts";
 import { applyRoleSnapshot } from "../../client/modules/agent-core/model/role-apply.ts";
-import { roleFromParam, roleParam } from "../../client/modules/agent-core/lib/chat-tab.ts";
+import {
+  chatTabLabel,
+  roleFromParam,
+  roleParam,
+} from "../../client/modules/agent-core/lib/chat-tab.ts";
 
 let directory;
 let previous;
@@ -277,6 +281,11 @@ describe("agent roles", () => {
     expect(roleFromParam(roleParam(snapshot))).toEqual(snapshot);
     expect(roleFromParam("not json")).toBeUndefined();
     expect(roleFromParam({ ...snapshot })).toBeUndefined();
+    expect(chatTabLabel({ title: "Ветка · вопрос", role: roleParam(snapshot) }, "Агент")).toBe(
+      "Ветка · вопрос",
+    );
+    expect(chatTabLabel({ role: roleParam(snapshot) }, "Агент")).toBe("Ревьюер");
+    expect(chatTabLabel({}, "Агент")).toBe("Агент");
   });
 
   it("keeps only usable selection values", () => {

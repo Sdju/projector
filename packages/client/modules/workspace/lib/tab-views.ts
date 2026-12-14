@@ -67,7 +67,7 @@ export interface TabView {
 }
 export type TabViews = Record<string, TabView>;
 
-/** A chat tab names itself after its session unless the opener gave it a title (a fork, history). */
+/** A chat tab names itself after its session unless the opener pinned a title (a fork, history). */
 const chatTitle = (tab: OpenFile) =>
   tab.params?.title ? {} : { onTitle: (title: string) => (tab.path = title) };
 

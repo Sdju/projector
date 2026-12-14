@@ -1,6 +1,7 @@
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
 import {
   normalizeRoleSnapshot,
+  roleDisplayName,
   type AgentRoleSnapshot,
 } from "@ai-projector/core/modules/agent-role/index.ts";
 
@@ -16,6 +17,17 @@ export function roleFromParam(value: unknown): AgentRoleSnapshot | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Strip label of a chat tab: a pinned title (fork, history) wins; otherwise the role name so a
+ * new role chat does not flash the agent label before `onTitle` runs.
+ */
+export function chatTabLabel(params: { title?: string; role?: string }, fallback: string): string {
+  const pinned = params.title?.trim();
+  if (pinned) return pinned;
+  const role = roleFromParam(params.role);
+  return role ? roleDisplayName(role) : fallback;
 }
 
 /** The command and arguments that show the tab of the chat with this key, if the chat has one. */

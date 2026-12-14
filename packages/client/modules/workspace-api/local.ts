@@ -5,6 +5,7 @@ import type { FileWrite, GitWrite, WorkspaceProfile } from "./profile.ts";
 import { defineTab, singletonTab } from "./tabs.ts";
 import { localWorkspaceWatch } from "./local-watch.ts";
 import { workspaceAside, workspaceUtility } from "./sidebar.ts";
+import { chatTabLabel } from "../agent-core/lib/chat-tab.ts";
 
 const base = (projectId: string) =>
   deviceUrl(`/api/projects/${encodeURIComponent(projectId)}/workspace`);
@@ -32,7 +33,7 @@ export function agentChatTab(agent: ClientAgent) {
   }>({
     id: program,
     key: (params) => `${program}:${params.chatId ?? "main"}`,
-    path: (params) => params.title ?? label,
+    path: (params) => chatTabLabel(params, label),
     title: (params) => params.title ?? `${label} в графическом чате`,
     create: () => ({ backend: agent.backend, chatId: newId() }),
     command: {
@@ -79,7 +80,7 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
             : params.chatId
               ? `agent:chat:${params.chatId}`
               : "agent:chat",
-        path: (params) => params.title ?? "Агент",
+        path: (params) => chatTabLabel(params, "Агент"),
         title: (params) => params.title ?? "Чат с агентом Projector",
         create: () => ({ chatId: newId() }),
         command: {

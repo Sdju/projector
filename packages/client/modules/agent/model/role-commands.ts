@@ -11,7 +11,7 @@ import {
 } from "../../agent-roles/index.ts";
 import { roleParam } from "../../agent-core/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
-import { roleDisplayName, snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
+import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
 import { projectSettingsSection } from "../../catalog/index.ts";
@@ -94,7 +94,6 @@ export function registerRoleCommands(
         command,
         {
           chatId,
-          title: roleDisplayName(role),
           role: roleParam(snapshot),
         },
         { scope: `editor:${projectId}` },
