@@ -35,7 +35,9 @@ const tone = computed(
       ><slot
     /></span>
     <slot v-else />
-    <UiSpinner v-if="busy" class="button-spinner" />
+    <span v-if="busy" class="button-spinner">
+      <UiSpinner />
+    </span>
   </button>
 </template>
 
@@ -124,7 +126,8 @@ const tone = computed(
   background: var(--hover);
   color: var(--text);
 }
-.icon :slotted(svg) {
+.icon :slotted(svg),
+.icon .button-content :deep(svg) {
   flex-shrink: 0;
   width: 15px;
   height: 15px;
@@ -173,11 +176,20 @@ const tone = computed(
 .button-content.pending {
   opacity: 0;
 }
-/* Auto margins centre the spinner without a transform the rotation would replace. */
+/* Overlay flex, not transform: rotation on the SVG would replace translate. */
 .button-spinner {
   position: absolute;
   inset: 0;
-  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.button-spinner :deep(svg) {
+  display: block;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
 }
 @media (max-width: 700px), (max-width: 1050px) and (max-height: 500px) and (pointer: coarse) {
   .btn.chip {

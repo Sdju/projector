@@ -14,8 +14,9 @@ defineProps<{ label?: string }>();
 </template>
 
 <style scoped>
-/* Rotation keeps the SVG's default centre origin; owners centre it without transforms. */
+/* Block: inline SVG sits on the baseline and looks shifted down. Rotate around the SVG box. */
 .ui-spinner {
+  display: block;
   animation: ui-spin 1s linear infinite;
 }
 @keyframes ui-spin {
