@@ -9,6 +9,7 @@ import { HttpError } from "../http/index.ts";
 import { MAX_BYTES, excludePatterns, location } from "./paths.ts";
 import { git } from "./git.ts";
 import { resolveRevision } from "./git-tree.ts";
+import { isMissingBinary, listLocalFiles } from "./search-local.ts";
 
 export type { ProjectPath };
 
@@ -47,7 +48,9 @@ async function listLiveFiles(base: string, patterns: string[]): Promise<ProjectP
     ).stdout;
   } catch (error) {
     const failure = error as { code?: number | string; stdout?: string };
-    if (failure.code === "ENOENT") throw new HttpError(503, "Для поиска нужен ripgrep (rg)");
+    // No ripgrep on this machine: list the files with Node instead.
+    if (isMissingBinary(error))
+      return (await listLocalFiles(base, patterns)).map((path) => ({ path, directory: false }));
     // rg exits 1 for "nothing found" and 2 for partial errors; the partial list is still useful.
     output = failure.stdout ?? "";
   }

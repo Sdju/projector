@@ -4,7 +4,9 @@ import { HttpError } from "../http/index.ts";
 import { MAX_BYTES, excludePatterns } from "./paths.ts";
 import { git, gitText } from "./git.ts";
 import { resolveRevision } from "./git-tree.ts";
+import { isMissingBinary, searchLocal } from "./search-local.ts";
 import {
+  hitsInBlob,
   isExcludedPath,
   SEARCH_QUERY_MAX,
   searchMatches,
@@ -14,36 +16,6 @@ import {
 } from "@ai-projector/core/modules/workspace/index.ts";
 
 const multiline = (query: string) => query.includes("\n");
-
-function wordMatches(text: string, query: string, options: SearchOptions) {
-  const matches = searchMatches(text, query, options);
-  if (!options.wholeWord) return matches;
-  return matches.filter((match) => {
-    const before = text[match.start - 1] ?? "";
-    const after = text[match.end] ?? "";
-    return !/\w/.test(before) && !/\w/.test(after);
-  });
-}
-
-function hitsInBlob(path: string, content: string, query: string, options: SearchOptions) {
-  const hits: SearchHit[] = [];
-  for (const match of wordMatches(content, query, options).slice(0, 5)) {
-    const prefix = content.slice(0, match.start);
-    const lineStart = prefix.lastIndexOf("\n") + 1;
-    const lineEnd = content.indexOf("\n", match.end);
-    const text = content.slice(lineStart, lineEnd < 0 ? content.length : lineEnd).slice(0, 500);
-    hits.push({
-      path,
-      line: prefix.split("\n").length,
-      column: match.start - lineStart + 1,
-      text,
-      matches: [
-        { start: match.start - lineStart, end: Math.min(match.end - lineStart, text.length) },
-      ],
-    });
-  }
-  return hits;
-}
 
 async function grepCommit(
   root: string,
@@ -70,6 +42,7 @@ export async function searchProject(root: string, query: string, options: Search
   if (query.length > SEARCH_QUERY_MAX)
     throw new HttpError(400, `Запрос длиннее ${SEARCH_QUERY_MAX} символов`);
   const base = await realpath(root);
+  const patterns = await excludePatterns();
   let output: string;
   try {
     const args = [
@@ -88,7 +61,7 @@ export async function searchProject(root: string, query: string, options: Search
       args.push("--multiline");
       if (options.regex) args.push("--multiline-dotall");
     }
-    for (const pattern of await excludePatterns()) {
+    for (const pattern of patterns) {
       args.push("--glob", `!${pattern}`);
       if (!pattern.endsWith("/**")) args.push("--glob", `!${pattern}/**`);
     }
@@ -102,7 +75,14 @@ export async function searchProject(root: string, query: string, options: Search
   } catch (error) {
     const failure = error as { code?: number | string; stdout?: string };
     if (failure.code === 1) return { hits: [], truncated: false };
-    if (failure.code === "ENOENT") throw new HttpError(503, "Для поиска нужен ripgrep (rg)");
+    // No ripgrep on this machine: search with Node instead of leaving search dead.
+    if (isMissingBinary(error)) {
+      const found = await searchLocal(base, query, options, { patterns });
+      return {
+        hits: found.hits.slice(0, 200),
+        truncated: found.incomplete || found.hits.length > 200,
+      };
+    }
     throw new HttpError(400, "Поиск слишком большой или недоступен. Уточните запрос.");
   }
   const hits: SearchHit[] = [];

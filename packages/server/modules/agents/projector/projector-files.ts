@@ -5,6 +5,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { listDirectory as listDiscoveryDirectory } from "../../projects/index.ts";
+import { ripgrepMissing, searchWithoutRipgrep } from "./projector-search.ts";
 import { guardWrite, isForbiddenPath, type GuardOptions } from "./projector-guard.ts";
 
 /** Cap for a single read or search payload returned to the model. */
@@ -164,13 +165,19 @@ export async function searchProject(
     quote(query),
     quote(target === "." ? "." : target),
   ].join(" ");
-  const result = await os.tools.runBash(command, { cwd: root, signal });
-  return {
-    query,
-    path: target,
-    exitCode: result.exitCode,
-    ...clip(result.stdout || result.stderr),
-  };
+  try {
+    const result = await os.tools.runBash(command, { cwd: root, signal });
+    if (ripgrepMissing(result)) return searchWithoutRipgrep(root, query, target, signal);
+    return {
+      query,
+      path: target,
+      exitCode: result.exitCode,
+      ...clip(result.stdout || result.stderr),
+    };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return searchWithoutRipgrep(root, query, target, signal);
+  }
 }
 
 async function writeNewFile(root: string, rel: string, content: string) {
@@ -289,7 +296,7 @@ export function createReadFileTools(context: Pick<FileToolsContext, "cwd" | "sig
     }),
     search: tool({
       description:
-        "Найти текст в проекте через ripgrep. Возвращает строки с путями и номерами; секреты исключены.",
+        "Найти текст в проекте (ripgrep, а без него встроенный поиск). Возвращает строки с путями и номерами; секреты исключены.",
       inputSchema: z.object({
         query: z.string().min(1).max(500),
         path: z
