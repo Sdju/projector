@@ -7,6 +7,8 @@ export interface SettingsSection {
   group: string;
   description: string;
   keywords: string;
+  /** Имя иконки из ProjectorIcon для навигации в боковой панели. */
+  icon?: string;
   /** Own page of the section. Omit when the section is only a group of nested pages. */
   component?: Component;
   props?: Record<string, unknown>;
@@ -22,6 +24,11 @@ export interface SettingsItem {
   title: string;
   description?: string;
   keywords?: string;
+  /** Имя иконки из ProjectorIcon для строки навигации. */
+  icon?: string;
+  /** Кастомный компонент-индикатор слева (например, RoleAvatar). */
+  badgeComponent?: Component;
+  badgeProps?: Record<string, unknown>;
   /** A short note next to the title, e.g. "основной". */
   hint?: string;
   /** Marks the page as needing attention. */

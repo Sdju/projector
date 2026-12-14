@@ -4,6 +4,9 @@ import UiToolbar from "../../common/ui/UiToolbar.vue";
 import UiControl, { type UiControlHandle } from "../../common/ui/UiControl.vue";
 import UiInline from "../../common/ui/UiInline.vue";
 import UiControlScope from "../../common/ui/UiControlScope.vue";
+import UiScrollArea from "../../common/ui/UiScrollArea.vue";
+import UiSidebarHeader from "../../common/ui/UiSidebarHeader.vue";
+import UiSidebarSearch from "../../common/ui/UiSidebarSearch.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { useIslandMenu } from "../../common/utilities/island-menu.ts";
 import UiButton from "../../common/ui/UiButton.vue";
@@ -42,6 +45,7 @@ const props = withDefaults(
 const emit = defineEmits<{ select: [id: string] }>();
 const query = ref("");
 const search = ref<UiControlHandle>();
+const sidebarSearch = ref<InstanceType<typeof UiSidebarSearch>>();
 const sidebar = ref<InstanceType<typeof SettingsSidebar>>();
 const menu = useIslandMenu({
   anchor: "left",
@@ -151,7 +155,7 @@ commands.scope.registerCommand({
     if (args.query !== undefined && typeof args.query !== "string")
       throw new Error("query должен быть строкой");
     if (typeof args.query === "string") query.value = args.query;
-    else search.value?.focus();
+    else (sidebarSearch.value ?? search.value)?.focus();
   },
 });
 function selectSection(id: string) {
@@ -195,37 +199,36 @@ function filter(event: Event) {
     </UiToolbar>
     <Teleport v-if="tabSidebar.target.value" :to="tabSidebar.target.value">
       <div class="tab-sidebar-panel" @pointerdown="commands.scope.activate()">
-        <div class="tab-sidebar-search">
-          <UiInline class="search" justify="normal">
-            <ProjectorIcon name="search" aria-hidden="true" />
-            <UiControl
-              ref="search"
-              :value="query"
-              type="search"
-              placeholder="Поиск настроек…"
-              aria-label="Поиск настроек"
-              @input="filter"
-              @keydown.esc.prevent="commands.run('ide.settings.search', { query: '' })"
-            />
+        <UiSidebarHeader :title="title" :refresh="false">
+          <template #actions>
             <UiButton
-              v-if="query"
               shape="icon"
               size="sm"
-              aria-label="Очистить поиск"
-              title="Очистить поиск"
-              @click="commands.run('ide.settings.search', { query: '' })"
-              ><ProjectorIcon name="x"
-            /></UiButton>
-          </UiInline>
-        </div>
-        <SettingsSidebar
-          ref="sidebar"
-          class="tab-sidebar-nav"
-          plain
-          :groups="groupedSections"
-          :selected="selected"
-          @select="selectSection"
+              :title="`Закрыть «${title}»`"
+              :aria-label="`Закрыть «${title}»`"
+              @click="tabSidebar.close()"
+            >
+              <ProjectorIcon name="x" aria-hidden="true" />
+            </UiButton>
+          </template>
+        </UiSidebarHeader>
+        <UiSidebarSearch
+          ref="sidebarSearch"
+          :model-value="query"
+          placeholder="Поиск настроек…"
+          aria-label="Поиск настроек"
+          @update:model-value="commands.run('ide.settings.search', { query: $event })"
         />
+        <UiScrollArea class="tab-sidebar-scroll">
+          <SettingsSidebar
+            ref="sidebar"
+            plain
+            :groups="groupedSections"
+            :selected="selected"
+            :filtering="!!query.trim()"
+            @select="selectSection"
+          />
+        </UiScrollArea>
       </div>
     </Teleport>
     <div v-if="!tabSidebar.attached" class="mobile-navigation">
@@ -423,17 +426,11 @@ svg {
   min-height: 0;
   overflow: hidden;
 }
-.tab-sidebar-search {
-  flex-shrink: 0;
-  padding: var(--sp-2) var(--sp-2) 0;
-}
-.tab-sidebar-search .search {
-  width: 100%;
-}
-.tab-sidebar-nav {
+.tab-sidebar-scroll {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
 }
 .content {
   min-width: 0;

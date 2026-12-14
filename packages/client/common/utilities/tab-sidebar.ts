@@ -27,6 +27,8 @@ export interface TabSidebarHost {
   bind(tabKey: string, spec: TabSidebarSpec): () => void;
   /** DOM-контейнер панели секции для телепорта навигации вкладки. */
   target(sectionId: string): HTMLElement | undefined;
+  /** Закрывает связанную секцию (и её вкладку с учётом beforeClose). */
+  close?(sectionId: string): void;
 }
 
 const tabSidebarHostKey: InjectionKey<TabSidebarHost> = Symbol.for("projector.tab-sidebar-host");
@@ -43,6 +45,7 @@ export function provideTabSidebarHost(host: TabSidebarHost) {
 export function useTabSidebar(spec: TabSidebarSpec): {
   attached: boolean;
   target: ComputedRef<HTMLElement | undefined>;
+  close: () => void;
 } {
   const host = inject(tabSidebarHostKey, undefined);
   const key = inject(tabReadoutKey, undefined);
@@ -50,6 +53,7 @@ export function useTabSidebar(spec: TabSidebarSpec): {
     return {
       attached: false,
       target: computed(() => undefined),
+      close: () => {},
     };
   }
   const tabKey = key();
@@ -59,5 +63,6 @@ export function useTabSidebar(spec: TabSidebarSpec): {
   return {
     attached: true,
     target: computed(() => host.target(sectionId)),
+    close: () => host.close?.(sectionId),
   };
 }

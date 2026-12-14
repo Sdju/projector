@@ -146,11 +146,20 @@ import LucideWrench from "~icons/lucide/wrench";
 import LucideX from "~icons/lucide/x";
 import LucideZap from "~icons/lucide/zap";
 
+import SimpleAnthropic from "~icons/simple-icons/anthropic";
+import SimpleDeepseek from "~icons/simple-icons/deepseek";
 import SimpleGithub from "~icons/simple-icons/github";
 import SimpleGitlab from "~icons/simple-icons/gitlab";
+import SimpleGoogleGemini from "~icons/simple-icons/googlegemini";
+import SimpleHuggingface from "~icons/simple-icons/huggingface";
 import SimpleKimi from "~icons/simple-icons/kimi";
+import SimpleMistralai from "~icons/simple-icons/mistralai";
+import SimpleOllama from "~icons/simple-icons/ollama";
 import SimpleOpenai from "~icons/simple-icons/openai";
 import SimpleOpencode from "~icons/simple-icons/opencode";
+import SimpleOpenrouter from "~icons/simple-icons/openrouter";
+import SimplePerplexity from "~icons/simple-icons/perplexity";
+import SimpleQwen from "~icons/simple-icons/qwen";
 
 import AntigravityIcon from "./AntigravityIcon.vue";
 import DeviconGit from "~icons/devicon/git";
@@ -302,12 +311,21 @@ export const lucideIcons: Record<string, Component> = {
 };
 
 export const simpleIcons: Record<string, Component> = {
+  anthropic: SimpleAnthropic,
+  deepseek: SimpleDeepseek,
   github: SimpleGithub,
   gitlab: SimpleGitlab,
+  googlegemini: SimpleGoogleGemini,
+  huggingface: SimpleHuggingface,
   antigravity: AntigravityIcon,
   kimi: SimpleKimi,
+  mistralai: SimpleMistralai,
+  ollama: SimpleOllama,
   openai: SimpleOpenai,
   opencode: SimpleOpencode,
+  openrouter: SimpleOpenrouter,
+  perplexity: SimplePerplexity,
+  qwen: SimpleQwen,
 };
 
 export const deviconIcons: Record<string, Component> = {

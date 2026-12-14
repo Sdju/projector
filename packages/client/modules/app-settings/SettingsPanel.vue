@@ -6,9 +6,21 @@ import {
   type SettingsReadoutState,
 } from "../settings/index.ts";
 import { readoutLines } from "../../common/utilities/tab-readout.ts";
-import { formatBalance, providerOf, providerSection, useProviders } from "../provider/index.ts";
+import {
+  formatBalance,
+  providerIcon,
+  providerOf,
+  providerSection,
+  useProviders,
+} from "../provider/index.ts";
 import { agentOf, agentSection, useAgentModes } from "../agent/index.ts";
-import { agentRolesCatalog, loadAgentRoles, roleOf, roleSection } from "../agent-roles/index.ts";
+import {
+  RoleAvatar,
+  agentRolesCatalog,
+  loadAgentRoles,
+  roleOf,
+  roleSection,
+} from "../agent-roles/index.ts";
 import { loadPresetBundle, presetOf, presetSection, presetsOf } from "../agent-presets/index.ts";
 import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 import { clientAgents } from "../agents-integration/catalog/index.ts";
@@ -30,6 +42,13 @@ function select(id: string) {
   emit("select", id);
 }
 
+const serviceRoleIcons: Record<string, string> = {
+  doctor: "stethoscope",
+  lens: "eye",
+  judge: "scale",
+  listener: "mic",
+  "commit-message": "git-commit",
+};
 // Each provider is a page of its own under "Модели и провайдеры", like scenarios in project settings.
 const { providers, activeProviderId, balances, revision, load, loadBalances } = useProviders();
 const { isEnabled, modeOf } = useAgentModes();
@@ -54,6 +73,7 @@ const sections = computed(() =>
           return {
             id: providerSection(item.id),
             title: item.name.trim() || "без названия",
+            icon: providerIcon(item),
             hint: !item.enabled
               ? "выкл"
               : balance?.status === "ready"
@@ -69,6 +89,8 @@ const sections = computed(() =>
       const agents = clientAgents();
       const agentTitle = (backend: string) =>
         agents.find((agent) => agent.backend === backend)?.title ?? backend;
+      const agentIcon = (backend: string) =>
+        agents.find((agent) => agent.backend === backend)?.icon;
       const chat = agentRolesCatalog.value.filter((role) => role.kind === "chat");
       const service = agentRolesCatalog.value.filter((role) => role.kind === "service");
       const ordered = [...chat, ...service];
@@ -81,11 +103,27 @@ const sections = computed(() =>
           roleId: roleOf(current.value),
           onOpen: (id?: string) => select(id ? roleSection(id) : "agent-roles"),
         },
-        items: ordered.map((role) => ({
-          id: roleSection(role.id),
-          title: roleDisplayName(role),
-          hint: role.kind === "service" ? "служебная" : agentTitle(role.agent),
-        })),
+        items: ordered.map((role) =>
+          role.kind === "service"
+            ? {
+                id: roleSection(role.id),
+                title: roleDisplayName(role),
+                icon: serviceRoleIcons[role.id] ?? "settings",
+                hint: "служебная",
+              }
+            : {
+                id: roleSection(role.id),
+                title: roleDisplayName(role),
+                badgeComponent: RoleAvatar,
+                badgeProps: {
+                  avatar: role.avatar,
+                  name: roleDisplayName(role),
+                  fallbackIcon: agentIcon(role.agent),
+                  size: 18,
+                },
+                hint: agentTitle(role.agent),
+              },
+        ),
       };
     }
     if (section.id === "agent-presets") {
@@ -100,6 +138,7 @@ const sections = computed(() =>
         items: list.map((item) => ({
           id: presetSection(item.id),
           title: item.title || "Без названия",
+          icon: item.form ? "list-checks" : "message-square",
           hint: item.form ? "форма" : "текст",
         })),
       };
@@ -119,6 +158,7 @@ const sections = computed(() =>
       items: agents.map((agent) => ({
         id: agentSection(agent.backend),
         title: agent.title,
+        icon: agent.icon ?? "bot",
         hint: agent.builtin
           ? "встроенный"
           : !isEnabled(agent.program)

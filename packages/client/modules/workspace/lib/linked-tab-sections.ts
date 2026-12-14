@@ -165,6 +165,7 @@ export function useLinkedTabSections(options: LinkedTabSectionsOptions) {
     provideTabSidebarHost({
       bind,
       target: (id) => sidebarHosts.hosts[id],
+      close: (id) => void closeLinkedSection(id),
     });
   }
 

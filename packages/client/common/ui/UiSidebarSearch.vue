@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import UiControl from "./UiControl.vue";
+import { ref } from "vue";
+import UiControl, { type UiControlHandle } from "./UiControl.vue";
 
 /** Compact full-width search bar sitting directly below a sidebar panel header. */
 withDefaults(
@@ -11,17 +12,21 @@ withDefaults(
   { placeholder: "Поиск…", bordered: true },
 );
 const model = defineModel<string>({ default: "" });
+const control = ref<UiControlHandle>();
+defineExpose({ focus: () => control.value?.focus() });
 </script>
 
 <template>
   <div class="ui-sidebar-search" :class="{ bordered }">
     <UiControl
+      ref="control"
       v-model="model"
       type="search"
       appearance="inset"
       class="search-input"
       :placeholder="placeholder"
       :aria-label="ariaLabel ?? placeholder"
+      @keydown.esc="model && (model = '')"
     />
   </div>
 </template>

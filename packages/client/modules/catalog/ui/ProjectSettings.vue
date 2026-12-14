@@ -12,6 +12,7 @@ import type { Project } from "../../project/index.ts";
 import { shortcutKey } from "@ai-projector/core/modules/ide/index.ts";
 import {
   AgentProjectRoles,
+  RoleAvatar,
   loadProjectRoleState,
   projectRoleOf,
   projectRoleSection,
@@ -62,6 +63,7 @@ const sections = computed<SettingsSection[]>(() => [
     id: "general",
     title: "Основное",
     group: "Проект",
+    icon: "sliders-horizontal",
     description: "Название, папка и иконка проекта.",
     keywords: "имя название иконка icon папка путь",
     component: ProjectGeneralSection,
@@ -70,6 +72,7 @@ const sections = computed<SettingsSection[]>(() => [
     id: "scenarios",
     title: "Сценарии",
     group: "Запуск",
+    icon: "play",
     description:
       "Команды запуска проекта: dev, build, test и свои. Можно импортировать из package.json.",
     keywords: "команды запуск scripts package.json npm pnpm dev build test сценарии",
@@ -81,6 +84,7 @@ const sections = computed<SettingsSection[]>(() => [
     items: form.draft.value.commands.map((command) => ({
       id: scenarioSection(command.id),
       title: command.name.trim() || "без названия",
+      icon: "terminal",
       hint: command.id === form.draft.value.defaultCommandId ? "основной" : undefined,
       problem: !!form.problemOf(command.id),
     })),
@@ -89,6 +93,7 @@ const sections = computed<SettingsSection[]>(() => [
     id: "appearance",
     title: "Оформление",
     group: "Проект",
+    icon: "palette",
     description:
       "Цветовая схема и размеры шрифта из .projector/appearance.json. Файл действует только после доверия.",
     keywords: "оформление appearance схема тема шрифт размер чат редактор терминал доверие trust",
@@ -99,6 +104,7 @@ const sections = computed<SettingsSection[]>(() => [
     id: "roles",
     title: "Роли проекта",
     group: "Агент",
+    icon: "sparkles",
     description:
       "Chat-роли из .projector/roles.json: агент, модель и настройки. Файл действует только после доверия.",
     keywords: "роли agent roles проект чат пресет preset модель доверие trust",
@@ -110,16 +116,27 @@ const sections = computed<SettingsSection[]>(() => [
         selected.value = id ? projectRoleSection(id) : "roles";
       },
     },
-    items: (projectRolesOf(props.project.id)?.roles ?? []).map((role) => ({
-      id: projectRoleSection(role.id),
-      title: roleDisplayName(role),
-      hint: clientAgents().find((agent) => agent.backend === role.agent)?.title ?? role.agent,
-    })),
+    items: (projectRolesOf(props.project.id)?.roles ?? []).map((role) => {
+      const agent = clientAgents().find((item) => item.backend === role.agent);
+      return {
+        id: projectRoleSection(role.id),
+        title: roleDisplayName(role),
+        badgeComponent: RoleAvatar,
+        badgeProps: {
+          avatar: role.avatar,
+          name: roleDisplayName(role),
+          fallbackIcon: agent?.icon,
+          size: 18,
+        },
+        hint: agent?.title ?? role.agent,
+      };
+    }),
   },
   {
     id: "presets",
     title: "Пресеты проекта",
     group: "Агент",
+    icon: "zap",
     description:
       "Стартовые запросы из .projector/presets.json: текст или форма для любого агента. Файл действует после доверия.",
     keywords: "пресеты preset старт чипы chips запросы форма prompt доверие trust",
@@ -134,6 +151,7 @@ const sections = computed<SettingsSection[]>(() => [
     items: presetsOf(props.project.id).map((preset) => ({
       id: projectPresetSection(preset.id),
       title: preset.title || "Без названия",
+      icon: preset.form ? "list-checks" : "message-square",
       hint: preset.form ? "форма" : "текст",
     })),
   },
@@ -141,6 +159,7 @@ const sections = computed<SettingsSection[]>(() => [
     id: "widgets",
     title: "Виджеты проекта",
     group: "Агент",
+    icon: "layout-template",
     description:
       "Свои компоненты из .projector/widgets.json: шаблон, данные и формы. Файл действует только после доверия.",
     keywords: "виджеты widgets компоненты agent проект шаблон данные доверие trust",
@@ -151,6 +170,7 @@ const sections = computed<SettingsSection[]>(() => [
     id: "plugins",
     title: "Плагины проекта",
     group: "Проект",
+    icon: "puzzle",
     description:
       "Пакеты из .projector/plugins: панели, вкладки, языки, агенты и HTTP. Код запускается только после доверия в проекте.",
     keywords:
@@ -162,6 +182,7 @@ const sections = computed<SettingsSection[]>(() => [
     id: "remove",
     title: "Убрать проект",
     group: "Управление",
+    icon: "trash-2",
     description: "Убрать проект из Projector; файлы на диске не удаляются.",
     keywords: "удалить убрать delete remove",
     component: ProjectRemoveSection,
