@@ -5,6 +5,7 @@ import {
   lastResumeStep,
   missingInputHint,
   missingOutputHint,
+  stepInputView,
   stepStatusHint,
   workflowKindPresentation,
   workflowValueSummary,
@@ -29,6 +30,26 @@ test("workflow presentation explains every node kind and its real input contract
   expect(
     missingInputHint({ kind: "shell", status: "done", cached: true, label: "shell", startedAt: 1 }),
   ).toContain("кэша");
+});
+
+test("entry node without options.input shows the run start values", () => {
+  const entry = { id: "first", kind: "step", status: "done", label: "first", startedAt: 1 };
+  const nested = {
+    ...entry,
+    id: "child",
+    parentId: "loop",
+  };
+  const after = { ...entry, id: "second", dependsOn: ["first"] };
+  const runInput = { query: "hi" };
+  expect(stepInputView(entry, runInput)).toMatchObject({
+    source: "run",
+    value: runInput,
+    title: "Начальный вход workflow",
+  });
+  expect(stepInputView({ ...entry, input: { local: 1 } }, runInput).source).toBe("step");
+  expect(stepInputView(nested, runInput).source).toBe("missing");
+  expect(stepInputView(after, runInput).source).toBe("missing");
+  expect(stepInputView(entry, undefined).source).toBe("missing");
 });
 
 test("workflow presentation distinguishes waiting, empty and cached states", () => {

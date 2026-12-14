@@ -14,7 +14,7 @@ export const workflowKindPresentation: Record<
     label: "JavaScript-шаг",
     icon: "code",
     description:
-      "Выполняет код из workflow. Вход отображается, только если автор передал его в options.input.",
+      "Выполняет код из workflow. Вход — options.input; у первой ноды без него показываются начальные значения запуска.",
   },
   llm: {
     label: "Запрос к модели",
@@ -96,6 +96,37 @@ export function stepStatusHint(step: WorkflowStepRecord): string {
     case "skipped":
       return "Нода была пропущена и не формировала результат.";
   }
+}
+
+export function isWorkflowEntryStep(
+  step: Pick<WorkflowStepRecord, "parentId" | "dependsOn">,
+): boolean {
+  return !step.parentId && !(step.dependsOn && step.dependsOn.length > 0);
+}
+
+export type StepInputView =
+  | { source: "step" | "run"; value: unknown; title: string; description: string }
+  | { source: "missing"; hint: string };
+
+/** Вход ноды: явный options.input, иначе у первичной ноды — вход всего запуска. */
+export function stepInputView(step: WorkflowStepRecord, runInput: unknown): StepInputView {
+  if (step.input !== undefined) {
+    return {
+      source: "step",
+      value: step.input,
+      title: "Вход ноды",
+      description: "Значение, зафиксированное при запуске через options.input.",
+    };
+  }
+  if (isWorkflowEntryStep(step) && runInput !== undefined) {
+    return {
+      source: "run",
+      value: runInput,
+      title: "Начальный вход workflow",
+      description: "Значения, с которыми стартовал workflow.",
+    };
+  }
+  return { source: "missing", hint: missingInputHint(step) };
 }
 
 export function missingInputHint(step: WorkflowStepRecord): string {

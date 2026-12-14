@@ -19,9 +19,9 @@ import {
   formatWorkflowTokens,
   isWorkflowRunLive,
   lastResumeStep,
-  missingInputHint,
   missingOutputHint,
   runStatusTone,
+  stepInputView,
   stepStatusHint,
   stepStatusLabel,
   stepStatusTone,
@@ -114,6 +114,9 @@ const selectedStepIndex = computed(() =>
 );
 const selectedKind = computed(() =>
   selectedStep.value ? workflowKindPresentation[selectedStep.value.kind] : undefined,
+);
+const selectedStepInput = computed(() =>
+  selectedStep.value ? stepInputView(selectedStep.value, run.value?.input) : undefined,
 );
 type BadgeTone = "neutral" | "success" | "info" | "warning" | "danger";
 /** Общие бейджи знают только пять тонов: активный статус показываем как info. */
@@ -530,15 +533,15 @@ async function handleDelete(): Promise<void> {
         <div class="wf-io-grid">
           <section class="wf-io-card">
             <WorkflowDataView
-              v-if="selectedStep.input !== undefined"
-              title="Вход ноды"
-              description="Значение, зафиксированное при запуске через options.input."
-              :value="selectedStep.input"
+              v-if="selectedStepInput && selectedStepInput.source !== 'missing'"
+              :title="selectedStepInput.title"
+              :description="selectedStepInput.description"
+              :value="selectedStepInput.value"
             />
             <div v-else class="wf-io-empty">
               <ProjectorIcon name="corner-down-right" />
               <strong>Вход не зафиксирован</strong>
-              <p>{{ missingInputHint(selectedStep) }}</p>
+              <p>{{ selectedStepInput?.hint }}</p>
             </div>
           </section>
 
