@@ -52,6 +52,7 @@ export async function startPresetWorkflowRun(body: {
   workflowId: string;
   projectId?: string;
   input?: unknown;
+  canvas?: { id: string; blockId: string; baseRevision: number };
 }): Promise<{ id: string; workflowId: string; workflowTitle: string }> {
   const data = await call<{
     run?: { id: string; workflowId: string; workflowTitle: string };
@@ -61,6 +62,63 @@ export async function startPresetWorkflowRun(body: {
   });
   if (!data.run?.id) throw new Error("Не удалось запустить workflow");
   return data.run;
+}
+
+export interface PresetCanvasSummary {
+  id: string;
+  title: string;
+  revision: number;
+  archived?: boolean;
+}
+
+export interface PresetCanvasDocument extends PresetCanvasSummary {
+  blocks: Array<{ id: string; type: string; workflowId?: string; [key: string]: unknown }>;
+}
+
+function canvasUrl(projectId: string, canvasId?: string): string {
+  const base = `/api/projects/${encodeURIComponent(projectId)}/canvases`;
+  return canvasId ? `${base}/${encodeURIComponent(canvasId)}` : base;
+}
+
+export async function fetchPresetCanvases(projectId: string): Promise<PresetCanvasSummary[]> {
+  const data = await call<PresetCanvasSummary[]>(canvasUrl(projectId));
+  return Array.isArray(data) ? data : [];
+}
+
+export async function listPresetCanvases(projectId: string): Promise<PresetCanvasSummary[]> {
+  try {
+    return await fetchPresetCanvases(projectId);
+  } catch {
+    return [];
+  }
+}
+
+export function readPresetCanvas(
+  projectId: string,
+  canvasId: string,
+): Promise<PresetCanvasDocument> {
+  return call<PresetCanvasDocument>(canvasUrl(projectId, canvasId));
+}
+
+export function createPresetCanvas(
+  projectId: string,
+  body: { title: string; blocks: unknown[] },
+): Promise<PresetCanvasDocument> {
+  return call<PresetCanvasDocument>(canvasUrl(projectId), {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function patchPresetCanvas(
+  projectId: string,
+  canvasId: string,
+  body: { baseRevision: number; upsert?: unknown[]; remove?: string[] },
+): Promise<PresetCanvasDocument> {
+  return call<PresetCanvasDocument>(canvasUrl(projectId, canvasId), {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
 }
 
 export interface PresetWorkflowOption {

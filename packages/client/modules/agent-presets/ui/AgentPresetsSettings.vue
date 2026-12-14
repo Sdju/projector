@@ -9,7 +9,12 @@ import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
 import AgentPresetCard from "./AgentPresetCard.vue";
 import { computed, ref, watch } from "vue";
 import { useAgentPresetSettings } from "../model/settings.ts";
-import { listPresetWorkflows, type PresetWorkflowOption } from "../api.ts";
+import {
+  listPresetCanvases,
+  listPresetWorkflows,
+  type PresetCanvasSummary,
+  type PresetWorkflowOption,
+} from "../api.ts";
 import type { AgentPresetDraft } from "@ai-projector/core/modules/agent-preset/index.ts";
 
 const props = defineProps<{
@@ -40,6 +45,7 @@ const activate = () => commands.scope.activate();
 
 const localPresetId = ref("");
 const availableWorkflows = ref<PresetWorkflowOption[]>([]);
+const availableCanvases = ref<PresetCanvasSummary[]>([]);
 const activePresetId = computed(() =>
   props.onOpen ? (props.presetId ?? "") : localPresetId.value,
 );
@@ -60,6 +66,11 @@ watch(
     void listPresetWorkflows(projectId).then((items) => {
       availableWorkflows.value = items;
     });
+    if (projectId) {
+      void listPresetCanvases(projectId).then((items) => {
+        availableCanvases.value = items;
+      });
+    } else availableCanvases.value = [];
   },
   { immediate: true },
 );
@@ -99,6 +110,7 @@ async function setTrust(value: boolean) {
         :key="selectedPreset.id"
         :preset="selectedPreset"
         :workflows="availableWorkflows"
+        :canvases="availableCanvases"
         :busy="busy === selectedPreset.id"
         @save="(value) => savePreset(selectedPreset!.id, value)"
         @duplicate="(value) => addPreset(value)"

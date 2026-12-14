@@ -161,7 +161,11 @@ async function launchWorkflowPreset(preset: AgentPresetView, formData?: unknown)
     const run = await startWorkflowPreset(preset, props.projectId, formData);
     close();
     formPreset.value = undefined;
-    emit("command", "ide.workflow.run.open", { runId: run.id, title: run.workflowTitle });
+    if (run.canvas) {
+      emit("command", "ide.canvas.open", { canvasId: run.canvas.id, title: run.canvas.title });
+    } else {
+      emit("command", "ide.workflow.run.open", { runId: run.id, title: run.workflowTitle });
+    }
   } catch (cause) {
     launchError.value = cause instanceof Error ? cause.message : "Не удалось запустить workflow";
   } finally {

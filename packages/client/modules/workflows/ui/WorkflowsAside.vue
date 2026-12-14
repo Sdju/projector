@@ -40,6 +40,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   openWorkflow: [workflowId: string, title?: string];
   openRun: [runId: string, title?: string];
+  openCanvas: [canvasId: string, title?: string];
   openSlots: [];
   openFile: [path: string];
 }>();
@@ -147,7 +148,8 @@ async function launchPreset(preset: AgentPresetView, formData?: unknown): Promis
     const run = await startWorkflowPreset(preset, props.projectId, formData);
     formPreset.value = undefined;
     await refresh();
-    emit("openRun", run.id, run.workflowTitle);
+    if (run.canvas) emit("openCanvas", run.canvas.id, run.canvas.title);
+    else emit("openRun", run.id, run.workflowTitle);
   } catch (cause) {
     localError.value = cause instanceof Error ? cause.message : String(cause);
   } finally {

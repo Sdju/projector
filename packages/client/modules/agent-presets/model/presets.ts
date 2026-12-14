@@ -91,6 +91,21 @@ function draftArgs(args: Record<string, unknown>, known?: AgentPreset): AgentPre
   const workflowInput = workflowId
     ? workflowInputArg(args.workflowInput, known?.workflowInput)
     : undefined;
+  const canvasTitle = workflowId
+    ? typeof args.canvasTitle === "string"
+      ? args.canvasTitle.trim()
+      : (known?.canvasTitle ?? "")
+    : "";
+  const canvasId = workflowId
+    ? typeof args.canvasId === "string"
+      ? args.canvasId.trim()
+      : (known?.canvasId ?? "")
+    : "";
+  const canvasBlockId = workflowId
+    ? typeof args.canvasBlockId === "string"
+      ? args.canvasBlockId.trim()
+      : (known?.canvasBlockId ?? "")
+    : "";
   if (!prompt.trim() && !form.trim() && !workflowId) {
     throw new Error("prompt, form или workflowId: укажите запрос, форму или workflow");
   }
@@ -105,6 +120,9 @@ function draftArgs(args: Record<string, unknown>, known?: AgentPreset): AgentPre
     ...(form.trim() ? { form } : {}),
     ...(workflowId ? { workflowId } : {}),
     ...(workflowInput && Object.keys(workflowInput).length ? { workflowInput } : {}),
+    ...(canvasTitle ? { canvasTitle } : {}),
+    ...(canvasId ? { canvasId } : {}),
+    ...(canvasBlockId ? { canvasBlockId } : {}),
   };
 }
 
@@ -180,6 +198,9 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
         form: "Vue-разметка формы для заполнения перед отправкой (необязательно)",
         workflowId: "id workflow-исполнителя (если задан, пресет запускает workflow вместо агента)",
         workflowInput: "базовый JSON-объект input для workflow (необязательно)",
+        canvasTitle: "название Canvas: найти или создать в проекте и наблюдать запуск там",
+        canvasId: "UUID существующего Canvas; имеет приоритет над canvasTitle",
+        canvasBlockId: "id блока workflow на Canvas (по умолчанию первый подходящий или run)",
         scope: "global (личный, во всех проектах) или project (файл проекта)",
       },
     },
@@ -213,6 +234,9 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
         form: "новая Vue-разметка формы; пустая строка убирает форму",
         workflowId: "id workflow-исполнителя; пустая строка возвращает к агенту",
         workflowInput: "базовый JSON-объект input для workflow; null или пустая строка очищает",
+        canvasTitle: "название Canvas; пустая строка убирает привязку по названию",
+        canvasId: "UUID Canvas; пустая строка убирает точную привязку",
+        canvasBlockId: "id блока workflow; пустая строка — автовыбор",
         scope: "global или project (необязательно)",
       },
     },
@@ -264,7 +288,7 @@ export function registerPresetCommands(register: RegisterCommand, projectId: str
     undefined,
     {
       description:
-        "Запускает пресет с workflowId без открытия чата. Аргументы: { preset, input?, scope? }. input сливается с базовым JSON и prompt пресета. Форма в UI заполняется отдельно; здесь можно передать те же поля.",
+        "Запускает пресет с workflowId без открытия чата. Если заданы canvasTitle или canvasId, run привязывается к Canvas. Аргументы: { preset, input?, scope? }.",
       arguments: {
         preset: "id пресета из ide.agent.presets.list",
         input: "дополнительные поля input workflow (необязательно)",

@@ -16,15 +16,16 @@ import {
   type AgentPreset,
   type AgentPresetDraft,
 } from "@ai-projector/core/modules/agent-preset/index.ts";
-import type { PresetWorkflowOption } from "../api.ts";
+import type { PresetCanvasSummary, PresetWorkflowOption } from "../api.ts";
 
 const props = withDefaults(
   defineProps<{
     preset: AgentPreset;
     busy: boolean;
     workflows?: PresetWorkflowOption[];
+    canvases?: PresetCanvasSummary[];
   }>(),
-  { workflows: () => [] },
+  { workflows: () => [], canvases: () => [] },
 );
 const emit = defineEmits<{
   save: [value: AgentPresetDraft];
@@ -36,6 +37,7 @@ type PresetTab = "prompt" | "form";
 type ExecutorKind = "agent" | "workflow";
 
 const workflowListId = `preset-wf-${useId()}`;
+const canvasTitleListId = `preset-cv-${useId()}`;
 const activeTab = ref<PresetTab>("prompt");
 const error = ref("");
 const draft = reactive({
@@ -46,6 +48,9 @@ const draft = reactive({
   executor: "agent" as ExecutorKind,
   workflowId: "",
   workflowInputJson: "",
+  canvasTitle: "",
+  canvasId: "",
+  canvasBlockId: "",
 });
 
 function formatWorkflowInput(value?: Record<string, unknown>): string {
@@ -61,6 +66,9 @@ function adopt(preset: AgentPreset) {
   draft.executor = preset.workflowId ? "workflow" : "agent";
   draft.workflowId = preset.workflowId ?? "";
   draft.workflowInputJson = formatWorkflowInput(preset.workflowInput);
+  draft.canvasTitle = preset.canvasTitle ?? "";
+  draft.canvasId = preset.canvasId ?? "";
+  draft.canvasBlockId = preset.canvasBlockId ?? "";
   error.value = "";
 }
 
@@ -77,7 +85,10 @@ const dirty = computed(
     draft.form.trim() !== (props.preset.form ?? "") ||
     (isWorkflow.value ? draft.workflowId.trim() : "") !== (props.preset.workflowId ?? "") ||
     (isWorkflow.value ? draft.workflowInputJson.trim() : "") !==
-      formatWorkflowInput(props.preset.workflowInput).trim(),
+      formatWorkflowInput(props.preset.workflowInput).trim() ||
+    (isWorkflow.value ? draft.canvasTitle.trim() : "") !== (props.preset.canvasTitle ?? "") ||
+    (isWorkflow.value ? draft.canvasId.trim() : "") !== (props.preset.canvasId ?? "") ||
+    (isWorkflow.value ? draft.canvasBlockId.trim() : "") !== (props.preset.canvasBlockId ?? ""),
 );
 
 function parseWorkflowInput(): Record<string, unknown> | undefined {
@@ -99,6 +110,9 @@ function parseWorkflowInput(): Record<string, unknown> | undefined {
 function payloadOfDraft(): AgentPresetDraft {
   const workflowId = isWorkflow.value ? draft.workflowId.trim() : "";
   const workflowInput = workflowId ? parseWorkflowInput() : undefined;
+  const canvasTitle = workflowId ? draft.canvasTitle.trim() : "";
+  const canvasId = workflowId ? draft.canvasId.trim() : "";
+  const canvasBlockId = workflowId ? draft.canvasBlockId.trim() : "";
   return {
     title: draft.title.trim(),
     prompt: draft.prompt.trim(),
@@ -106,6 +120,9 @@ function payloadOfDraft(): AgentPresetDraft {
     ...(draft.form.trim() ? { form: draft.form.trim() } : {}),
     ...(workflowId ? { workflowId } : {}),
     ...(workflowInput ? { workflowInput } : {}),
+    ...(canvasTitle ? { canvasTitle } : {}),
+    ...(canvasId ? { canvasId } : {}),
+    ...(canvasBlockId ? { canvasBlockId } : {}),
   };
 }
 
@@ -331,6 +348,48 @@ async function remove() {
             @input="draft.workflowInputJson = ($event.target as HTMLTextAreaElement).value"
           />
         </UiField>
+        <UiField v-slot="{ control }" label="Canvas (название, необязательно)">
+          <UiControl
+            v-bind="control"
+            :value="draft.canvasTitle"
+            :list="canvasTitleListId"
+            :maxlength="AGENT_PRESET_LIMITS.canvasTitle"
+            :disabled="busy"
+            placeholder="Например: Публикация Projector"
+            @input="draft.canvasTitle = ($event.target as HTMLInputElement).value"
+          />
+          <datalist :id="canvasTitleListId">
+            <option
+              v-for="item in canvases.filter((entry) => !entry.archived)"
+              :key="item.id"
+              :value="item.title"
+            >
+              {{ item.id }}
+            </option>
+          </datalist>
+          <span class="control-hint">
+            Документ с таким названием находится или создаётся. На запуске workflow привязывается к
+            блоку, вкладка Canvas показывает статус, вопросы и результат.
+          </span>
+        </UiField>
+        <UiField v-slot="{ control }" label="Canvas id (необязательно)">
+          <UiControl
+            v-bind="control"
+            :value="draft.canvasId"
+            :disabled="busy"
+            placeholder="UUID из ide.canvas.list"
+            @input="draft.canvasId = ($event.target as HTMLInputElement).value"
+          />
+        </UiField>
+        <UiField v-slot="{ control }" label="блок Canvas (необязательно)">
+          <UiControl
+            v-bind="control"
+            :value="draft.canvasBlockId"
+            :disabled="busy"
+            placeholder="run"
+            @input="draft.canvasBlockId = ($event.target as HTMLInputElement).value"
+          />
+        </UiField>
       </div>
 
       <UiField
@@ -373,7 +432,7 @@ async function remove() {
     <UiHint class="footer-hint">
       {{
         isWorkflow
-          ? "Пресет workflow запускается из меню «Новая сессия» и из панели Workflows — агента выбирать не нужно."
+          ? "Пресет workflow запускается из меню «Новая сессия» и из панели Workflows. Если указан Canvas, открывается документ, а не только вкладка запуска."
           : "Пресет агента появляется на пустом экране чата у всех агентов."
       }}
     </UiHint>

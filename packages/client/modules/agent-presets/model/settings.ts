@@ -181,6 +181,9 @@ export function useAgentPresetSettings(options: { projectId?: () => string } = {
       form: "string: Vue-разметка формы; пустая строка убирает",
       workflowId: "string: id workflow-исполнителя; пустая строка возвращает к агенту",
       workflowInput: "object: базовый input для workflow (необязательно)",
+      canvasTitle: "string: название Canvas; пустая строка убирает",
+      canvasId: "string: UUID Canvas; пустая строка убирает",
+      canvasBlockId: "string: id блока; пустая строка — автовыбор",
     },
     enabled: () => !busy.value,
     run: (value) => {
@@ -218,6 +221,27 @@ export function useAgentPresetSettings(options: { projectId?: () => string } = {
             : {}),
         ...(nextWorkflowId ? { workflowId: nextWorkflowId } : {}),
         ...(nextWorkflowInput ? { workflowInput: nextWorkflowInput } : {}),
+        ...(nextWorkflowId && typeof args.canvasTitle === "string"
+          ? args.canvasTitle.trim()
+            ? { canvasTitle: args.canvasTitle.trim() }
+            : {}
+          : nextWorkflowId && known.canvasTitle
+            ? { canvasTitle: known.canvasTitle }
+            : {}),
+        ...(nextWorkflowId && typeof args.canvasId === "string"
+          ? args.canvasId.trim()
+            ? { canvasId: args.canvasId.trim() }
+            : {}
+          : nextWorkflowId && known.canvasId
+            ? { canvasId: known.canvasId }
+            : {}),
+        ...(nextWorkflowId && typeof args.canvasBlockId === "string"
+          ? args.canvasBlockId.trim()
+            ? { canvasBlockId: args.canvasBlockId.trim() }
+            : {}
+          : nextWorkflowId && known.canvasBlockId
+            ? { canvasBlockId: known.canvasBlockId }
+            : {}),
       });
     },
   });

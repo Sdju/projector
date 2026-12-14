@@ -92,6 +92,8 @@ test("workflow presets persist workflowId and workflowInput without requiring pr
     prompt: "",
     workflowId: "project/synthetic-dag-demo",
     workflowInput: { mode: "fast", askConfirm: false },
+    canvasTitle: "Стенд DAG",
+    canvasBlockId: "run",
   });
   expect(created.presets).toHaveLength(1);
   expect(created.presets[0]).toMatchObject({
@@ -99,6 +101,8 @@ test("workflow presets persist workflowId and workflowInput without requiring pr
     prompt: "",
     workflowId: "project/synthetic-dag-demo",
     workflowInput: { mode: "fast", askConfirm: false },
+    canvasTitle: "Стенд DAG",
+    canvasBlockId: "run",
   });
 
   // Invalid workflowId without prompt/form is rejected

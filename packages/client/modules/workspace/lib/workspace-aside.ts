@@ -91,6 +91,8 @@ export function useWorkspaceAsidePanel(ctx: WorkspaceAsidePanelContext) {
           host.command("ide.workflow.open", { workflowId, title }),
         onOpenRun: (runId: string, title?: string) =>
           host.openTab("workflow-run", { runId, ...(title ? { title } : {}) }, { preview: false }),
+        onOpenCanvas: (canvasId: string, title?: string) =>
+          host.command("ide.canvas.open", { canvasId, ...(title ? { title } : {}) }),
         onOpenSlots: () => host.openTab("workflow-slots", undefined, { preview: false }),
         onOpenFile: (path: string) => host.openFile(path),
       }),

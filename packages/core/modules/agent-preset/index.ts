@@ -18,6 +18,12 @@ export interface AgentPreset {
   workflowId?: string;
   /** Optional base JSON input merged with form values when launching `workflowId`. */
   workflowInput?: Record<string, unknown>;
+  /** Existing Canvas document to bind the run to (project-local UUID). */
+  canvasId?: string;
+  /** Find or create a Canvas by title when `canvasId` is absent (portable in project presets). */
+  canvasTitle?: string;
+  /** Workflow block on that Canvas; default is the first matching `workflowId` or `run`. */
+  canvasBlockId?: string;
 }
 
 /** The user-editable part of a preset; the server gives a new preset its id. */
@@ -28,6 +34,9 @@ export interface AgentPresetDraft {
   form?: string;
   workflowId?: string;
   workflowInput?: Record<string, unknown>;
+  canvasId?: string;
+  canvasTitle?: string;
+  canvasBlockId?: string;
 }
 
 /** Where a preset comes from: the user's data or the trusted file of the current project. */
@@ -64,6 +73,8 @@ export interface AgentPresetBundle extends AgentPresetSettings {
 
 export const AGENT_PRESET_ID = /^[a-z][a-z0-9-]{1,39}$/;
 const WORKFLOW_TARGET_ID = /^[a-z0-9][a-z0-9._/-]{0,119}$/;
+const CANVAS_DOCUMENT_ID = /^[a-f0-9-]{36}$/;
+const CANVAS_BLOCK_ID = /^[a-zA-Z0-9_-]{1,80}$/;
 
 export const AGENT_PRESET_LIMITS = {
   title: 80,
@@ -71,6 +82,7 @@ export const AGENT_PRESET_LIMITS = {
   prompt: 8_000,
   form: 20_000,
   workflowId: 120,
+  canvasTitle: 200,
 } as const;
 
 export const projectPresetsRelativeFile = ".projector/presets.json";
@@ -108,6 +120,9 @@ export function normalizeAgentPreset(value: unknown): AgentPresetDraft | undefin
   if (!prompt && !form && !workflowId) return undefined;
   const description = limited(row.description, AGENT_PRESET_LIMITS.description);
   const workflowInput = workflowId ? normalizeWorkflowInput(row.workflowInput) : undefined;
+  const canvasId = workflowId ? normalizeCanvasId(row.canvasId) : undefined;
+  const canvasTitle = workflowId ? limited(row.canvasTitle, AGENT_PRESET_LIMITS.canvasTitle) : "";
+  const canvasBlockId = workflowId ? normalizeCanvasBlockId(row.canvasBlockId) : undefined;
   return {
     title,
     ...(description ? { description } : {}),
@@ -115,7 +130,20 @@ export function normalizeAgentPreset(value: unknown): AgentPresetDraft | undefin
     ...(form ? { form } : {}),
     ...(workflowId ? { workflowId } : {}),
     ...(workflowInput ? { workflowInput } : {}),
+    ...(canvasId ? { canvasId } : {}),
+    ...(canvasTitle ? { canvasTitle } : {}),
+    ...(canvasBlockId ? { canvasBlockId } : {}),
   };
+}
+
+function normalizeCanvasId(value: unknown): string | undefined {
+  const id = typeof value === "string" ? value.trim() : "";
+  return CANVAS_DOCUMENT_ID.test(id) ? id : undefined;
+}
+
+function normalizeCanvasBlockId(value: unknown): string | undefined {
+  const id = typeof value === "string" ? value.trim() : "";
+  return CANVAS_BLOCK_ID.test(id) ? id : undefined;
 }
 
 export function isAgentPresetId(value: unknown): value is string {

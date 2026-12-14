@@ -4,14 +4,31 @@
     {
       "id": "preset-release-projector",
       "title": "Публикация Projector",
-      "description": "Запускает project/release-projector: этапы, bump и комментарий, без выбора агента.",
+      "description": "Запускает project/release-projector и открывает Canvas «Публикация Projector».",
       "prompt": "",
       "workflowId": "project/release-projector",
+      "canvasTitle": "Публикация Projector",
+      "canvasBlockId": "run",
       "workflowInput": {
         "bump": "минор",
         "maxCiIterations": 3
       },
       "form": "<IntelligentForm summary=\"Публикация Projector\" submit=\"Запустить\"><Field type=\"checks\" name=\"steps\" label=\"Этапы релиза\" :options=\"['1) Добиться зелёных пайплайнов в GitHub','2) Обновить версии и перевести Changelog на новую версию','3) Опубликовать версии в npm','4) Обновить hub']\" :initial=\"['1) Добиться зелёных пайплайнов в GitHub','2) Обновить версии и перевести Changelog на новую версию','3) Опубликовать версии в npm','4) Обновить hub']\" /><Field type=\"segmented\" name=\"bump\" label=\"Обновление версии\" :options=\"['патч','минор']\" initial=\"минор\" /><Field type=\"number\" name=\"maxCiIterations\" label=\"Максимум попыток исправить CI\" :min=\"1\" :max=\"5\" :step=\"1\" :initial=\"3\" /><Field type=\"textarea\" name=\"comment\" label=\"Комментарий к релизу\" hint=\"Что важно учесть в этом релизе\" :rows=\"3\" /></IntelligentForm>"
+    },
+    {
+      "id": "preset-canvas-demo",
+      "title": "Демо Canvas",
+      "description": "Запускает project/canvas-preset-demo и пишет шаги в Canvas «Демо Canvas».",
+      "prompt": "",
+      "workflowId": "project/canvas-preset-demo",
+      "canvasTitle": "Демо Canvas",
+      "canvasBlockId": "run",
+      "workflowInput": {
+        "topic": "Демо Canvas",
+        "delayMs": 400,
+        "askConfirm": true
+      },
+      "form": "<IntelligentForm summary=\"Демо Canvas\" submit=\"Запустить\"><Field type=\"text\" name=\"topic\" label=\"Тема\" initial=\"Демо Canvas\" /><Field type=\"number\" name=\"delayMs\" label=\"Пауза шага, мс\" :min=\"0\" :max=\"3000\" :step=\"50\" :initial=\"400\" /><Field type=\"switch\" name=\"askConfirm\" label=\"Спросить подтверждение\" :initial=\"true\" /></IntelligentForm>"
     }
   ]
 }
