@@ -18,7 +18,7 @@
     "build": "vp run build:prepare && vp run --cache build:app",
     "preview": "node packages/server/app/standalone.ts",
     "gtk:types": "node scripts/gtk-types.mjs",
-    "types": "tsc -p tsconfig.vue.json --runExternalCode --noEmit",
+    "types": "tsc -p tsconfig.vue.json --runExternalCode --noEmit --singleThreaded",
     "build:prepare": "vp run --cache architecture && vp run gtk:types && vp run --cache types",
     "build:app": "vp build",
     "build:plugin:cursor": "vp build --config plugins/cursor/vite.config.ts",

@@ -54,10 +54,14 @@ export async function resolveInside(
       throw new Error("Путь вне проекта или похож на секрет");
     full = join(ancestor, rest);
   }
-  const rel = relative(root, full) || ".";
-  if (!insideRoot(root, full) || rel.split(/[\\/]/).includes(".git") || isForbiddenPath(rel, root))
+  const nativeRel = relative(root, full) || ".";
+  if (
+    !insideRoot(root, full) ||
+    nativeRel.split(/[\\/]/).includes(".git") ||
+    isForbiddenPath(nativeRel, root)
+  )
     throw new Error("Путь вне проекта или похож на секрет");
-  return { root, full, rel };
+  return { root, full, rel: nativeRel.split(sep).join("/") };
 }
 
 function clip(text: string, max = FILE_TEXT_LIMIT): { text: string; truncated: boolean } {
@@ -110,7 +114,7 @@ export async function listProjectDirectory(cwd: string | undefined, path = ".") 
   const items = entries
     .map((entry) => {
       const child = join(full, entry.name);
-      const childRel = relative(root, child) || entry.name;
+      const childRel = (relative(root, child) || entry.name).split(sep).join("/");
       return {
         name: entry.name,
         path: childRel,
