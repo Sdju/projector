@@ -72,6 +72,7 @@ export async function decidePermission(
   /** Agent-specific command source; absent reads `rawInput.command`. */
   shellCommand?: (toolCall: Record<string, unknown>) => string,
   agentId = "acp",
+  permissionInput?: (params: Record<string, unknown>) => unknown,
 ): Promise<unknown> {
   const toolCall = (params.toolCall ?? {}) as Record<string, unknown>;
   const list = Array.isArray(params.options) ? (params.options as PermissionOption[]) : [];
@@ -82,7 +83,7 @@ export async function decidePermission(
   const kind = typeof toolCall.kind === "string" ? toolCall.kind.toLowerCase() : "";
   // Keep the kind as the tool name: the title would repeat the command in the card.
   const tool = kind === "execute" ? "bash" : kind === "edit" ? "edit" : kind || "tool";
-  const input = (toolCall.rawInput ?? {}) as Record<string, unknown>;
+  const input = (permissionInput?.(params) ?? toolCall.rawInput ?? {}) as Record<string, unknown>;
   const rawTitle = typeof toolCall.title === "string" ? toolCall.title : "";
   // The adapter may name the command; otherwise the shared path reads `rawInput.command`.
   const fromAdapter = kind === "execute" && shellCommand ? shellCommand(toolCall) : "";

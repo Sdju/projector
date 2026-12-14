@@ -531,6 +531,39 @@ test("Grok Build Bash rawOutput streams incremental deltas without duplicating p
   ).toBe("ok\n");
 });
 
+test("Grok's subagent permission passes its metadata prompt to the judge", async () => {
+  const program = grokProgram(testApi());
+  const input = {
+    variant: "Task",
+    description: "Analyze repositories",
+    prompt: "Read the public repositories and summarize their plugin APIs",
+    run_in_background: false,
+  };
+  let request;
+  const result = await decidePermission(
+    {
+      approve: async (value) => {
+        request = value;
+        return true;
+      },
+    },
+    {
+      toolCall: {
+        kind: "other",
+        title: input.description,
+        _meta: { "x.ai/tool": { name: "spawn_subagent" } },
+      },
+      options: [{ optionId: "allow-once", kind: "allow_once" }],
+      _meta: { subagentDescription: input.description, subagentInput: input },
+    },
+    program.shellCommand,
+    program.id,
+    program.permissionInput,
+  );
+  expect(result).toStrictEqual({ outcome: { outcome: "selected", optionId: "allow-once" } });
+  expect(request).toMatchObject({ tool: "other", title: input.description, input });
+});
+
 test("Cursor's adapter reads the shell command from its backtick title", async () => {
   expect(cursorShellCommand({ title: "`docker ps -a`" })).toBe("docker ps -a");
   expect(cursorShellCommand({ title: "Execute `git fetch --tags`" })).toBe("git fetch --tags");

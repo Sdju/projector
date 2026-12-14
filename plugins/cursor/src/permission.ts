@@ -1,3 +1,10 @@
+export function cursorPermissionInput(params: Record<string, unknown>): unknown {
+  const meta = params._meta;
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return undefined;
+  const input = (meta as Record<string, unknown>).subagentInput;
+  return input && typeof input === "object" && !Array.isArray(input) ? input : undefined;
+}
+
 /** Cursor and Grok Build keep the shell command in a backtick-wrapped title (with optional `Execute `). */
 export function cursorShellCommand(toolCall: Record<string, unknown>): string {
   const rawTitle = typeof toolCall.title === "string" ? toolCall.title.trim() : "";

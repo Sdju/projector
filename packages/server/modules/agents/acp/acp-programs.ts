@@ -103,6 +103,8 @@ export interface AcpProgram {
   scrubEnv?: readonly string[];
   /** Slash command names hidden from chat menus (e.g. `logout` on a shared host CLI). */
   withheldCommands?: readonly string[];
+  /** Agent-specific arguments carried outside `toolCall.rawInput` in a permission request. */
+  permissionInput?: (params: Record<string, unknown>) => unknown;
   /** Optional handler for non-approval `session/request_permission` prompts (e.g. questions). */
   permissionRequest?: (
     options: AgentRunOptions,

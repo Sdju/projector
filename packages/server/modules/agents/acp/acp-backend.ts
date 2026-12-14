@@ -123,7 +123,13 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
             throw new Error(`Клиент не поддерживает ${method}`);
           const custom = acpProgram(id).permissionRequest?.(options, params);
           if (custom) return custom;
-          return decidePermission(options, params, acpProgram(id).shellCommand, id);
+          return decidePermission(
+            options,
+            params,
+            acpProgram(id).shellCommand,
+            id,
+            acpProgram(id).permissionInput,
+          );
         },
       },
       options.run,

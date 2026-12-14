@@ -1,7 +1,7 @@
 import type { AcpProgram, AgentBackend, PluginCodeApi } from "./api.ts";
 import { createCursorDialect } from "./dialect.ts";
 import { showCursorImage } from "./images.ts";
-import { cursorShellCommand } from "./permission.ts";
+import { cursorPermissionInput, cursorShellCommand } from "./permission.ts";
 import { createCursorPlan } from "./plan.ts";
 import { askCursorQuestions } from "./questions.ts";
 import { normalizeGrokControls } from "./controls.ts";
@@ -21,6 +21,7 @@ export function grokProgram(api: PluginCodeApi): AcpProgram {
     terminal: { executable: "agent" },
     dialect: () => createCursorDialect(api),
     shellCommand: cursorShellCommand,
+    permissionInput: cursorPermissionInput,
     clientCapabilities: {
       subagents: {},
       _meta: { parameterizedModelPicker: true },
