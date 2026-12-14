@@ -428,15 +428,20 @@ function runPickerCommand(id: string) {
   flex-direction: column;
   align-items: center;
   width: calc(var(--rail-w, 40px) - var(--island-gap));
+  min-width: calc(var(--rail-w, 40px) - var(--island-gap));
+  max-width: calc(var(--rail-w, 40px) - var(--island-gap));
   height: auto;
   gap: var(--sp-1);
   padding: 0;
   border: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .side-tabs.vertical .side-group {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex-shrink: 0;
   width: 32px;
   border-radius: var(--r-md);
 }
@@ -466,8 +471,11 @@ function runPickerCommand(id: string) {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 32px;
+  min-width: 32px;
   height: 32px;
+  min-height: 32px;
   border: 0;
   border-radius: var(--r-md);
 }
@@ -477,9 +485,11 @@ function runPickerCommand(id: string) {
 .side-tabs.vertical .side-group > button.selected {
   background: var(--active);
 }
-.side-tabs.vertical .side-group > button svg {
+.side-tabs.vertical .side-group > button svg,
+.side-tabs.vertical .side-group > button :deep(svg) {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 .side-tabs.vertical .side-group > button span {
   position: absolute;
@@ -494,9 +504,20 @@ function runPickerCommand(id: string) {
 }
 .side-tabs.vertical .side-actions {
   flex-direction: column;
+  flex-shrink: 0;
   margin: auto 0 0;
   padding: 0;
   border-left: 0;
   gap: var(--sp-1);
+}
+.side-tabs.vertical .side-actions :deep(.btn.icon) {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+.side-tabs.vertical .side-actions :deep(svg) {
+  width: 16px;
+  height: 16px;
 }
 </style>

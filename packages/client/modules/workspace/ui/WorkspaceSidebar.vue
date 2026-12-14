@@ -243,7 +243,7 @@ defineExpose({
       @command="(id, args) => emit('command', id, args)"
     />
     <div v-show="!rail || !hidden" ref="panelTarget" class="panel" :class="{ 'theme-panel': rail }">
-      <div v-if="activeType?.closable" class="panel-head">
+      <div v-if="activeType?.closable && activeType.kind !== 'tab-sidebar'" class="panel-head">
         <ProjectorIcon
           v-if="activeView"
           :name="activeType.icon ?? activeView.icon"
@@ -268,7 +268,7 @@ defineExpose({
         </button>
       </div>
       <button
-        v-if="rail && activeType?.closable"
+        v-if="rail && activeType?.closable && activeType.kind !== 'tab-sidebar'"
         class="panel-close"
         title="Закрыть раздел"
         aria-label="Закрыть раздел"
@@ -375,8 +375,8 @@ defineExpose({
   padding-right: calc(var(--sp-3) + 56px);
 }
 .panel-head-icon {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   color: var(--muted);
 }
