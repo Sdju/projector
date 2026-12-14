@@ -1,0 +1,116 @@
+name: Publish agent plugins
+
+on:
+  push:
+    tags:
+      - cursor-agent-v*
+      - claude-code-agent-v*
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Plugin to publish
+        type: choice
+        options:
+          - all
+          - cursor
+          - claude-code
+        default: all
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-agent-plugins
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 pkg-config libgtk-4-dev libgirepository1.0-dev gir1.2-gtk-4.0 gir1.2-glib-2.0 ripgrep
+      - uses: voidzero-dev/setup-vp@v1.21.1
+        with:
+          node-version-file: .node-version
+          cache: false
+          run-install: false
+      - name: Install locked dependencies
+        run: vp install --frozen-lockfile
+      - name: Check npm CLI for trusted publishing
+        run: |
+          npm --version
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1)))) {
+              console.error("Trusted publishing requires npm >= 11.5.1");
+              process.exit(1);
+            }
+          ' "$(npm --version)"
+      - name: Verify versions and select plugins
+        run: |
+          node --input-type=module -e '
+            import { readFile } from "node:fs/promises";
+            const ref = process.env.GITHUB_REF_NAME ?? "";
+            const plugins = [
+              ["cursor-agent", "plugins/cursor"],
+              ["claude-code-agent", "plugins/claude-code"],
+            ];
+            for (const [tagPrefix, directory] of plugins) {
+              const manifest = JSON.parse(await readFile(`${directory}/package.json`, "utf8"));
+              const expectedTag = `${tagPrefix}-v${manifest.version}`;
+              if (ref.startsWith(`${tagPrefix}-v`) && ref !== expectedTag) {
+                console.error(`Tag ${ref} does not match ${directory}/package.json; expected ${expectedTag}`);
+                process.exit(1);
+              }
+            }
+          '
+          target="${{ github.event.inputs.package || 'all' }}"
+          case "${GITHUB_REF_NAME}" in
+            cursor-agent-v*) target="cursor" ;;
+            claude-code-agent-v*) target="claude-code" ;;
+          esac
+          echo "PUBLISH_TARGET=${target}" >> "${GITHUB_ENV}"
+      - name: Build cursor plugin
+        if: env.PUBLISH_TARGET == 'all' || env.PUBLISH_TARGET == 'cursor'
+        run: vp run build:plugin:cursor
+      - name: Build Claude Code plugin
+        if: env.PUBLISH_TARGET == 'all' || env.PUBLISH_TARGET == 'claude-code'
+        run: vp run build:plugin:claude-code
+      - name: Publish plugins
+        run: |
+          set -euo pipefail
+          publish_if_missing() (
+            local directory="$1"
+            local name="$2"
+            local version
+            local output
+            local flat
+            version="$(node -p "require('./${directory}/package.json').version")"
+            cd "${directory}"
+            if npm view "${name}@${version}" version >/dev/null 2>&1; then
+              echo "${name}@${version} is already published, skipping"
+              return
+            fi
+            if output="$(pnpm publish --access public --provenance --no-git-checks 2>&1)"; then
+              printf '%s\n' "${output}"
+              return
+            fi
+            printf '%s\n' "${output}"
+            flat="$(printf '%s' "${output}" | sed 's/│//g' | tr '\n' ' ' | tr -s ' ')"
+            if [[ "${flat}" == *"cannot publish over the previously published"* ]]; then
+              echo "${name}@${version} is already on the registry"
+              return
+            fi
+            return 1
+          )
+          if [[ "${PUBLISH_TARGET}" == "all" || "${PUBLISH_TARGET}" == "cursor" ]]; then
+            publish_if_missing plugins/cursor "@ai-projector/cursor-agent"
+          fi
+          if [[ "${PUBLISH_TARGET}" == "all" || "${PUBLISH_TARGET}" == "claude-code" ]]; then
+            publish_if_missing plugins/claude-code "@ai-projector/claude-code-agent"
+          fi

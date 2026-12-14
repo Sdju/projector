@@ -45,6 +45,16 @@ describe("theme-only plugin contract", () => {
     expect(isExternalThemeId("@scope/theme-pack/night")).toBe(true);
     expect(isExternalThemeId("night")).toBe(false);
     expect(() => validatePluginManifest({ ...manifest, version: "latest" })).toThrow(/semver/);
+    const npmMetadata = {
+      license: "MIT",
+      repository: { type: "git", url: "git+https://github.com/scope/theme-pack.git" },
+      files: ["dist"],
+      publishConfig: { access: "public", registry: "https://registry.npmjs.org/" },
+    };
+    expect(validatePluginManifest({ ...manifest, ...npmMetadata })).toEqual({
+      ...manifest,
+      ...npmMetadata,
+    });
     expect(() => validatePluginManifest(manifest, { projectorVersion: "0.10.0" })).toThrow(
       /несовместим/,
     );

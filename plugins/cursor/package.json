@@ -1,9 +1,26 @@
 {
   "name": "@ai-projector/cursor-agent",
   "version": "1.1.1",
-  "private": true,
   "description": "Grok Agent через ACP-совместимый stdio для Projector",
+  "keywords": [
+    "projector-plugin"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sdju/projector.git",
+    "directory": "plugins/cursor"
+  },
+  "files": [
+    "dist",
+    "icons",
+    "README.md"
+  ],
   "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "devDependencies": {
     "vite-plus": "1.10.0"
   },

@@ -119,6 +119,29 @@
 - **Ассеты и Hub:** `/api/plugins/assets/<package-key>/<content-hash>/<relative-path>` (`package-key` = base64url имени пакета). Доступен только каталог entry у `enabled` + `trusted` пакета с текущим хешем (`Cache-Control: no-store`, `nosniff`; HTML/симлинки/traversal → `404`). Хеш в пути → относительные chunks наследуют версию. На Hub маршрут идёт через `/api/devices/<id>/plugins/assets/...`; сам Hub код плагинов в Node не исполняет.
 - **Основные эндпоинты (`packages/server/routes/api/plugins.ts`):** `GET/POST /api/plugins` (`refresh`, `enable`, `disable`, `trust`, `untrust`, `remove`, `install`, `install-source`, `rebuild`; с `projectId` — проектные), `GET /api/plugins/{search,preview}`, `GET /api/trust-notices`, `GET/PUT/DELETE /api/plugins/<key>/storage`, `GET /api/plugins/<key>/readme[/*]` (только растровые изображения), `GET /api/agent/usage/<id>`.
 
+## Публикация официальных плагинов в npm
+
+`@ai-projector/cursor-agent` и `@ai-projector/claude-code-agent` публикуются отдельно от IDE и друг от друга: их версии не связаны с корневым `package.json`. В tarball входят только `dist/`, `icons/`, README и манифест; исходники и тесты не поставляются.
+
+Первый выпуск имени выполняется локально после `npm login` и требует одноразовый код 2FA:
+
+```bash
+vp run build:plugin:cursor
+cd plugins/cursor && npm publish --access public
+
+vp run build:plugin:claude-code
+cd plugins/claude-code && npm publish --access public
+```
+
+После первого выпуска настройте trusted publisher каждого пакета для `Sdju/projector` и workflow `publish-plugins.yml`, затем подтвердите конфигурацию первым OIDC-publish в течение двух дней:
+
+```bash
+npm trust github @ai-projector/cursor-agent --file publish-plugins.yml --repo Sdju/projector --allow-publish
+npm trust github @ai-projector/claude-code-agent --file publish-plugins.yml --repo Sdju/projector --allow-publish
+```
+
+Отдельный workflow `.github/workflows/publish-plugins.yml` запускается тегами `cursor-agent-vX.Y.Z` и `claude-code-agent-vX.Y.Z`, сверяя версию тега с манифестом соответствующего плагина. Через **Actions → Publish agent plugins → Run workflow** можно опубликовать один плагин или оба последовательно. Уже опубликованные версии пропускаются; npm-токены в workflow не используются, нужны только OIDC и `id-token: write`.
+
 ## Карта модулей
 
 - `packages/core/modules/plugins` — контракты и валидация манифеста, тем, агентов, HTTP, browser-вкладов и настроек.
