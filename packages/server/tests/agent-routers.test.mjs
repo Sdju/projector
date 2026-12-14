@@ -366,7 +366,7 @@ describe("subscription cascades", () => {
     second: snapshot(windowAt(90, 1)),
     third: snapshot(windowAt(50, 360)),
   };
-  async function route(strategy, values = limits, extra = {}) {
+  async function route(strategy, values = limits, extra = {}, lastChoices = new Map()) {
     const router = normalizeAgentRouter({
       id: "router-test",
       name: "Smart Model",
@@ -383,6 +383,7 @@ describe("subscription cascades", () => {
         isBackend: () => true,
         assertRunnable: () => {},
         cooldownUntil: () => undefined,
+        lastChoices,
       },
     );
   }
@@ -447,30 +448,48 @@ describe("subscription cascades", () => {
         .backend,
     ).toBe("first");
   });
-  it("weighs every window: spends a monthly remainder near reset despite a low 5h window", async () => {
+  it("follows the senior schedule and only avoids junior windows below 10%", async () => {
     expect((await route("utility")).targets.map((t) => t.backend)).toEqual([
-      "second",
       "first",
       "third",
+      "second",
     ]);
     const values = {
       ...limits,
-      second: { ...limits.second, windows: { ...limits.second.windows, rolling: windowAt(95, 4) } },
+      first: {
+        ...limits.first,
+        windows: { monthly: windowAt(40, 360), rolling: windowAt(70, 4.5) },
+      },
     };
-    expect((await route("pace", values)).decision.chosen.backend).toBe("third");
-    expect((await route("utility", values)).decision.chosen.backend).toBe("second");
-    values.second.windows.rolling.usedPercent = 99;
+    expect((await route("pace", values)).decision.chosen.backend).toBe("second");
     expect((await route("utility", values)).decision.chosen.backend).toBe("first");
+    values.first.windows.rolling.usedPercent = 97;
+    expect((await route("utility", values)).decision.chosen.backend).toBe("third");
   });
-  it("keeps the utility limits of the v3.1 model", () => {
+  it("keeps the previous utility choice within the hysteresis band", async () => {
+    const values = {
+      ...limits,
+      first: snapshot(windowAt(50, 360)),
+      third: snapshot(windowAt(47, 360)),
+    };
+    const memory = new Map();
+    expect((await route("utility", values, {}, memory)).decision.chosen.backend).toBe("first");
+    memory.set("router-test", "third");
+    expect((await route("utility", values, {}, memory)).decision.chosen.backend).toBe("third");
+    values.third = snapshot(windowAt(55, 360));
+    expect((await route("utility", values, {}, memory)).decision.chosen.backend).toBe("first");
+    expect(memory.get("router-test")).toBe("first");
+  });
+  it("keeps the utility limits of the v4.1 model", () => {
     const monthly = { name: "monthly", periodSeconds: 2592000 };
     const score = (remainingPercent, hoursToReset, extra = {}) =>
       utilityOf({ windows: [{ ...monthly, remainingPercent, hoursToReset }], ...extra });
     expect(score(10, 100).fear).toBe(0);
     expect(score(5, 100).fear).toBeGreaterThan(score(8, 100).fear);
     expect(score(5, 0.01).fear).toBeLessThan(score(5, 100).fear);
-    expect(score(50, 1).utility).toBeGreaterThan(score(50, 10).utility);
-    expect(score(80, 10).utility).toBeGreaterThan(score(20, 10).utility);
+    expect(score(50, 360).utility).toBeCloseTo(0.5 + 0.003 * Math.sqrt(0.5));
+    expect(score(60, 360).utility).toBeGreaterThan(score(50, 360).utility);
+    expect(score(50, 300).utility).toBeGreaterThan(score(50, 400).utility);
     expect(score(50, undefined).utility).toBe(0);
     expect(score(50, 10, { preferred: true }).utility - score(50, 10).utility).toBeCloseTo(0.1);
     expect(utilityOf({})).toBeUndefined();

@@ -81,12 +81,16 @@ export const routes: RouteDefinition[] = [
             })
           : undefined;
       if (!draft) throw new HttpError(400, "Некорректный черновик роутера");
-      const result = await resolveAgentRoute(draft, {
-        message: asString(body.message),
-        parts: previewParts(body),
-        roleId: asString(body.roleId) || undefined,
-        projectId: asString(body.projectId) || undefined,
-      });
+      const result = await resolveAgentRoute(
+        draft,
+        {
+          message: asString(body.message),
+          parts: previewParts(body),
+          roleId: asString(body.roleId) || undefined,
+          projectId: asString(body.projectId) || undefined,
+        },
+        { rememberChoice: false },
+      );
       json(res, 200, { decision: result.decision });
     },
   },
@@ -100,12 +104,16 @@ export const routes: RouteDefinition[] = [
       const router = await readAgentRouter(id);
       if (!router) throw new HttpError(404, `Неизвестный роутер: ${id}`);
       const body = await readBody(req);
-      const result = await resolveAgentRoute(router, {
-        message: asString(body.message),
-        parts: previewParts(body),
-        roleId: asString(body.roleId) || undefined,
-        projectId: asString(body.projectId) || undefined,
-      });
+      const result = await resolveAgentRoute(
+        router,
+        {
+          message: asString(body.message),
+          parts: previewParts(body),
+          roleId: asString(body.roleId) || undefined,
+          projectId: asString(body.projectId) || undefined,
+        },
+        { rememberChoice: false },
+      );
       json(res, 200, { decision: result.decision });
     },
   },

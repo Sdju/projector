@@ -24,6 +24,8 @@ export interface RouteChoice {
   readonly windows?: readonly PaceWindow[];
   /** First candidate of the router. */
   readonly preferred?: boolean;
+  /** Chosen by the previous decision of the same router. */
+  readonly previous?: boolean;
   readonly remainingPercent?: number;
   readonly balance?: number;
 }
@@ -44,17 +46,20 @@ function byPace(
     );
 }
 
-/** Router v3.1, calibrated set ID 406 (percent and hours). */
+/** Router v4.1, calibrated set ID 422 (percent and hours). */
 export const UTILITY_PARAMS = {
-  alpha: 1.5,
-  beta: 0.5,
+  /** Weight of the senior window's surplus over its schedule. */
+  lead: 2,
+  /** Weight of the late-cycle term √x·√((1−s)/s). */
+  late: 0.003,
   p: 2,
   q: 2,
   K: 1,
   R0: 10,
-  T0: 6,
   Tf: 1,
   B: 0.1,
+  /** Hysteresis: keep the previous choice while it trails the best by at most H. */
+  H: 0.1,
 } as const;
 const MIN_HOURS = 1 / 60;
 const MIN_REMAINING = 1e-9;
@@ -67,9 +72,10 @@ function seniorWindow(windows: readonly PaceWindow[]) {
 }
 
 /**
- * U = A − ΣF + B·preferred, where A = (r_s/100)^β·(T0/T_s)^α rewards spending the senior window
- * before its reset and F = K·max(0, R0/r − 1)^p·(T/(T+Tf))^q penalises every low window.
- * An unknown reset gives A = 0 for the senior window and a fear multiplier of 1.
+ * U = x + lead·(x − s) + late·√x·√((1−s)/s) − ΣF + B·preferred, where x is the senior window's
+ * remaining share and s its share of the period left before reset, so the senior window is spent
+ * along its schedule. F = K·max(0, R0/r − 1)^p·(T/(T+Tf))^q penalises every low window.
+ * Without a reset time or period the senior term is skipped and the fear multiplier is 1.
  */
 export function utilityOf(
   choice: Pick<RouteChoice, "windows" | "preferred" | "remainingPercent">,
@@ -81,15 +87,17 @@ export function utilityOf(
       ? []
       : [{ name: "plan", remainingPercent: choice.remainingPercent }]);
   if (!windows.length) return;
-  const { alpha, beta, p, q, K, R0, T0, Tf, B } = params;
+  const { lead, late, p, q, K, R0, Tf, B } = params;
   const hours = (w: PaceWindow) =>
     w.hoursToReset === undefined ? undefined : Math.max(MIN_HOURS, w.hoursToReset);
   const senior = seniorWindow(windows);
   const seniorHours = hours(senior);
-  const attraction =
-    seniorHours === undefined
-      ? 0
-      : (senior.remainingPercent / 100) ** beta * (T0 / seniorHours) ** alpha;
+  let attraction = 0;
+  if (seniorHours !== undefined && senior.periodSeconds) {
+    const x = senior.remainingPercent / 100;
+    const s = Math.min(1, seniorHours / (senior.periodSeconds / 3600));
+    attraction = x + lead * (x - s) + late * Math.sqrt(x) * Math.sqrt((1 - s) / s);
+  }
   let fear = 0;
   for (const w of windows) {
     const t = hours(w);
@@ -100,13 +108,18 @@ export function utilityOf(
 }
 
 const byUtility: RouteStrategy = (choices) => {
-  const scored = choices.map((choice, index) => ({ choice, index, score: utilityOf(choice) }));
-  return scored
+  const scored = choices
+    .map((choice, index) => ({ choice, index, score: utilityOf(choice) }))
     .sort((a, b) => {
       if (!a.score || !b.score) return Number(!!b.score) - Number(!!a.score) || a.index - b.index;
       return b.score.utility - a.score.utility || a.score.fear - b.score.fear || a.index - b.index;
-    })
-    .map((entry) => entry.choice.id);
+    });
+  const best = scored[0]?.score;
+  const kept = scored.findIndex((entry) => entry.choice.previous);
+  const previous = scored[kept]?.score;
+  if (best && previous && kept > 0 && best.utility - previous.utility <= UTILITY_PARAMS.H)
+    scored.unshift(...scored.splice(kept, 1));
+  return scored.map((entry) => entry.choice.id);
 };
 
 export const strategies: Record<AgentRouterStrategy, RouteStrategy> = {

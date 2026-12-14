@@ -53,7 +53,13 @@ export interface AgentRouterDependencies {
   assertRunnable?: (id: string, projectId?: string) => void;
   cooldownUntil?: (key: string, now: number) => number | undefined;
   now?: () => number;
+  /** Last chosen candidate per router id, used for hysteresis. */
+  lastChoices?: Map<string, string>;
+  /** Dry runs read the last choice but do not replace it. */
+  rememberChoice?: boolean;
 }
+
+const lastChoices = new Map<string, string>();
 
 function ineligible(
   candidate: AgentRouterCandidate,
@@ -102,6 +108,8 @@ export async function resolveAgentRoute(
   const { usages, balances, limits } = await readRouterTelemetry(router, prepared, dependencies);
 
   const currentTime = now();
+  const memory = dependencies.lastChoices ?? lastChoices;
+  const previousId = memory.get(router.id);
   const evaluations: AgentRouterEvaluation[] = [];
   const eligible: ResolvedRouteTarget[] = [];
   const choices: RouteChoice[] = [];
@@ -192,6 +200,7 @@ export async function resolveAgentRoute(
       pace,
       ...(pace && "windows" in pace ? { windows: pace.windows } : {}),
       preferred: candidate.id === router.candidates[0]?.id,
+      previous: candidate.id === previousId,
       remainingPercent,
       balance: balanceAmount,
     });
@@ -247,6 +256,7 @@ export async function resolveAgentRoute(
     );
   const targets = order.map((id) => byId.get(id)!);
   const chosen = targets[0]!;
+  if (dependencies.rememberChoice !== false) memory.set(router.id, chosen.candidate.id);
   return {
     router,
     targets,
