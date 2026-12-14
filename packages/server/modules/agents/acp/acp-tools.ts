@@ -36,15 +36,17 @@ async function withAgent<T>(
   id: AgentBackendId,
   cwd: string,
   work: (connection: AcpConnection, init: AcpInitResult) => Promise<T>,
-  onUpdate?: (update: Record<string, unknown>) => void,
+  onUpdate?: (update: Record<string, unknown>, sessionId: string) => void,
   sessionId?: string,
 ): Promise<T> {
   const release = await reserveAcpSession(id, sessionId);
   try {
     const connection = await startAcp(id, cwd, {
       onNotification(method, params) {
-        if (method === "session/update")
-          onUpdate?.((params.update ?? {}) as Record<string, unknown>);
+        if (method === "session/update") {
+          const sourceSession = typeof params.sessionId === "string" ? params.sessionId : "";
+          onUpdate?.((params.update ?? {}) as Record<string, unknown>, sourceSession);
+        }
       },
       onRequest() {
         return { outcome: { outcome: "cancelled" } };
@@ -315,7 +317,7 @@ export function acpLoadSession(
       await connection.request("session/load", { sessionId, cwd, mcpServers: [] });
       return collector.turns;
     },
-    (update) => collector.handleUpdate(update),
+    (update, sourceSession) => collector.handleUpdate(update, sourceSession),
     sessionId,
   );
 }

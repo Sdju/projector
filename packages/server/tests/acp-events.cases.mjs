@@ -1762,3 +1762,74 @@ test("explicit subagent model or disabled knobs do not inherit parent params, an
   expect(t2Open.model).toBe("opus");
   expect(t2Open.params).toBeUndefined();
 });
+
+test("ACP mapper and replay isolate updates from child sessions", () => {
+  const events = [];
+  const mapper = createAcpEventMapper(
+    (type, data) => events.push([type, data]),
+    "Grok",
+    undefined,
+    {
+      sessionId: () => "ses-parent",
+    },
+  );
+  mapper.handleUpdate("ses-parent", {
+    sessionUpdate: "agent_thought_chunk",
+    content: { type: "text", text: "parent thought" },
+  });
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "agent_thought_chunk",
+    content: { type: "text", text: "child 1 thought" },
+  });
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "child 1 text" },
+  });
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "usage_update",
+    used: 500,
+    size: 1000,
+  });
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "available_commands_update",
+    availableCommands: [{ name: "child-only" }],
+  });
+  mapper.handleUpdate("ses-parent", {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "parent answer" },
+  });
+
+  expect(mapper.text).toBe("parent answer");
+  expect(events.filter(([type]) => type === "thought").map(([, data]) => data.text)).toEqual([
+    "parent thought",
+  ]);
+  expect(events.filter(([type]) => type === "context")).toEqual([]);
+  expect(events.filter(([type]) => type === "commands")).toEqual([]);
+
+  const replay = createAcpReplayCollector("cursor", "ses-parent");
+  replay.handleUpdate(
+    { sessionUpdate: "user_message_chunk", content: { type: "text", text: "user prompt" } },
+    "ses-parent",
+  );
+  replay.handleUpdate(
+    { sessionUpdate: "user_message_chunk", content: { type: "text", text: "subagent prompt" } },
+    "ses-child-1",
+  );
+  replay.handleUpdate(
+    { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "child thought" } },
+    "ses-child-1",
+  );
+  replay.handleUpdate(
+    { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "child answer" } },
+    "ses-child-1",
+  );
+  replay.handleUpdate(
+    { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "main answer" } },
+    "ses-parent",
+  );
+  expect(replay.turns.map((turn) => [turn.role, turn.text])).toEqual([
+    ["user", "user prompt"],
+    ["assistant", "main answer"],
+  ]);
+  expect(replay.turns[1].parts?.filter((part) => part.type === "thought") ?? []).toEqual([]);
+});

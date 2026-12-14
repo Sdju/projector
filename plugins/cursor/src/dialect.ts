@@ -15,7 +15,13 @@ function recordOf(value: unknown): Record<string, unknown> | undefined {
 
 function parentOf(update: AcpUpdate): string | undefined {
   const meta = recordOf(update._meta);
-  for (const value of [update.parentToolCallId, meta?.parentToolCallId, meta?.parent])
+  for (const value of [
+    update.parentToolCallId,
+    meta?.parentToolCallId,
+    meta?.parent,
+    meta?.taskCallId,
+    update.taskCallId,
+  ])
     if (typeof value === "string" && value.trim()) return value;
   return undefined;
 }
@@ -93,9 +99,24 @@ export function createCursorDialect(api: PluginCodeApi): AcpDialect {
   const { extendPlainDialect, inputOf, shorten } = api.acp;
   const openSubagents = new Set<string>();
   const backgroundTasks = new Set<string>();
+  const childSessions = new Map<string, string>();
+  const childToolCounts = new Map<string, number>();
+  const said = new Map<string, string>();
   const toolKeys = new Map<string, string>();
   const pendingTargets = new Map<string, string[]>();
   const streamed = new Map<string, string>();
+
+  function parentIdOf(update: AcpUpdate, sessionId?: string): string | undefined {
+    const direct = parentOf(update);
+    if (direct) return direct;
+    return sessionId ? childSessions.get(sessionId) : undefined;
+  }
+
+  function releaseChild(taskId: string): void {
+    said.delete(taskId);
+    childToolCounts.delete(taskId);
+    for (const [child, parent] of childSessions) if (parent === taskId) childSessions.delete(child);
+  }
 
   function taskOf(update: AcpUpdate) {
     const input = inputOf(update);
@@ -116,15 +137,28 @@ export function createCursorDialect(api: PluginCodeApi): AcpDialect {
 
   return extendPlainDialect({
     streamError: cursorStreamError,
-    tool(update) {
+    observe(update, sessionId) {
+      if (!sessionId) return;
       const parent = parentOf(update);
+      if (parent) childSessions.set(sessionId, parent);
+    },
+    tool(update, sessionId) {
+      const parent = parentIdOf(update, sessionId);
       return {
         name: toolNameOf(update),
         ...(parent ? { parent } : {}),
       };
     },
-    inner: (update) => parentOf(update) !== undefined,
-    call(update, id) {
+    inner: (update, sessionId) => parentIdOf(update, sessionId) !== undefined,
+    chunk(update, text, sessionId) {
+      const parent = parentIdOf(update, sessionId);
+      if (!parent) return undefined;
+      const all = (said.get(parent) ?? "") + text;
+      said.set(parent, all);
+      const summary = shorten(all);
+      return summary ? [{ id: parent, summary }] : [];
+    },
+    call(update, id, sessionId) {
       const key = toolKeyOf(update);
       if (key && !toolKeys.has(id)) toolKeys.set(id, key);
       const effectiveKey = toolKeys.get(id) || key;
@@ -147,9 +181,12 @@ export function createCursorDialect(api: PluginCodeApi): AcpDialect {
           ...(task.prompt ? { prompt: task.prompt } : {}),
         });
       }
-      const parent = parentOf(update);
-      if (parent && update.sessionUpdate === "tool_call")
-        patches.push({ id: parent, lastTool: toolNameOf(update) });
+      const parent = parentIdOf(update, sessionId);
+      if (parent && update.sessionUpdate === "tool_call") {
+        const count = (childToolCounts.get(parent) ?? 0) + 1;
+        childToolCounts.set(parent, count);
+        patches.push({ id: parent, tools: count, lastTool: toolNameOf(update) });
+      }
       return patches;
     },
     outputChunk(update) {
@@ -202,11 +239,15 @@ export function createCursorDialect(api: PluginCodeApi): AcpDialect {
 
       const patches: AcpTaskPatch[] = [];
       if (openSubagents.delete(id) || backgroundTasks.delete(id)) {
-        const summary = shorten(output);
+        const spoken = said.get(id) ?? "";
+        const tools = childToolCounts.get(id);
+        releaseChild(id);
+        const summary = shorten(output) || shorten(spoken);
         patches.push({
           id,
           status: update.status === "failed" ? "error" : "done",
           ...(summary ? { summary } : {}),
+          ...(tools ? { tools } : {}),
           tool: id,
         });
       }

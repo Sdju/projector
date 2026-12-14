@@ -161,9 +161,14 @@ export function createAcpEventMapper(
     done();
   }
 
-  function finishTool(update: Record<string, unknown>, id: string, name: string): void {
+  function finishTool(
+    update: Record<string, unknown>,
+    id: string,
+    name: string,
+    sourceSession: string,
+  ): void {
     const output = dialect.output(id) || toolOutput(update);
-    emitTasks(dialect.end(update, id, output), update);
+    emitTasks(dialect.end(update, id, output, sourceSession), update);
     const shown = dialect.result(update, id, output);
     if (update.status === "failed")
       emit("tool-result", { id, name, error: shown || "Ошибка инструмента" });
@@ -177,11 +182,14 @@ export function createAcpEventMapper(
     if (chunk) emit("tool-output", { id, chunk });
   }
 
-  function handleUpdate(_sessionId: string, update: Record<string, unknown>): void {
+  function handleUpdate(sourceSession: string, update: Record<string, unknown>): void {
+    dialect.observe?.(update, sourceSession);
+    const mainSession = options.sessionId?.() ?? "";
+    const isChildSession = Boolean(sourceSession && mainSession && sourceSession !== mainSession);
     const kind = update.sessionUpdate;
     const compaction = dialect.compaction(update);
     if (compaction) {
-      applyCompaction(compaction);
+      if (!isChildSession) applyCompaction(compaction);
       return;
     }
     const notice = readNotice(update);
@@ -194,18 +202,21 @@ export function createAcpEventMapper(
       const chunk = contentText(update.content);
       if (!chunk) return;
       // Cursor prints a failed turn as an ordinary message; it is not part of the answer.
-      const printed = dialect.streamError?.(update, chunk);
-      if (printed) {
-        if (text.trim()) reportFailure(printed);
-        else printedFailure = printed;
-        return;
+      if (!isChildSession) {
+        const printed = dialect.streamError?.(update, chunk);
+        if (printed) {
+          if (text.trim()) reportFailure(printed);
+          else printedFailure = printed;
+          return;
+        }
       }
       // What a subagent says is its progress, not part of the answer.
-      const progress = dialect.chunk(update, chunk);
+      const progress = dialect.chunk(update, chunk, sourceSession);
       if (progress) {
         emitTasks(progress);
         return;
       }
+      if (isChildSession || dialect.inner(update, sourceSession)) return;
       /** A real answer after a printed error means the agent recovered from it. */
       printedFailure = undefined;
       emitTasks(dialect.speak());
@@ -214,12 +225,14 @@ export function createAcpEventMapper(
       return;
     }
     if (kind === "available_commands_update") {
+      if (isChildSession) return;
       emit("commands", {
         commands: availableCommands(update.availableCommands, options.withheldCommands),
       });
       return;
     }
     if (kind === "usage_update") {
+      if (isChildSession) return;
       const { used, size, cost } = update as { used?: unknown; size?: unknown; cost?: unknown };
       if (typeof used === "number" && typeof size === "number" && size > 0) {
         const { amount, currency } = (cost ?? {}) as { amount?: unknown; currency?: unknown };
@@ -234,6 +247,7 @@ export function createAcpEventMapper(
       return;
     }
     if (kind === "session_info_update") {
+      if (isChildSession) return;
       const retry = dialect.retry(update);
       if (retry === null) emit("status", { phase: "thinking", provider: label, model });
       else if (retry)
@@ -255,13 +269,14 @@ export function createAcpEventMapper(
       emit("status", { phase: "thinking", provider: label, model });
       // A subagent's reasoning is not the answer's.
       const thought = contentText(update.content);
-      if (thought && !dialect.inner(update)) emit("thought", { text: thought });
+      if (thought && !isChildSession && !dialect.inner(update, sourceSession))
+        emit("thought", { text: thought });
       return;
     }
     if (kind === "tool_call") {
       const id = String(update.toolCallId ?? "");
       if (!id) return;
-      const { name, parent } = dialect.tool(update);
+      const { name, parent } = dialect.tool(update, sourceSession);
       toolNames.set(id, name);
       emit("tool", {
         id,
@@ -273,9 +288,10 @@ export function createAcpEventMapper(
         ...(typeof update.kind === "string" ? { kind: update.kind } : {}),
         ...(parent ? { parent } : {}),
       });
-      emitTasks(dialect.call(update, id), update);
+      emitTasks(dialect.call(update, id, sourceSession), update);
       streamOutput(update, id);
-      if (update.status === "completed" || update.status === "failed") finishTool(update, id, name);
+      if (update.status === "completed" || update.status === "failed")
+        finishTool(update, id, name, sourceSession);
       return;
     }
     if (kind === "tool_call_update") {
@@ -284,7 +300,7 @@ export function createAcpEventMapper(
       // The input often completes after the call began: show it once it is there.
       const input = update.rawInput;
       if (input && typeof input === "object" && Object.keys(input).length) {
-        const { parent } = dialect.tool(update);
+        const { parent } = dialect.tool(update, sourceSession);
         emit("tool", {
           id,
           name,
@@ -293,9 +309,10 @@ export function createAcpEventMapper(
           ...(parent ? { parent } : {}),
         });
       }
-      emitTasks(dialect.call(update, id), update);
+      emitTasks(dialect.call(update, id, sourceSession), update);
       streamOutput(update, id);
-      if (update.status === "completed" || update.status === "failed") finishTool(update, id, name);
+      if (update.status === "completed" || update.status === "failed")
+        finishTool(update, id, name, sourceSession);
     }
   }
 

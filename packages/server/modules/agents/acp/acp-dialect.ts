@@ -114,13 +114,18 @@ export function readNotice(update: AcpUpdate): AcpNotice | undefined {
  * holds the state of one chat run: create one per run through `AcpProgram.dialect`.
  */
 export interface AcpDialect {
+  /**
+   * Sees every `session/update` with its `params.sessionId` before it is mapped (e.g. to bind a
+   * child subagent session to its parent tool call via `user_message_chunk._meta.taskCallId`).
+   */
+  observe?(update: AcpUpdate, sessionId?: string): void;
   /** How a tool call is shown: its name, and the call it was made inside of. */
-  tool(update: AcpUpdate): { name: string; parent?: string };
+  tool(update: AcpUpdate, sessionId?: string): { name: string; parent?: string };
   /**
    * A message chunk that is not part of the answer (a subagent's): the task changes it causes,
    * and the mapper drops the text. `undefined` is a chunk of the answer itself.
    */
-  chunk(update: AcpUpdate, text: string): AcpTaskPatch[] | undefined;
+  chunk(update: AcpUpdate, text: string, sessionId?: string): AcpTaskPatch[] | undefined;
   /**
    * A failure the agent wrote as an answer chunk instead of failing the request (Cursor does
    * this). The mapper withholds the text and reports the failure when the answer ends without
@@ -128,9 +133,9 @@ export interface AcpDialect {
    */
   streamError?(update: AcpUpdate, text: string): AcpStreamFailure | undefined;
   /** The update comes from inside a subagent, not from the agent answering the user. */
-  inner(update: AcpUpdate): boolean;
+  inner(update: AcpUpdate, sessionId?: string): boolean;
   /** Any tool call or its update: subagents and background commands it starts or advances. */
-  call(update: AcpUpdate, id: string): AcpTaskPatch[];
+  call(update: AcpUpdate, id: string, sessionId?: string): AcpTaskPatch[];
   /** Command output the agent streamed outside of the final update; read once per call. */
   output(id: string): string;
   /** A piece of output carried by this update, for showing the command while it still runs. */
@@ -141,7 +146,7 @@ export interface AcpDialect {
    */
   result(update: AcpUpdate, id: string, output: string): string;
   /** A tool call ended with `output`. */
-  end(update: AcpUpdate, id: string, output: string): AcpTaskPatch[];
+  end(update: AcpUpdate, id: string, output: string, sessionId?: string): AcpTaskPatch[];
   /** The agent started writing the answer: work it left open runs on without it. */
   speak(): AcpTaskPatch[];
   /** The answer ended. */

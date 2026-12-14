@@ -3,6 +3,7 @@ import { createCursorDialect } from "../src/dialect.ts";
 import { showCursorImage } from "../src/images.ts";
 import { createAgents, grokProgram } from "../src/index.ts";
 import { cursorShellCommand } from "../src/permission.ts";
+import { createAcpEventMapper } from "../../../packages/server/modules/agents/acp/acp-events.ts";
 import { decidePermission } from "../../../packages/server/modules/agents/acp/acp-permission.ts";
 import { createCursorPlan } from "../src/plan.ts";
 import { effortsFromModelMeta, normalizeGrokControls } from "../src/controls.ts";
@@ -605,5 +606,121 @@ test("Cursor's adapter reads the shell command from its backtick title", async (
     title: "Выполнить команду в оболочке",
     input: { command: "docker ps -a" },
     detail: "$ docker ps -a\n\nNot in allowlist: docker ps",
+  });
+});
+
+test("Grok parallel subagents bound via child sessionId stay out of the parent stream", () => {
+  const events = [];
+  const mapper = createAcpEventMapper(
+    (type, data) => events.push([type, data]),
+    "Grok",
+    createCursorDialect(testApi()),
+    { sessionId: () => "ses-parent" },
+  );
+
+  // Parent spawns two parallel subagents.
+  mapper.handleUpdate("ses-parent", {
+    sessionUpdate: "tool_call",
+    toolCallId: "sub-1",
+    title: "spawn_subagent",
+    rawInput: { description: "Analyze A", prompt: "check A" },
+  });
+  mapper.handleUpdate("ses-parent", {
+    sessionUpdate: "tool_call",
+    toolCallId: "sub-2",
+    title: "spawn_subagent",
+    rawInput: { description: "Analyze B", prompt: "check B" },
+  });
+
+  // Grok opens each child session with user_message_chunk carrying _meta.taskCallId.
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "user_message_chunk",
+    content: { type: "text", text: "check A" },
+    _meta: { taskCallId: "sub-1", messageId: "subagent-task-sub-1" },
+  });
+  mapper.handleUpdate("ses-child-2", {
+    sessionUpdate: "user_message_chunk",
+    content: { type: "text", text: "check B" },
+    _meta: { taskCallId: "sub-2", messageId: "subagent-task-sub-2" },
+  });
+
+  // Interleaved thoughts, tools and message chunks from both child sessions.
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "agent_thought_chunk",
+    content: { type: "text", text: "thinking A" },
+  });
+  mapper.handleUpdate("ses-child-2", {
+    sessionUpdate: "agent_thought_chunk",
+    content: { type: "text", text: "thinking B" },
+  });
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "tool_call",
+    toolCallId: "c1-t1",
+    title: "read_file",
+    kind: "read",
+    rawInput: { path: "a.ts" },
+  });
+  mapper.handleUpdate("ses-child-2", {
+    sessionUpdate: "tool_call",
+    toolCallId: "c2-t1",
+    title: "grep",
+    kind: "search",
+    rawInput: { pattern: "foo" },
+  });
+  mapper.handleUpdate("ses-child-1", {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "ALPHA" },
+  });
+  mapper.handleUpdate("ses-child-2", {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "BETA" },
+  });
+
+  // Both subagents complete, then parent writes the final answer.
+  mapper.handleUpdate("ses-parent", {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "sub-1",
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text: "done A" } }],
+  });
+  mapper.handleUpdate("ses-parent", {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "sub-2",
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text: "done B" } }],
+  });
+  mapper.handleUpdate("ses-parent", {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "Итог по A и B" },
+  });
+
+  expect(mapper.text).toBe("Итог по A и B");
+  expect(events.filter(([type]) => type === "thought")).toEqual([]);
+  expect(events.find(([type, data]) => type === "tool" && data.id === "c1-t1")[1]).toMatchObject({
+    name: "read_file",
+    parent: "sub-1",
+  });
+  expect(events.find(([type, data]) => type === "tool" && data.id === "c2-t1")[1]).toMatchObject({
+    name: "grep",
+    parent: "sub-2",
+  });
+  const tasks = events.filter(([type]) => type === "task").map(([, data]) => data);
+  expect(tasks).toContainEqual({ id: "sub-1", tools: 1, lastTool: "read_file" });
+  expect(tasks).toContainEqual({ id: "sub-2", tools: 1, lastTool: "grep" });
+  expect(tasks).toContainEqual({ id: "sub-1", summary: "ALPHA" });
+  expect(tasks).toContainEqual({ id: "sub-2", summary: "BETA" });
+  expect(tasks).toContainEqual({
+    id: "sub-1",
+    status: "done",
+    summary: "done A",
+    tools: 1,
+    tool: "sub-1",
+  });
+  expect(tasks).toContainEqual({
+    id: "sub-2",
+    status: "done",
+    summary: "done B",
+    tools: 1,
+    tool: "sub-2",
   });
 });
