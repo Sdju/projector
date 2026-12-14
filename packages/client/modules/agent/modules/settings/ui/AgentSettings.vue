@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiHint from "../../../../../common/ui/UiHint.vue";
 import UiInline from "../../../../../common/ui/UiInline.vue";
+import UiSettingsGroup from "../../../../../common/ui/UiSettingsGroup.vue";
 import UiStack from "../../../../../common/ui/UiStack.vue";
 import { computed } from "vue";
 import { clientAgents } from "../../../../agents-integration/catalog/index.ts";
@@ -36,83 +36,50 @@ const agent = computed(() => clientAgents().find((item) => item.backend === prop
     </template>
 
     <template v-else>
-      <UiInline class="agent-heading" justify="normal" :gap="3">
-        <ProjectorIcon :name="agent.icon" class="agent-icon" aria-hidden="true" />
-        <div>
-          <h3>{{ agent.title }}</h3>
-          <p>{{ agent.caption }}</p>
-        </div>
-      </UiInline>
+      <UiSettingsGroup
+        v-if="agent.builtin"
+        icon="info"
+        title="Встроенный агент"
+        hint="Встроенный агент Projector нельзя отключить, и у него нет терминального режима. Его возможности для новых чатов — ниже; остальные настройки Projector остаются отдельными разделами."
+      />
 
-      <UiHint v-if="agent.builtin">
-        Встроенный агент Projector нельзя отключить, и у него нет терминального режима. Его
-        возможности для новых чатов — ниже; остальные настройки Projector остаются отдельными
-        разделами.
-      </UiHint>
-
-      <section v-else class="group">
-        <h4>интеграция</h4>
+      <UiSettingsGroup v-else icon="puzzle" title="Интеграция">
         <AgentIntegrationsSettings :agent-id="agent.backend" />
-      </section>
+      </UiSettingsGroup>
 
-      <section v-if="!agent.builtin && agent.launch" class="group">
-        <h4>запуск</h4>
+      <UiSettingsGroup
+        v-if="!agent.builtin && agent.launch"
+        icon="terminal"
+        title="Запуск"
+        hint="Команда, аргументы и окружение процесса агента на этой машине."
+      >
         <AgentLaunchSettings :key="agent.backend" :agent-id="agent.backend" />
-      </section>
+      </UiSettingsGroup>
 
-      <section v-if="!agent.builtin" class="group">
-        <h4>сессии</h4>
+      <UiSettingsGroup
+        v-if="!agent.builtin"
+        icon="messages-square"
+        title="Сессии"
+        hint="В каком виде открываются новые сессии агента."
+      >
         <AgentModeSettings :agent-id="agent.backend" />
-      </section>
+      </UiSettingsGroup>
 
-      <section v-if="agent.settings" class="group">
-        <h4>{{ agent.settingsTitle ?? "настройка" }}</h4>
+      <UiSettingsGroup
+        v-if="agent.settings"
+        icon="sliders-horizontal"
+        :title="agent.settingsTitle ?? 'Настройка'"
+      >
         <component :is="agent.settings" />
-      </section>
+      </UiSettingsGroup>
 
-      <section class="group">
-        <h4>возможности</h4>
+      <UiSettingsGroup
+        icon="sparkles"
+        title="Возможности"
+        hint="Что агент умеет в новых чатах: виджеты, формы, команды IDE и MCP."
+      >
         <AgentFeatureDefaults :agent="agent.backend" />
-      </section>
+      </UiSettingsGroup>
     </template>
   </UiStack>
 </template>
-
-<style scoped>
-.agent-heading {
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
-}
-.agent-heading h3 {
-  margin: 0;
-  font-size: var(--fs-md);
-  font-weight: 500;
-}
-.agent-heading p {
-  margin: var(--sp-1) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.agent-icon {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  color: var(--muted);
-}
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.group + .group {
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--line);
-}
-.group h4 {
-  margin: 0;
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  font-weight: 500;
-  text-transform: lowercase;
-}
-</style>

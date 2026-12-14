@@ -2,7 +2,7 @@
 import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
 import UiMessage from "../../common/ui/UiMessage.vue";
 import UiControl from "../../common/ui/UiControl.vue";
-import InterfaceSettingsGroup from "./InterfaceSettingsGroup.vue";
+import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
 import { computed, onMounted, ref } from "vue";
 import {
   appearanceOptions,
@@ -74,10 +74,10 @@ async function saveAppearance() {
 </script>
 
 <template>
-  <InterfaceSettingsGroup
+  <UiSettingsGroup
     icon="palette"
     title="Оформление"
-    description="Цвета применяются сразу — можно сравнить варианты без сохранения отдельной кнопкой."
+    hint="Цвета применяются сразу — можно сравнить варианты без сохранения отдельной кнопкой."
   >
     <fieldset class="theme-grid" :disabled="appearanceBusy">
       <legend class="visually-hidden">Цветовая схема</legend>
@@ -127,7 +127,7 @@ async function saveAppearance() {
       :tone="appearanceError ? 'danger' : undefined"
       >{{ appearanceError || appearanceStatus }}</UiMessage
     >
-  </InterfaceSettingsGroup>
+  </UiSettingsGroup>
 </template>
 
 <style scoped>

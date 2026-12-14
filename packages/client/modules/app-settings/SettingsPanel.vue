@@ -158,6 +158,7 @@ const sections = computed(() =>
       items: agents.map((agent) => ({
         id: agentSection(agent.backend),
         title: agent.title,
+        description: agent.caption,
         icon: agent.icon ?? "bot",
         hint: agent.builtin
           ? "встроенный"

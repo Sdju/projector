@@ -1,37 +1,38 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
+import ProjectorIcon from "../icons/ProjectorIcon.vue";
 
+/** A titled card of one settings topic; the page shell lays several of them out in a column. */
 defineProps<{
   title: string;
   hint?: string;
-  icon: string;
+  icon?: string;
   tone?: "neutral" | "warning";
 }>();
 const headingId = useId();
 </script>
 
 <template>
-  <section class="settings-group" :class="tone ?? 'neutral'" :aria-labelledby="headingId">
+  <section class="ui-settings-group" :class="tone ?? 'neutral'" :aria-labelledby="headingId">
     <header class="group-heading">
-      <span class="group-icon"><ProjectorIcon :name="icon" aria-hidden="true" /></span>
-      <div>
+      <span v-if="icon" class="group-icon"><ProjectorIcon :name="icon" aria-hidden="true" /></span>
+      <div class="group-title">
         <h2 :id="headingId">{{ title }}</h2>
         <p v-if="hint">{{ hint }}</p>
       </div>
       <div v-if="$slots.actions" class="group-actions"><slot name="actions" /></div>
     </header>
-    <slot />
+    <div v-if="$slots.default" class="group-body"><slot /></div>
   </section>
 </template>
 
 <style scoped>
-.settings-group {
+.ui-settings-group {
+  container-type: inline-size;
   min-width: 0;
-  padding: var(--sp-4);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  background: var(--bg-2);
+  background: var(--theme-inset-background, var(--bg-2));
 }
 .warning {
   border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
@@ -41,15 +42,23 @@ const headingId = useId();
   display: flex;
   align-items: flex-start;
   gap: var(--sp-3);
-  margin-bottom: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5) 0;
+}
+.group-heading:last-child {
+  padding-bottom: var(--sp-4);
+}
+.group-title {
+  flex: 1;
+  min-width: 0;
 }
 .group-heading h2 {
-  margin: 0 0 var(--sp-1);
+  margin: 0;
   font-size: var(--fs-md);
   font-weight: 600;
+  line-height: 32px;
 }
 .group-heading p {
-  margin: 0;
+  margin: calc(var(--sp-1) * -1) 0 0;
   color: var(--muted);
   font-size: var(--fs-xs);
   line-height: var(--lh);
@@ -75,6 +84,23 @@ const headingId = useId();
   align-items: center;
   justify-content: flex-end;
   gap: var(--sp-2);
-  margin-left: auto;
+  min-height: 32px;
+}
+.group-body {
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+}
+@container (max-width: 460px) {
+  .group-heading {
+    flex-wrap: wrap;
+    padding: var(--sp-3) var(--sp-3) 0;
+  }
+  .group-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .group-body {
+    padding: var(--sp-3);
+  }
 }
 </style>

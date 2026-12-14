@@ -2,7 +2,7 @@
 import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
 import UiMessage from "../../common/ui/UiMessage.vue";
 import UiControl from "../../common/ui/UiControl.vue";
-import InterfaceSettingsGroup from "./InterfaceSettingsGroup.vue";
+import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
 import { useId } from "vue";
 import { useAppearanceFontSettings } from "../appearance/index.ts";
 const chatSizeId = useId();
@@ -24,10 +24,10 @@ function fontProgress(key: "chat" | "terminal") {
 </script>
 
 <template>
-  <InterfaceSettingsGroup
+  <UiSettingsGroup
     icon="type"
     title="Размер текста"
-    description="Настройте читаемость содержимого, не меняя масштаб самого интерфейса."
+    hint="Настройте читаемость содержимого, не меняя масштаб самого интерфейса."
   >
     <div class="font-grid">
       <div class="font-card">
@@ -118,7 +118,7 @@ function fontProgress(key: "chat" | "terminal") {
       :tone="fontsError ? 'danger' : undefined"
       >{{ fontsError || fontsStatus }}</UiMessage
     >
-  </InterfaceSettingsGroup>
+  </UiSettingsGroup>
 </template>
 
 <style scoped>

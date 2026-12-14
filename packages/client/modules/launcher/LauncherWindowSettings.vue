@@ -3,7 +3,7 @@ import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
 import UiMessage from "../../common/ui/UiMessage.vue";
 import UiControl from "../../common/ui/UiControl.vue";
 import { computed, onMounted, ref, useId } from "vue";
-import InterfaceSettingsGroup from "./InterfaceSettingsGroup.vue";
+import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
 import LauncherModePicker from "./LauncherModePicker.vue";
 import UiButton from "../../common/ui/UiButton.vue";
 import { rightPanelPreference, saveRightPanelPreference } from "../workspace/index.ts";
@@ -88,10 +88,10 @@ async function open() {
 </script>
 
 <template>
-  <InterfaceSettingsGroup
+  <UiSettingsGroup
     icon="monitor"
     title="Запуск и окно"
-    description="Выберите, как Projector будет открываться на этом компьютере."
+    hint="Выберите, как Projector будет открываться на этом компьютере."
   >
     <LauncherModePicker v-model="mode" :disabled="!ready || busy" />
 
@@ -154,7 +154,7 @@ async function open() {
       :tone="rightPanelError ? 'danger' : undefined"
       >{{ rightPanelError || rightPanelStatus }}</UiMessage
     >
-  </InterfaceSettingsGroup>
+  </UiSettingsGroup>
 </template>
 
 <style scoped>

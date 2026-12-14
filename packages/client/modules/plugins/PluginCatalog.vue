@@ -18,7 +18,7 @@ import {
   type PluginKindFilter,
   type ThemeModeFilter,
 } from "./kinds.ts";
-import PluginSettingsGroup from "./PluginSettingsGroup.vue";
+import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
 
 const props = defineProps<{
   catalog: PluginCatalog;
@@ -68,7 +68,7 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
 
 <template>
   <div class="catalog">
-    <PluginSettingsGroup
+    <UiSettingsGroup
       icon="puzzle"
       title="Каталог плагинов"
       hint="Официальные из Sdju/projector/plugins и @ai-projector; пользовательские — npm keyword projector-plugin."
@@ -145,9 +145,9 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
           </article>
         </li>
       </ul>
-    </PluginSettingsGroup>
+    </UiSettingsGroup>
 
-    <PluginSettingsGroup
+    <UiSettingsGroup
       icon="puzzle"
       title="Установленные"
       :hint="
@@ -248,9 +248,9 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
           </article>
         </li>
       </ul>
-    </PluginSettingsGroup>
+    </UiSettingsGroup>
 
-    <PluginSettingsGroup
+    <UiSettingsGroup
       icon="folder-open"
       title="Установка"
       hint="Готовый пакет из npm, GitHub или локальной папки. Скрипты установки и сборки не запускаются."
@@ -326,7 +326,7 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
         «Собрать и подключить» выполнит <code>projector.build</code> в папке и сразу включит
         результат с доверием.
       </p>
-    </PluginSettingsGroup>
+    </UiSettingsGroup>
 
     <UiMessage v-if="error || status" role="status" :tone="error ? 'danger' : undefined">
       {{ error || status }}

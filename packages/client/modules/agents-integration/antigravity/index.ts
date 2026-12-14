@@ -11,5 +11,5 @@ export const antigravityAgent: ClientAgent = {
   caption: "Запустит агента Antigravity (agy)",
   icon: "simple-icons:antigravity",
   settings: AntigravitySkillSettings,
-  settingsTitle: "навык для antigravity",
+  settingsTitle: "Навык для Antigravity",
 };

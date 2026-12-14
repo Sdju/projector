@@ -80,11 +80,16 @@ const active = computed(
 const page = computed(() => settingsPageOf(active.value, props.selected));
 const heading = computed(() => {
   const section = active.value;
-  const item = page.value?.item;
+  const item = section?.items?.find((entry) => entry.id === props.selected);
   if (!section) return;
   return {
     title: item?.title ?? section.title,
-    description: item?.description ?? section.description,
+    description: item ? item.description : section.description,
+    trail: item ? [section.group, section.title] : [section.group],
+    icon: item ? item.icon : section.icon,
+    badge: item?.badgeComponent
+      ? { component: item.badgeComponent, props: { ...item.badgeProps, size: 22 } }
+      : undefined,
   };
 });
 // Владелец вкладки решает, что попадёт в снапшот; сам workbench отдаёт текущий раздел и поиск.
@@ -264,44 +269,65 @@ function filter(event: Event) {
         @select="selectSection"
       />
       <div ref="content" class="content">
-        <header v-if="heading" class="section-heading">
-          <h2>{{ heading.title }}</h2>
-          <p>{{ heading.description }}</p>
-        </header>
-        <template v-for="section in sections" :key="section.id">
-          <UiControlScope
-            v-if="section.component && visited.has(section.id)"
-            v-show="page?.key === section.id"
-            density="compact"
-            class="section-body"
-          >
-            <component :is="section.component" v-bind="section.props" />
-          </UiControlScope>
-          <template v-for="item in settingsPageItems(section)" :key="item.id">
+        <div class="page">
+          <header v-if="heading" class="section-heading">
+            <span v-if="heading.badge || heading.icon" class="heading-icon">
+              <component
+                :is="heading.badge.component"
+                v-if="heading.badge"
+                v-bind="heading.badge.props"
+              />
+              <ProjectorIcon v-else-if="heading.icon" :name="heading.icon" aria-hidden="true" />
+            </span>
+            <div class="heading-text">
+              <p class="heading-trail">
+                <template v-for="(part, index) in heading.trail" :key="index">
+                  <ProjectorIcon v-if="index" name="chevron-right" aria-hidden="true" />{{ part }}
+                </template>
+              </p>
+              <h2>{{ heading.title }}</h2>
+              <p v-if="heading.description" class="heading-description">
+                {{ heading.description }}
+              </p>
+            </div>
+          </header>
+          <template v-for="section in sections" :key="section.id">
             <UiControlScope
-              v-if="visited.has(item.id)"
-              v-show="page?.key === item.id"
+              v-if="section.component && visited.has(section.id)"
+              v-show="page?.key === section.id"
               density="compact"
               class="section-body"
             >
-              <component :is="item.component" v-bind="item.props" />
+              <component :is="section.component" v-bind="section.props" />
             </UiControlScope>
+            <template v-for="item in settingsPageItems(section)" :key="item.id">
+              <UiControlScope
+                v-if="visited.has(item.id)"
+                v-show="page?.key === item.id"
+                density="compact"
+                class="section-body"
+              >
+                <component :is="item.component" v-bind="item.props" />
+              </UiControlScope>
+            </template>
           </template>
-        </template>
-        <SettingsPagesIndex
-          v-if="active && page && !page.item && !active.component"
-          class="section-body"
-          :pages="settingsPageItems(active)"
-          @open="commands.run('ide.settings.section.open', { id: $event })"
-        />
-        <div v-if="$slots.footer && active" class="footer"><slot name="footer" /></div>
-        <div v-if="!active" class="empty">
-          <ProjectorIcon name="search" aria-hidden="true" />
-          <p>Настройки не найдены</p>
-          <span>Попробуйте другое название или параметр.</span>
-          <UiButton @click="commands.run('ide.settings.search', { query: '' })"
-            >Сбросить поиск</UiButton
-          >
+          <SettingsPagesIndex
+            v-if="active && page && !page.item && !active.component"
+            class="section-body"
+            :pages="settingsPageItems(active)"
+            @open="commands.run('ide.settings.section.open', { id: $event })"
+          />
+          <div v-if="!active" class="empty">
+            <ProjectorIcon name="search" aria-hidden="true" />
+            <p>Настройки не найдены</p>
+            <span>Попробуйте другое название или параметр.</span>
+            <UiButton @click="commands.run('ide.settings.search', { query: '' })"
+              >Сбросить поиск</UiButton
+            >
+          </div>
+        </div>
+        <div v-if="$slots.footer && active" class="footer">
+          <div class="footer-inner"><slot name="footer" /></div>
         </div>
       </div>
     </div>
@@ -433,39 +459,101 @@ svg {
   min-height: 0;
 }
 .content {
+  --page-pad: clamp(var(--sp-4), 4cqi, var(--sp-6));
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: var(--sp-5);
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  width: 100%;
+  max-width: calc(980px + var(--page-pad) * 2);
+  margin-inline: auto;
+  padding: var(--page-pad);
 }
 .section-heading {
-  margin-bottom: var(--sp-4);
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-2);
+}
+.heading-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--theme-inset-background, var(--bg-2));
+  color: var(--text-2);
+}
+.heading-icon svg {
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+.heading-text {
+  min-width: 0;
+}
+.heading-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 2px;
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.heading-trail svg {
+  width: 11px;
+  height: 11px;
+  color: inherit;
 }
 .section-heading h2 {
   margin: 0 0 var(--sp-1);
-  font-size: var(--fs-md);
-  font-weight: 500;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.25;
 }
-.section-heading p {
+.heading-description {
   margin: 0;
-  font-size: var(--fs-xs);
+  max-width: 72ch;
+  font-size: var(--fs-sm);
   color: var(--muted);
+  line-height: var(--lh);
 }
 .section-body {
   --ui-choice-space: var(--sp-2);
   --ui-hint-font-size: var(--fs-xs);
   --ui-section-margin: 0px;
-  max-width: 800px;
+  min-width: 0;
+}
+/* A page without its own UiSettingsGroup cards still gets one frame, so bare forms read as a card. */
+.section-body:not(.pages-index, :has(.ui-settings-group)) {
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--theme-inset-background, var(--bg-2));
 }
 /* Панель действий (например, «Сохранить») закреплена внизу прокручиваемого содержимого */
 .footer {
   position: sticky;
-  bottom: calc(var(--sp-5) * -1);
-  margin: auto calc(var(--sp-5) * -1) calc(var(--sp-5) * -1);
-  padding: var(--sp-3) var(--sp-5);
+  bottom: 0;
+  margin-top: auto;
   border-top: 1px solid var(--line);
   background: var(--bg-2);
   z-index: var(--z-sticky);
+}
+.footer-inner {
+  max-width: calc(980px + var(--page-pad) * 2);
+  margin-inline: auto;
+  padding: var(--sp-3) var(--page-pad);
 }
 .empty {
   display: flex;
@@ -515,12 +603,6 @@ svg {
   }
   .sidebar {
     display: none;
-  }
-  .content {
-    padding: var(--sp-4);
-  }
-  .section-heading {
-    margin-bottom: var(--sp-4);
   }
   .embedded .layout {
     display: flex;
