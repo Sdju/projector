@@ -2,6 +2,10 @@
 
 Рабочий документ: только незакрытые пункты. Контракт `projector.contributes.usage`, `api.providers.registerUsageResolver(...)`, нормализация и TTL-кэш в `packages/server/modules/providers/usage.ts` и слияние `usageKinds` в клиентском выборе вида уже реализованы (см. [plugins.md](../plugins.md)).
 
+Панель «Limits» в духе `dsh-usage-limits` (sidebar + чужой credential bus DSH) **не клонировать**:
+индикаторы агента и карточка провайдера — хост. Честный остаток сверки — окна квот и адаптеры
+ниже, не UI и не чтение `~/.dsh/plugins/subscriptions`.
+
 ## Что осталось
 
 1. **Модель временных окон (`windows`) в `ProviderUsage`.**

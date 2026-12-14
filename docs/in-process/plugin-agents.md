@@ -21,6 +21,9 @@
 - [ ] Пресеты типовых диалектов: имя tool-субагента, terminal `_meta`, очистка файловых чтений,
       retry-статусы, compaction, имена plan-tool. Без них plain ACP теряет то, что встроенные
       агенты делают вручную; паритет не обещать.
+- [ ] Не-ACP процесс как пакет: эталон — локальный Factory CLI (`droid exec`, stream-jsonrpc),
+      не HTTP Factory и не реестр `agentRuntime` DSH. Без пресета/диалекта такой агент снова
+      осядет модулем в ядре. LLM-мост Cursor из DSH не нужен: уже есть `plugins/cursor`.
 
 ## Переход встроенных агентов
 
@@ -41,4 +44,4 @@
 
 - [ ] Обновить `docs/plugins.md`, `docs/architecture.md`, `docs/analytics.md` и `CHANGELOG.md` по факту.
 - [ ] Удалить этот файл и пункт из `docs/in-process/README.md`, когда закрыты пресеты диалектов,
-      перенос OpenCode/Codex и статус «чат без данных».
+      решение по не-ACP CLI, перенос OpenCode/Codex и статус «чат без данных».

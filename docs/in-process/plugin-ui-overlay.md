@@ -1,6 +1,6 @@
 # Overlay и хуки чата для плагинов: что осталось
 
-Рабочий документ: только незакрытые пункты. Стабильные `data-*` атрибуты чата (`data-chat-key`, `data-turn-id`, `data-turn-role`, `data-turn-index`, `data-message-part`, `data-part-key`, `data-md-block`, `data-streaming`), `api.has(feature)`, событийный контракт `api.chat` (`onMessageMount`, `onMessageUpdate`, `onMessageUnmount`, `getMessages`) и глобальный слой `shell.overlay` (`api.overlays.register` + `PluginOverlayHost.vue`) уже реализованы (см. [plugins.md](../plugins.md)).
+Рабочий документ: только незакрытые пункты. Стабильные `data-*` атрибуты чата (`data-chat-key`, `data-turn-id`, `data-turn-role`, `data-turn-index`, `data-message-part`, `data-part-key`, `data-md-block`, `data-streaming`), `api.has(feature)`, событийный контракт `api.chat` (`onMessageMount`, `onMessageUpdate`, `onMessageUnmount`, `getMessages`) и глобальный слой `shell.overlay` (`api.overlays.register` + `PluginOverlayHost.vue`) уже реализованы (см. [plugins.md](../plugins.md)). Overlay достаточен для маскота в духе whale-girl; чат фичи на хост-LLM и шина tool/job — [plugin-agent-loop](plugin-agent-loop.md), не слоты Cordis (`settings.section`, `sidebar.panellist`, `main`). Слоты навигации хоста в API v1 не закладывать без отдельного продуктового спроса.
 
 ## Что осталось
 
