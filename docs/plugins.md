@@ -103,9 +103,11 @@
 
 **Обязательный инвариант lifecycle:** все регистрации выполняются внутри `activate(api)`, а не на верхнем уровне модуля (браузер кеширует ESM, повторное включение создаёт новый scope). `activate` может быть `async` и возвращать disposer; `api.signal` и `api.onDispose` срабатывают при disable, remove, смене хеша, уходе со страницы и HMR. Падение в середине `activate` автоматически откатывает уже созданные вклады.
 
+Исходники плагина собираются отдельно: установка копирует готовый ESM и не запускает npm scripts. Эталон `plugins/example-ui` собирается командой `vp run build:plugin:example-ui`; его тест копирует исходники и локальную копию SDK во временный каталог вне репозитория и проверяет, что артефакт не импортирует Projector, Vue или CodeMirror.
+
 Возможности `PluginApi`:
 
-- **Панели (`api.panels`) и вкладки (`api.tabs`):** `mount(container, context)` → disposer. Скрытие панели и перенос вкладки сохраняют состояние; закрытие/disable вызывают disposer и прерывают `context.signal`. Workspace автоматически регистрирует `ide.*` для каждой панели/вкладки. `PluginViewContext`: `projectId`, `device`, `signal`, `params`, `assetUrl(rel)`, `commands.run(id, args?)`, `workspace.{openFile,openTab}`.
+- **Панели (`api.panels`) и вкладки (`api.tabs`):** `mount(container, context)` → disposer. Скрытие панели и перенос вкладки сохраняют состояние; закрытие/disable вызывают disposer и прерывают `context.signal`. Workspace автоматически регистрирует `ide.*` для каждой панели/вкладки. `PluginViewContext`: `projectId`, `device`, `signal`, `params`, `assetUrl(rel)`, `commands.run(id, args?)` (Promise результата и ошибки команды editor scope), `workspace.{openFile,openTab}`.
 - **Оверлеи и чат:** `api.overlays.register` (слой `shell.overlay`); `api.chat` (`onMessageMount|Update|Unmount`, `getMessages` → `ChatMessageSnapshot`).
 - **Команды (`api.commands.register`):** ID начинается с `api.commands.prefix` (`ide.plugin.command.<package-key>.`); обязательны `title` и `description`. Доступны агенту и проектным виджетам (`api.plugins.runCommand`).
 - **Языки (`api.languages.register`):** построчные regex-правила `{ pattern, token?, caseInsensitive? }` (без пустого совпадения); хост компилирует `StreamLanguage` и переключает `Compartment` без пересоздания `EditorView`. Приоритет: `priority` → пакет → `id`; fallback — `@codemirror/language-data`.
