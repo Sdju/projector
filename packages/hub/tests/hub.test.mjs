@@ -82,7 +82,7 @@ async function dataDir() {
 }
 async function setup({ connector = true } = {}) {
   const root = await mkdtemp(join(tmpdir(), "projector-hub-"));
-  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   await writeFile(join(root, "index.html"), "<title>Hub owns this interface</title>");
   await writeFile(join(root, "hub.html"), '<title>Projector Hub shell</title><div id="app"></div>');
   // Reserve the final origin before accepting device connections.

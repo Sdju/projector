@@ -137,13 +137,63 @@ test("release commits and pushes a CI fix before reading Actions for the new SHA
   expect(commitQueries).toEqual([head, head, fixedHead]);
 });
 
-test("release stops instead of repeating CI when the agent changed no files", async () => {
+test("release retries the commit container after a pre-commit segmentation fault", async () => {
+  const runsFor = (sha, conclusion) => success.map((run) => ({ ...run, headSha: sha, conclusion }));
+  const ctx = workflowContext((args) => {
+    const sha = args[args.indexOf("--commit") + 1];
+    return ok(JSON.stringify(runsFor(sha, sha === fixedHead ? "success" : "failure")));
+  });
+  const shell = ctx.shell;
+  let commits = 0;
+  ctx.shell = vi.fn(async (command, args, options) => {
+    if (command === "git" && args[0] === "commit" && ++commits === 1) {
+      return { code: 139, stdout: "", stderr: "vp staged: segmentation fault" };
+    }
+    return shell(command, args, options);
+  });
+  ctx.loop = async ({ run, initial }) => {
+    let state = initial;
+    for (let iteration = 1; iteration <= 2; iteration += 1) {
+      const result = await run(state, ctx, iteration);
+      if (result.done) return { value: result.value, iterations: iteration, exhausted: false };
+      state = result.next;
+    }
+    throw new Error("CI loop did not finish");
+  };
+
+  expect(await runCi(ctx)).toMatchObject({ ci: { green: true, iterations: 2 } });
+  expect(commits).toBe(2);
+  expect(ctx.ask).not.toHaveBeenCalled();
+});
+
+test("release continues without a commit when CI is green after the agent changed no files", async () => {
+  const [check, ...otherRuns] = success;
+  const failed = { ...check, conclusion: "failure" };
+  let reads = 0;
+  const ctx = workflowContext(() =>
+    ok(JSON.stringify(++reads === 1 ? [failed, ...otherRuns] : success)),
+  );
+  ctx.agent.mockResolvedValue({ jobId: "fix-ci", files: [], result: "Готово", status: "done" });
+
+  expect(await runCi(ctx)).toMatchObject({ ci: { green: true } });
+  expect(ctx.ask).not.toHaveBeenCalled();
+  expect(
+    ctx.shell.mock.calls.filter(
+      ([command, args]) => command === "git" && (args[0] === "add" || args[0] === "commit"),
+    ),
+  ).toHaveLength(0);
+});
+
+test("release reports CI instead of throwing when the agent changed no files and CI stays red", async () => {
   const [check, ...otherRuns] = success;
   const failed = { ...check, conclusion: "failure" };
   const ctx = workflowContext(() => ok(JSON.stringify([failed, ...otherRuns])));
   ctx.agent.mockResolvedValue({ jobId: "fix-ci", files: [], result: "Готово", status: "done" });
 
-  await expect(runCi(ctx)).rejects.toThrow("без изменённых файлов");
+  expect(await runCi(ctx)).toMatchObject({
+    status: "stopped-at-ci",
+    ciSummary: { green: false, issue: expect.stringContaining("Check") },
+  });
   expect(
     ctx.shell.mock.calls.filter(
       ([command, args]) => command === "git" && (args[0] === "add" || args[0] === "commit"),
@@ -241,19 +291,44 @@ test("release waits for publish.yml and verifies every package in npm", async ()
   ]);
 });
 
-test("release fails when publish.yml fails despite the agent reporting success", async () => {
+test("release reports publish.yml failure despite the agent reporting success", async () => {
   const failed = { ...publishRun, conclusion: "failure" };
   const ctx = publishContext({ listed: [failed], viewed: failed });
 
-  await expect(runNpm(ctx)).rejects.toThrow("completed/failure");
+  expect(await runNpm(ctx)).toMatchObject({
+    npm: { published: false, issue: expect.stringContaining("completed/failure") },
+    manualSteps: [expect.stringContaining("Завершить публикацию")],
+  });
   expect(ctx.shell.mock.calls.filter(([command]) => command === "npm")).toHaveLength(0);
 });
 
-test("release fails when GitHub Actions succeeds but npm has no published version", async () => {
+test("release reports missing npm versions without failing the workflow", async () => {
   const ctx = publishContext({
     npm: () => ({ code: 1, stdout: "", stderr: "404 Not Found" }),
   });
 
-  await expect(runNpm(ctx)).rejects.toThrow("npm не подтвердил публикацию");
+  expect(await runNpm(ctx)).toMatchObject({
+    npm: { published: false, issue: expect.stringContaining("npm не подтвердил публикацию") },
+  });
   expect(ctx.shell.mock.calls.filter(([command]) => command === "node")).toHaveLength(11);
+});
+
+test("release skips npm after a version failure and still updates Hub", async () => {
+  const ctx = publishContext();
+  ctx.agent
+    .mockRejectedValueOnce(new Error("version agent unavailable"))
+    .mockResolvedValueOnce({ jobId: "hub-job", status: "done", result: "Hub updated", files: [] });
+
+  expect(
+    await release.run(ctx, release.input.parse({ steps: ["version", "npm", "hub"] })),
+  ).toMatchObject({
+    versionStep: { updated: false, issue: "version agent unavailable" },
+    npm: { published: false, skipped: true },
+    hub: { updated: true, jobId: "hub-job" },
+    manualSteps: [
+      expect.stringContaining("version agent unavailable"),
+      expect.stringContaining("повторить публикацию"),
+    ],
+  });
+  expect(ctx.ask).not.toHaveBeenCalled();
 });
