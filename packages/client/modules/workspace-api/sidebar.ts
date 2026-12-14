@@ -20,6 +20,10 @@ export interface SidebarType {
   closable?: boolean;
   /** Service section (Hub, trash, plugin tools): drawn in the bottom group of the section rail. */
   utility?: boolean;
+  /** Custom icon name for a dynamic section; overrides the view's default icon. */
+  icon?: string;
+  /** Key of the dock tab strictly linked to this sidebar section (1:1 lifecycle & activation). */
+  tabKey?: string;
   /** Short note about the source shown above the panel when the section is temporary. */
   source?: string;
 }

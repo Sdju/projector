@@ -8,6 +8,7 @@ import type { useOpenFiles } from "../lib/open-files.ts";
 import type { OpenFile } from "../open-file.ts";
 import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";
 import { baseSidebarViews, type SidebarHost, type SidebarViews } from "../lib/sidebar-views.ts";
+import type { PanelHosts } from "../panel-hosts.ts";
 import type { SidebarLayout, SidebarSide } from "../lib/sidebar-layout.ts";
 import SidebarTabs from "./SidebarTabs.vue";
 import SidebarSection from "./SidebarSection.vue";
@@ -39,6 +40,8 @@ const props = defineProps<{
   branches: GitBranchesState;
   files: ReturnType<typeof useOpenFiles>;
   gitSync: ReturnType<typeof useGitChangeSync>;
+  /** Хосты телепорта для динамических секций, связанных с вкладками. */
+  sidebarHosts?: PanelHosts;
   /** Panels of the sections the embedding page owns. */
   views?: SidebarViews;
   /** Awaits commands in the editor scope; plugin panels receive the real result. */
@@ -95,6 +98,9 @@ const host: SidebarHost = {
   get gitSync() {
     return props.gitSync;
   },
+  get sidebarHosts() {
+    return props.sidebarHosts;
+  },
   openFile(...args) {
     const result = props.files.openFile(...args);
     emit("navigate");
@@ -138,7 +144,7 @@ const items = computed(() => {
     result.push({
       id: type.id,
       title: type.title,
-      icon: view.icon,
+      icon: type.icon ?? view.icon,
       command: type.command,
       badge: view.badge?.(host) ?? 0,
       group: type.group && props.sections.has(type.group) ? type.group : undefined,
@@ -240,7 +246,7 @@ defineExpose({
       <div v-if="activeType?.closable" class="panel-head">
         <ProjectorIcon
           v-if="activeView"
-          :name="activeView.icon"
+          :name="activeType.icon ?? activeView.icon"
           class="panel-head-icon"
           aria-hidden="true"
         />

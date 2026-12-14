@@ -216,6 +216,8 @@ const readout = (state: SettingsReadoutState) => {
       embedded
       title="Настройки проекта"
       scope="settings:project"
+      sidebar-icon="sliders-horizontal"
+      sidebar-group="settings"
       :sections="sections"
       :selected="selected"
       :read="readout"

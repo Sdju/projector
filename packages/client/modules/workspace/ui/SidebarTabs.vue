@@ -171,6 +171,9 @@ const groups = computed(() => {
 });
 const firstEnd = computed(() => groups.value.find((group) => group.align === "end"));
 const ordered = computed(() => groups.value.flatMap((group) => group.items));
+const hasProjectSettingsSection = computed(() =>
+  props.items.some((item) => item.id === "settings:project"),
+);
 const current = computed(() => ordered.value.find((item) => item.id === props.section));
 const otherBadges = computed(() =>
   ordered.value.some((item) => item.id !== props.section && item.badge),
@@ -281,7 +284,7 @@ function runPickerCommand(id: string) {
     :other-badges="otherBadges"
     :refreshing="refreshing"
     :refresh-command="refreshCommand"
-    :project-settings="projectSettings"
+    :project-settings="projectSettings && !hasProjectSettingsSection"
     @toggle="commands.run('ide.workbench.section.picker.toggle')"
     @choose="choose"
     @command="runPickerCommand"
@@ -347,7 +350,11 @@ function runPickerCommand(id: string) {
       aria-hidden="true"
     />
     <div
-      v-if="projectSettings && !visibility.hidden.value.includes(keyFor(settingsItem.id))"
+      v-if="
+        projectSettings &&
+        !hasProjectSettingsSection &&
+        !visibility.hidden.value.includes(keyFor(settingsItem.id))
+      "
       class="side-actions"
     >
       <UiButton

@@ -1,4 +1,5 @@
-import { ref } from "vue";
+import { ref, type Ref } from "vue";
+import { commandArgs } from "../../../common/utilities/commands.ts";
 import {
   fileScopeKey,
   fileScopeNote,
@@ -101,4 +102,43 @@ export function useTemporarySidebarSections(
     closeSection,
     openSection,
   };
+}
+
+/** Регистрирует команду закрытия временных и связанных с вкладками секций боковой панели. */
+export function registerSectionCloseCommand(options: {
+  register: (
+    id: string,
+    title: string,
+    run: (args?: unknown) => unknown,
+    enabled: (args?: unknown) => boolean,
+    requires?: undefined,
+    meta?: { description?: string; arguments?: Record<string, string> },
+  ) => unknown;
+  temporary: Ref<SidebarType[]>;
+  linked: Ref<SidebarType[]>;
+  closeTemporary: (id: string) => void;
+  closeLinked: (id: string) => boolean;
+}) {
+  options.register(
+    "ide.workbench.section.close",
+    "Закрыть временный раздел боковой панели",
+    (value) => {
+      const id = commandArgs(value).section;
+      if (typeof id !== "string" || !id) throw new Error("Укажите section");
+      if (!options.closeLinked(id)) options.closeTemporary(id);
+    },
+    (value) => {
+      const id = commandArgs(value).section;
+      return (
+        typeof id === "string" &&
+        (options.temporary.value.some((type) => type.id === id) ||
+          options.linked.value.some((type) => type.id === id))
+      );
+    },
+    undefined,
+    {
+      description: "Закрывает временный или связанный с вкладкой раздел боковой панели.",
+      arguments: { section: "Идентификатор раздела" },
+    },
+  );
 }

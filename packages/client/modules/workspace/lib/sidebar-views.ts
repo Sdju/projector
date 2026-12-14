@@ -32,6 +32,8 @@ import RolesPanel from "../ui/RolesPanel.vue";
 import SearchPanel from "../ui/SearchPanel.vue";
 import FilesSection from "../ui/FilesSection.vue";
 import CompareTreeSection from "../ui/CompareTreeSection.vue";
+import type { PanelHosts } from "../panel-hosts.ts";
+import { tabSidebarView } from "./linked-tab-sections.ts";
 import { ScopeTreeSection } from "../modules/tree/index.ts";
 import { TrashPanel, trashCount } from "../modules/trash/index.ts";
 import type { OpenFile, OpenFileOptions } from "../open-file.ts";
@@ -75,6 +77,7 @@ export interface SidebarHost {
   readonly branches: GitBranchesState;
   readonly files: ReturnType<typeof useOpenFiles>;
   readonly gitSync: ReturnType<typeof useGitChangeSync>;
+  readonly sidebarHosts?: PanelHosts;
   openFile(
     path: string,
     line?: number,
@@ -392,4 +395,5 @@ export const baseSidebarViews: SidebarViews = {
     refreshGutter: true,
     refresh: (host, panel) => panel?.refresh?.() ?? host.command("ide.docker.refresh"),
   },
+  "tab-sidebar": tabSidebarView,
 };

@@ -2,7 +2,12 @@
 import type { SettingsSection } from "./sections.ts";
 import { ref } from "vue";
 
-defineProps<{ groups: { group: string; sections: SettingsSection[] }[]; selected: string }>();
+defineProps<{
+  groups: { group: string; sections: SettingsSection[] }[];
+  selected: string;
+  /** Внутри нативной боковой панели IDE: без собственного фона и правой границы. */
+  plain?: boolean;
+}>();
 const emit = defineEmits<{ select: [id: string] }>();
 const sidebar = ref<HTMLElement>();
 function revealSelection() {
@@ -73,7 +78,7 @@ function itemKey(event: KeyboardEvent, section: SettingsSection, index: number) 
 </script>
 
 <template>
-  <nav ref="sidebar" class="sidebar" aria-label="Разделы настроек">
+  <nav ref="sidebar" class="sidebar" :class="{ plain }" aria-label="Разделы настроек">
     <div v-for="{ group, sections } in groups" :key="group" class="group">
       <h2>{{ group }}</h2>
       <template v-for="section in sections" :key="section.id">
@@ -127,6 +132,10 @@ function itemKey(event: KeyboardEvent, section: SettingsSection, index: number) 
   padding: var(--sp-2);
   background: var(--theme-chrome, var(--bg-2));
   border-right: 1px solid var(--line);
+}
+.sidebar.plain {
+  background: none;
+  border-right: 0;
 }
 .group + .group {
   margin-top: var(--sp-3);

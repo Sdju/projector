@@ -327,3 +327,40 @@ export function useWorkspaceSidebarLayout(options: {
   );
   return { layout, movedSections, leftSidebarSections, rightSections, showSection };
 }
+
+/** Собирает список всех разделов боковых панелей для меню видимости элементов дока. */
+export function collectSidebarElements(options: {
+  sections: SidebarRegistry;
+  asideRegistry: SidebarRegistry;
+  asideVisible: boolean;
+  leftViews: Record<string, { icon: string } | undefined>;
+  asideViews: Record<string, { icon: string } | undefined>;
+  projectSettings: boolean;
+}) {
+  const result: Array<{ id: string; title: string; icon: string; command?: string }> = [];
+  const seen = new Set<string>();
+  const add = (registry: SidebarRegistry, views: Record<string, { icon: string } | undefined>) => {
+    for (const type of registry.list()) {
+      const view = views[type.kind ?? type.id];
+      if (!view || seen.has(type.id)) continue;
+      seen.add(type.id);
+      result.push({
+        id: type.id,
+        title: type.title,
+        icon: type.icon ?? view.icon,
+        command: type.command,
+      });
+    }
+  };
+  add(options.sections, options.leftViews);
+  if (options.asideVisible) add(options.asideRegistry, options.asideViews);
+  if (options.projectSettings) {
+    result.push({
+      id: "project-settings",
+      title: "Настройки проекта",
+      icon: "sliders-horizontal",
+      command: "ide.workbench.project.settings.open",
+    });
+  }
+  return result;
+}

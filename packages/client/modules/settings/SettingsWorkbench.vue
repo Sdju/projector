@@ -9,6 +9,7 @@ import { useIslandMenu } from "../../common/utilities/island-menu.ts";
 import UiButton from "../../common/ui/UiButton.vue";
 import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
 import { useTabReadout, type TabReadout } from "../../common/utilities/tab-readout.ts";
+import { useTabSidebar } from "../../common/utilities/tab-sidebar.ts";
 import type { SettingsReadoutState, SettingsSection } from "./sections.ts";
 import {
   filterSettingsSections,
@@ -29,10 +30,14 @@ const props = withDefaults(
     title?: string;
     /** Идентификатор области команд: у одновременно открытых настроек он разный. */
     scope?: string;
+    /** Иконка динамической секции в боковой панели IDE. */
+    sidebarIcon?: string;
+    /** Группа динамической секции в полосе разделов IDE. */
+    sidebarGroup?: string;
     /** Что штатный агент видит во вкладке настроек: собирает владелец вкладки. */
     read?: (state: SettingsReadoutState) => TabReadout;
   }>(),
-  { title: "Настройки", scope: "settings" },
+  { title: "Настройки", scope: "settings", sidebarIcon: "settings" },
 );
 const emit = defineEmits<{ select: [id: string] }>();
 const query = ref("");
@@ -44,6 +49,13 @@ const menu = useIslandMenu({
   items: "button",
 });
 const content = ref<HTMLElement>();
+const tabSidebar = useTabSidebar({
+  id: props.scope,
+  title: props.title,
+  icon: props.sidebarIcon,
+  group: props.sidebarGroup,
+  utility: true,
+});
 const visited = ref(new Set<string>());
 const filtered = computed(() => filterSettingsSections(props.sections, query.value));
 const groupedSections = computed(() => {
@@ -153,11 +165,11 @@ function filter(event: Event) {
 <template>
   <section
     class="settings-workbench"
-    :class="{ embedded, 'theme-panel': !embedded }"
+    :class="{ embedded, 'external-sidebar': tabSidebar.attached, 'theme-panel': !embedded }"
     :aria-label="title"
     @pointerdown="commands.scope.activate()"
   >
-    <UiToolbar as="header" class="toolbar" :gap="4" justify="between">
+    <UiToolbar v-if="!tabSidebar.attached" as="header" class="toolbar" :gap="4" justify="between">
       <h1><ProjectorIcon name="settings-2" aria-hidden="true" />{{ title }}</h1>
       <UiInline class="search" justify="normal">
         <ProjectorIcon name="search" aria-hidden="true" />
@@ -181,7 +193,42 @@ function filter(event: Event) {
         /></UiButton>
       </UiInline>
     </UiToolbar>
-    <div class="mobile-navigation">
+    <Teleport v-if="tabSidebar.target.value" :to="tabSidebar.target.value">
+      <div class="tab-sidebar-panel" @pointerdown="commands.scope.activate()">
+        <div class="tab-sidebar-search">
+          <UiInline class="search" justify="normal">
+            <ProjectorIcon name="search" aria-hidden="true" />
+            <UiControl
+              ref="search"
+              :value="query"
+              type="search"
+              placeholder="Поиск настроек…"
+              aria-label="Поиск настроек"
+              @input="filter"
+              @keydown.esc.prevent="commands.run('ide.settings.search', { query: '' })"
+            />
+            <UiButton
+              v-if="query"
+              shape="icon"
+              size="sm"
+              aria-label="Очистить поиск"
+              title="Очистить поиск"
+              @click="commands.run('ide.settings.search', { query: '' })"
+              ><ProjectorIcon name="x"
+            /></UiButton>
+          </UiInline>
+        </div>
+        <SettingsSidebar
+          ref="sidebar"
+          class="tab-sidebar-nav"
+          plain
+          :groups="groupedSections"
+          :selected="selected"
+          @select="selectSection"
+        />
+      </div>
+    </Teleport>
+    <div v-if="!tabSidebar.attached" class="mobile-navigation">
       <button
         :ref="(element) => (menu.trigger.value = element as HTMLElement | undefined)"
         type="button"
@@ -198,6 +245,7 @@ function filter(event: Event) {
       </button>
     </div>
     <SettingsNavigationMenu
+      v-if="!tabSidebar.attached"
       :menu="menu"
       :groups="groupedSections"
       :selected="selected"
@@ -205,6 +253,7 @@ function filter(event: Event) {
     />
     <div class="layout">
       <SettingsSidebar
+        v-if="!tabSidebar.attached"
         ref="sidebar"
         class="sidebar"
         :groups="groupedSections"
@@ -362,6 +411,29 @@ svg {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
   min-height: 400px;
+}
+.external-sidebar .layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tab-sidebar-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.tab-sidebar-search {
+  flex-shrink: 0;
+  padding: var(--sp-2) var(--sp-2) 0;
+}
+.tab-sidebar-search .search {
+  width: 100%;
+}
+.tab-sidebar-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .content {
   min-width: 0;

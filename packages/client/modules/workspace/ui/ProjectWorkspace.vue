@@ -8,9 +8,10 @@ import {
   workspaceProfile,
   profileCapabilities,
   extendSidebarRegistry,
+  type SidebarType,
   type WorkspaceCapability,
 } from "../../workspace-api/index.ts";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../../common/utilities/commands.ts";
 import WorkbenchToolbar from "./WorkbenchToolbar.vue";
 import QuickOpenDialog from "./QuickOpenDialog.vue";
 import MobileSurfaces from "./MobileSurfaces.vue";
@@ -25,7 +26,11 @@ import { useWorkbenchLayout } from "../lib/workbench-layout.ts";
 import { registerAgentCommands } from "../../agent/index.ts";
 import { onAgentTurnEnd } from "../../agent-core/index.ts";
 import { registerEditorCommands } from "../lib/editor-commands.ts";
-import { useTemporarySidebarSections } from "../lib/temporary-sidebar-sections.ts";
+import {
+  registerSectionCloseCommand,
+  useTemporarySidebarSections,
+} from "../lib/temporary-sidebar-sections.ts";
+import { useLinkedTabSections } from "../lib/linked-tab-sections.ts";
 import { useWorkspaceSession } from "../lib/workspace-session.ts";
 import WorkbenchDock from "./WorkbenchDock.vue";
 import StatusBar from "./StatusBar.vue";
@@ -43,7 +48,7 @@ import { createPanelHosts } from "../panel-hosts.ts";
 import { TerminalCloseDialog } from "../../terminal/index.ts";
 import { useDocker } from "../../docker/index.ts";
 import { baseSidebarViews, sidebarSections, type SidebarViews } from "../lib/sidebar-views.ts";
-import { useWorkspaceSidebarLayout } from "../lib/sidebar-layout.ts";
+import { collectSidebarElements, useWorkspaceSidebarLayout } from "../lib/sidebar-layout.ts";
 import { useWorkspaceAsidePanel } from "../lib/workspace-aside.ts";
 import { provideLastSession } from "../lib/session-launchers.ts";
 import { registerTreeCommands } from "../lib/tree-commands.ts";
@@ -164,9 +169,11 @@ const { override: rightPanelOverride, enabled: rightPanelEnabled } = useRightPan
 const { pluginSidebarSections, mergedSidebarViews } = usePluginWorkspaceViews(props.sidebarViews);
 const lastSession = ref("shell");
 provideLastSession(lastSession);
+const linkedSections = ref<SidebarType[]>([]);
 const sections = computed(() =>
   extendSidebarRegistry(sidebarSections(profile, capabilities), () => [
     ...extraSections.value,
+    ...linkedSections.value,
     ...pluginSidebarSections.value,
   ]),
 );
@@ -251,35 +258,16 @@ const {
   register: registerEditor,
 });
 const rightViews = computed(() => ({ ...mergedSidebarViews.value, ...asideViews.value }));
-const allSidebarItems = computed<SidebarElementItem[]>(() => {
-  const result: SidebarElementItem[] = [];
-  const seen = new Set<string>();
-  const leftViews = { ...baseSidebarViews, ...mergedSidebarViews.value };
-  const asideAllViews = { ...baseSidebarViews, ...rightViews.value };
-  for (const type of sections.value.list()) {
-    const view = leftViews[type.kind ?? type.id];
-    if (!view || seen.has(type.id)) continue;
-    seen.add(type.id);
-    result.push({ id: type.id, title: type.title, icon: view.icon, command: type.command });
-  }
-  if (asideVisible.value) {
-    for (const type of asideRegistry.list()) {
-      const view = asideAllViews[type.kind ?? type.id];
-      if (!view || seen.has(type.id)) continue;
-      seen.add(type.id);
-      result.push({ id: type.id, title: type.title, icon: view.icon, command: type.command });
-    }
-  }
-  if (capabilities.settings) {
-    result.push({
-      id: "project-settings",
-      title: "Настройки проекта",
-      icon: "sliders-horizontal",
-      command: "ide.workbench.project.settings.open",
-    });
-  }
-  return result;
-});
+const allSidebarItems = computed<SidebarElementItem[]>(() =>
+  collectSidebarElements({
+    sections: sections.value,
+    asideRegistry,
+    asideVisible: asideVisible.value,
+    leftViews: { ...baseSidebarViews, ...mergedSidebarViews.value },
+    asideViews: { ...baseSidebarViews, ...rightViews.value },
+    projectSettings: capabilities.settings,
+  }),
+);
 const releaseElementsDelegate = dockWorkspace.registerDelegate("elements", {
   component: DockElementsMenu,
   props: () => ({
@@ -300,6 +288,19 @@ const files = useOpenFiles({
   tabTypes,
 });
 const { loading, openFile, openTab, saveFile, toggleFileSource } = files;
+const { sidebarHosts, closeLinkedSection } = useLinkedTabSections({
+  sections: linkedSections,
+  activeKey,
+  section,
+  asideSection,
+  leftCollapsed: sidebarInvisible,
+  rightCollapsed: asideHidden,
+  sideOf: (id) => sidebarLayout.sideOf(id),
+  hasSection: (id) => sections.value.has(id),
+  revealTab: revealPanel,
+  closeTab: (key) => files.closeTab(key),
+  provideHost: true,
+});
 provideTabHost({
   projectId: props.projectId,
   openFile: (path, line) => void openFile(path, line),
@@ -388,24 +389,13 @@ registerTreeCommands({
   openSection: showSection,
   register: registerEditor,
 });
-registerEditor(
-  "ide.workbench.section.close",
-  "Закрыть временный раздел боковой панели",
-  (value) => {
-    const id = commandArgs(value).section;
-    if (typeof id !== "string" || !id) throw new Error("Укажите section");
-    closeSection(id);
-  },
-  (value) => {
-    const id = commandArgs(value).section;
-    return typeof id === "string" && extraSections.value.some((type) => type.id === id);
-  },
-  undefined,
-  {
-    description: "Закрывает временный раздел боковой панели, например файлы коммита.",
-    arguments: { section: "Идентификатор временного раздела" },
-  },
-);
+registerSectionCloseCommand({
+  register: registerEditor,
+  temporary: extraSections,
+  linked: linkedSections,
+  closeTemporary: closeSection,
+  closeLinked: closeLinkedSection,
+});
 registerEditor(
   "ide.workbench.sidebar.toggle",
   "Показать или скрыть боковую панель",
@@ -576,6 +566,7 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
         :branches="branches"
         :files="files"
         :git-sync="gitSync"
+        :sidebar-hosts="sidebarHosts"
         :execute-command="(id, args) => editorCommands.scope.executeCommand(id, args)"
         @command="runWorkspaceCommand"
         @navigate="mobileSidebarOpen = false"
@@ -614,6 +605,7 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
         :branches="branches"
         :files="files"
         :git-sync="gitSync"
+        :sidebar-hosts="sidebarHosts"
         :execute-command="(id, args) => editorCommands.scope.executeCommand(id, args)"
         toggle-command="ide.workbench.aside.toggle"
         refresh-command="ide.workbench.aside.refresh"
