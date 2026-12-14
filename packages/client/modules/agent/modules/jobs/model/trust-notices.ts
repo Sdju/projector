@@ -58,15 +58,14 @@ function noticeHref(notice: TrustNotice): string {
   return `${deviceBase()}${notice.href ?? "/settings?section=plugins"}`;
 }
 
-/** A file can change outside the watched project tree; the slow poll catches that case. */
-const POLL_MS = 60_000;
+const STALE_MS = 60_000;
 
 let subscribers = 0;
 let stopListeners: (() => void) | undefined;
-let timer: ReturnType<typeof setInterval> | undefined;
 let refreshing: Promise<void> | undefined;
 let rerun = false;
 let firstLook = true;
+let lastLoadedAt = 0;
 let seen = new Set<string>();
 
 function apply(next: readonly TrustNotice[], notifyNew: boolean): void {
@@ -96,6 +95,7 @@ async function load(): Promise<void> {
     });
     if (!response.ok) return;
     const data = (await response.json()) as { notices?: TrustNotice[] };
+    lastLoadedAt = Date.now();
     apply(Array.isArray(data.notices) ? data.notices : [], true);
   } catch {
     // The feed is auxiliary: the settings card and its diagnostic still exist on its page.
@@ -138,16 +138,20 @@ async function refresh(): Promise<void> {
 
 function start(): () => void {
   const onChanged = () => void refresh();
+  const onVisible = () => {
+    if (document.visibilityState === "visible" && Date.now() - lastLoadedAt >= STALE_MS)
+      void refresh();
+  };
   window.addEventListener("projector:trust-notices-changed", onChanged);
   window.addEventListener("projector:events-open", onChanged);
-  timer = setInterval(() => void refresh(), POLL_MS);
+  document.addEventListener("visibilitychange", onVisible);
   void refresh();
   return () => {
     window.removeEventListener("projector:trust-notices-changed", onChanged);
     window.removeEventListener("projector:events-open", onChanged);
-    if (timer !== undefined) clearInterval(timer);
-    timer = undefined;
+    document.removeEventListener("visibilitychange", onVisible);
     firstLook = true;
+    lastLoadedAt = 0;
     seen = new Set();
   };
 }
@@ -185,9 +189,8 @@ export const trustNoticeUnread = (): number => unread.value;
 import.meta.hot?.dispose(() => {
   stopListeners?.();
   stopListeners = undefined;
-  if (timer !== undefined) clearInterval(timer);
-  timer = undefined;
   subscribers = 0;
   firstLook = true;
+  lastLoadedAt = 0;
   seen = new Set();
 });

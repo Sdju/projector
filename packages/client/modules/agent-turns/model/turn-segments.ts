@@ -1,5 +1,6 @@
 import {
   legacyParts,
+  type AgentNotice,
   type AgentToolChip,
   type AgentTurn,
   type AgentWorkItem,
@@ -8,6 +9,7 @@ import {
 type Segment =
   | { key: string; type: "text"; text: string }
   | { key: string; type: "note"; text: string }
+  | ({ key: string; type: "notice" } & AgentNotice)
   | { key: string; type: "work"; items: AgentWorkItem[] };
 
 // Text, notes and work in the order they happened; thoughts and calls between texts form one
@@ -48,6 +50,10 @@ export function segmentsOf(turn: AgentTurn) {
     }
     if (part.type === "note") {
       result.push({ key: `n${index}`, type: "note", text: part.text });
+      continue;
+    }
+    if (part.type === "notice") {
+      result.push({ ...part, key: `x${index}` });
       continue;
     }
     if (part.type === "thought") {

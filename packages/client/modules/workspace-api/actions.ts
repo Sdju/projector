@@ -11,6 +11,7 @@ import type {
   GitGutter,
   GitLog,
   GitOverview,
+  RepositoryList,
   IssueDetail,
   IssueList,
   PipelineDetail,
@@ -101,6 +102,7 @@ export interface WorkspaceReadActions {
     params: WorkspaceScopeReadActions["paths"] & { rev?: string };
     result: { paths: ProjectPath[]; truncated?: boolean };
   };
+  repositories: { params: WorkspaceParams; result: RepositoryList };
   git: { params: WorkspaceParams; result: GitOverview };
   branches: { params: WorkspaceParams; result: GitBranches };
   log: {
@@ -164,6 +166,7 @@ export const READ_ACTION_DOMAINS: Record<WorkspaceReadAction, WorkspaceReadDomai
   changes: "files",
   "compare-file": "files",
   paths: "files",
+  repositories: "git",
   git: "git",
   branches: "git",
   log: "git",

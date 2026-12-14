@@ -4,6 +4,7 @@ import {
   type AgentCommandCall,
   type createCommandService,
 } from "@ai-projector/core/modules/ide/index.ts";
+import { chooseDialog, type DialogDetail } from "../../common/utilities/dialog.ts";
 import { pageClientId } from "../../common/utilities/page-client.ts";
 
 interface IdeCommandEvent {
@@ -54,6 +55,60 @@ function untilAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function looksMonospace(value: string): boolean {
+  return value.length > 0 && (!value.includes(" ") || /[\\/]/.test(value));
+}
+
+/** Converts arbitrary command arguments into structured rows (or fallback JSON) for the approval dialog. */
+export function formatCommandArgs(
+  args: unknown,
+  argDocs?: Record<string, string>,
+): { details: DialogDetail[]; code?: string } {
+  if (args === undefined || args === null) return { details: [] };
+  if (!isPlainObject(args)) {
+    return { details: [], code: JSON.stringify(args, null, 2) };
+  }
+  const details: DialogDetail[] = [];
+  for (const [key, val] of Object.entries(args)) {
+    if (val === undefined) continue;
+    const hint = argDocs?.[key]?.trim() || undefined;
+    if (typeof val === "string") {
+      if (val.includes("\n") || val.length > 140) {
+        details.push({ label: key, hint, value: val, multiline: true });
+      } else {
+        details.push({ label: key, hint, value: val || '""', mono: looksMonospace(val) });
+      }
+    } else if (typeof val === "boolean") {
+      details.push({ label: key, hint, value: val ? "да" : "нет" });
+    } else if (typeof val === "number") {
+      details.push({ label: key, hint, value: String(val), mono: true });
+    } else if (Array.isArray(val)) {
+      const shortPrimitives =
+        val.length > 0 &&
+        val.every(
+          (item) =>
+            (typeof item === "string" || typeof item === "number" || typeof item === "boolean") &&
+            !String(item).includes("\n") &&
+            String(item).length <= 80,
+        );
+      if (val.length === 0) {
+        details.push({ label: key, hint, value: "[]", mono: true });
+      } else if (shortPrimitives) {
+        details.push({ label: key, hint, value: "", tags: val.map(String), mono: true });
+      } else {
+        details.push({ label: key, hint, value: JSON.stringify(val, null, 2), multiline: true });
+      }
+    } else {
+      details.push({ label: key, hint, value: JSON.stringify(val, null, 2), multiline: true });
+    }
+  }
+  return { details };
+}
+
 /**
  * The page side of the built-in IDE MCP server: an external agent asks for a command, the page
  * that owns its MCP session claims the request, asks before a changing command and answers with
@@ -62,6 +117,7 @@ function untilAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
  */
 export function listenIdeCommands(api: ReturnType<typeof createCommandService>): () => void {
   const controllers = new Map<string, AbortController>();
+  const remembered = new Set<string>();
 
   const answer = async (event: IdeCommandEvent) => {
     const controller = new AbortController();
@@ -85,16 +141,35 @@ export function listenIdeCommands(api: ReturnType<typeof createCommandService>):
 
       const request = event.request;
       if (request.operation === "execute" && request.command && !commandIsSafe(request.command)) {
-        const described = request.scope
-          ? api.describeCommand(request.scope, request.command, request.args)
-          : undefined;
-        const args = request.args ? JSON.stringify(request.args, null, 2) : "";
-        const detail = [described?.title ?? request.command, request.command, args]
-          .filter(Boolean)
-          .join("\n");
-        if (!window.confirm(`Агент хочет выполнить команду Projector:\n\n${detail}`))
-          throw new Error("Пользователь отклонил действие");
-        if (expired()) return;
+        const rememberKey = `${event.projectId}\0${request.command}`;
+        if (!remembered.has(rememberKey)) {
+          const described = request.scope
+            ? api.describeCommand(request.scope, request.command, request.args)
+            : undefined;
+          const formatted = formatCommandArgs(request.args, described?.arguments);
+          const decision = await chooseDialog({
+            eyebrow: "Агент хочет выполнить команду Projector",
+            badge: request.command,
+            title: described?.title ?? request.command,
+            message: described?.description,
+            details: formatted.details,
+            code: formatted.code,
+            width: "520px",
+            confirmLabel: "Выполнить",
+            cancelLabel: "Отклонить",
+            extraActions: [
+              {
+                id: "always",
+                label: "Всегда для этой команды",
+                hint: "Не спрашивать повторно для этой команды в этом проекте до перезагрузки страницы",
+              },
+            ],
+            signal: controller.signal,
+          });
+          if (expired()) return;
+          if (!decision) throw new Error("Пользователь отклонил действие");
+          if (decision === "always") remembered.add(rememberKey);
+        }
       }
       const output = await untilAbort(
         agentCommandHandler(api, event.projectId)(request, controller.signal),
@@ -137,5 +212,6 @@ export function listenIdeCommands(api: ReturnType<typeof createCommandService>):
     window.removeEventListener("projector:ide-command-cancel", onCancel);
     for (const controller of controllers.values()) controller.abort();
     controllers.clear();
+    remembered.clear();
   };
 }

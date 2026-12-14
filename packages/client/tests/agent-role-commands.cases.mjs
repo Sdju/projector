@@ -101,3 +101,24 @@ test("edit rejects an unknown role", async () => {
   );
   expect(opened).toEqual([]);
 });
+
+test("a cascade opens the chosen backend tab with a fixed role snapshot", async () => {
+  stubRoles({
+    global: [{ ...globalRole, routerId: "router-smart", selection: { provider: "old:model" } }],
+  });
+  const roles = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url, init) => {
+    if (url === "/api/agent/routers")
+      return reply({ routers: [{ id: "router-smart", strategy: "pace" }] });
+    if (url === "/api/agent/routers/router-smart/preview") {
+      expect(JSON.parse(init.body).projectId).toBe("p1");
+      return reply({ decision: { chosen: { backend: "codex", selection: { model: "chosen" } } } });
+    }
+    return roles(url, init);
+  });
+  const result = await commands.get("ide.agent.role.open").run({ role: globalRole.id });
+  expect(result.agent).toBe("codex");
+  const snapshot = JSON.parse(opened[0][1].role);
+  expect(snapshot.routerId).toBeUndefined();
+  expect(snapshot.selection).toEqual({ model: "chosen" });
+});

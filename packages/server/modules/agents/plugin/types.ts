@@ -37,6 +37,8 @@ export interface PluginHostApi {
   ): (() => void) | undefined;
   createReplay(agent: string, sessionId: string): ReturnType<typeof createReplay>;
   readonly sessionListLimit: number;
+  /** Resolves the realpath of a registered project by its id, or `undefined` if unknown. */
+  projectRoot(projectId: string): Promise<string | undefined>;
   runHosted(
     options: AgentRunOptions,
     handle: AgentRunHandle,
@@ -54,6 +56,8 @@ export interface PluginFeatureApi {
 /** The chat role: its instructions and the files of its skills. */
 export interface PluginRoleApi {
   context(role: AgentRunOptions["role"], cwd?: string): Promise<string>;
+  /** Every skill Projector finds in the folder, as names, paths and descriptions. */
+  sharedSkills(cwd?: string): Promise<string>;
 }
 
 /** Project widgets: only the user's trusted definitions reach an agent. */
@@ -121,6 +125,10 @@ export interface PluginNetworkApi {
 /** The narrow runtime a trusted server-side plugin receives; types are its own business. */
 export interface PluginCodeApi {
   version: 1;
+  /** Project owning this `.projector/plugins` package, or `undefined` for a global plugin. */
+  readonly projectId?: string;
+  /** Realpath of the owning project root, or `undefined` for a global plugin. */
+  readonly projectRoot?: string;
   require(specifier: string): unknown;
   createAcpBackend: typeof createAcpBackend;
   acp: {
@@ -157,6 +165,7 @@ export interface PluginBalanceDeclaration {
 
 export interface PluginCodeLoadOptions {
   plugin?: string;
+  projectRoot?: string;
   balances?: readonly PluginBalanceDeclaration[];
   usage?: readonly PluginBalanceDeclaration[];
   http?: readonly PluginHttpContribution[];

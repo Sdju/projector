@@ -8,7 +8,7 @@ import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
 import { Field } from "../../agent-widgets/field/index.ts";
-import { forkWorkflowScript, startWorkflowRun } from "../api/client.ts";
+import { forkWorkflowScript, saveWorkflowDefaults, startWorkflowRun } from "../api/client.ts";
 import {
   formatWorkflowDuration,
   formatWorkflowTime,
@@ -41,26 +41,30 @@ const inputEditor = ref<InstanceType<typeof WorkflowInputEditor>>();
 const busy = ref(false);
 const actionError = ref("");
 const runError = ref("");
+const defaultsNotice = ref("");
 
 const workflow = computed(() =>
   catalog.value?.workflows.find((item) => item.id === props.workflowId),
 );
 const launchForm = computed(() => workflow.value?.launchForm);
 const editorKey = computed(() =>
-  JSON.stringify([props.projectId, props.workflowId, workflow.value?.hash]),
+  JSON.stringify([
+    props.projectId,
+    props.workflowId,
+    workflow.value?.hash,
+    workflow.value?.savedInput,
+  ]),
 );
 const canRun = computed(() => Boolean(workflow.value?.trusted && !workflow.value.error));
 
 watch(
-  [
-    () => props.projectId,
-    () => props.workflowId,
-    () => workflow.value?.hash,
-    () => !!launchForm.value,
-  ],
+  [editorKey, () => !!launchForm.value],
   () => {
     formValues.value = Object.fromEntries(
-      (launchForm.value?.fields ?? []).map((field) => [field.name, field.initial]),
+      (launchForm.value?.fields ?? []).map((field) => [
+        field.name,
+        workflow.value?.savedInput?.[field.name] ?? field.initial,
+      ]),
     );
     runError.value = "";
   },
@@ -106,6 +110,10 @@ useTabReadout(() => {
   };
 });
 
+function currentInput() {
+  return launchForm.value ? formValues.value : inputEditor.value?.readInput();
+}
+
 async function handleRun(): Promise<void> {
   if (!canRun.value || busy.value) return;
   runError.value = "";
@@ -114,7 +122,8 @@ async function handleRun(): Promise<void> {
     const run = await startWorkflowRun({
       workflowId: props.workflowId,
       projectId: props.projectId,
-      input: launchForm.value ? formValues.value : inputEditor.value?.readInput(),
+      input: currentInput(),
+      ...(workflow.value?.savedInput && { useDefaults: false }),
     });
     await refresh();
     emit("openRun", run.id, run.workflowTitle);
@@ -141,6 +150,46 @@ commands.scope.registerCommand({
     if (launchControls.value?.reportValidity()) return handleRun();
   },
 });
+
+const configurable = computed(
+  () => !!launchForm.value || workflow.value?.inputSchema?.type === "object",
+);
+for (const reset of [false, true]) {
+  commands.scope.registerCommand({
+    id: reset ? "ide.workflow.defaults.reset" : "ide.workflow.defaults.save",
+    title: reset
+      ? "Сбросить параметры workflow по умолчанию"
+      : "Сохранить параметры workflow по умолчанию",
+    description: reset
+      ? "Восстанавливает исходные значения формы запуска workflow."
+      : "Использует текущие параметры при следующих запусках workflow в этом проекте.",
+    palette: false,
+    enabled: () =>
+      canRun.value && !busy.value && (reset ? !!workflow.value?.savedInput : configurable.value),
+    async run() {
+      if (!reset && !launchControls.value?.reportValidity()) return;
+      runError.value = "";
+      busy.value = true;
+      try {
+        const input = reset ? null : currentInput();
+        if (!reset && (!input || typeof input !== "object" || Array.isArray(input)))
+          throw new Error("Для сохранения нужен объект параметров.");
+        defaultsNotice.value = "";
+        await saveWorkflowDefaults(props.workflowId, props.projectId, input);
+        await refresh();
+        defaultsNotice.value = reset
+          ? "Исходные значения восстановлены"
+          : props.projectId
+            ? "Сохранено для проекта"
+            : "Сохранено для запусков вне проекта";
+      } catch (cause) {
+        runError.value = cause instanceof Error ? cause.message : String(cause);
+      } finally {
+        busy.value = false;
+      }
+    },
+  });
+}
 
 async function handleFork(target: "project" | "user"): Promise<void> {
   actionError.value = "";
@@ -230,13 +279,14 @@ async function handleFork(target: "project" | "user"): Promise<void> {
         <form
           ref="launchControls"
           class="wf-launch-form"
-          @input="runError = ''"
+          @input="runError = defaultsNotice = ''"
           @submit.prevent="commands.run('ide.workflow.launch.submit')"
         >
           <fieldset class="wf-launch-fields" :disabled="!canRun || busy">
             <WorkflowInputEditor
               :key="editorKey"
               ref="inputEditor"
+              :saved-input="workflow.savedInput"
               :schema="launchForm ? undefined : workflow.inputSchema"
               :project-id="projectId"
               :workflow-id="workflowId"
@@ -257,7 +307,32 @@ async function handleFork(target: "project" | "user"): Promise<void> {
             </WorkflowInputEditor>
           </fieldset>
           <div class="wf-launch-footer">
+            <span v-if="defaultsNotice && !runError" role="status">{{ defaultsNotice }}</span>
             <p v-if="runError" class="wf-input-error" role="alert">{{ runError }}</p>
+            <UiButton
+              v-if="workflow.savedInput"
+              size="sm"
+              :disabled="busy || !canRun"
+              class="wf-defaults-reset"
+              title="Вернуть исходные параметры workflow"
+              @click="commands.run('ide.workflow.defaults.reset')"
+              >Сбросить значения</UiButton
+            >
+            <UiButton
+              v-if="configurable"
+              size="sm"
+              class="wf-defaults-save"
+              :disabled="busy || !canRun"
+              :title="
+                projectId
+                  ? 'Для следующих запусков в этом проекте, включая запуск из IDE'
+                  : 'Для следующих запусков вне проекта'
+              "
+              @click="commands.run('ide.workflow.defaults.save')"
+              >{{
+                workflow.savedInput ? "Обновить по умолчанию" : "Сохранить по умолчанию"
+              }}</UiButton
+            >
             <UiButton appearance="solid" type="submit" :disabled="!canRun" :busy="busy">
               <ProjectorIcon name="play" />{{ launchForm?.submitLabel ?? "Запустить workflow" }}
             </UiButton>
@@ -469,9 +544,14 @@ async function handleFork(target: "project" | "user"): Promise<void> {
 }
 
 .wf-launch-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-4));
+  z-index: 1;
   justify-content: flex-end;
-  padding-top: var(--sp-3);
+  margin-bottom: calc(-1 * var(--sp-4));
+  padding: var(--sp-3) 0 var(--sp-4);
   border-top: 1px solid var(--line);
+  background: var(--bg-2);
 }
 
 .wf-custom-fields {

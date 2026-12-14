@@ -242,7 +242,16 @@ export async function deleteAgentSession(
     removeChatsWithSession(history.project, backend.id, sessionId, history.keep);
 }
 
-/** The plugin's limits provider, when it declared one; an unknown or removed agent has none. */
+/** Server-only window definitions and selection rule for a prepared candidate. */
+export function agentUsageWindowPolicy(id: AgentBackendId) {
+  const backend = backends.get(id);
+  return {
+    definitions: backend?.usageWindows,
+    select: backend?.selectUsageWindows?.bind(backend),
+  };
+}
+
+/** The agent's limits provider, when it declared one; an unknown or removed agent has none. */
 export function agentUsageProvider(id: AgentBackendId | undefined) {
   return backends.get(id ?? registry.defaultId ?? "")?.usage;
 }

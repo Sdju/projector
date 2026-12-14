@@ -1,3 +1,4 @@
+import { assertCopyAvailable } from "./worktree-inventory.ts";
 import { isFinished, live, persist, wake } from "./jobs-live.ts";
 import { jobIds, loadJob, publicJob, saveJob, type AgentJob } from "./jobs-store.ts";
 import { readJob, startJob } from "./jobs.ts";
@@ -155,6 +156,7 @@ export async function settleJobWorktree(id: string, action: "merge" | "discard")
     await assertCopyFree(worktree.id, id);
     const project = (await loadProjects()).find((item) => item.id === job.projectId);
     if (!project) throw new Error("Проект не найден");
+    await assertCopyAvailable(project.id, worktree.id, "job");
     const result =
       action === "merge"
         ? await mergeWorktree(project.id, worktree.id, project.path)

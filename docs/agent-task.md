@@ -24,13 +24,14 @@
 
 ## Устройство
 
-| Место                                                           | Что                                                                   |
-| --------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `packages/server/modules/agents/projector/agent-tools.ts`       | Инструмент `task`; появляется только при переданном `runTask`         |
-| `packages/server/modules/agents/projector/projector-task.ts`    | Промпт, выбор роли и модели, read-only инструменты, пределы и события |
-| `packages/server/modules/agents/projector/projector-backend.ts` | Передаёт `runTask` в инструменты Projector                            |
-| `packages/server/modules/agents/projector/projector-guard.ts`   | Общая проверка путей и секретов                                       |
-| `packages/client/modules/agent-core/model/turn-events.ts`       | События `task` сворачиваются в строку задачи                          |
+| Место                                                           | Что                                                           |
+| --------------------------------------------------------------- | ------------------------------------------------------------- |
+| `packages/server/modules/agents/projector/agent-tools.ts`       | Инструмент `task`; появляется только при переданном `runTask` |
+| `packages/server/modules/agents/projector/projector-task.ts`    | Промпт, выбор роли и модели, пределы и события                |
+| `packages/server/modules/agents/projector/projector-files.ts`   | Общие read/list/search (и write/edit у основного чата)        |
+| `packages/server/modules/agents/projector/projector-backend.ts` | Передаёт `runTask` в инструменты Projector                    |
+| `packages/server/modules/agents/projector/projector-guard.ts`   | Общая проверка путей и секретов                               |
+| `packages/client/modules/agent-core/model/turn-events.ts`       | События `task` сворачиваются в строку задачи                  |
 
 ## Ограничения
 

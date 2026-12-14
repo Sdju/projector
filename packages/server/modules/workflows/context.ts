@@ -47,6 +47,7 @@ export interface SubWorkflowCallRequest {
 }
 
 export interface ContextHooks {
+  canvas?: WorkflowContext["canvas"];
   runId: string;
   workflowId: string;
   projectId?: string;
@@ -163,6 +164,7 @@ export function createWorkflowContext(
   };
 
   return {
+    canvas: hooks.canvas,
     runId: hooks.runId,
     workflowId: hooks.workflowId,
     projectId: hooks.projectId,

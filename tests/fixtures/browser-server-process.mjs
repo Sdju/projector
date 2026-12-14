@@ -48,7 +48,7 @@ const fixture = {
       const page = pages[url.split("?")[0]];
       if (page !== undefined) {
         res.setHeader("Content-Type", "text/html");
-        void server.transformIndexHtml(url, page).then((body) => res.end(body));
+        void server.transformIndexHtml(url, page).then((body) => res.end(body), next);
         return;
       }
       if (url === "/__tick") {

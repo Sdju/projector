@@ -3,8 +3,10 @@ import { createBackgroundHold } from "./acp-background-hold.ts";
 import {
   createPlainDialect,
   isOver,
+  readNotice,
   type AcpCompaction,
   type AcpDialect,
+  type AcpNotice,
   type AcpStreamFailure,
   type AcpTaskPatch,
 } from "./acp-dialect.ts";
@@ -67,6 +69,13 @@ export function createAcpEventMapper(
   let printedFailure: AcpStreamFailure | undefined;
   let failureReported = false;
   const toolNames = new Map<string, string>();
+  /** Notices of a session still opening: they may speak of controls not yet applied. */
+  let heldNotices: AcpNotice[] | undefined;
+  let modelId = "";
+  const showNotice = (notice: AcpNotice) => {
+    const shown = dialect.notice ? dialect.notice(notice, modelId) : notice;
+    if (shown) emit("notice", { ...shown, source: label });
+  };
   const background = createBackgroundHold();
   const reportFailure = (failure: AcpStreamFailure) => {
     if (failureReported) return;
@@ -143,6 +152,12 @@ export function createAcpEventMapper(
     const compaction = dialect.compaction(update);
     if (compaction) {
       applyCompaction(compaction);
+      return;
+    }
+    const notice = readNotice(update);
+    if (notice) {
+      if (heldNotices) heldNotices.push(notice);
+      else showNotice(notice);
       return;
     }
     if (kind === "agent_message_chunk") {
@@ -265,6 +280,17 @@ export function createAcpEventMapper(
     },
     setModel(name: string) {
       model = name;
+    },
+    /** Keeps notices back until `releaseNotices`, while the session opens. */
+    holdNotices() {
+      heldNotices ??= [];
+    },
+    /** Shows the held notices against `id`, the model the turn really runs on. */
+    releaseNotices(id?: string) {
+      if (id !== undefined) modelId = id;
+      const held = heldNotices ?? [];
+      heldNotices = undefined;
+      for (const notice of held) showNotice(notice);
     },
     get text() {
       return text;

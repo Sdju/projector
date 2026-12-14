@@ -104,11 +104,16 @@ export function useAgentModes() {
       throw error;
     }
   }
+  async function refresh(): Promise<void> {
+    await request();
+    state.error = "";
+  }
   return {
     modeOf,
     setMode,
     isEnabled,
     setEnabled,
+    refresh,
     loaded: computed(() => state.loaded),
     error: computed(() => state.error),
   };

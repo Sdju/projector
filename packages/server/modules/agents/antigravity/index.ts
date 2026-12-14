@@ -15,6 +15,7 @@ import {
   cachedAntigravityUsage,
   parseAntigravityCliUsage,
   parseAntigravityResetTime,
+  readSavedAntigravityUsage,
   refreshAntigravityUsage,
   resetAntigravityUsageCache,
 } from "./usage.ts";
@@ -44,6 +45,15 @@ export const antigravityProgram: AcpProgram = {
 
 export const antigravityBackend: AgentBackend = {
   ...createAcpBackend(antigravityProgram),
+  usage: { kind: "function", read: readSavedAntigravityUsage, cache: false },
+  selectUsageWindows({ model = "" }, names) {
+    const group = /gemini/i.test(model)
+      ? "gemini"
+      : /claude|gpt/i.test(model)
+        ? "thirdParty"
+        : null;
+    return group ? names.filter((name) => name.startsWith(group)) : [];
+  },
   usageLog: antigravityUsageLog,
   usageWindows: [
     {

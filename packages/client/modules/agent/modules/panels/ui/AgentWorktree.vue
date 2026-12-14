@@ -24,6 +24,9 @@ const emit = defineEmits<{ merge: []; discard: [] }>();
         затронуты<template v-if="info">; изменено файлов: {{ info.changed }}</template>.</span
       >
     </UiInline>
+    <p v-if="info?.pinned" class="note">
+      Копия закреплена. Перед слиянием или удалением открепите её в Git → Рабочие деревья.
+    </p>
     <p v-if="note" class="note" role="status">{{ note }}</p>
     <UiInline align="stretch">
       <UiButton
@@ -33,7 +36,7 @@ const emit = defineEmits<{ merge: []; discard: [] }>();
         title="Влить изменения в ветку проекта и удалить копию"
         @click="emit('merge')"
       >
-        Влить в проект
+        {{ info?.target ? "Влить в " + info.target : "Влить в проект" }}
       </UiButton>
       <UiButton
         size="sm"

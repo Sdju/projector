@@ -18,6 +18,7 @@ import { routes as appModeRoutes } from "../routes/api/app/mode.ts";
 import { routes as appQuitRoutes } from "../routes/api/app/quit.ts";
 import { routes as appNetworkRoutes } from "../routes/api/app/network.ts";
 import { routes as appUpdateRoutes } from "../routes/api/app/update.ts";
+import { routes as onboardingRoutes } from "../routes/api/onboarding.ts";
 import { routes as launcherSettingsRoutes } from "../routes/api/launcher/settings.ts";
 import { routes as launcherSearchRoutes } from "../routes/api/launcher/search.ts";
 import { routes as launcherLaunchRoutes } from "../routes/api/launcher/launch.ts";
@@ -59,11 +60,13 @@ import { routes as pickFolderRoutes } from "../routes/api/pick-folder.ts";
 import { routes as previewIconRoutes } from "../routes/api/preview-icon.ts";
 import { routes as projectsIndexRoutes } from "../routes/api/projects/index.ts";
 import { routes as projectWorkspaceRoutes } from "../routes/api/projects/[id]/workspace.ts";
+import { routes as projectReviewRoutes } from "../routes/api/projects/[id]/review.ts";
 import { routes as projectWorkspaceReadRoutes } from "../routes/api/projects/[id]/workspace-read.ts";
 import { routes as projectSiteRoutes } from "../routes/api/projects/[id]/site.ts";
 import { routes as projectTerminalsRoutes } from "../routes/api/projects/[id]/terminals.ts";
 import { routes as projectActionsRoutes } from "../routes/api/projects/[id]/index.ts";
 import { routes as projectAppearanceRoutes } from "../routes/api/projects/[id]/appearance.ts";
+import { routes as canvasRoutes } from "../routes/api/projects/[id]/canvases.ts";
 import { routes as ideKeybindingsRoutes } from "../routes/api/ide/keybindings.ts";
 import { routes as ideCommandsRoutes } from "../routes/api/ide/commands.ts";
 import { routes as editorSettingsRoutes } from "../routes/api/ide/editor.ts";
@@ -117,6 +120,7 @@ const dispatch = createRouteDispatcher([
   ...appModeRoutes,
   ...appNetworkRoutes,
   ...appUpdateRoutes,
+  ...onboardingRoutes,
   ...launcherSettingsRoutes,
   ...launcherSearchRoutes,
   ...launcherLaunchRoutes,
@@ -159,9 +163,11 @@ const dispatch = createRouteDispatcher([
   ...projectsIndexRoutes,
   ...projectSiteRoutes,
   ...projectWorkspaceRoutes,
+  ...projectReviewRoutes,
   ...projectWorkspaceReadRoutes,
   ...projectTerminalsRoutes,
   ...projectAppearanceRoutes,
+  ...canvasRoutes,
   ...projectActionsRoutes,
 ]);
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {

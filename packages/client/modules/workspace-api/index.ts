@@ -114,8 +114,12 @@ export const registerWorkspaceProfile = (projectId: string, profile: WorkspacePr
   profiles.register(projectId, profile);
 export const workspaceCapabilities = (projectId: string) =>
   profileCapabilities(workspaceProfile(projectId));
-export const workspaceAssetUrl = (projectId: string, path: string, external = false) =>
-  workspaceProfile(projectId).providers.files.assetUrl(path, external);
+export const workspaceAssetUrl = (
+  projectId: string,
+  path: string,
+  external = false,
+  turn?: string,
+) => workspaceProfile(projectId).providers.files.assetUrl(path, external, turn);
 /** Asset URL of a snapshot; live keeps the ordinary project asset URL. */
 export function workspaceScopeAssetUrl(projectId: string, scope: FileScope, path: string) {
   if (isLiveScope(scope)) return workspaceAssetUrl(projectId, path);
@@ -373,4 +377,5 @@ export const {
   mutateWorkspaceSync,
   commitWorkspaceGit,
   generateWorkspaceCommitMessage,
+  startWorkspaceReview,
 } = createGitWriters(workspaceProfile);

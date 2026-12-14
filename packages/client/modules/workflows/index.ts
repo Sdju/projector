@@ -12,6 +12,7 @@ export {
 } from "./api/client.ts";
 export { registerWorkflowCommands, type WorkflowCommandHandlers } from "./model/commands.ts";
 export {
+  statusLabel,
   refreshWorkflowsBucket,
   useWorkflowRunLive,
   useWorkflowsStore,

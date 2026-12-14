@@ -23,7 +23,13 @@ async function send(url: string, method: string, body: unknown, failure: string)
 /** A plain coding agent behind a chat instead of the TUI; every opening is a new conversation. */
 export function agentChatTab(agent: ClientAgent) {
   const { program, title: label } = agent;
-  return defineTab<{ backend?: string; chatId?: string; title?: string; role?: string }>({
+  return defineTab<{
+    backend?: string;
+    chatId?: string;
+    title?: string;
+    worktree?: string;
+    role?: string;
+  }>({
     id: program,
     key: (params) => `${program}:${params.chatId ?? "main"}`,
     path: (params) => params.title ?? label,
@@ -36,6 +42,7 @@ export function agentChatTab(agent: ClientAgent) {
       requires: "agent",
       optional: {
         chatId: "Идентификатор уже открытого чата: вкладка этого чата получает фокус",
+        worktree: "ID существующей копии для первого сообщения нового чата",
         title: "Заголовок вкладки; по умолчанию — название агента",
         role: "JSON-снимок роли: id, name и selection нового чата",
       },
@@ -56,7 +63,10 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
   return {
     id: "local",
     layout: "full",
-    sidebar: [{ id: "docker", title: "Docker", command: "ide.docker.sidebar.open" }],
+    sidebar: [
+      { id: "repositories", title: "Репозитории", command: "ide.workbench.repositories.open" },
+      { id: "docker", title: "Docker", command: "ide.docker.sidebar.open" },
+    ],
     utility: workspaceUtility,
     aside: workspaceAside,
     tabs: [
@@ -153,8 +163,8 @@ export function createLocalWorkspaceProfile(projectId: string): WorkspaceProfile
         compare: true,
         entryInfo: true,
         watch: localWorkspaceWatch(projectId),
-        assetUrl: (path, external = false) =>
-          `${base(projectId)}/${external ? "external-asset" : "asset"}?${new URLSearchParams({ path })}`,
+        assetUrl: (path, external = false, turn) =>
+          `${base(projectId)}/${external ? "external-asset" : "asset"}?${new URLSearchParams(turn ? { path, turn } : { path })}`,
         scopeAssetUrl: (scope, path) =>
           scope.kind === "commit"
             ? `${base(projectId)}/asset?${new URLSearchParams({ path, rev: scope.rev })}`

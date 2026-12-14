@@ -2,14 +2,14 @@
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, provide, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   notifyChatMessageMount,
   notifyChatMessageUnmount,
   notifyChatMessageUpdate,
 } from "../../plugin-runtime/index.ts";
 import { zenMode } from "../../../common/utilities/zen-mode.ts";
-import { chatProjectKey } from "../../chat-images/index.ts";
+import { chatProjectKey, chatImageTurnKey } from "../../chat-images/index.ts";
 import { type ForkMode } from "../../agent-core/index.ts";
 import { failureTitle, isAgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import type { AgentLens } from "../model/lens.ts";
@@ -24,12 +24,14 @@ import { segmentsOf } from "../model/turn-segments.ts";
 import { useTurnStamp } from "../model/turn-stamp.ts";
 import AgentUserTurn from "./AgentUserTurn.vue";
 import AgentMessage from "./AgentMessage.vue";
+import AgentNotice from "./AgentNotice.vue";
 import AgentDoctorNote from "./AgentDoctorNote.vue";
 import AgentLensView from "./AgentLens.vue";
 import AgentWork from "./AgentWork.vue";
 import AgentChanges from "./AgentChanges.vue";
 import AgentUsageInfo from "./AgentUsageInfo.vue";
 
+provide(chatImageTurnKey, () => (props.turn.role === "assistant" ? props.turn.id : undefined));
 const projectId = inject(chatProjectKey, "");
 const props = defineProps<{
   turn: AgentTurn;
@@ -218,6 +220,12 @@ onBeforeUnmount(() => {
         >
           {{ segment.text }}
         </p>
+        <AgentNotice
+          v-else-if="segment.type === 'notice'"
+          data-message-part="notice"
+          :data-part-key="segment.key"
+          :notice="segment"
+        />
         <AgentWork
           v-else-if="!zenMode"
           data-message-part="work"

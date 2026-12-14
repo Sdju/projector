@@ -8,21 +8,18 @@ import {
 } from "../../agent/index.ts";
 import { featureEnabled, featurePrompt } from "../../agent-features/index.ts";
 import { acpIdeMcpServer } from "../ide-mcp/index.ts";
+import { sharedSkillsTextFor } from "../../agent-skills/index.ts";
 import { roleContext } from "../../agent-roles/index.ts";
 import { trustedProjectWidgets } from "../../project-widgets/index.ts";
 import { renderWidgetGuide } from "@ai-projector/core/modules/widget-catalog/index.ts";
 import type { AgentBackend, AgentBackendId, AgentRunOptions } from "../../agent/index.ts";
-import {
-  configuredMcpServers,
-  sessionMcpServers,
-  userMcpServers,
-  type AcpMcpServer,
-  type McpSupport,
-} from "./mcp-config.ts";
+import { configuredMcpServers, userMcpServers } from "./mcp-config.ts";
 export { sessionMcpServers } from "./mcp-config.ts";
 import { elicitForm } from "./acp-elicitation.ts";
-import { type AcpConnection, type AcpError, NO_TIMEOUT } from "./acp-client.ts";
-import { applySelection, controlsFromSession, shownModel } from "./acp-controls.ts";
+import { type AcpConnection, NO_TIMEOUT } from "./acp-client.ts";
+import { openSession } from "./acp-session-open.ts";
+export { openSession } from "./acp-session-open.ts";
+import { applySelection, modelIdOf, resolveSessionControls, shownModel } from "./acp-controls.ts";
 import { isCompactCommand } from "./acp-dialect.ts";
 import { createAcpEventMapper, stopReasonError } from "./acp-events.ts";
 import { settleAcpAnswer } from "./acp-follow-up.ts";
@@ -105,14 +102,16 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
       options.cwd,
       {
         onNotification(method, params) {
-          if (replaying) return;
           if (method === "session/update") {
             const update = (params.update ?? {}) as Record<string, unknown>;
+            // A notice is live, not history: it holds on a replayed session too.
+            if (replaying && update.sessionUpdate !== "notice") return;
             const sourceSession = typeof params.sessionId === "string" ? params.sessionId : "";
             if (settling && followUp && !followUp.acceptsUpdates(sourceSession, update)) return;
             mapper.handleUpdate(sourceSession, update);
             return;
           }
+          if (replaying) return;
           acpProgram(id).notifications?.[method]?.(options, params);
         },
         onRequest(method, params) {
@@ -140,25 +139,39 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
     if (options.abort?.aborted) abort();
     options.emit("status", { phase: "thinking", provider: program.label, model: "" });
     const init = await initializeAcp(connection, id);
-    const [ideEnabled, widgetsEnabled, roleText] = await Promise.all([
+    const [ideEnabled, widgetsEnabled, sharedEnabled, roleText] = await Promise.all([
       featureEnabled(id, "ide", options.features),
       program.nativePromptOnly ? false : featureEnabled(id, "widgets", options.features),
+      featureEnabled(id, "shared", options.features),
       program.nativePromptOnly ? "" : roleContext(options.role, options.cwd),
     ]);
     const projectWidgets = widgetsEnabled ? await trustedProjectWidgets(options.projectId) : [];
-    const extraPrompt = [roleText, projectWidgets.length ? renderWidgetGuide(projectWidgets) : ""]
+    // A role that names its skills keeps that narrower list; otherwise the feature shares all.
+    const sharedSkills =
+      sharedEnabled && options.role?.skills === undefined && !program.nativePromptOnly
+        ? await sharedSkillsTextFor(options.cwd)
+        : "";
+    const extraPrompt = [
+      roleText,
+      projectWidgets.length ? renderWidgetGuide(projectWidgets) : "",
+      sharedSkills,
+    ]
       .filter(Boolean)
       .join("\n\n");
     const extraMcp = [
       ...(options.projectId && ideEnabled ? [acpIdeMcpServer(options.projectId)] : []),
-      ...(options.role?.mcp
+      ...(options.role?.mcp !== undefined
         ? await userMcpServers(
             options.cwd,
             options.role.mcp,
             init.agentCapabilities?.mcpCapabilities,
           )
-        : []),
+        : sharedEnabled
+          ? await userMcpServers(options.cwd, undefined, init.agentCapabilities?.mcpCapabilities)
+          : []),
     ];
+    // A resumed session warns about the model it opened with, before the user's choice applies.
+    mapper.holdNotices();
     const session = await openSession(
       connection,
       options,
@@ -178,11 +191,19 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
       releaseNew = await reserveAcpSession(id, sessionId, options.run?.id);
     options.emit("session", { id: sessionId, backend: id });
     // What the agent offers for this session, with the user's choices applied before the prompt.
-    const offered = controlsFromSession(session.result);
+    const offered = resolveSessionControls(session.result, program.normalizeControls);
+    let runModel = modelIdOf(offered);
     if (offered.length) {
       const chosen =
         program.normalizeSelection?.(options.selection ?? {}, offered) ?? options.selection ?? {};
-      const applied = await applySelection(connection, sessionId, offered, chosen);
+      const applied = await applySelection(
+        connection,
+        sessionId,
+        offered,
+        chosen,
+        program.normalizeControls,
+      );
+      runModel = modelIdOf(applied);
       mapper.setModel(shownModel(applied));
       options.emit("controls", { controls: applied });
       options.emit("status", {
@@ -191,6 +212,7 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
         model: shownModel(applied),
       });
     }
+    mapper.releaseNotices(runModel);
     const injectedPrompt = program.nativePromptOnly
       ? ""
       : await featurePrompt(id, options.features, extraPrompt);
@@ -249,6 +271,8 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
       options.emit("error", { error: failure.message, failure });
     }
   } finally {
+    // A session that failed to open still shows what the agent warned about.
+    mapper.releaseNotices();
     options.abort?.removeEventListener("abort", abort);
     if (program.finishAfterBackground && mapper.pendingBackground)
       mapper.stopBackground("Ход прерван до получения итога фоновой задачи");
@@ -265,13 +289,6 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
 }
 
 /**
- * Resume the native session when the agent supports it, otherwise start a fresh one. The ACP
- * `session/load` response has no `sessionId`, so the requested one is kept; an agent without
- * `loadSession`, or a load that finds no such session, falls back to `session/new` with the
- * replayed history. Any other load error is reported as is. If the agent refuses until
- * authenticated, the first advertised method is used once.
- */
-/**
  * Builds the text sent to `session/prompt`: thin-client programs (`nativePromptOnly`) always send
  * only the user's own message; others replay chat history and enabled feature text on a fresh session.
  */
@@ -284,95 +301,4 @@ export function acpTurnPrompt(
 ): string {
   if (nativePromptOnly || resumed) return message;
   return promptWithHistory(message, history, injectedPrompt);
-}
-
-export async function openSession(
-  connection: AcpConnection,
-  options: AgentRunOptions,
-  authMethods: { id?: string }[],
-  replay: (active: boolean) => void,
-  canLoad = true,
-  mcp: McpSupport = {},
-  extraMcp: AcpMcpServer[] = [],
-  roleMcp?: readonly string[],
-  authHint?: string,
-  canResume = false,
-): Promise<{ sessionId: string; resumed: boolean; result: unknown }> {
-  const servers = () => sessionMcpServers(options.cwd, mcp, extraMcp, roleMcp);
-  const start = async () => {
-    let missing = false;
-    if (options.sessionId && canResume) {
-      try {
-        const resumed = await connection.request("session/resume", {
-          sessionId: options.sessionId,
-          cwd: options.cwd,
-          mcpServers: await servers(),
-        });
-        return { sessionId: options.sessionId, resumed: true, result: resumed };
-      } catch (error) {
-        if ((error as AcpError).fatal || isAuthError(error)) throw error;
-        if (isMissingSession(error)) missing = true;
-        else if (!isMethodUnsupported(error)) throw error;
-      }
-    }
-    if (options.sessionId && canLoad && !missing) {
-      replay(true);
-      try {
-        const loaded = await connection.request("session/load", {
-          sessionId: options.sessionId,
-          cwd: options.cwd,
-          mcpServers: await servers(),
-        });
-        return { sessionId: options.sessionId, resumed: true, result: loaded };
-      } catch (error) {
-        // A dead connection or a missing login must surface as is; only a session that is gone
-        // (moved project, pruned transcript) falls back to a fresh one.
-        if ((error as AcpError).fatal || isAuthError(error) || !isMissingSession(error))
-          throw error;
-      } finally {
-        replay(false);
-      }
-    }
-    const created = (await connection.request("session/new", {
-      cwd: options.cwd,
-      mcpServers: await servers(),
-    })) as { sessionId: string };
-    return { sessionId: created.sessionId, resumed: false, result: created };
-  };
-  try {
-    return await start();
-  } catch (error) {
-    if (!isAuthError(error)) throw error;
-    if (authHint) {
-      const hintError = new Error(authHint) as AcpError;
-      hintError.code = 401;
-      throw hintError;
-    }
-    const methodId = authMethods.find((method) => method.id)?.id;
-    if (!methodId) throw error;
-    await connection.request("authenticate", { methodId });
-    return await start();
-  }
-}
-
-function isMethodUnsupported(error: unknown): boolean {
-  if ((error as { code?: number } | null)?.code === -32601) return true;
-  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  return /method not found|not implemented|unsupported/i.test(message);
-}
-
-/** The requested native session is gone; a fresh one is the only way to continue. */
-function isMissingSession(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  return /no such session|unknown session|session .*not found|failed to load session/i.test(
-    message,
-  );
-}
-
-/** The agent refuses a session until the CLI is authenticated. */
-function isAuthError(error: unknown): boolean {
-  const code = (error as { code?: number } | null)?.code;
-  if (code === 401) return true;
-  const message = error instanceof Error ? error.message : "";
-  return /authenticat|auth required|not logged|login|log in|авториз/i.test(message);
 }

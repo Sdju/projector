@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  tone?: "neutral" | "info" | "warning" | "danger";
+  tone?: "neutral" | "success" | "info" | "warning" | "danger";
   mono?: boolean;
   /** Context-menu hints previously participated in flex shrinking. */
   shrink?: boolean;
@@ -26,8 +26,12 @@ defineProps<{
   font-size: var(--fs-2xs);
 }
 .mono {
-  font: var(--fs-2xs) var(--mono);
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
+}
+.success {
+  color: var(--run);
+  border-color: color-mix(in srgb, var(--run) 55%, var(--line));
 }
 .info {
   color: var(--info);

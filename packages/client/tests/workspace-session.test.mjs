@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { effectScope, nextTick, ref, watch } from "vue";
 import { setTimeout as delay } from "node:timers/promises";
 import { useSessionSnapshot } from "../common/utilities/session-snapshot.ts";
@@ -32,12 +32,14 @@ function fixture() {
   return { scope, key, state, enabled, session, values, writes };
 }
 
-test("rapid tree changes are batched; unchanged snapshots do not write", async () => {
+test("rapid tree changes are batched; unchanged snapshots do not write", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const f = fixture();
   try {
     for (let i = 0; i < 20; i++) f.state.value.add(`folder-${i}`);
+    vi.advanceTimersByTime(599);
     expect(f.writes.length).toBe(0);
-    await delay(700);
+    vi.advanceTimersByTime(1);
     expect(f.writes.length).toBe(1);
     expect(JSON.parse(f.values.get("project-a")).length).toBe(20);
     f.state.value = new Set(f.state.value);
@@ -49,6 +51,7 @@ test("rapid tree changes are batched; unchanged snapshots do not write", async (
 });
 
 test("page exit flushes before debounce; switching projects flushes to the old key", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const f = fixture();
   try {
     await nextTick();
@@ -61,7 +64,7 @@ test("page exit flushes before debounce; switching projects flushes to the old k
     f.state.value = new Set(["other"]);
     f.scope.stop();
     expect(JSON.parse(f.values.get("project-b"))).toStrictEqual(["other"]);
-    await delay(700);
+    vi.advanceTimersByTime(2500);
     expect(f.writes.length).toBe(3);
   } finally {
     f.scope.stop();
@@ -127,15 +130,20 @@ test("workspace snapshots validate tab kinds and reject invalid panel sizes", ()
   );
 });
 
-test("continuous activity is persisted by maxWait without a quiet interval", async () => {
+test("continuous activity is persisted by maxWait without a quiet interval", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const f = fixture();
   try {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 9; i++) {
       f.state.value.add(`folder-${i}`);
-      await delay(280);
+      vi.advanceTimersByTime(250);
     }
-    expect(f.writes.length).toBe(1);
-    expect(JSON.parse(f.values.get("project-a")).length >= 8).toBeTruthy();
+    f.state.value.add("folder-9");
+    vi.advanceTimersByTime(249);
+    expect(f.writes).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(f.writes).toHaveLength(1);
+    expect(JSON.parse(f.values.get("project-a"))).toHaveLength(10);
   } finally {
     f.scope.stop();
   }

@@ -8,6 +8,7 @@ import type {
   AgentCommandRequest,
   AgentContext,
   AgentControl,
+  AgentNotice,
   AgentQuestionRequest,
   AgentSecretRequest,
   AgentSessionRef,
@@ -54,6 +55,7 @@ export type AgentEvent =
       };
     }
   | { event: "input"; data: { text: string; inputId?: string } }
+  | { event: "notice"; data: AgentNotice }
   | { event: "text"; data: { text: string } }
   | {
       event: "tool";

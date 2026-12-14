@@ -5,7 +5,10 @@ import type {
   GitOverview,
   GitSync,
   GitSyncAction,
+  ReviewDiffOutput,
+  ReviewDiffStartInput,
 } from "@ai-projector/core/modules/workspace/index.ts";
+import type { WorkflowRun } from "@ai-projector/core/modules/workflows/index.ts";
 import type { WorkspaceProfile } from "./profile.ts";
 
 const READONLY = "Проект открыт только для чтения";
@@ -69,5 +72,12 @@ export function createGitWriters(profileOf: (projectId: string) => WorkspaceProf
         input,
         "Не удалось сгенерировать сообщение коммита",
       )) as GitCommitMessage,
+    startWorkspaceReview: async (
+      projectId: string,
+      input: ReviewDiffStartInput = {},
+    ): Promise<{ run: WorkflowRun } & Partial<ReviewDiffOutput>> =>
+      (await write(projectId)("review", input, "Не удалось запустить ревью изменений")) as {
+        run: WorkflowRun;
+      } & Partial<ReviewDiffOutput>,
   };
 }

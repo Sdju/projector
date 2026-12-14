@@ -121,6 +121,21 @@ export async function guardBash(options: GuardOptions, command: string): Promise
   });
 }
 
+/** Asks before the agent creates or overwrites a project file. */
+export async function guardWrite(
+  options: GuardOptions,
+  call: { tool: "write_file" | "edit_file"; path: string; detail: string },
+): Promise<void> {
+  if (options.trusting) return;
+  const preview = call.detail.length > 4_000 ? `${call.detail.slice(0, 4_000)}\n…` : call.detail;
+  await ask(options, {
+    tool: call.tool,
+    input: { path: call.path },
+    title: call.tool === "write_file" ? `Записать файл ${call.path}` : `Править файл ${call.path}`,
+    detail: preview,
+  });
+}
+
 /** Asks before a Projector command that changes something; the answer may be remembered. */
 export async function guardCommand(
   options: GuardOptions,

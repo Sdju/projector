@@ -1,5 +1,6 @@
 import { createAcpBackend } from "../acp/index.ts";
 import type { AgentBackend } from "../../agent/index.ts";
+import { codexUsage } from "../../agents-integration/codex/index.ts";
 import { createCodexDialect } from "./dialect.ts";
 import { codexForms } from "./forms.ts";
 import { codexUsageLog } from "./usage-log.ts";
@@ -12,7 +13,7 @@ export const codexProgram = {
   id: "codex",
   label: "Codex",
   command: "npx",
-  args: ["-y", "@agentclientprotocol/codex-acp@2.1.1"],
+  args: ["-y", "@agentclientprotocol/codex-acp@2.14.0"],
   binary: "codex-acp",
   executableEnv: { name: "CODEX_PATH", command: "codex" },
   dialect: createCodexDialect,
@@ -21,6 +22,7 @@ export const codexProgram = {
 
 export const codexBackend: AgentBackend = {
   ...createAcpBackend(codexProgram),
+  usage: { kind: "function", read: codexUsage, cache: false },
   usageLog: codexUsageLog,
 };
 export { codexUsageLog };

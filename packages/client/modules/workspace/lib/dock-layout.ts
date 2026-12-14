@@ -99,6 +99,13 @@ export const dockActions: readonly DockAction[] = [
     command: "ide.workbench.analytics.open",
   },
   {
+    id: "canvases",
+    title: "Canvas",
+    description: "Документы и архив проекта",
+    icon: "panels-top-left",
+    command: "ide.canvas.catalog",
+  },
+  {
     id: "media",
     title: "Генерация медиа",
     description: "Картинки, видео и звук",

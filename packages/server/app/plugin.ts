@@ -32,6 +32,7 @@ import { registerBuiltinAgentFeatures } from "./features.ts";
 import { ensureIdeMcpToken, bindIdeCommandEvents } from "../modules/ide/index.ts";
 import { reconcileOnStartup } from "../modules/environments/index.ts";
 import { restoreRestartedProjects } from "../modules/restart/index.ts";
+import { reconcileStaleWorkflowRuns } from "../modules/workflows/index.ts";
 import { scheduleAppUpdateCheck } from "../modules/app-update/index.ts";
 import {
   discoverPlugins,
@@ -156,6 +157,12 @@ export function bindRuntime(
         await stopUnavailableHostedAgents(prepareAgent).catch((error) =>
           console.error(
             "Остановка недоступных агентов:",
+            error instanceof Error ? error.message : error,
+          ),
+        );
+        await reconcileStaleWorkflowRuns().catch((error) =>
+          console.error(
+            "Проверка зависших запусков workflow:",
             error instanceof Error ? error.message : error,
           ),
         );

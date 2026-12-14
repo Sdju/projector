@@ -62,7 +62,7 @@ import { connectReviewWorkspace } from "../modules/review/index.ts";
 const props = defineProps<{
   projectId: string;
   projectSettingsDirty?: boolean;
-  beforeCloseProjectSettings?: () => boolean;
+  beforeCloseProjectSettings?: () => boolean | Promise<boolean>;
   saveProjectSettings?: () => void | Promise<void>;
   tabViews?: TabViews; // views of the kinds the embedding page owns
   sidebarViews?: SidebarViews;
@@ -304,6 +304,7 @@ provideTabHost({
   projectId: props.projectId,
   openFile: (path, line) => void openFile(path, line),
   openTab,
+  closeTab: (key) => void files.closeTab(key),
   openCommitDiff: (hash, path) => void files.openCommitFile(hash, path),
   openCommitTree,
   openCompareTree: (from, to) => openTree({ kind: "compare", from, to }),
@@ -323,7 +324,7 @@ connectReviewWorkspace({
   projectId: props.projectId,
   register: registerEditor,
   run: (id, args) => editorCommands.scope.executeCommand(id, args),
-  openTab: () => openTab("review"),
+  openTab,
   openFile: (path, from, to, staged) =>
     openFile(path, from, undefined, staged, { endLine: to, preview: false }),
 });

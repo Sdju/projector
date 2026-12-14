@@ -226,4 +226,95 @@ export function registerReviewCommands(ctx: ReviewCommandContext) {
       arguments: { chat: "Ключ чата из ide.agent.chats.list; без него — чат в использовании" },
     },
   );
+  register(
+    "ide.review.agent.run",
+    "Запустить ревью агентом",
+    async (value) => {
+      const args = commandArgs(value);
+      if (
+        args.scope !== undefined &&
+        args.scope !== "auto" &&
+        args.scope !== "all" &&
+        args.scope !== "staged" &&
+        args.scope !== "working"
+      ) {
+        throw new Error("scope должен быть auto, staged, working или all");
+      }
+      if (args.focus !== undefined && typeof args.focus !== "string")
+        throw new Error("focus должен быть строкой");
+      if (args.backend !== undefined && typeof args.backend !== "string")
+        throw new Error("backend должен быть строкой");
+      if (args.role !== undefined && typeof args.role !== "string")
+        throw new Error("role должен быть строкой");
+      if (args.router !== undefined && typeof args.router !== "string")
+        throw new Error("router должен быть строкой");
+      if (args.replace !== undefined && typeof args.replace !== "boolean")
+        throw new Error("replace должен быть boolean");
+      ctx.openTab();
+      const run = await review.startAgentReview({
+        scope: args.scope,
+        focus: args.focus,
+        backend: args.backend,
+        role: args.role,
+        router: args.router,
+        replace: args.replace,
+      });
+      return run ? { runId: run.id, workflowId: run.workflowId, status: run.status } : {};
+    },
+    () => !review.agentRunning.value,
+    "git",
+    {
+      description:
+        "Запускает workflow слота review.diff для автоматического ревью текущих изменений Git агентом и добавляет найденные замечания во вкладку ревью.",
+      arguments: {
+        scope:
+          "auto | staged | working | all — какие изменения проверять (по умолчанию auto: Staged, иначе рабочая копия)",
+        focus: "Дополнительные инструкции: на что обратить внимание",
+        backend: "Необязательный id агента",
+        role: "Необязательная роль агента",
+        router: "Необязательный маршрутизатор агента",
+        replace: "true — заменить существующие замечания новыми после завершения",
+      },
+    },
+  );
+  register(
+    "ide.review.agent.stop",
+    "Остановить ревью агентом",
+    async () => {
+      const run = await review.stopAgentReview();
+      return run ? { runId: run.id, status: run.status } : {};
+    },
+    () => review.agentRunning.value,
+    "git",
+    {
+      description: "Останавливает выполняющийся запуск workflow ревью агентом.",
+    },
+  );
+  register(
+    "ide.review.workflow.open",
+    "Открыть запуск workflow ревью",
+    () => {
+      review.openWorkflowRun();
+      return { runId: review.agentRun.value?.id };
+    },
+    () => Boolean(review.agentRun.value),
+    "git",
+    {
+      description: "Открывает вкладку текущего или последнего запуска workflow ревью.",
+    },
+  );
+  register(
+    "ide.review.workflow.slots",
+    "Настроить слот workflow ревью",
+    () => {
+      review.openWorkflowSlots();
+      return { slot: "review.diff" };
+    },
+    () => true,
+    "git",
+    {
+      description:
+        "Открывает настройки слотов workflow IDE для выбора или форка сценария review.diff.",
+    },
+  );
 }

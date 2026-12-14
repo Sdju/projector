@@ -1,3 +1,4 @@
+export { setWorkflowDefaults } from "./input.ts";
 export {
   BUILTIN_WORKFLOWS,
   BUILTIN_WORKFLOW_TEMPLATES,
@@ -5,6 +6,12 @@ export {
   type CommitMessageWorkflowInput,
   type CommitMessageWorkflowOutput,
 } from "./builtins.ts";
+export {
+  extractReviewJson,
+  parseAgentReviewResult,
+  reviewDiffWorkflow,
+  type ReviewDiffWorkflowInput,
+} from "./builtin-review.ts";
 export {
   forkWorkflow,
   getWorkflowCatalog,
@@ -24,6 +31,7 @@ export {
   stopWorkflowRun,
   type StartWorkflowOptions,
 } from "./runner.ts";
+export { reconcileStaleWorkflowRuns } from "./stale.ts";
 export {
   readSlotOverrides,
   userWorkflowsDir,

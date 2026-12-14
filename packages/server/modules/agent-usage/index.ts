@@ -150,10 +150,11 @@ function run(provider: AgentUsageProvider, checkedAt: number): Promise<AgentUsag
   });
 }
 
-/** Limits of a plugin agent; `usage` runs a command or the trusted provider function in-process. */
+/** Limits of a registered agent; `usage` runs a command or the trusted provider function in-process. */
 export async function readAgentUsageLimits(id: string, now = Date.now()): Promise<AgentUsage> {
   const provider = agentUsageProvider(id);
   if (!provider) return unavailable(now, "Агент не сообщает лимиты");
+  if (provider.kind === "function" && provider.cache === false) return runFunction(provider, now);
   const cached = cache.get(id);
   if (cached && now - cached.at < (cached.value.status === "ready" ? CACHE_MS : FAILURE_MS))
     return cached.value;

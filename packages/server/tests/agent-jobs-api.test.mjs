@@ -414,3 +414,108 @@ test("a job in an isolated copy works there and can be stopped", async () => {
     ),
   );
 });
+
+test("role cascades bind the same available model in background jobs and workflow steps", async () => {
+  const { executeAgentStep } = await import("../modules/workflows/context-agent.ts");
+  const created = await request("/api/agent/routers", "POST", {
+    router: {
+      name: "Worker",
+      strategy: "ordered",
+      candidates: [
+        { id: "missing", backend: "fake-missing" },
+        { id: "worker", backend: "fake-api", selection: { model: "worker" } },
+      ],
+    },
+  });
+  expect(created.status).toBe(201);
+  const router = (await created.json()).created;
+  const role = (
+    await (
+      await request("/api/agent/roles", "POST", {
+        role: {
+          name: "Routed",
+          agent: "projector",
+          routerId: router.id,
+          selection: { provider: "old:model" },
+        },
+      })
+    ).json()
+  ).created;
+  expect(role.routerId).toBe(router.id);
+  const response = await request("/api/agent/jobs", "POST", {
+    projectId: "p1",
+    role: role.id,
+    task: "routed job",
+  });
+  expect(response.status).toBe(201);
+  const { job } = await response.json();
+  expect(job.backend).toBe("fake-api");
+  expect(job.role.selection).toEqual({ model: "worker" });
+  await until(
+    async () => (await (await request("/api/agent/jobs/" + job.id)).json()).job.status === "done",
+  );
+  const env = {
+    runId: "routed",
+    projectId: "p1",
+    cwd: work,
+    signal: new AbortController().signal,
+    onStepUpdate() {},
+  };
+  await executeAgentStep(env, "step", { role: role.id, task: "routed step" });
+  expect(seen.at(-1).selection).toEqual({ model: "worker" });
+  await executeAgentStep(env, "step2", {
+    router: router.id,
+    task: "direct step",
+    model: "override",
+  });
+  expect(seen.at(-1).selection.model).toBe("override");
+});
+
+test("a new chat reuses a restored folder and its saved history prevents cleanup", async () => {
+  const { createWorktree } = await import("../modules/agent/index.ts");
+  const copy = await createWorktree("p1", work);
+  const list = async () =>
+    (await (await request("/api/agent/worktrees?projectId=p1")).json()).find(
+      (row) => row.id === copy.id,
+    );
+  const { head } = await list();
+  const manage = (action) =>
+    request("/api/agent/worktrees", "POST", { projectId: "p1", action, id: copy.id, head });
+  expect((await manage("release")).ok).toBe(true);
+  expect((await manage("restore")).ok).toBe(true);
+  expect((await manage("unpin")).ok).toBe(true);
+  expect((await list()).attach).toBe(true);
+  const chat = "fake-api:p1:restored";
+  const response = await request("/api/agent", "POST", {
+    message: "write",
+    projectId: "p1",
+    backend: "fake-api",
+    chat,
+    worktree: copy.id,
+  });
+  const text = await response.text();
+  expect(response.ok, text).toBe(true);
+  expect(seen.at(-1).cwd).toBe(copy.cwd);
+  expect(await readFile(join(copy.cwd, "fork.txt"), "utf8")).toBe("made by the job\n");
+  const saved = await request("/api/agent/history/" + encodeURIComponent(chat), "PUT", {
+    projectId: "p1",
+    backend: "fake-api",
+    title: "Restored",
+    turns: [
+      {
+        id: "a",
+        role: "assistant",
+        at: Date.now(),
+        text: "ok",
+        tools: [],
+        worktree: { id: copy.id, branch: copy.branch },
+      },
+    ],
+  });
+  expect(saved.ok).toBe(true);
+  expect(await list()).toMatchObject({
+    attach: false,
+    linked: [{ kind: "chat", id: chat, title: "Restored" }],
+  });
+  expect((await manage("clean")).ok).toBe(false);
+});

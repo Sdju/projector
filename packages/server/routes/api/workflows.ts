@@ -1,4 +1,7 @@
-import { isWorkflowSlotId } from "@ai-projector/core/modules/workflows/index.ts";
+import {
+  type StartWorkflowRequest,
+  isWorkflowSlotId,
+} from "@ai-projector/core/modules/workflows/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { auditProjectTrust } from "../../modules/project-trust/index.ts";
@@ -13,6 +16,7 @@ import {
   readSlotOverrides,
   readWorkflowRun,
   setProjectWorkflowTrust,
+  setWorkflowDefaults,
   startWorkflow,
   stopWorkflowRun,
   writeSlotOverride,
@@ -42,6 +46,20 @@ export const routes: RouteDefinition[] = [
       pageOnly(req);
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, { overrides: await readSlotOverrides() });
+    },
+  },
+  {
+    method: "PUT",
+    path: "/api/workflows/defaults",
+    handler: async ({ req, res }) => {
+      pageOnly(req, true);
+      const body = await readBody(req);
+      await setWorkflowDefaults(
+        asString(body.workflowId).trim(),
+        asString(body.projectId).trim() || undefined,
+        body.input,
+      );
+      json(res, 200, { ok: true });
     },
   },
   {
@@ -125,6 +143,8 @@ export const routes: RouteDefinition[] = [
       const run = await startWorkflow({
         workflowId,
         projectId,
+        canvas: body.canvas as StartWorkflowRequest["canvas"],
+        useDefaults: body.useDefaults !== false,
         input: body.input,
         resumeFromRunId,
         fromStepId,
@@ -164,7 +184,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       const body = await readBody(req);
       const value = asString(body.value);
-      const run = await answerWorkflowRun(id, value);
+      const run = await answerWorkflowRun(id, value, body.rev as number | undefined);
       json(res, 200, { run });
     },
   },

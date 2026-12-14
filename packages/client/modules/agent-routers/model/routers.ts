@@ -7,23 +7,19 @@ import {
   previewAgentRouterApi,
   readAgentRouters,
   removeAgentRouterApi,
-  resetAgentRouterApi,
   writeAgentRouterApi,
   type AgentRouterSettingsData,
 } from "../api/routers.ts";
 
-export interface RouterControlOption {
-  value: string;
-  name: string;
-}
-
-export interface RouterControl {
-  id: string;
-  name: string;
-  current: string;
-  options: RouterControlOption[];
-}
-
+import {
+  firstProjectId,
+  readControls,
+  type RoleControl as RouterControl,
+} from "../../agent-selection/index.ts";
+export type {
+  RoleControl as RouterControl,
+  RoleControlOption as RouterControlOption,
+} from "../../agent-selection/index.ts";
 const state = reactive({
   data: { routers: [], file: "" } as AgentRouterSettingsData,
   loaded: false,
@@ -64,12 +60,7 @@ export async function loadAgentRouters(force = false): Promise<AgentRouterSettin
 export async function readAgentControlsForRouter(backend: string): Promise<RouterControl[]> {
   const cached = controlsByAgent.get(backend);
   if (cached) return cached;
-  const response = await fetch(`/api/agent/controls?backend=${encodeURIComponent(backend)}`, {
-    cache: "no-store",
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) return [];
-  const list = Array.isArray(data.controls) ? (data.controls as RouterControl[]) : [];
+  const list = await readControls(backend, backend === "projector" ? "" : await firstProjectId());
   controlsByAgent.set(backend, list);
   return list;
 }
@@ -147,24 +138,6 @@ export function useAgentRouters() {
     }
   }
 
-  async function reset(id: string): Promise<AgentRouterSettingsData> {
-    busy.value = true;
-    notice.value = "";
-    state.error = "";
-    try {
-      const next = settingsOf(await resetAgentRouterApi(id));
-      state.data = next;
-      state.loaded = true;
-      notice.value = "Встроенный роутер сброшен к умолчаниям";
-      return next;
-    } catch (err) {
-      state.error = err instanceof Error ? err.message : "Не удалось сбросить роутер";
-      throw err;
-    } finally {
-      busy.value = false;
-    }
-  }
-
   const commands = useCommandScope(`settings:agent-routers:${useId()}`, () => ({
     section: "agent-routers",
   }));
@@ -177,7 +150,7 @@ export function useAgentRouters() {
     palette: false,
     title: "Показать роутеры агентов",
     description:
-      "Возвращает список настроенных роутеров (профилей автовыбора агентов и моделей), их стратегии, кандидатов и правила.",
+      "Возвращает список настроенных роутеров (профилей автовыбора агентов и моделей), их стратегии и исполнителей.",
     run: async () => {
       const data = await loadAgentRouters(true);
       return { routers: data.routers, file: data.file };
@@ -188,31 +161,29 @@ export function useAgentRouters() {
     palette: false,
     title: "Сохранить роутер агентов",
     description:
-      "Создаёт новый роутер (без id) или обновляет существующий (с id). Принимает name, description, strategy (smart|priority|cheapest|quota), unknownQuota (allow|skip), cooldownSeconds, candidates и rules.",
+      "Создаёт новый роутер (без id) или обновляет существующий (с id). Принимает name, description, strategy (pace|cascade|ordered), unknownQuota (allow|skip), cooldownSeconds, candidates.",
     arguments: {
       id: "string: id существующего роутера; пропустите для создания (необязательно)",
       name: "string: название роутера",
-      strategy: "string: smart | priority | cheapest | quota",
+      strategy: "string: pace | cascade | ordered",
       candidates:
-        "array: список кандидатов { id, backend, selection?, tier?, tags?, minRemainingPercent?, quotaModelId?, minBalance? }",
-      rules: "array: правила эвристик { id, when, prefer, require? } (необязательно)",
+        "array: список кандидатов { id, backend, selection?, minRemainingPercent?, quotaModelId?, minBalance? }",
     },
     run: async (value) => {
       const args = asRecord(value);
       const id = typeof args.id === "string" ? args.id.trim() : "";
       const payload = {
-        name: String(args.name ?? ""),
+        name: typeof args.name === "string" ? args.name : "",
         description: typeof args.description === "string" ? args.description : undefined,
         strategy: (typeof args.strategy === "string"
           ? args.strategy
-          : "smart") as AgentRouter["strategy"],
+          : "cascade") as AgentRouter["strategy"],
         unknownQuota: args.unknownQuota as AgentRouter["unknownQuota"],
         cooldownSeconds:
           typeof args.cooldownSeconds === "number" ? args.cooldownSeconds : undefined,
         candidates: Array.isArray(args.candidates)
           ? (args.candidates as AgentRouter["candidates"])
           : [],
-        rules: Array.isArray(args.rules) ? (args.rules as AgentRouter["rules"]) : undefined,
       };
       return id ? save(id, payload) : create(payload);
     },
@@ -225,18 +196,7 @@ export function useAgentRouters() {
     arguments: { id: "string: id роутера" },
     run: async (value) => {
       const args = asRecord(value);
-      return remove(String(args.id ?? ""));
-    },
-  });
-  commands.scope.registerCommand({
-    id: "ide.agent.routers.reset",
-    palette: false,
-    title: "Сбросить встроенный роутер",
-    description: "Сбрасывает встроенный роутер auto к заводскому списку вариантов.",
-    arguments: { id: "string: id встроенного роутера (auto)" },
-    run: async (value) => {
-      const args = asRecord(value);
-      return reset(String(args.id ?? "auto"));
+      return remove(typeof args.id === "string" ? args.id : "");
     },
   });
   commands.scope.registerCommand({
@@ -244,7 +204,7 @@ export function useAgentRouters() {
     palette: false,
     title: "Проверить выбор роутера на задаче",
     description:
-      "Выполняет dry-run роутера на тестовом тексте задачи и возвращает выбранного исполнителя, оценки кандидатов и сработавшие правила.",
+      "Выполняет dry-run роутера на тестовом тексте задачи и возвращает выбранного исполнителя, резервных исполнителей и причины выбора.",
     arguments: {
       id: "string: id роутера",
       message: "string: текст тестовой задачи",
@@ -254,8 +214,8 @@ export function useAgentRouters() {
     run: async (value) => {
       const args = asRecord(value);
       return previewAgentRouterApi({
-        id: String(args.id ?? ""),
-        message: String(args.message ?? ""),
+        id: typeof args.id === "string" ? args.id : "",
+        message: typeof args.message === "string" ? args.message : "",
         hasImages: args.hasImages === true,
         fileCount: typeof args.fileCount === "number" ? args.fileCount : 0,
       });
@@ -275,7 +235,6 @@ export function useAgentRouters() {
     create,
     save,
     remove,
-    reset,
     preview: previewAgentRouterApi,
     controlsFor: readAgentControlsForRouter,
   };

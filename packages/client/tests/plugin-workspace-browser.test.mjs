@@ -45,6 +45,7 @@ import {registerWorkspaceProfile} from '/packages/client/modules/workspace-api/i
 import {createGithubEnabledLocalProfile} from '/packages/client/modules/github-workspace/index.ts';
 import {createGitlabEnabledLocalProfile} from '/packages/client/modules/gitlab-workspace/index.ts';
 import {registerClientAgent} from '/packages/client/modules/agents-integration/catalog/index.ts';
+import {failures} from '/packages/client/common/utilities/notice.ts';
 import ProjectWorkspace from '/packages/client/modules/workspace/ui/ProjectWorkspace.vue';
 import {applyRuntimeCatalog,runtimeIssues,pluginPanelCommandId,pluginTabCommandId} from '/packages/client/modules/plugin-runtime/index.ts';
 let ide;
@@ -74,7 +75,7 @@ app.config.errorHandler=(error,instance,info)=>{
 app.mount('#app');
 const sdk=window.projector.ide;
 const run=(id,args)=>sdk.executeCommand(id,args,{scope:sdk.getScopes().find(scope=>scope.context.surface==='editor').id});
-window.fixture={ready:true,sdk,run,vueErrors,editor:()=>EditorView.findFromDOM(document.querySelector('.cm-editor')),get failures(){return ide.error.value?[ide.error.value]:[]},runtimeIssues,app,
+window.fixture={ready:true,sdk,run,vueErrors,editor:()=>EditorView.findFromDOM(document.querySelector('.cm-editor')),get failures(){return failures.value.map((failure)=>failure.text)},runtimeIssues,app,
  enable:()=>applyRuntimeCatalog({plugins:[${JSON.stringify(plugin)}]}),
  disable:()=>applyRuntimeCatalog({plugins:[]}),
  openTab:()=>run(pluginTabCommandId(${JSON.stringify(packageName)},'overview')),

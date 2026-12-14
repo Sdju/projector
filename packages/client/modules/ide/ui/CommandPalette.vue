@@ -69,7 +69,7 @@ async function execute(index = selected.value) {
   try {
     await api.executeCommand(command.id, undefined, { scope: command.scope });
   } catch (value) {
-    reportError(value);
+    reportError(value, { command: command.id, title: command.title });
   }
 }
 function keydown(event: KeyboardEvent) {

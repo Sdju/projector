@@ -3,20 +3,41 @@ import { computed, useId } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
+import WorkflowCatalogSelect from "./WorkflowCatalogSelect.vue";
 import type { WorkflowInputDraft } from "../model/input.ts";
 
-const props = defineProps<{ draft: WorkflowInputDraft; root?: boolean; itemIndex?: number }>();
+const props = defineProps<{
+  draft: WorkflowInputDraft;
+  projectId?: string;
+  root?: boolean;
+  itemIndex?: number;
+}>();
 const emit = defineEmits<{
   add: [draft: WorkflowInputDraft];
   remove: [draft: WorkflowInputDraft, key: number];
 }>();
 const id = useId();
+const source = computed(() => {
+  const value = props.draft.schema["x-projector-options"];
+  return value === "agent" || value === "chat-role" || value === "router" ? value : undefined;
+});
 const label = computed(
   () =>
     props.draft.schema.title ||
     (props.itemIndex === undefined ? props.draft.name : `Элемент ${props.itemIndex + 1}`),
 );
 const composite = computed(() => props.draft.kind === "object" || props.draft.kind === "array");
+function fullWidth(field: WorkflowInputDraft) {
+  return (
+    field.kind === "object" ||
+    field.kind === "array" ||
+    field.kind === "textarea" ||
+    field.kind === "json"
+  );
+}
+const fourColumns = computed(
+  () => props.root && props.draft.children.filter((child) => !fullWidth(child)).length === 4,
+);
 const minimum = computed(() =>
   props.draft.schema.minimum === -Number.MAX_SAFE_INTEGER ? undefined : props.draft.schema.minimum,
 );
@@ -35,6 +56,7 @@ const bounds = computed(() => {
   <fieldset
     class="schema-field"
     :class="{
+      'schema-four': fourColumns,
       'schema-root': root && draft.kind === 'object',
       'schema-group': composite && !(root && draft.kind === 'object'),
     }"
@@ -63,12 +85,13 @@ const bounds = computed(() => {
           :key="child.key"
           class="schema-child"
           :class="{
-            'schema-child-group': child.kind === 'object' || child.kind === 'array',
+            'schema-child-wide': fullWidth(child),
             'schema-child-number': child.kind === 'number' || child.kind === 'integer',
           }"
         >
           <WorkflowSchemaField
             :draft="child"
+            :project-id="projectId"
             :item-index="draft.kind === 'array' ? index : undefined"
             @add="emit('add', $event)"
             @remove="(parent, key) => emit('remove', parent, key)"
@@ -119,6 +142,31 @@ const bounds = computed(() => {
           {{ typeof choice === "string" ? choice || "Пустая строка" : JSON.stringify(choice) }}
         </option>
       </UiControl>
+      <WorkflowCatalogSelect
+        v-else-if="draft.kind === 'string' && source"
+        :id="id"
+        v-model="draft.value"
+        :name="draft.name"
+        :source="source"
+        :project-id="projectId"
+        :required="Boolean(draft.schema.minLength)"
+        :aria-describedby="draft.schema.description ? `${id}-hint` : undefined"
+        class="schema-control schema-select"
+      />
+      <UiControl
+        v-else-if="draft.kind === 'textarea'"
+        :id="id"
+        v-model="draft.value"
+        :name="draft.name"
+        as="textarea"
+        appearance="inset"
+        class="schema-control schema-textarea"
+        rows="4"
+        :minlength="draft.schema.minLength"
+        :maxlength="draft.schema.maxLength"
+        :required="Boolean(draft.schema.minLength)"
+        :aria-describedby="draft.schema.description ? `${id}-hint` : undefined"
+      />
       <UiControl
         v-else-if="draft.kind === 'json'"
         :id="id"
@@ -162,7 +210,7 @@ const bounds = computed(() => {
 <style scoped>
 .schema-field {
   display: grid;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   padding: 0;
   margin: 0;
   min-inline-size: 0;
@@ -192,16 +240,18 @@ const bounds = computed(() => {
   }
 }
 @container (min-width: 52rem) {
-  .schema-root {
+  .schema-root:not(.schema-four) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-.schema-root > .schema-child-group,
+@container (min-width: 56rem) {
+  .schema-root.schema-four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.schema-root > .schema-child-wide,
 .schema-root > .schema-hint {
   grid-column: 1 / -1;
-}
-.schema-root > .schema-child {
-  align-items: start;
 }
 .schema-label {
   padding: 0;
@@ -240,6 +290,10 @@ const bounds = computed(() => {
 }
 .schema-control {
   min-height: var(--control-h);
+}
+.schema-textarea {
+  resize: vertical;
+  min-height: 6lh;
 }
 .schema-control.schema-select {
   padding-block: 0;
@@ -299,8 +353,11 @@ const bounds = computed(() => {
 .schema-child {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  align-items: start;
   gap: var(--sp-2);
+}
+.schema-child > button {
+  align-self: end;
 }
 .schema-child > :only-child {
   grid-column: 1 / -1;

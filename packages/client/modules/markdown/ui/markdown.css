@@ -97,6 +97,18 @@
   font-size: var(--fs-xs);
   white-space: pre;
 }
+/* Chat code blocks are wrapped post-sanitization so the copy control stays outside v-html. */
+.md :where(.md-code) {
+  position: relative;
+  margin: 14px 0;
+}
+.md :where(.md-code) pre {
+  margin: 0;
+  padding-right: calc(var(--sp-3) + 32px);
+}
+.md .md-code-copy-host {
+  display: contents;
+}
 .md blockquote {
   border-left: 2px solid var(--line-strong);
   margin: 14px 0;

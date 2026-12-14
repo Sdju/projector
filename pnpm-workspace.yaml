@@ -5,8 +5,8 @@ allowBuilds:
 packages:
   - packages/*
 catalog:
-  "@ai-sdk/openai": "^4.0.125"
-  "@ai-sdk/openai-compatible": "^3.0.54"
+  "@ai-sdk/openai": "^4.0.134"
+  "@ai-sdk/openai-compatible": "^3.0.105"
   "@codemirror/commands": "^6.11.1"
   "@codemirror/language": "^6.12.4"
   "@codemirror/language-data": "^6.5.2"
@@ -15,7 +15,7 @@ catalog:
   "@codemirror/state": "^6.7.6"
   "@codemirror/theme-one-dark": "^6.1.3"
   "@codemirror/view": ^6.43.15
-  "@devcontainers/cli": "^0.89.0"
+  "@devcontainers/cli": "^0.92.0"
   "@iconify-json/devicon": ^1.2.82
   "@iconify-json/lucide": ^1.2.156
   "@iconify-json/simple-icons": ^1.2.103
@@ -29,7 +29,7 @@ catalog:
   "@types/markdown-it": "^14.2.0"
   "@types/node": ^26.6.6
   "@types/ws": "^8.18.2"
-  "@vitejs/plugin-vue": ^6.0.11
+  "@vitejs/plugin-vue": ^6.1.1
   "@vue/content-mapper": 4.0.0-alpha.3
   "@vue/compiler-dom": "3.5.43"
   "@vueuse/core": "^15.0.0"
@@ -39,7 +39,7 @@ catalog:
   "@xterm/headless": "^6.0.0"
   "@xterm/xterm": "^6.0.0"
   "@zede/vio": 0.7.4
-  "ai": ^7.0.174
+  "ai": ^7.1.5
   "dbus-next": "0.10.2"
   "dompurify": "^3.4.16"
   "highlight.js": "^11.12.0"
@@ -56,19 +56,14 @@ catalog:
   "typescript": 7.1.0-beta
   "unplugin-icons": "^24.0.0"
   "uqr": "^0.1.3"
-  "vite": npm:@voidzero-dev/vite-plus-core@8.3.8000
-  "vite-plus": 1.7.0
+  "vite": npm:@voidzero-dev/vite-plus-core@8.4.2000
+  "vite-plus": 1.10.0
   "vue": ^3.5.45
   "vue-router": ^5.5.1
   "ws": ^8.23.0
   "zod": ^4.6.7
 overrides:
   vite@*: "catalog:"
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"
 minimumReleaseAge: 0
 minimumReleaseAgeExclude:
   - "@o-feod/eslint-structure-plugin@0.1.7"

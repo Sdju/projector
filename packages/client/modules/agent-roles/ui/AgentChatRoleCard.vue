@@ -9,6 +9,7 @@ import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
+import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import RoleAvatar from "./RoleAvatar.vue";
 import RoleAvatarPicker from "./RoleAvatarPicker.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
@@ -349,8 +350,15 @@ function revert() {
   adopt(props.role);
 }
 
-function remove() {
-  if (confirm(`Удалить роль «${props.role.name}»?`)) emit("remove");
+async function remove() {
+  if (
+    await confirmDialog({
+      title: `Удалить роль «${props.role.name}»?`,
+      confirmLabel: "Удалить",
+      tone: "danger",
+    })
+  )
+    emit("remove");
 }
 </script>
 
@@ -577,13 +585,13 @@ function remove() {
             Роутер не найден · {{ draft.routerId }}
           </option>
           <option v-for="router in routers" :key="router.id" :value="router.id">
-            {{ router.name }} ({{ router.strategy }} · {{ router.candidates.length }} канд.)
+            {{ router.name }}
           </option>
         </UiControl>
       </UiField>
       <UiHint v-if="draft.routerId">
-        Агент и модель будут выбираться роутером автоматически для каждой задачи. Поле ниже
-        используется только если роутер отключить.
+        При запуске задачи роутер выберет доступного исполнителя. Фиксированный агент используется
+        только если роутер отключить.
       </UiHint>
       <UiField v-if="!draft.routerId" v-slot="{ control }" label="агент">
         <UiControl

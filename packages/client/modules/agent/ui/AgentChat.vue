@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
-import { widgetReplyKey } from "../../widget-runtime/index.ts";
+import { provideWidgetChat, widgetReplyKey } from "../../widget-runtime/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { workspaceRequest } from "../../workspace-api/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
@@ -84,6 +84,7 @@ const props = withDefaults(
     projectId: string;
     backend?: AgentBackendId;
     chatId?: string;
+    worktree?: string;
     role?: AgentRoleSnapshot;
   }>(),
   { backend: "projector", chatId: undefined, role: undefined },
@@ -100,6 +101,7 @@ const agent = useAgent(
   {
     backend: props.backend,
     chatId: props.chatId,
+    worktree: props.worktree,
     role: props.role,
   },
 );
@@ -454,6 +456,11 @@ provide(widgetReplyKey, (text) => {
   void toBottom();
   void send(text);
 });
+provideWidgetChat({
+  chatId: chatKey,
+  agentId: props.backend,
+  projectId: props.projectId,
+});
 provideChatContext(props.projectId, api);
 const { submit, continueTurn, suggest, newChat } = useChatInputActions({
   draft,
@@ -494,7 +501,7 @@ onBeforeUnmount(() => release());
       :lens="lens.state.open"
       :side="side.state.open"
       :can-download="turns.length > 0"
-      :can-isolate="plain && !turns.length"
+      :can-isolate="plain && !turns.length && !worktree"
       v-model:isolate="isolate"
       :backend="backend"
       :chat="chatKey"
@@ -547,6 +554,9 @@ onBeforeUnmount(() => release());
     </AgentChatOptions>
     <p v-if="agentUnavailable" class="compact-hint" role="status">
       Агент недоступен. Сохранённая история доступна для чтения.
+    </p>
+    <p v-if="plain && worktree && !turns.length" class="compact-hint">
+      Рабочая копия · <code>projector/{{ worktree }}</code>
     </p>
     <AgentChatHistory
       v-show="!viewed"

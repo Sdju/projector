@@ -6,6 +6,7 @@ import type { AgentEvent, AgentTurn } from "../../../../agent-core/index.ts";
 const FOLDED = new Set([
   "text",
   "thought",
+  "notice",
   "tool",
   "tool-output",
   "tool-result",

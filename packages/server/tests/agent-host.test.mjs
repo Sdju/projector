@@ -306,6 +306,47 @@ test.skipIf(process.platform === "win32")("a run started by an earlier server is
   }
 }, 30000);
 
+// oxfmt-ignore
+test.skipIf(process.platform === "win32")("a runner that crashes before it can report fails the answer with its error line", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "projector-host-crash-"));
+  const previous = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = directory;
+  try {
+    const { createRun } = await import("../modules/agent/agent-runs.ts");
+    const { runHostedAgent } = await import("../modules/agent/hosted-run.ts");
+    const answer = async (source) => {
+      const runner = join(directory, `runner-${Math.random().toString(36).slice(2)}.mjs`);
+      await writeFile(runner, source);
+      const id = await createRun({ backend: "projector", message: "hi", history: [] });
+      const events = [];
+      const result = runHostedAgent(
+        { backend: "projector", message: "hi", emit: (event, data) => events.push({ event, data }) },
+        { id, attach: false },
+        { runner, cwd: directory, env: process.env },
+      );
+      return { result, events };
+    };
+
+    const crashed = await answer(
+      'throw new Error("Failed to load native module: pty.node, checked: build/Release");',
+    );
+    await expect(crashed.result).rejects.toThrow(
+      /аварийно \(код 1\): Error: Failed to load native module: pty\.node/,
+    );
+
+    // A runner that reported its own error is not reported a second time.
+    const reported = await answer(
+      'process.stdout.write(JSON.stringify({ event: "error", data: { error: "нет ключа" } }) + "\\n"); process.exitCode = 1;',
+    );
+    await expect(reported.result).resolves.toBeUndefined();
+    expect(reported.events).toStrictEqual([{ event: "error", data: { error: "нет ключа" } }]);
+  } finally {
+    if (previous === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = previous;
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}, 30000);
+
 test("finished runs nobody rejoined are collected after their retention", async () => {
   const directory = await mkdtemp(join(tmpdir(), "projector-host-"));
   const previous = process.env.XDG_DATA_HOME;

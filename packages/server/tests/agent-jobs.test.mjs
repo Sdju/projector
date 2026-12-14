@@ -278,13 +278,26 @@ describe("background agent jobs", () => {
     expect((await settled(free.id)).job.result).toBe("allowed=true answers=null");
   });
 
-  it("stops a working job", async () => {
+  it("stops a working job, preserves its output and wakes a long poll", async () => {
     const job = await start("hang");
-    await until(async () => (await jobs.readJob(job.id)).job.status === "running");
+    // The job enters running before the backend emits its first chunk.
+    const running = await until(async () => {
+      const { job: current, journal } = await jobs.readJob(job.id);
+      return journal.some(({ event, data }) => event === "text" && data.text === "working")
+        ? current
+        : undefined;
+    });
+    expect(running.status).toBe("running");
+    const waiting = jobs.waitForJob(job.id, running.rev, 30);
     await jobs.stopJob(job.id);
-    const { job: done } = await settled(job.id);
+    const { job: done } = await waiting;
+    expect(done.rev).toBeGreaterThan(running.rev);
     expect(done.status).toBe("stopped");
     expect(done.result).toBe("working");
+    // A finished job answers even if the caller's revision is ahead.
+    const started = Date.now();
+    await jobs.waitForJob(job.id, 999, 30);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it("reports an agent failure", async () => {
@@ -292,23 +305,6 @@ describe("background agent jobs", () => {
     const { job: done } = await settled(job.id);
     expect(done.status).toBe("error");
     expect(done.error).toBe("boom");
-  });
-
-  it("wakes a long poll when the status changes", async () => {
-    const job = await start("hang");
-    const running = await until(async () => {
-      const found = await jobs.readJob(job.id);
-      return found.job.status === "running" ? found.job : undefined;
-    });
-    const waiting = jobs.waitForJob(job.id, running.rev, 30);
-    setTimeout(() => void jobs.stopJob(job.id), 50);
-    const woken = await waiting;
-    expect(woken.job.rev).toBeGreaterThan(running.rev);
-    await settled(job.id);
-    // A finished job answers at once.
-    const started = Date.now();
-    await jobs.waitForJob(job.id, 999, 30);
-    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it("takes over unfinished jobs after a restart, once, rejoining their run", async () => {

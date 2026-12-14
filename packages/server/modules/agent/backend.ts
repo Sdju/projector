@@ -51,6 +51,7 @@ export type AgentEventName =
   | "status"
   | "session"
   | "input"
+  | "notice"
   | "text"
   | "tool"
   | "tool-output"
@@ -174,6 +175,8 @@ export interface AgentUsageFunctionProvider {
   kind: "function";
   /** Returns the same JSON a command provider would print; errors become an unavailable answer. */
   read(checkedAt: number): unknown;
+  /** Skip the shared cache when the adapter owns freshness or reads a persisted snapshot. */
+  cache?: false;
   timeoutMs?: number;
 }
 
@@ -247,6 +250,11 @@ export interface AgentBackend {
   usage?: AgentUsageProvider;
   /** Labels and pace of the provider's windows; absent uses the generic plugin names. */
   usageWindows?: readonly AgentUsageWindowDefinition[];
+  /** Windows charged by this selection. Omit to use all windows, or return [] for none. */
+  selectUsageWindows?(
+    selection: AgentSelection,
+    availableNames: readonly string[],
+  ): readonly string[];
   /** Native journal reader for the analytics page; absent when the agent keeps no token log. */
   usageLog?: UsageLogReader;
   /** The generic limits endpoint the client polls, when `usage` is present. */

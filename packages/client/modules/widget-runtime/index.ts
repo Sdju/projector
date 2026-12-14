@@ -20,6 +20,15 @@ export {
   writeProjectWidgetTrust,
 } from "./project-api.ts";
 export { useWidgetReply, widgetReplyKey, formatWidgetReply, type WidgetReply } from "./bridge.ts";
+export {
+  useWidgetApi,
+  provideWidgetChat,
+  widgetChatKey,
+  type WidgetApi,
+  type WidgetChatMeta,
+  type WidgetPluginTargetOptions,
+  type UseWidgetApiOptions,
+} from "./api.ts";
 export { formPresetKey, formChromeKey, type FormPreset, type FormChrome } from "./form.ts";
 export { useMessageScope, messageScopeKey, widgetProjectKey, type MessageScope } from "./scope.ts";
 export { autoClose, parseWidgetSource } from "./autoclose.ts";

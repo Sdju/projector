@@ -363,7 +363,7 @@ watch(
 <style scoped>
 .workspace-tabs {
   display: flex;
-  height: 40px;
+  height: 36px;
   flex-shrink: 0;
   overflow-x: auto;
   background: var(--theme-panel-background, var(--bg-sunken));
@@ -374,7 +374,7 @@ watch(
   position: relative;
   display: flex;
   align-items: center;
-  flex-shrink: 0;
+  flex-shrink: 1;
   min-width: 90px;
   max-width: 240px;
   border-right: 1px solid var(--line);
@@ -402,7 +402,7 @@ watch(
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  height: 40px;
+  height: 36px;
   padding: 0 var(--sp-1);
   border-bottom: 1px solid var(--line);
   border-left: 1px solid var(--line);

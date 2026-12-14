@@ -1,5 +1,6 @@
 export {
   BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID,
+  BUILTIN_REVIEW_DIFF_WORKFLOW_ID,
   WORKFLOW_SLOTS,
   WorkflowAgentError,
   defineWorkflow,

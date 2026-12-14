@@ -49,12 +49,23 @@ export type AgentToolView = AgentToolChip & {
   task?: AgentTask;
 };
 
+/** What the agent told the user aside from the answer: a warning about its setup, say. */
+export interface AgentNotice {
+  severity: "info" | "warning" | "error";
+  title: string;
+  description?: string;
+  /** The agent that sent it, as the chat names it. */
+  source?: string;
+}
+
 /** The answer in the order it happened: text and tool calls interleave. */
 export type AgentPart =
   | { type: "text"; text: string }
   | { type: "tool"; id: string }
   /** A message the user added while the answer was being written. */
   | { type: "note"; text: string }
+  /** Shown in the answer but never sent back to the agent as part of it. */
+  | ({ type: "notice" } & AgentNotice)
   /** What the agent reasoned before answering; kept apart from the answer text. */
   | { type: "thought"; text: string }
   /** An action the judge allowed without asking; shown in the work block. */
@@ -78,6 +89,16 @@ export interface AgentControl {
     group?: string;
     backgroundAllowed?: boolean;
     usageLink?: { label: string; url: string; title?: string };
+    /** Optional effort levels for this model; only on model options when the agent attaches them. */
+    efforts?: {
+      value: string;
+      name: string;
+      description?: string;
+    }[];
+    /** Control id to use when synthesizing an effort control for this model. */
+    effortId?: string;
+    /** Model's default effort level when the user has not chosen a valid one. */
+    effortDefault?: string;
   }[];
 }
 

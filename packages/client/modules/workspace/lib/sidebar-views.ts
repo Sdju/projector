@@ -27,6 +27,7 @@ import { ReleasesPanel } from "../modules/releases/index.ts";
 import { DockerSidebar } from "../../docker/index.ts";
 import { AgentInbox, inboxBadge, inboxRemoteAttention } from "../../agent/index.ts";
 import HubPanel from "../ui/HubPanel.vue";
+import RepositoriesPanel from "../ui/RepositoriesPanel.vue";
 import RolesPanel from "../ui/RolesPanel.vue";
 import SearchPanel from "../ui/SearchPanel.vue";
 import FilesSection from "../ui/FilesSection.vue";
@@ -119,6 +120,11 @@ export interface SidebarView {
 }
 export type SidebarViews = Record<string, SidebarView>;
 
+const panelRefresh: Pick<SidebarView, "refreshGutter" | "refresh"> = {
+  refreshGutter: true,
+  refresh: (_, panel) => panel?.refresh?.(),
+};
+
 export const baseSidebarViews: SidebarViews = {
   inbox: {
     icon: "bell",
@@ -128,16 +134,14 @@ export const baseSidebarViews: SidebarViews = {
       onNavigate: () => host.navigated?.(),
     }),
     badge: () => inboxBadge(),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   hub: {
     icon: "network",
     component: HubPanel,
     props: () => ({}),
     badge: () => inboxRemoteAttention(),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   files: {
     icon: "files",
@@ -161,6 +165,18 @@ export const baseSidebarViews: SidebarViews = {
       onMoved: host.moved,
     }),
   },
+  repositories: {
+    icon: "folder-tree",
+    component: RepositoriesPanel,
+    props: (host, selected) => ({
+      projectId: host.projectId,
+      selected,
+      active: host.active?.path,
+      onOpen: (path: string) => host.command("ide.editor.path.open", { path }),
+      onReveal: (path: string) => host.command("ide.workbench.tree.reveal", { path }),
+    }),
+    ...panelRefresh,
+  },
   roles: {
     icon: "bot",
     component: RolesPanel,
@@ -169,8 +185,7 @@ export const baseSidebarViews: SidebarViews = {
       selected,
       onCommand: host.command,
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   search: {
     icon: "search",
@@ -180,8 +195,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: host.openFile,
       onReveal: (path: string) => host.command("ide.workbench.tree.reveal", { path }),
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   "search-scope": {
     icon: "search",
@@ -196,8 +210,7 @@ export const baseSidebarViews: SidebarViews = {
           host.openFile(path, line, column, undefined, { scope, preview: false }),
       };
     },
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   git: {
     icon: "devicon:git",
@@ -221,8 +234,7 @@ export const baseSidebarViews: SidebarViews = {
     }),
     badge: (host) => host.overview.git.value.changes.length,
     activate: (host) => void host.overview.load(),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   // Service section from `workspaceUtility`: it is drawn in the bottom group of the rail.
   trash: {
@@ -235,8 +247,7 @@ export const baseSidebarViews: SidebarViews = {
       onChanged: () => host.changed(),
     }),
     badge: (host) => trashCount(host.projectId),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   tree: {
     icon: "files",
@@ -294,8 +305,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (issue: { number: number; title: string }, pinned?: boolean) =>
         host.openTab("issue", issue, { preview: !pinned }),
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   pulls: {
     icon: "git-pull-request",
@@ -306,8 +316,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (pull: { number: number; title: string }, pinned?: boolean) =>
         host.openTab("pull", pull, { preview: !pinned }),
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   "merge-requests": {
     icon: "git-merge",
@@ -324,8 +333,7 @@ export const baseSidebarViews: SidebarViews = {
       host: "GitLab",
       action: "pulls",
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   "merge-request-files": {
     icon: "files",
@@ -353,8 +361,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (pipeline: { id: number; number?: number; title?: string }, pinned?: boolean) =>
         host.openTab("pipeline", ciTabParams(pipeline), { preview: !pinned }),
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   releases: {
     icon: "tag",
@@ -365,8 +372,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (release: { tag: string; title?: string }, pinned?: boolean) =>
         host.openTab("release", release, { preview: !pinned }),
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   discussions: {
     icon: "messages-square",
@@ -377,8 +383,7 @@ export const baseSidebarViews: SidebarViews = {
       onOpen: (discussion: { number: number; title: string }, pinned?: boolean) =>
         host.openTab("discussion", discussion, { preview: !pinned }),
     }),
-    refreshGutter: true,
-    refresh: (_, panel) => panel?.refresh?.(),
+    ...panelRefresh,
   },
   docker: {
     icon: "container",

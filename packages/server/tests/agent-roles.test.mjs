@@ -304,7 +304,7 @@ describe("agent roles", () => {
       context,
     );
     expect(full).toContain("Роль «Ревьюер»");
-    expect(full).toContain("Ты помощник по управлению Projector");
+    expect(full).toContain("Ты помощник Projector");
 
     const bare = await projectorSystem(
       {
@@ -320,7 +320,7 @@ describe("agent roles", () => {
       context,
     );
     expect(bare).toBe("Только роль: Роль «Ревьюер»");
-    expect(bare).not.toContain("Ты помощник по управлению Projector");
+    expect(bare).not.toContain("Ты помощник Projector");
   });
 
   it("builds role context for external agents from its prompt and skills", async () => {
@@ -369,6 +369,30 @@ describe("agent roles", () => {
       "",
     );
     expect(builtin.replaceAll("\\", "/")).toContain("system-skills/add-projects/SKILL.md");
+
+    const sharedProject = await mkdtemp(join(tmpdir(), "projector-role-agents-"));
+    try {
+      await mkdir(join(sharedProject, ".agents", "skills", "shared"), { recursive: true });
+      await writeFile(
+        join(sharedProject, ".agents", "skills", "shared", "SKILL.md"),
+        "---\ndescription: Общий\n---\nЧитай файл.",
+        "utf8",
+      );
+      await mkdir(join(sharedProject, ".agents", "skills", "folder-name"), { recursive: true });
+      await writeFile(
+        join(sharedProject, ".agents", "skills", "folder-name", "SKILL.md"),
+        "---\nname: alias-skill\ndescription: Псевдоним\n---\nЧитай файл.",
+        "utf8",
+      );
+      const shared = await roleContext(
+        { roleId: "r", name: "Общий", selection: {}, skills: ["shared", "alias-skill"] },
+        sharedProject,
+      );
+      expect(shared.replaceAll("\\", "/")).toContain(".agents/skills/shared/SKILL.md");
+      expect(shared.replaceAll("\\", "/")).toContain(".agents/skills/folder-name/SKILL.md");
+    } finally {
+      await rm(sharedProject, { recursive: true, force: true });
+    }
   });
 
   it("passes a role snapshot from the chat request to the backend", async () => {

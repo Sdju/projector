@@ -12,6 +12,7 @@ export {
   isAgentAvailable,
   assertAgentRunnable,
   agentUsageProvider,
+  agentUsageWindowPolicy,
 } from "./registry.ts";
 export { stopPluginAgents, stopUnavailableHostedAgents } from "./plugin-lifecycle.ts";
 export type { AgentBackendSummary } from "./registry.ts";
@@ -186,10 +187,16 @@ export {
   type JournalEntry,
   type StartJobInput,
 } from "./jobs.ts";
-export { forkJob, retryJob, settleJobWorktree } from "./jobs-worktree.ts";
+export {
+  inventory as worktreeInventory,
+  manageCopy,
+  assertCopyAvailable,
+} from "./worktree-inventory.ts";
+export { holdJobWorktree, forkJob, retryJob, settleJobWorktree } from "./jobs-worktree.ts";
 export { followUpJob } from "./jobs-followup.ts";
 export { jobDiff, PATCH_LIMIT, type JobDiff } from "./jobs-diff.ts";
 export { trackEventStream, detachEventStream, bindAgentEventStreams } from "./event-streams.ts";
 export { requestFrom } from "./request.ts";
 export { sideRequestFrom, type SideRequest, type SideExchange } from "./side-request.ts";
 export { lensRequestFrom, type LensRequest } from "./lens-request.ts";
+export { chatImage } from "./chat-images.ts";

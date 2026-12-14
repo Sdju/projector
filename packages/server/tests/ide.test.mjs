@@ -1,7 +1,9 @@
 import { expect, onTestFinished, test } from "vite-plus/test";
+import { watch } from "vue";
 import { mkdtemp, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dialogQueue, resolveDialog } from "../../client/common/utilities/dialog.ts";
 import { createPageReload } from "../../client/modules/ide/reload.ts";
 import {
   createCommandService,
@@ -21,7 +23,14 @@ function reloadHost(replies, confirm = true) {
     BroadcastChannel: globalThis.BroadcastChannel,
     fetch: globalThis.fetch,
   };
-  globalThis.window = { confirm: () => confirm, location: { reload: () => reloads++ } };
+  globalThis.window = { location: { reload: () => reloads++ } };
+  const stopDialogs = watch(
+    dialogQueue,
+    (items) => {
+      for (const item of items) resolveDialog(item.id, confirm ? "confirm" : null);
+    },
+    { flush: "sync" },
+  );
   globalThis.BroadcastChannel = class {
     closed = false;
     constructor() {
@@ -46,6 +55,7 @@ function reloadHost(replies, confirm = true) {
     () => {},
   );
   onTestFinished(() => {
+    stopDialogs();
     host.dispose();
     Object.assign(globalThis, originals);
   });

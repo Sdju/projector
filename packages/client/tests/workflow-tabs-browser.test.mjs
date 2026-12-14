@@ -24,6 +24,8 @@ const html = `<!doctype html>
     import WorkflowSlotsTab from "/packages/client/modules/workflows/ui/WorkflowSlotsTab.vue";
     import WorkflowsAside from "/packages/client/modules/workflows/ui/WorkflowsAside.vue";
 
+    import { registerClientAgent } from "/packages/client/modules/agents-integration/catalog/index.ts";
+    registerClientAgent({backend:"test-agent", title:"Test Agent"});
     window.EventSource = class { addEventListener() {} close() {} };
     const now = Date.now();
     const run = {
@@ -65,7 +67,7 @@ const html = `<!doctype html>
       inputSchema: {
         type: "object",
         properties: {
-          topic: { type: "string", title: "Тема", default: "Код" },
+          topic: { type: "string", title: "Тема", description: "Подробная подсказка под полем, которая занимает несколько строк и не должна смещать соседний список.", default: "Код" },
           depth: { type: "string", enum: ["fast", "deep"], default: "deep" },
           options: {
             type: "object", required: ["limit"],
@@ -75,6 +77,10 @@ const html = `<!doctype html>
               optional: { type: "string" }
             }
           },
+          executor: { type: "string", "x-projector-options": "agent", default: "" },
+          persona: { type: "string", "x-projector-options": "chat-role", default: "" },
+          routing: { type: "string", "x-projector-options": "router", default: "" },
+          focus: { type: "string", "x-projector-control": "textarea", default: "" },
           tags: { type: "array", items: { type: "string" }, default: ["UI"] }
         },
         required: ["options"]
@@ -111,6 +117,9 @@ const html = `<!doctype html>
     window.fetch = async (input, options = {}) => {
       const url = String(input);
       requests.push({ url, method: options.method || "GET", body: options.body });
+      if (url === "/api/agent/roles") return Response.json({roles:[{id:"service", kind:"service", name:"Service"}]});
+      if (url === "/api/agent/project-roles?projectId=project") return Response.json({trusted:true,roles:[{id:"reviewer", kind:"chat", name:"Ревьюер"}]});
+      if (url === "/api/agent/routers") return Response.json({routers:[{id:"fast-route",name:"Быстрый"}]});
       if (url.startsWith("/api/workflows/runs/") && url.endsWith("/answer")) {
         run.pending = undefined;
         run.status = "done";
@@ -130,6 +139,11 @@ const html = `<!doctype html>
         return Response.json({ run: { id: "release-run", workflowTitle: release.title } });
       }
       if (url.startsWith("/api/workflows/runs")) return Response.json({ runs: summary() });
+      if (url === "/api/workflows/defaults") {
+        const {workflowId,input}=JSON.parse(options.body);
+        catalog.workflows.find(item=>item.id===workflowId).savedInput=input ?? undefined;
+        return Response.json({ok:true});
+      }
       if (url === "/api/workflows/slots") {
         const body = JSON.parse(options.body);
         catalog.bindings[0] = { slot: body.slot, workflowId: body.workflowId || "builtin/review", override: Boolean(body.workflowId) };
@@ -307,6 +321,13 @@ test(
         return { sameRow: Math.abs(topic.top - depth.top) < 1, topicLeft: topic.left < depth.left, equalHeight: topic.height === depth.height };
       })()`);
       expect(await fieldLayout()).toEqual({ sameRow: true, topicLeft: true, equalHeight: true });
+      expect(
+        await browser.evaluate(`(() => {
+        const area = document.querySelector("#detail textarea[name=focus]");
+        const grid = area.closest(".schema-root");
+        return area.offsetWidth === grid.clientWidth && area.offsetHeight > document.querySelector("#detail input[name=topic]").offsetHeight * 2;
+      })()`),
+      ).toBe(true);
       await browser.viewport(390, 900);
       expect(await fieldLayout()).toEqual({ sameRow: false, topicLeft: false, equalHeight: true });
       expect(
@@ -330,6 +351,27 @@ test(
         await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
       ).toBe(true);
       await browser.click("#detail .workflow-schema-toggle");
+      await wait('document.querySelector("#detail select[name=persona]")?.options.length === 2');
+      expect(
+        await browser.evaluate(
+          'document.querySelector("#detail select[name=persona]").options[1].textContent.trim()',
+        ),
+      ).toBe("Ревьюер");
+      await setControl("#detail select[name=persona]", "reviewer");
+      await setControl("#detail select[name=executor]", "test-agent");
+      await setControl("#detail select[name=routing]", "fast-route");
+      await setControl("#detail input[name=topic]", "Новая тема");
+      await setControl("#detail select[name=depth]", "0");
+      await browser.click("#detail .wf-defaults-save");
+      await wait('document.querySelector("#detail .wf-defaults-reset") !== null');
+      expect(
+        await browser.evaluate('document.querySelector("#detail select[name=executor]").value'),
+      ).toBe("test-agent");
+      await browser.click("#detail .wf-defaults-reset");
+      await wait('document.querySelector("#detail select[name=executor]")?.value === ""');
+      await setControl("#detail select[name=persona]", "reviewer");
+      await setControl("#detail select[name=executor]", "test-agent");
+      await setControl("#detail select[name=routing]", "fast-route");
       await setControl("#detail input[name=topic]", "Новая тема");
       await setControl("#detail select[name=depth]", "0");
       await setControl("#detail input[name=limit]", "9");
@@ -339,6 +381,7 @@ test(
         .filter((request) => request.url === "/api/workflows/runs" && request.method === "POST")
         .map((request) => JSON.parse(request.body)).filter((request) => request.workflowId === ${JSON.stringify(workflowId)})`);
       expect(await sent("builtin/review")).toEqual([]);
+      await setControl("#detail textarea[name=focus]", "Первая строка\nВторая строка");
       await setControl("#detail input[name=limit]", "4");
       await browser.click("#detail input[name=confirm]");
       await browser.click("#detail .schema-add");
@@ -352,6 +395,10 @@ test(
       ).toBe("true");
       const editedInput = {
         topic: "Новая тема",
+        focus: "Первая строка\nВторая строка",
+        executor: "test-agent",
+        persona: "reviewer",
+        routing: "fast-route",
         depth: "fast",
         options: { limit: 4, confirm: true },
         tags: ["backend"],
@@ -393,6 +440,11 @@ test(
       await browser.click("#launch-detail input[value=npm]");
       await browser.click("#launch-detail [aria-pressed=false]");
       await setControl("#launch-detail select", "codex");
+      await browser.click("#launch-detail .wf-defaults-save");
+      await wait('document.querySelector("#launch-detail .wf-defaults-reset") !== null');
+      expect(await browser.evaluate('document.querySelector("#launch-detail select").value')).toBe(
+        "codex",
+      );
       await setControl("#launch-detail input[type=number]", "4");
       await setControl("#launch-detail textarea", "Сначала CI");
       await browser.click("#launch-detail button[type=submit]");
@@ -402,6 +454,7 @@ test(
       await browser.click("#launch-detail button[type=submit]");
       await wait('window.fixture.openedRun === "release-run"');
       const launchRequest = {
+        useDefaults: false,
         workflowId: "project/release",
         projectId: "project",
         input: {

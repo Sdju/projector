@@ -1,4 +1,4 @@
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, type InjectionKey } from "vue";
+import { computed, inject, provide, ref, type InjectionKey } from "vue";
 import type {
   DockerSnapshot,
   DockerBinding,
@@ -7,7 +7,8 @@ import type {
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
 import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
 import { openExternalLink } from "../../common/utilities/open-external-link.ts";
-import { dockerRequest } from "./client.ts";
+import { confirmDockerAction, dockerRequest } from "./client.ts";
+import { useDockerSync } from "./sync.ts";
 export function useDocker(
   projectId: string,
   hooks: {
@@ -34,7 +35,6 @@ export function useDocker(
   let disposed = false;
   let refreshing = false;
   let generation = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const projectContainers = computed(() => {
     const data = snapshot.value;
     const binding = data?.binding;
@@ -61,6 +61,7 @@ export function useDocker(
       if (!disposed && version === generation) {
         snapshot.value = result;
         error.value = "";
+        sync.publish(result);
       }
       return result;
     } catch (err) {
@@ -289,12 +290,13 @@ export function useDocker(
           const containerId = args.containerId ?? selected.value;
           if (!compose && !snapshot.value?.containers.some((item) => item.id === containerId))
             throw new Error("Выберите контейнер");
+          const target = compose
+            ? snapshot.value!.binding?.name
+            : snapshot.value!.containers.find((item) => item.id === containerId)?.name;
           if (
             (action === "remove" || action === "down") &&
             args.confirm !== true &&
-            !window.confirm(
-              `${title}? Контекст: ${snapshot.value!.context}. Объект: ${compose ? snapshot.value!.binding?.name : snapshot.value!.containers.find((item) => item.id === containerId)?.name}. Volumes сохраняются.`,
-            )
+            !(await confirmDockerAction(title, action, snapshot.value!.context, target))
           )
             return;
           const result = await dockerRequest<{ session: TerminalSession }>(
@@ -359,18 +361,16 @@ export function useDocker(
     ready,
     { containerId: "ID контейнера", port: "Опубликованный порт (число)", scheme: "http или https" },
   );
-  async function tick() {
-    if (!disposed && !document.hidden && !busy.value)
-      await refresh({ quiet: true }).catch(() => {});
-    if (!disposed) timer = setTimeout(tick, snapshot.value?.enabled ? 5000 : 15000);
-  }
-  onMounted(() => {
-    if (hooks.enabled !== false) void tick();
-  });
-  onBeforeUnmount(() => {
-    disposed = true;
-    ++generation;
-    clearTimeout(timer);
+  const sync = useDockerSync({
+    projectId,
+    enabled: hooks.enabled !== false,
+    busy,
+    snapshot,
+    refresh: () => refresh({ quiet: true }),
+    onDispose: () => {
+      disposed = true;
+      ++generation;
+    },
   });
   const state = {
     snapshot,

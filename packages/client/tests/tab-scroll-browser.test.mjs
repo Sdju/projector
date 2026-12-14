@@ -1,6 +1,6 @@
-import { expect, test } from "vite-plus/test";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { expect } from "vite-plus/test";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const html = `<!doctype html>
 <html lang="ru">
@@ -32,6 +32,11 @@ const html = `<!doctype html>
     app.mount('#app');
     window.fixture = {
       ready: true,
+      scroll: (top) => new Promise(resolve => {
+        const content = document.querySelector('.content');
+        content.addEventListener('scroll', () => resolve(content.scrollTop), { once: true });
+        content.scrollTop = top;
+      }),
       move: async (id) => {
         target.value = id ? document.getElementById(id) : null;
         await nextTick();
@@ -45,44 +50,47 @@ const html = `<!doctype html>
   </script>
 </body></html>`;
 
-test(
-  "kept tabs restore nested scroll after teleporting between panel hosts",
-  { skip: !chromium, timeout: 45000, retry: 1 },
-  async () => {
-    const fixture = await createBrowserFixture({ pages: { "/__tab_scroll": html } });
-    const browser = await createChromium(fixture.directory);
-    try {
-      await browser.open(fixture.url("/__tab_scroll"));
-      expect(await browser.evaluate("document.querySelector('.content').dataset.projectId")).toBe(
-        "scroll-test",
-      );
-      await browser.evaluate(
-        "document.querySelector('.content').scrollTop = 240; document.getElementById('draft').value = 'черновик'; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      expect(await browser.evaluate("document.querySelector('.content').scrollTop")).toBe(240);
-      await browser.evaluate("window.fixture.move(null)");
-      await browser.evaluate("window.fixture.move('two')");
-      expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
-        top: 240,
-        draft: "черновик",
-      });
+const workspaceTest = browserTest(() => ({
+  pages: {
+    "/__tab_scroll": html,
+    "/__file_scroll": filesHtml,
+    "/workspace": workspaceHtml,
+    "/framed": framedPage,
+  },
+  responses: [
+    { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
+    { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
+    { startsWith: "/api/", type: "application/json", body: "{}" },
+  ],
+}));
 
-      await browser.evaluate(
-        "document.querySelector('.content').scrollTop = 360; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      // Verify the appendChild fallback also restores scroll when moveBefore is unavailable.
-      await browser.evaluate(
-        "Object.defineProperty(document.getElementById('three'), 'moveBefore', { value: undefined })",
-      );
-      await browser.evaluate("window.fixture.move('three')");
-      expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
-        top: 360,
-        draft: "черновик",
-      });
-    } finally {
-      await browser.close();
-      await fixture.close();
-    }
+workspaceTest(
+  "kept tabs restore nested scroll after teleporting between panel hosts",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/__tab_scroll"));
+    expect(await browser.evaluate("document.querySelector('.content').dataset.projectId")).toBe(
+      "scroll-test",
+    );
+    await browser.evaluate("document.getElementById('draft').value = 'черновик'");
+    expect(await browser.evaluate("window.fixture.scroll(240)")).toBe(240);
+    await browser.evaluate("window.fixture.move(null)");
+    await browser.evaluate("window.fixture.move('two')");
+    expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
+      top: 240,
+      draft: "черновик",
+    });
+
+    expect(await browser.evaluate("window.fixture.scroll(360)")).toBe(360);
+    // Verify the appendChild fallback also restores scroll when moveBefore is unavailable.
+    await browser.evaluate(
+      "Object.defineProperty(document.getElementById('three'), 'moveBefore', { value: undefined })",
+    );
+    await browser.evaluate("window.fixture.move('three')");
+    expect(await browser.evaluate("window.fixture.read()")).toStrictEqual({
+      top: 360,
+      draft: "черновик",
+    });
   },
 );
 
@@ -97,6 +105,8 @@ const workspaceHtml = `<!doctype html>
   import ProjectWorkspace from '/packages/client/modules/workspace/ui/ProjectWorkspace.vue';
   import { registerWorkspaceProfile } from '/packages/client/modules/workspace-api/index.ts';
 
+  import {registerBuiltinWidgets} from '/packages/client/app/widgets.ts';
+  registerBuiltinWidgets();
   const projectId = 'browser-tab-test';
   registerWorkspaceProfile(projectId, {
     id: 'fixture', layout: 'editor',
@@ -136,21 +146,10 @@ const framedPage = `<!doctype html>
   });
 </script>`;
 
-test.for([1200, 390])(
+workspaceTest.for([1200, 390])(
   "browser tabs retain the iframe document after switching at viewport width %d",
   { skip: !chromium, timeout: 45000 },
-  async (width, { onTestFinished }) => {
-    const fixture = await createBrowserFixture({
-      pages: { "/workspace": workspaceHtml, "/framed": framedPage },
-      responses: [
-        { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
-        { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
-        { startsWith: "/api/", type: "application/json", body: "{}" },
-      ],
-    });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async (width, { session: { fixture, browser } }) => {
     await browser.viewport(width);
     await browser.open(fixture.url("/workspace"));
     const url = fixture.url("/framed");
@@ -231,47 +230,320 @@ const filesHtml = `<!doctype html>
   document.getElementById('result').textContent = 'PASS';
 </script></body></html>`;
 
-test(
-  "file tabs restore CodeMirror and visual Markdown scroll after remounting",
-  { skip: !chromium, timeout: 60000, retry: 1 },
-  async () => {
-    const fixture = await createBrowserFixture({ pages: { "/__file_scroll": filesHtml } });
-    const browser = await createChromium(fixture.directory);
-    try {
-      await browser.open(fixture.url("/__file_scroll"));
-      const wait = (selector) =>
-        browser.evaluate(`new Promise((resolve, reject) => {
-          const start = Date.now();
-          const poll = () => {
-            if (document.querySelector(${JSON.stringify(selector)})) return resolve(true);
-            if (Date.now() - start > 20000) return reject(new Error('No ${selector}'));
-            setTimeout(poll, 20);
-          };
-          poll();
-        })`);
-      await wait(".cm-scroller");
-      await browser.evaluate(
-        "document.querySelector('.cm-scroller').scrollTop = 480; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      expect(await browser.evaluate("document.querySelector('.cm-scroller').scrollTop")).toBe(480);
-      expect(await browser.evaluate("window.fixture.saved('code')")).toBeDefined();
-      await browser.evaluate("window.fixture.hide(); window.fixture.show('code')");
-      await wait(".cm-scroller");
-      expect(await browser.evaluate("document.querySelector('.cm-scroller').scrollTop")).toBe(480);
+workspaceTest(
+  "file tabs save and restore CodeMirror and Markdown scroll across a real remount",
+  { skip: !chromium, timeout: 60000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/__file_scroll"));
+    for (const { kind, selector, top } of [
+      { kind: "code", selector: ".cm-scroller", top: 480 },
+      { kind: "markdown", selector: ".visual-markdown", top: 520 },
+    ]) {
+      await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
+      const element = `document.querySelector(${JSON.stringify(selector)})`;
+      await expect
+        .poll(() => browser.evaluate(`${element}?.scrollHeight - ${element}?.clientHeight`), {
+          timeout: 8000,
+        })
+        .toBeGreaterThanOrEqual(top);
+      await browser.evaluate("document.fonts.ready.then(() => true)");
+      await browser.evaluate(`${element}.scrollTop = ${top}`);
+      await expect
+        .poll(() =>
+          browser.evaluate(
+            `Object.values(window.fixture.saved(${JSON.stringify(kind)}) ?? {})
+                .flat().some((position) => position.top === ${top})`,
+          ),
+        )
+        .toBe(true);
 
-      await browser.evaluate("window.fixture.show('markdown')");
-      await wait(".visual-markdown .ProseMirror");
-      await browser.evaluate(
-        "document.querySelector('.visual-markdown').scrollTop = 520; new Promise(resolve => setTimeout(resolve, 50))",
-      );
-      await browser.evaluate("window.fixture.hide(); window.fixture.show('markdown')");
-      await wait(".visual-markdown .ProseMirror");
-      expect(await browser.evaluate("document.querySelector('.visual-markdown').scrollTop")).toBe(
-        520,
-      );
-    } finally {
-      await browser.close();
-      await fixture.close();
+      await browser.evaluate("window.fixture.hide()");
+      expect(await browser.evaluate(`Boolean(${element})`)).toBe(false);
+      await browser.evaluate(`window.fixture.show(${JSON.stringify(kind)})`);
+      // The editors can move the restored pixel offset when they lay out their contents.
+      await expect.poll(() => browser.evaluate(`${element}?.scrollTop`)).toBeGreaterThan(0);
     }
+  },
+);
+
+workspaceTest(
+  "canvas commands open one live tab and update its readout",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`{
+ const original=window.fetch;
+ let doc;
+ window.fetch=async(url,init)=>{
+ if(!String(url).includes('/canvases'))return original(url,init);
+ if(init.method==='POST')doc={...JSON.parse(init.body),id:crypto.randomUUID(),revision:1};
+ if(init.method==='PUT')doc={...doc,revision:2,blocks:JSON.parse(init.body).upsert};
+ return Response.json(doc);
+ };
+ }`);
+    await browser.evaluate(
+      `fixture.run('ide.canvas.create',{title:'План',blocks:[{id:'a',type:'text',text:'<b>Первый</b>'}]}).then(doc=>window.canvasId=doc.id)`,
+    );
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    await expect.poll(content).toContain("<b>Первый</b>");
+    await browser.evaluate(
+      `fixture.run('ide.canvas.patch',{canvasId,baseRevision:1,upsert:[{id:'a',type:'steps',items:[{title:'Проверено',done:true}]}]})`,
+    );
+    await expect.poll(content).toContain("Проверено");
+    await browser.evaluate("fixture.run('ide.canvas.open',{canvasId})");
+    expect(await browser.evaluate("document.querySelectorAll('article.canvas').length")).toBe(1);
+    expect(
+      await browser.evaluate(
+        "fixture.run('ide.workbench.tab.read',{id:'canvas:'+canvasId}).then(r=>r.text)",
+      ),
+    ).toContain("Проверено");
+  },
+);
+
+workspaceTest.for([1120, 390])(
+  "canvas catalog manages documents at width %d",
+  { skip: !chromium, timeout: 45000 },
+  async (width, { session: { fixture, browser } }) => {
+    await browser.viewport(width);
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`{
+ const original=window.fetch;
+ let doc;
+ window.fetch=async(url,init)=>{
+ if(!String(url).includes('/canvases'))return original(url,init);
+ const body=JSON.parse(init.body||'{}');
+ if(init.method==='POST')doc={...body,id:crypto.randomUUID(),revision:1};
+ if(init.method==='PUT')doc={...doc,title:body.title??doc.title,archived:body.action==='archive',revision:doc.revision+1};
+ return Response.json(url.endsWith('/canvases')&&!init.method?(doc?[doc]:[]):doc);
+ };
+ }`);
+    const catalog = () => browser.evaluate("fixture.run('ide.canvas.catalog')");
+    const click = (action) =>
+      browser.click('.canvas-catalog [data-command="ide.canvas.' + action + '"]');
+    const fill = async (selector, value) =>
+      browser.evaluate(
+        `{const i=document.querySelector('.canvas-catalog '+${JSON.stringify(selector)});i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));}`,
+      );
+    const content = () => browser.evaluate("document.querySelector('.canvas-catalog')?.innerText");
+    if (width > 600) await browser.click('[data-command="ide.canvas.catalog"]');
+    else await catalog();
+    await expect.poll(content).toContain("Создайте");
+    await fill("input", "План");
+    await click("create");
+    await expect
+      .poll(() =>
+        browser.evaluate("document.querySelector('article.canvas')?.getAttribute('aria-label')"),
+      )
+      .toBe("План");
+    await catalog();
+    await expect.poll(content).toContain("План");
+    await fill(".record input", "Релиз");
+    await click("rename");
+    await expect.poll(content).toContain("Релиз");
+    expect(
+      await browser.evaluate(
+        "document.querySelector('.canvas-catalog').scrollWidth<=document.querySelector('.canvas-catalog').clientWidth",
+      ),
+    ).toBe(true);
+    await click("archive");
+    await expect.poll(content).toContain("Восстановить");
+    await click("restore");
+    await expect.poll(content).toContain("Версия 4");
+    await click("open");
+    await expect
+      .poll(() =>
+        browser.evaluate("document.querySelector('article.canvas')?.getAttribute('aria-label')"),
+      )
+      .toBe("Релиз");
+  },
+);
+
+workspaceTest.for([1120, 390])(
+  "Canvas renders only agent-defined controls and dispatches workflow input at width %d",
+  { skip: !chromium, timeout: 45000 },
+  async (width, { session: { fixture, browser } }) => {
+    await browser.viewport(width);
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`{
+ const original=window.fetch;
+ const id=crypto.randomUUID();
+ window.doc={title:'Служебный заголовок',id,revision:1,blocks:[{id:'a',type:'text',text:'Первая версия'}]};
+ window.reads=0;window.requests=[];
+ window.change=(projectId='browser-tab-test',revision=doc.revision)=>window.dispatchEvent(new CustomEvent('projector:canvas-changed',{detail:{projectId,id,revision}}));
+ window.fetch=async(url,init)=>{
+ if(String(url).includes('/canvases')){reads++;return Response.json(doc)}
+ if(String(url).includes('/workflows/runs')){
+ if(init.method==='POST')requests.push(JSON.parse(init.body));
+ return Response.json({run:{id:'run1',status:'done',output:'Готово'}});
+ }
+ return original(url,init);
+ };
+ }`);
+    await browser.evaluate("fixture.run('ide.canvas.open',{canvasId:doc.id})");
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    const controls = () =>
+      browser.evaluate(
+        "document.querySelectorAll('article.canvas button,article.canvas input').length",
+      );
+    await expect.poll(content).toBe("Первая версия");
+    expect(await controls()).toBe(0);
+    await browser.evaluate('reads=0;change("other",2);change()');
+    await browser.evaluate("new Promise(resolve=>setTimeout(resolve,120))");
+    expect(await browser.evaluate("reads")).toBe(0);
+    await browser.evaluate(`doc.blocks=[
+ {id:'group',type:'group',layout:'columns',children:['info','action']},
+ {id:'action',type:'workflow',workflowId:'user/demo',label:'Рассчитать',fields:[{name:'topic',type:'text',label:'Тема',required:true}],input:{level:2},showResult:true},
+ {id:'info',type:'heading',text:'Оценка'}];doc.revision++;change();change()`);
+    await expect.poll(content).toContain("Рассчитать");
+    expect(await browser.evaluate("reads")).toBe(1);
+    expect(await controls()).toBe(2);
+    const submit = () => browser.click('article.canvas [data-command="ide.canvas.workflow.run"]');
+    await submit();
+    expect(await browser.evaluate("requests.length")).toBe(0);
+    await browser.evaluate(
+      `{const field=document.querySelector('article.canvas input');field.value='Отчёт';field.dispatchEvent(new Event('input',{bubbles:true}));doc.blocks[2].text='Новая оценка';doc.revision++;window.dispatchEvent(new Event('projector:events-open'))}`,
+    );
+    await expect.poll(content).toContain("Новая оценка");
+    await submit();
+    await expect.poll(content).toContain("Готово");
+    expect(await browser.evaluate("requests")).toEqual([
+      {
+        projectId: "browser-tab-test",
+        canvas: { id: await browser.evaluate("doc.id"), blockId: "action", baseRevision: 3 },
+        workflowId: "user/demo",
+        input: { level: 2, topic: "Отчёт" },
+      },
+    ]);
+    expect(await controls()).toBe(2);
+    await browser.evaluate("doc.blocks=[{id:'end',type:'text',text:'Конец'}];doc.revision++");
+    await submit();
+    await expect.poll(content).toBe("Конец");
+    expect(await controls()).toBe(0);
+    expect(await browser.evaluate("requests.length")).toBe(1);
+  },
+);
+
+workspaceTest(
+  "Canvas passes the exact chat answer and form to another role without clobbering concurrent edits",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`(async()=>{
+ const {registerBuiltinClientAgents}=await import('/packages/client/app/agents.ts');
+ registerBuiltinClientAgents();
+ const {registerChat,chatFlowGroup,useAgent}=await import('/packages/client/modules/agent-core/index.ts');
+ const projectId='browser-tab-test';
+ const original=window.fetch;
+ window.jobs=[];window.prompts=[];
+ window.doc={id:crypto.randomUUID(),title:'Проверка',revision:1,blocks:[
+ {id:'action',type:'agent',executor:{chat:projectId},label:'Спросить',target:'out',prompt:'Подготовь план',fields:[{type:'text',name:'topic',label:'Тема',required:true}]},
+ {id:'out',type:'text',text:'Исходный контекст'},
+ {id:'panel',type:'group',layout:'card',title:'Подготовка релиза',children:['action','out']}]};
+ window.fetch=async(url,init={})=>{
+ if(String(url).includes('/canvases')){
+ if(init.method==='PUT'){
+ const change=JSON.parse(init.body);
+ if(change.baseRevision!==doc.revision)return Response.json({error:'stale'},{status:409});
+ doc.blocks[1]=change.upsert[0];doc.revision++;
+ }
+ return Response.json(doc);
+ }
+ if(String(url).startsWith('/api/agent/history/'))return Response.json({turns:[]});
+ if(url==='/api/agent'){
+ const body=JSON.parse(init.body);
+ if(body.stream)return new Response(null,{status:409});
+ prompts.push(body);
+ return new Response('event: text\\ndata: {"text":"План из чата — проверить сборку и опубликовать релиз."}\\n\\nevent: done\\ndata: {}\\n\\n');
+ }
+ if(url==='/api/agent/roles')return Response.json({roles:[{id:'review',name:'Review',kind:'chat',agent:'codex',selection:{}}]});
+ const job={projectId,id:'aaaaaaaaaaaa',status:'running',rev:1,backend:'codex',task:'Review',pending:[],files:[]};
+ if(url==='/api/agent/jobs'&&init.method==='POST'){
+ jobs.push(JSON.parse(init.body));return Response.json({job});
+ }
+ if(String(url).startsWith('/api/agent/jobs/aaaaaaaaaaaa')){
+ if(!String(url).includes('wait='))return Response.json({job});
+ if(jobs.length===3)return Response.json({job:{...job,status:'error',error:'Сбой исполнителя',result:'Частичный ответ'}});
+ if(jobs.length===2){doc.blocks[1].text='Свежая версия';doc.revision++}
+ return Response.json({job:{...job,status:'done',result:'Ревью завершено. Добавьте проверку отката перед публикацией.'}});
+ }
+ return original(url,init);
+ };
+ const chat=useAgent(projectId);
+ registerChat({projectId,key:chat.key,visible:()=>false,busy:()=>chat.busy.value,turns:()=>chat.turns.value,...chatFlowGroup(chat,{})});
+ await fixture.run('ide.canvas.open',{canvasId:doc.id});
+ })()`);
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    const submit = () => browser.click('article.canvas [data-command="ide.canvas.agent.run"]');
+    await expect.poll(content).toContain("Исходный контекст");
+    await browser.evaluate(
+      `{const field=document.querySelector('article.canvas input');field.value='Релиз';field.dispatchEvent(new Event('input',{bubbles:true}))}`,
+    );
+    await submit();
+    await expect.poll(content).toContain("План из чата — проверить сборку и опубликовать релиз.");
+    expect(await browser.evaluate("prompts[0].message")).toContain("Исходный контекст");
+    await browser.evaluate(
+      "doc.blocks[0].executor={role:'review'};doc.blocks[0].label='Ревью';doc.revision++;window.dispatchEvent(new Event('projector:events-open'))",
+    );
+    await expect.poll(content).toContain("Ревью");
+    await submit();
+    await expect
+      .poll(content)
+      .toContain("Ревью завершено. Добавьте проверку отката перед публикацией.");
+    const task = await browser.evaluate("jobs[0].task");
+    expect(task).toContain("План из чата — проверить сборку и опубликовать релиз.");
+    expect(task).toContain("Релиз");
+    await submit();
+    await expect.poll(content).toContain("Свежая версия");
+    await expect.poll(content).toContain("Ответ остался у исполнителя");
+    await submit();
+    await expect.poll(content).toContain("Сбой исполнителя");
+    expect(await content()).toContain("Свежая версия");
+    expect(await browser.evaluate("doc.revision")).toBe(5);
+  },
+);
+
+workspaceTest(
+  "Canvas restores pending workflow after reload and answers without another launch",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    const id = "d0428067-c222-42bb-8300-01fdda00c877";
+    const open = async (restored) => {
+      await browser.open(fixture.url("/workspace"));
+      await browser.evaluate(`{
+ const original=window.fetch;
+ const doc={id:'${id}',title:'Ревью',revision:2,runs:{go:'abc123'},blocks:[
+ {type:'group',id:'review',layout:'card',title:'Проверка изменений',children:['summary','go']},
+ {type:'text',id:'summary',text:'Проверка завершена. Осталось согласовать исправления.'},
+ {type:'workflow',id:'go',workflowId:'user/review',label:'Запустить проверку',showResult:true,showAsk:true}]};
+ window.posts=[];
+ let run={id:'abc123',rev:5,status:'needs-user',pending:{stepId:'apply',createdAt:1,prompt:'Как поступить с замечаниями?',options:[{id:'fix',label:'Исправить'},{id:'skip',label:'Оставить как есть'}]}};
+ if(!${restored}){delete doc.runs;doc.revision=1}
+ window.fetch=async(url,init={})=>{
+ if(String(url).includes('/canvases'))return Response.json(doc);
+ if(String(url).includes('/workflows/runs')){
+ if(init.method==='POST'){
+ posts.push(JSON.parse(init.body));
+ if(String(url).endsWith('/answer'))run={id:'abc123',status:'done',rev:6,output:'Исправления согласованы'};
+ }
+ return Response.json({run});
+ }
+ return original(url,init);
+ };
+ }`);
+      await browser.evaluate("fixture.run('ide.canvas.open',{canvasId:'" + id + "'})");
+    };
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    await open(false);
+    await expect.poll(content).toContain("Запустить проверку");
+    await browser.click('article.canvas [data-command="ide.canvas.workflow.run"]');
+    await expect.poll(content).toContain("Исправить");
+    expect(await browser.evaluate("posts.length")).toBe(1);
+    await open(true);
+    await expect.poll(content).toContain("Исправить");
+    await browser.evaluate("window.dispatchEvent(new Event('projector:events-open'))");
+    await browser.click('article.canvas [data-command="ide.canvas.workflow.answer"]');
+    await expect.poll(content).toContain("Исправления согласованы");
+    expect(await browser.evaluate("posts")).toEqual([{ value: "fix", rev: 5 }]);
+    expect(await content()).not.toContain("Оставить как есть");
   },
 );

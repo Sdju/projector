@@ -1,3 +1,4 @@
+import { captureChatImages } from "./chat-images.ts";
 import type { ServerResponse } from "node:http";
 import {
   createApprovalBridge,
@@ -61,6 +62,7 @@ export async function handleAgentRun({
   // What the client can show is stored with the run: a runner that outlives this request needs it.
   const request = stored ?? {
     ...created!.request,
+    assistantId: asString(body.assistantId) || undefined,
     projectId: asString(body.projectId) || undefined,
     chat: asString(body.chat) || undefined,
     approvals: body.approvals === true,
@@ -170,8 +172,10 @@ export async function handleAgentRun({
     // Also save sessions produced after the last page detached.
     if (run && !run.attach) void rememberSession(run.id, session).catch(() => {});
   });
+  const images = captureChatImages(request);
   const judgeContext = createJudgeContext(request);
   const emit = result.capture((event, data) => {
+    images?.observe(event, data);
     judgeContext.observe(event, data);
     if (driver) driver.publish(event, data);
     else if (!detached && (!viaEvents || !res.writableEnded)) send(event, data);
@@ -215,6 +219,7 @@ export async function handleAgentRun({
     const info = failureFromError(error);
     emit("error", { error: info.message, failure: info });
   }
+  await images?.finish();
   driver?.finish();
   untrack?.();
   if (run && !request.chat?.startsWith(JOB_CHAT)) {

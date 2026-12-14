@@ -9,6 +9,8 @@ const revision = ref(0);
 sdk.subscribe(() => revision.value++);
 provide(commandHostKey, {
   createScope: sdk.createScope,
+  describeCommand: sdk.describeCommand,
+  executeCommand: sdk.executeCommand,
   revision,
   reportError: (error) => console.error(error),
 });

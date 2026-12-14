@@ -29,6 +29,7 @@ export interface AgentRunRecord {
   cwd?: string;
   sessionId?: string;
   messageId?: string;
+  assistantId?: string;
   tail?: string;
   selection?: AgentSelection;
   permissionMode?: AgentPermissionMode;
@@ -53,6 +54,7 @@ const TEXT_FIELDS = [
   "cwd",
   "sessionId",
   "messageId",
+  "assistantId",
   "tail",
   "permissionMode",
   "routerId",

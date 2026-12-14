@@ -2,6 +2,7 @@
 export const EVENT_NAMES = [
   "launcher-show",
   "status",
+  "canvas-changed",
   "file-changed",
   "dir-changed",
   "watch-error",
@@ -16,4 +17,6 @@ export const EVENT_NAMES = [
   "secret-show",
   "ide-command-request",
   "ide-command-cancel",
+  "workflows-changed",
+  "docker-changed",
 ] as const;

@@ -90,6 +90,23 @@ export function readCompaction(update: AcpUpdate): AcpCompaction | undefined {
   return undefined;
 }
 
+/** A live ACP `notice` for the user: not part of the answer and not session history. */
+export interface AcpNotice {
+  severity: "info" | "warning" | "error";
+  title: string;
+  description?: string;
+}
+
+export function readNotice(update: AcpUpdate): AcpNotice | undefined {
+  if (update.sessionUpdate !== "notice") return undefined;
+  const title = typeof update.title === "string" ? update.title.trim() : "";
+  if (!title) return undefined;
+  const severity =
+    update.severity === "warning" || update.severity === "error" ? update.severity : "info";
+  const description = typeof update.description === "string" ? update.description.trim() : "";
+  return { severity, title, ...(description ? { description } : {}) };
+}
+
 /**
  * What one ACP agent adds to the protocol. ACP leaves subagents, background commands and streamed
  * command output to each agent's own extensions, so everything specific to an agent lives in its
@@ -148,6 +165,11 @@ export interface AcpDialect {
   retry(update: AcpUpdate): AcpRetry | null | undefined;
   /** A context compaction this update reports; `undefined` when it says nothing about one. */
   compaction(update: AcpUpdate): AcpCompaction | undefined;
+  /**
+   * A notice as the chat shows it, once the user's controls are applied: `model` is the model
+   * the turn really runs on. `undefined` drops a notice those controls made stale.
+   */
+  notice?(notice: AcpNotice, model: string): AcpNotice | undefined;
 }
 
 const UUID_V7 = /^([0-9a-f]{8})-?([0-9a-f]{4})-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

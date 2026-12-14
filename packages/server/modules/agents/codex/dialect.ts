@@ -7,6 +7,9 @@ import {
   type AcpTaskPatch,
   type AcpUpdate,
 } from "../acp/index.ts";
+import { codexNotice } from "./notices.ts";
+
+export { codexNotice };
 
 /**
  * Codex reports a subagent as two calls, "Start subagent <name>" and "Complete subagent <name>",
@@ -135,5 +138,6 @@ export function createCodexDialect(): AcpDialect {
     },
     speak: detach,
     finish: detach,
+    notice: codexNotice,
   });
 }

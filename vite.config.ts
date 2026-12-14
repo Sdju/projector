@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { fileURLToPath, URL } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import Icons from "unplugin-icons/vite";
@@ -124,12 +125,10 @@ export default defineConfig({
     ],
     setupFiles: ["tests/setup.mjs"],
     pool: "forks",
-    // Browser tests also start Vite and Chromium processes: a four-core CI runner hosts two
-    // workers, a workstation four, which measured 2m50s against 1m40s on 24 cores.
-    maxWorkers: process.env.CI ? 2 : 4,
-    // Each browser test owns a Vite server and a Chromium: cap their overlap per worker so a
-    // four-core CI runner is not asked to host ten browsers at once.
-    maxConcurrency: process.env.CI ? 2 : 5,
+    // Browser tests start Vite and Chromium. Spread files across workers on larger machines,
+    // and limit tests within each worker so their browser processes do not compete for startup.
+    maxWorkers: process.env.CI ? 2 : availableParallelism() >= 12 ? 6 : 4,
+    maxConcurrency: 2,
     server: { deps: { external: [/^gi:/] } },
     restoreMocks: true,
     testTimeout: 60_000,

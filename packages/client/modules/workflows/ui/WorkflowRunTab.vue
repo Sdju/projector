@@ -113,6 +113,13 @@ const selectedStepIndex = computed(() =>
 const selectedKind = computed(() =>
   selectedStep.value ? workflowKindPresentation[selectedStep.value.kind] : undefined,
 );
+type BadgeTone = "neutral" | "success" | "info" | "warning" | "danger";
+/** Общие бейджи знают только пять тонов: активный статус показываем как info. */
+function badgeTone(tone: string): BadgeTone {
+  if (tone === "active") return "info";
+  if (tone === "success" || tone === "warning" || tone === "danger") return tone;
+  return "neutral";
+}
 const doneStepCount = computed(
   () => run.value?.steps.filter((step) => step.status === "done").length ?? 0,
 );
@@ -221,9 +228,9 @@ async function handleDelete(): Promise<void> {
           <div class="wf-run-symbol"><ProjectorIcon name="workflow" /></div>
           <div class="wf-run-title-wrap">
             <div class="wf-run-kicker">
-              <span class="wf-status-pill" :class="`is-${runStatusTone(run.status)}`">
-                <span class="wf-status-dot" />{{ statusLabel(run.status) }}
-              </span>
+              <UiBadge :tone="badgeTone(runStatusTone(run.status))">{{
+                statusLabel(run.status)
+              }}</UiBadge>
               <UiBadge mono>#{{ run.id.slice(0, 6) }}</UiBadge>
               <UiBadge v-if="run.slot" tone="info">{{ run.slot }}</UiBadge>
             </div>
@@ -384,9 +391,9 @@ async function handleDelete(): Promise<void> {
             <span class="wf-eyebrow">Нода {{ selectedStepIndex }} из {{ run.steps.length }}</span>
             <div class="wf-inspector-title-row">
               <h3>{{ selectedStep.label }}</h3>
-              <span class="wf-status-pill" :class="`is-${stepStatusTone(selectedStep.status)}`">
-                <span class="wf-status-dot" />{{ stepStatusLabel(selectedStep.status) }}
-              </span>
+              <UiBadge :tone="badgeTone(stepStatusTone(selectedStep.status))">{{
+                stepStatusLabel(selectedStep.status)
+              }}</UiBadge>
               <UiBadge v-if="selectedStep.cached" tone="info">Из кэша</UiBadge>
             </div>
             <code class="wf-step-id">{{ selectedStep.id }}</code>
@@ -663,55 +670,6 @@ async function handleDelete(): Promise<void> {
 
 .wf-inline-link:hover {
   opacity: 0.85;
-}
-
-.wf-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  padding: 2px var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-full);
-  background: var(--active);
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-}
-
-.wf-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-full);
-  background: currentColor;
-}
-
-.wf-status-pill.is-success {
-  color: var(--run);
-  border-color: color-mix(in srgb, var(--run) 45%, var(--line));
-  background: color-mix(in srgb, var(--run) 9%, transparent);
-}
-
-.wf-status-pill.is-active {
-  color: var(--info);
-  border-color: color-mix(in srgb, var(--info) 45%, var(--line));
-  background: color-mix(in srgb, var(--info) 9%, transparent);
-}
-
-.wf-status-pill.is-active .wf-status-dot {
-  animation: wf-status-pulse 1.4s ease-in-out infinite;
-}
-
-.wf-status-pill.is-warning {
-  color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
-  background: color-mix(in srgb, var(--warn) 9%, transparent);
-}
-
-.wf-status-pill.is-danger {
-  color: var(--err);
-  border-color: color-mix(in srgb, var(--err) 45%, var(--line));
-  background: color-mix(in srgb, var(--err) 9%, transparent);
 }
 
 .wf-run-stats {
@@ -1072,12 +1030,6 @@ async function handleDelete(): Promise<void> {
   height: 20px;
 }
 
-@keyframes wf-status-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
 @media (max-width: 850px) {
   .wf-run-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1105,12 +1057,6 @@ async function handleDelete(): Promise<void> {
 
   .wf-ask-card {
     flex-direction: column;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wf-status-pill.is-active .wf-status-dot {
-    animation: none;
   }
 }
 </style>

@@ -30,6 +30,9 @@ vi.mock("../modules/agent/index.ts", () => ({
 vi.mock("../modules/environments/index.ts", () => ({
   reconcileOnStartup: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("../modules/workflows/index.ts", () => ({
+  reconcileStaleWorkflowRuns: vi.fn().mockResolvedValue(0),
+}));
 vi.mock("../app/agents.ts", () => ({
   registerBuiltinAgents: vi.fn(),
   ensureAgentsReady: vi.fn().mockResolvedValue(undefined),

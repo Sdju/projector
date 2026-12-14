@@ -140,7 +140,7 @@ test("HTTP polling errors retain last usage and recover on the next interval", a
     calls++;
     return calls === 2 ? new Response(null, { status: 503 }) : Response.json({ sequence: calls });
   });
-  const { model } = mountPolling();
+  const { model } = mountPolling({ intervalMs: 60000 });
   await setImmediate();
   expect(model.usage.value.sequence).toBe(1);
   vi.advanceTimersByTime(60000);

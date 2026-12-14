@@ -1,25 +1,34 @@
 import { expect, test } from "vite-plus/test";
+import { canvasStore } from "../modules/canvas/index.ts";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   answerWorkflowRun,
+  extractReviewJson,
   forkWorkflow,
   getWorkflowCatalog,
+  parseAgentReviewResult,
   readWorkflowRun,
+  reconcileStaleWorkflowRuns,
+  reviewDiffWorkflow,
   runSlotWorkflow,
   runWorkflowAndWait,
+  setWorkflowDefaults,
   setProjectWorkflowTrust,
   startWorkflow,
   stopWorkflowRun,
   userWorkflowsDir,
   writeSlotOverride,
 } from "../modules/workflows/index.ts";
+import { resolveRunInput } from "../modules/workflows/input.ts";
+import { writeRunRecord } from "../modules/workflows/store.ts";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
 import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
-import { closeHistoryStore, registerAgentBackend } from "../modules/agent/index.ts";
+import { closeHistoryStore, readJob, registerAgentBackend } from "../modules/agent/index.ts";
+import { saveJob } from "../modules/agent/jobs-store.ts";
 import { closeSpendStore } from "../modules/spend/index.ts";
 
 test("large step previews preserve their object structure and truncate long strings", () => {
@@ -75,6 +84,43 @@ async function withTempEnv(fn) {
   }
 }
 
+test("workflow defaults are project-scoped, validated and overridden by explicit input", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const workflowId = "user/options";
+    await mkdir(userWorkflowsDir(), { recursive: true });
+    await writeFile(
+      join(userWorkflowsDir(), "options.ts"),
+      `import {defineWorkflow,z} from "@ai-projector/workflow-api";
+    export default defineWorkflow({
+      id:"user/options", title:"Options",
+      input:z.object({backend:z.string().default("").meta({"x-projector-options":"agent"}), focus:z.string().default("").meta({"x-projector-control":"textarea"})}),
+      async run(ctx,input){return input}
+    });`,
+    );
+    const descriptor = async (id) =>
+      (await getWorkflowCatalog(id)).workflows.find((w) => w.id === workflowId);
+    const defaults = { backend: "agent-a", focus: "first\nsecond" };
+    await setWorkflowDefaults(workflowId, projectId, defaults);
+    expect(await descriptor(projectId)).toMatchObject({
+      savedInput: defaults,
+      inputSchema: {
+        properties: {
+          backend: { "x-projector-options": "agent" },
+          focus: { "x-projector-control": "textarea" },
+        },
+      },
+    });
+    expect((await descriptor(undefined)).savedInput).toBeUndefined();
+    await expect(setWorkflowDefaults(workflowId, projectId, { backend: false })).rejects.toThrow();
+    const run = async (input) =>
+      (await runWorkflowAndWait({ workflowId, projectId, input })).output;
+    expect(await run()).toEqual(defaults);
+    expect(await run({ focus: "" })).toEqual({ ...defaults, focus: "" });
+    await setWorkflowDefaults(workflowId, projectId, null);
+    expect(await run({})).toEqual({ backend: "", focus: "" });
+  });
+});
+
 test("executes user TS workflow with steps, parallel branches, git/fs, ask and resume", async () => {
   await withTempEnv(async ({ repo, projectId }) => {
     const scriptsDir = userWorkflowsDir();
@@ -117,6 +163,14 @@ test("executes user TS workflow with steps, parallel branches, git/fs, ask and r
     ).toMatchObject({
       default: { stageAll: false },
       properties: { stageAll: { type: "boolean", default: false } },
+    });
+    expect(catalog.workflows.find((w) => w.id === "builtin/review")?.inputSchema).toMatchObject({
+      properties: {
+        focus: { "x-projector-control": "textarea", default: "" },
+        backend: { "x-projector-options": "agent", default: "" },
+        role: { "x-projector-options": "chat-role", default: "" },
+        router: { "x-projector-options": "router", default: "" },
+      },
     });
     expect(catalog.workflows.find((w) => w.id === "user/demo")).toMatchObject({
       trusted: true,
@@ -435,6 +489,155 @@ test("supports sub-workflows via ctx.workflow and ctx.slot, needs-user bubbling,
     await expect(runWorkflowAndWait({ workflowId: "user/cycle-a", projectId })).rejects.toThrow(
       /циклический вызов workflow/i,
     );
+  });
+});
+
+test("reconciles orphaned workflow records after a restart and lets stop finish them", async () => {
+  await withTempEnv(async ({ projectId, repo }) => {
+    const scriptsDir = userWorkflowsDir();
+    await mkdir(scriptsDir, { recursive: true });
+    await writeFile(
+      join(scriptsDir, "hold.ts"),
+      `export default { id: "user/hold", title: "Hold", run: (ctx) => ctx.ask({ id: "note", prompt: "wait" }) };\n`,
+    );
+    const live = await startWorkflow({ workflowId: "user/hold", projectId });
+    let current = live;
+    for (let i = 0; i < 40; i++) {
+      current = (await readWorkflowRun(live.id)) ?? current;
+      if (current.status === "needs-user") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(current.status).toBe("needs-user");
+
+    const now = Date.now();
+    await saveJob({
+      id: "bbbbbbbbbbbb",
+      backend: "projector",
+      task: "Publish release",
+      projectId,
+      cwd: repo,
+      unattended: true,
+      status: "running",
+      rev: 1,
+      createdAt: now - 30_000,
+      startedAt: now - 30_000,
+      result: "",
+      files: [],
+      pending: [],
+      messageId: "msg-1",
+      origin: "workflow:aaaaaaaaaaaa",
+    });
+    const orphan = {
+      id: "aaaaaaaaaaaa",
+      workflowId: "user/orphan",
+      workflowTitle: "Orphan",
+      projectId,
+      status: "running",
+      rev: 3,
+      createdAt: now - 60_000,
+      startedAt: now - 60_000,
+      steps: [
+        {
+          id: "publish",
+          label: "Publish",
+          kind: "agent",
+          status: "running",
+          startedAt: now - 30_000,
+          jobId: "bbbbbbbbbbbb",
+        },
+      ],
+    };
+    const waiting = {
+      id: "cccccccccccc",
+      workflowId: "user/waiting",
+      workflowTitle: "Waiting",
+      projectId,
+      status: "needs-user",
+      rev: 2,
+      createdAt: now - 40_000,
+      startedAt: now - 40_000,
+      pending: { stepId: "ask", prompt: "Продолжить?", createdAt: now - 10_000 },
+      steps: [
+        {
+          id: "ask",
+          label: "Ask",
+          kind: "ask",
+          status: "needs-user",
+          startedAt: now - 10_000,
+        },
+      ],
+    };
+    await writeRunRecord(orphan);
+    await writeRunRecord(waiting);
+
+    expect(await reconcileStaleWorkflowRuns()).toBe(2);
+    expect((await readWorkflowRun(live.id))?.status).toBe("needs-user");
+    const failed = await readWorkflowRun(orphan.id);
+    expect(failed).toMatchObject({
+      status: "error",
+      error: "Запуск прервался при перезапуске сервера",
+    });
+    expect(failed?.steps[0]).toMatchObject({
+      status: "error",
+      error: "Запуск прервался при перезапуске сервера",
+    });
+    expect(failed?.endedAt).toEqual(expect.any(Number));
+    expect((await readJob("bbbbbbbbbbbb"))?.job.status).toBe("stopped");
+    expect((await readWorkflowRun(waiting.id))?.status).toBe("error");
+    expect(await reconcileStaleWorkflowRuns()).toBe(0);
+
+    const zombieChild = {
+      id: "eeeeeeeeeeee",
+      workflowId: "user/zombie-child",
+      workflowTitle: "Zombie child",
+      projectId,
+      parentRunId: "dddddddddddd",
+      parentStepId: "sub",
+      status: "running",
+      rev: 1,
+      createdAt: now,
+      startedAt: now,
+      steps: [
+        {
+          id: "child-work",
+          label: "Child work",
+          kind: "shell",
+          status: "running",
+          startedAt: now,
+        },
+      ],
+    };
+    const zombie = {
+      id: "dddddddddddd",
+      workflowId: "user/zombie",
+      workflowTitle: "Zombie",
+      projectId,
+      status: "running",
+      rev: 1,
+      createdAt: now,
+      startedAt: now,
+      steps: [
+        {
+          id: "sub",
+          label: "Sub",
+          kind: "workflow",
+          status: "running",
+          startedAt: now,
+          childRunId: zombieChild.id,
+          childWorkflowId: zombieChild.workflowId,
+        },
+      ],
+    };
+    await writeRunRecord(zombieChild);
+    await writeRunRecord(zombie);
+    const stopped = await stopWorkflowRun(zombie.id);
+    expect(stopped.status).toBe("stopped");
+    expect(stopped.steps[0]?.status).toBe("error");
+    const stoppedChild = await readWorkflowRun(zombieChild.id);
+    expect(stoppedChild?.status).toBe("stopped");
+    expect(stoppedChild?.steps[0]?.status).toBe("error");
+    expect((await stopWorkflowRun(orphan.id)).status).toBe("error");
+    expect((await stopWorkflowRun(live.id)).status).toBe("stopped");
   });
 });
 
@@ -940,5 +1143,231 @@ test("automates agent questions, permissions, retries, and allowFailure fallback
       attempts: 1,
       hasJobId: true,
     });
+  });
+});
+
+test("Canvas workflow binds once, patches without a client and reattaches on step retry", async () => {
+  await withTempEnv(async ({ projectId }) => {
+    const store = canvasStore();
+    try {
+      const workflowId = "user/canvas";
+      await mkdir(userWorkflowsDir(), { recursive: true });
+      await writeFile(
+        join(userWorkflowsDir(), "canvas.ts"),
+        `import {defineWorkflow} from "@ai-projector/workflow-api";
+ export default defineWorkflow({id:"user/canvas",title:"Review",async run(ctx){
+ const write=text=>{ctx.canvas.patch({baseRevision:ctx.canvas.read().revision,upsert:[{id:"out",type:"text",text}]});return text};
+ await ctx.step("prepare",()=>write("ready"));
+ const answer=await ctx.ask({id:"approve",prompt:"Approve?"});
+ return ctx.step("finish",()=>write(answer));
+ }});`,
+      );
+      const { id } = store.create(projectId, {
+        title: "Review",
+        blocks: [{ type: "workflow", workflowId, id: "go", label: "Start", showAsk: true }],
+      });
+      const read = () => store.read(projectId, id);
+      const options = { projectId, workflowId, canvas: { id, blockId: "go", baseRevision: 1 } };
+      const run = await startWorkflow(options);
+      await expect.poll(() => run.pending?.stepId).toBe("approve");
+      expect(read()).toMatchObject({ runs: { go: run.id }, revision: 3 });
+      expect(read().blocks[1].text).toBe("ready");
+      await expect(
+        startWorkflow({ ...options, canvas: { ...options.canvas, baseRevision: 3 } }),
+      ).rejects.toMatchObject({ status: 409 });
+      const rev = run.rev;
+      await expect(answerWorkflowRun(run.id, "old", rev - 1)).rejects.toMatchObject({
+        status: 409,
+      });
+      await answerWorkflowRun(run.id, "yes", rev);
+      await expect.poll(() => run.status).toBe("done");
+      expect(read().blocks[1].text).toBe("yes");
+      await expect.poll(async () => (await readWorkflowRun(run.id)) !== run).toBe(true);
+      const next = await startWorkflow({
+        projectId,
+        workflowId,
+        resumeFromRunId: run.id,
+        fromStepId: "approve",
+      });
+      await expect.poll(() => next.pending?.stepId).toBe("approve");
+      expect(next.steps[0].cached).toBe(true);
+      expect(read()).toMatchObject({ runs: { go: next.id }, revision: 5 });
+      await answerWorkflowRun(next.id, "again", next.rev);
+      await expect.poll(() => next.status).toBe("done");
+      expect(read().blocks[1].text).toBe("again");
+      await expect.poll(async () => (await readWorkflowRun(next.id)) !== next).toBe(true);
+      expect(store.patch(projectId, id, { baseRevision: 6, remove: ["go"] }).runs).toBeUndefined();
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test("builtin/review is bound to review.diff slot, forkable, and runs agent review with snippets", async () => {
+  let capturedTask = "";
+  registerAgentBackend({
+    id: "wf-review-agent",
+    label: "Workflow Review Agent",
+    available: () => true,
+    capabilities: { modes: false, reasoning: false },
+    async controls() {
+      return [];
+    },
+    async run(options) {
+      capturedTask = options.message;
+      const response = [
+        "Проверил изменения.",
+        "```json",
+        JSON.stringify(
+          {
+            summary: "Найдено одно замечание по проверке входных данных.",
+            comments: [
+              {
+                path: "./src/calc.ts",
+                from: 2,
+                to: 2,
+                text: "Нужна проверка деления на ноль.",
+              },
+              {
+                path: "src/calc.ts",
+                from: 2,
+                to: 2,
+                text: "Нужна проверка деления на ноль.",
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+        "```",
+      ].join("\n");
+      return {
+        done: (async () => {
+          options.emit("text", { text: response });
+          options.emit("done", {});
+        })(),
+        stop() {},
+      };
+    },
+  });
+
+  await withTempEnv(async ({ projectId, repo }) => {
+    const catalog = await getWorkflowCatalog(projectId);
+    const builtin = catalog.workflows.find((item) => item.id === "builtin/review");
+    expect(builtin).toMatchObject({
+      id: "builtin/review",
+      source: "builtin",
+      slot: "review.diff",
+      forkable: true,
+    });
+    expect(catalog.bindings.find((item) => item.slot === "review.diff")).toEqual({
+      slot: "review.diff",
+      workflowId: "builtin/review",
+      override: false,
+    });
+
+    await mkdir(join(repo, "src"), { recursive: true });
+    await writeFile(
+      join(repo, "src", "calc.ts"),
+      "export function divide(a: number, b: number) {\n  return a / b;\n}\n",
+    );
+
+    const defaults = { backend: "wf-review-agent", focus: "Сохранённый фокус" };
+    await setWorkflowDefaults("builtin/review", projectId, defaults);
+    const saved = async (id) =>
+      (await getWorkflowCatalog(id)).workflows.find((w) => w.id === "builtin/review").savedInput;
+    expect(await saved(projectId)).toEqual(defaults);
+    expect(await saved(undefined)).toBeUndefined();
+    expect(
+      await resolveRunInput(reviewDiffWorkflow, projectId, { router: "fast" }, true),
+    ).toMatchObject({ backend: "", router: "fast" });
+    expect(await resolveRunInput(reviewDiffWorkflow, projectId, undefined, false)).toMatchObject({
+      backend: "",
+      focus: "",
+    });
+    await expect(
+      setWorkflowDefaults("builtin/review", projectId, { scope: "unknown" }),
+    ).rejects.toThrow();
+    const { run, output } = await runSlotWorkflow("review.diff", {
+      projectId,
+      cwd: repo,
+      input: {
+        focus: "Проверь деление на ноль",
+      },
+    });
+
+    expect(run.status).toBe("done");
+    expect(run.input).toMatchObject({
+      backend: "wf-review-agent",
+      focus: "Проверь деление на ноль",
+    });
+    await setWorkflowDefaults("builtin/review", projectId, { router: "fast" });
+    expect(await resolveRunInput(reviewDiffWorkflow, projectId, undefined, true)).toMatchObject({
+      backend: "",
+      router: "fast",
+    });
+    await setWorkflowDefaults("builtin/review", projectId, null);
+    expect(await saved(projectId)).toBeUndefined();
+    expect(run.workflowId).toBe("builtin/review");
+    expect(run.steps.map((step) => step.id)).toEqual([
+      "collect-git",
+      "agent-review",
+      "parse-review",
+    ]);
+    expect(capturedTask).toContain("src/calc.ts");
+    expect(capturedTask).toContain("Проверь деление на ноль");
+    expect(output.summary).toBe("Найдено одно замечание по проверке входных данных.");
+    expect(output.jobId).toBeTruthy();
+    expect(output.comments).toEqual([
+      {
+        path: "src/calc.ts",
+        from: 2,
+        to: 2,
+        staged: false,
+        snippet: "  return a / b;",
+        text: "Нужна проверка деления на ноль.",
+      },
+    ]);
+
+    // When staged changes exist, default scope ("auto") reviews only staged files and ignores unstaged ones
+    execFileSync("git", ["-C", repo, "add", "src/calc.ts"], { encoding: "utf8" });
+    await writeFile(join(repo, "src", "draft.ts"), "export const draft = 1;\n");
+    capturedTask = "";
+    const stagedRun = await runSlotWorkflow("review.diff", {
+      projectId,
+      cwd: repo,
+      input: { backend: "wf-review-agent" },
+    });
+    expect(stagedRun.run.input.scope).toBe("auto");
+    expect(capturedTask).toContain("src/calc.ts");
+    expect(capturedTask).not.toContain("src/draft.ts");
+    expect(stagedRun.output.comments[0]?.staged).toBe(true);
+
+    const forked = await forkWorkflow({
+      sourceId: "builtin/review",
+      target: "user",
+      fileName: "my-review",
+      newId: "user/my-review",
+    });
+    expect(forked.workflowId).toBe("user/my-review");
+    const afterFork = await getWorkflowCatalog(projectId);
+    expect(afterFork.workflows.some((item) => item.id === "user/my-review")).toBe(true);
+  });
+});
+
+test("extractReviewJson and parseAgentReviewResult handle fenced, plain text, and empty output", async () => {
+  expect(extractReviewJson('Текст\n```json\n{"summary":"ok","comments":[]}\n```')).toEqual({
+    summary: "ok",
+    comments: [],
+  });
+
+  const plain = await parseAgentReviewResult("Проблем не обнаружено.", {
+    scope: "all",
+    files: [],
+  });
+  expect(plain).toEqual({ summary: "Проблем не обнаружено.", comments: [] });
+
+  await expect(parseAgentReviewResult("   ", { scope: "all", files: [] })).rejects.toMatchObject({
+    status: 502,
   });
 });

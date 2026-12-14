@@ -58,6 +58,16 @@ export function chatFlowGroup(
 ): ChatFlow & ChatBranch {
   return {
     send: (text) => chat.send(text),
+    async sendForResult(text) {
+      let reply: string | undefined;
+      await chat.send(text, undefined, {
+        onAnswer: (value) => {
+          reply = value;
+        },
+      });
+      if (!reply?.trim()) throw new Error(chat.error.value || "Чат не вернул завершённый ответ");
+      return reply;
+    },
     inject: async (text) => {
       await chat.send(text);
       const item = chat.queue.value.findLast((entry) => entry.text === text.trim());

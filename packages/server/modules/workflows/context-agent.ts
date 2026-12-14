@@ -1,3 +1,5 @@
+import { mergeWorkflowSelection } from "./selection.ts";
+export { mergeWorkflowSelection } from "./selection.ts";
 import {
   WorkflowAgentError,
   type WorkflowAgentFailure,
@@ -36,46 +38,6 @@ export interface AgentStepEnv {
 const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_MAX_RETRY_DELAY_MS = 30_000;
 const MAX_RETRY_ATTEMPTS = 10;
-
-export function mergeWorkflowSelection(
-  backend: string | undefined,
-  roleSelection: Record<string, string> | undefined,
-  overrides: {
-    provider?: string;
-    model?: string;
-    thinking?: string;
-    thinkingBudget?: number;
-    selection?: Record<string, string>;
-  },
-): Record<string, string> | undefined {
-  const merged: Record<string, string> = { ...roleSelection };
-  if (overrides.provider) {
-    merged.provider =
-      overrides.model && !overrides.provider.includes(":")
-        ? `${overrides.provider}:${overrides.model}`
-        : overrides.provider;
-  }
-  if (overrides.model) {
-    merged.model = overrides.model;
-    if ((!backend || backend === "projector") && merged.provider) {
-      const [providerId] = merged.provider.split(":");
-      if (providerId) merged.provider = `${providerId}:${overrides.model}`;
-    }
-  }
-  if (overrides.thinking) {
-    merged.thinking = overrides.thinking;
-    if (backend && backend !== "projector" && !overrides.selection?.effort) {
-      merged.effort = overrides.thinking;
-    }
-  }
-  if (overrides.thinkingBudget !== undefined) {
-    merged.thinkingBudget = String(overrides.thinkingBudget);
-  }
-  if (overrides.selection) {
-    Object.assign(merged, overrides.selection);
-  }
-  return Object.keys(merged).length > 0 ? merged : undefined;
-}
 
 function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -262,11 +224,13 @@ async function launchAttempt(
   const backend = options.backend ?? routed?.backend ?? resolvedRole?.agent;
   if (!backend)
     throw new Error("Шаг ctx.agent требует backend, router или chat-роль с выбранным агентом.");
-  const selection = mergeWorkflowSelection(
-    backend,
-    { ...resolvedRole?.selection, ...routed?.selection },
-    options,
-  );
+  const defaults = routed?.selection ?? resolvedRole?.selection;
+  const selection = mergeWorkflowSelection(backend, defaults, options);
+  const role = resolvedRole ? snapshotOfRole(resolvedRole) : undefined;
+  if (role && (routed || options.backend)) {
+    delete role.routerId;
+    role.selection = selection ?? {};
+  }
   const isolate = options.isolate ?? resolvedRole?.isolate ?? false;
   const wt = isolate ? await createWorktree(env.projectId, env.cwd) : undefined;
   const job = await startJob({
@@ -274,7 +238,7 @@ async function launchAttempt(
     cwd: wt?.cwd ?? env.cwd,
     worktree: wt ? { id: wt.id, branch: wt.branch } : undefined,
     backend,
-    role: resolvedRole ? snapshotOfRole(resolvedRole) : undefined,
+    role,
     task: options.task,
     sessionId: options.sessionId,
     selection,
@@ -323,7 +287,7 @@ export async function executeAgentStep(
 
       let autoAnswered = false;
       if (current.pending.length > 0) {
-        for (const card of [...current.pending]) {
+        for (const card of current.pending) {
           if (seenPendingIds.has(card.id)) continue;
           seenPendingIds.add(card.id);
           const updated = await handlePendingCard(job.id, card, options);

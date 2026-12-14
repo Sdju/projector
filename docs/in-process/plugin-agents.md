@@ -2,14 +2,12 @@
 
 Рабочий документ: только незакрытые пункты. Контракт, манифест, доверие и текущие возможности —
 [plugins](../plugins.md); устройство агентов — [architecture](../architecture.md); аналитика —
-[analytics](../analytics.md) и [analytics-agent-logs](analytics-agent-logs.md). Пример
-нестандартного агента — [`plugins/cursor`](../../plugins/cursor) (ACP) и [`plugins/claude-code`](../../plugins/claude-code) (Agent SDK).
+[analytics](../analytics.md) и [analytics-agent-logs](analytics-agent-logs.md). Примеры вынесенных
+агентов — [`plugins/cursor`](../../plugins/cursor) (ACP) и [`plugins/claude-code`](../../plugins/claude-code) (Agent SDK).
 
 Декларативные ACP-агенты, доверие по хешу, `usage.command`, `projector/usage`, `backend.usageLog`,
-произвольные не-ACP бэкенды, серверный `PluginScope` и hosted-ход плагина (`app/plugin-runner.ts`) уже работают;
-удаление не требует перезапуска. Серверный код плагинов (`projector.server`) осознанно выполняется
-in-process как доверенный код на общих точках расширения — out-of-process песочница и RPC-runtime
-вне рамок текущего курса. Ниже — только то, что осталось.
+произвольные не-ACP бэкенды, серверный `PluginScope`, hosted-ход плагина (`app/plugin-runner.ts`) и
+тесты выключения во время хода / hosted rejoin уже работают.
 
 ## Схема и совместимость
 
@@ -26,8 +24,8 @@ in-process как доверенный код на общих точках ра�
 
 ## Переход встроенных агентов
 
-- [ ] Перенести OpenCode, Cursor и Codex — по одному, с проверкой диалекта, сессий и фоновых команд
-      (Claude Code уже вынесен в `plugins/claude-code`).
+- [ ] Перенести OpenCode и Codex — по одному, с проверкой диалекта, сессий и фоновых команд
+      (Claude Code и Cursor уже вынесены в `plugins/claude-code` и `plugins/cursor`).
 - [ ] Всё, что не выражается пресетом, — маленький модуль на агента только в кодовом рантайме;
       до него — отказ с диагностикой, а не тихая деградация.
 
@@ -36,18 +34,11 @@ in-process как доверенный код на общих точках ра�
 - [ ] Явный статус «чат без данных» у агента, который не шлёт `projector/usage` и не имеет
       нативного журнала: сейчас такой агент просто не попадает в разрезы, а не показывает
       причину.
-- [ ] Проверить by-agent, by-model, project и heatmap на фейковом агенте с `projector/usage` и
-      без него.
-
-## Проверки перед закрытием
-
-- [x] Выключение во время хода и hosted rejoin (`packages/server/tests/plugin-agents.test.mjs`).
-- [ ] Analytics: usage есть и нет; отсутствие цены не превращается в ноль.
-- [ ] `vp run check` целиком.
+- [ ] Проверить `by-agent`, `by-model`, `project` и `heatmap` на фейковом агенте с `projector/usage`
+      и без него (отсутствие цены не должно превращаться в ноль).
 
 ## Закрытие
 
-- [ ] Обновить `docs/plugins.md`, `docs/architecture.md` и `docs/analytics.md` по факту
-      поведения; `CHANGELOG.md` — по факту.
-- [ ] Удалить этот файл и пункт из `docs/in-process/README.md`, когда закрыты жизненный цикл,
-      пресеты диалектов / перенос встроенных агентов и статус «чат без данных».
+- [ ] Обновить `docs/plugins.md`, `docs/architecture.md`, `docs/analytics.md` и `CHANGELOG.md` по факту.
+- [ ] Удалить этот файл и пункт из `docs/in-process/README.md`, когда закрыты пресеты диалектов,
+      перенос OpenCode/Codex и статус «чат без данных».

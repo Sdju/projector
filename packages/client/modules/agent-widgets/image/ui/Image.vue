@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
 import ImageModal from "../../../../common/ui/ImageModal.vue";
-import { chatImageSource, chatProjectKey } from "../../../chat-images/index.ts";
+import { chatImageSource, chatProjectKey, chatImageTurnKey } from "../../../chat-images/index.ts";
 
 const props = defineProps<{
   src: string;
   alt: string;
+  live?: boolean;
   caption?: string;
   fit?: "contain" | "cover";
   height?: number;
 }>();
 
 /** Same resolution as a markdown picture: a project file, a file on disk, a web address or data. */
+const turnId = inject(chatImageTurnKey, undefined);
 const projectId = inject(chatProjectKey, "");
-const source = computed(() => chatImageSource(props.src, projectId));
+const source = computed(() =>
+  chatImageSource(props.src, projectId, props.live ? undefined : turnId?.()),
+);
 const style = computed(() => ({
   height: `${Math.max(80, Math.min(1200, props.height ?? 240))}px`,
   objectFit: props.fit ?? "contain",

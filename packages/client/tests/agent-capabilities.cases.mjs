@@ -161,3 +161,100 @@ test("a raw run cannot supply an unsupported permission policy", async () => {
     backend.run({ cwd: "/tmp", selection: { "permission-mode": "unknown" } }),
   ).rejects.toThrow(/Неизвестный режим/);
 });
+
+test("agents without per-model efforts keep their effort control across load and model switch", async () => {
+  const offered = await agentControls("claude-code", "/tmp");
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (options?.method === "PUT") return Response.json({});
+    return Response.json(
+      url.includes("controls") ? { controls: offered, capabilities: {} } : { defaults: {} },
+    );
+  });
+  onTestFinished(() => vi.unstubAllGlobals());
+  const state = createState();
+  const model = useExternalAgent(state, {
+    backend: "claude-code",
+    projectId: "effort-keep",
+    ready: Promise.resolve(),
+    persist() {},
+  });
+  await model.loadControls();
+  expect(model.controls.value.find((item) => item.category === "effort")?.id).toBe("effort");
+  await model.setControl("model", "opus");
+  expect(model.controls.value.find((item) => item.category === "effort")?.id).toBe("effort");
+});
+
+test("per-model efforts hide, appear with effortId/effortDefault, and swap on model change", async () => {
+  const offered = [
+    {
+      id: "model",
+      category: "model",
+      name: "Model",
+      current: "auto",
+      options: [
+        { value: "auto", name: "Auto" },
+        {
+          value: "reason-a",
+          name: "Reason A",
+          effortId: "reasoning_effort",
+          effortDefault: "high",
+          efforts: [
+            { value: "low", name: "Low" },
+            { value: "high", name: "High" },
+          ],
+        },
+        {
+          value: "reason-b",
+          name: "Reason B",
+          effortId: "reasoning_effort",
+          effortDefault: "max",
+          efforts: [
+            { value: "medium", name: "Medium" },
+            { value: "max", name: "Max" },
+          ],
+        },
+      ],
+    },
+  ];
+  vi.stubGlobal("fetch", async (url, options) => {
+    if (options?.method === "PUT") return Response.json({});
+    return Response.json(
+      url.includes("controls") ? { controls: offered, capabilities: {} } : { defaults: {} },
+    );
+  });
+  onTestFinished(() => vi.unstubAllGlobals());
+  const state = createState();
+  const model = useExternalAgent(state, {
+    backend: "cursor",
+    projectId: "effort-swap",
+    ready: Promise.resolve(),
+    persist() {},
+  });
+  await model.loadControls();
+  expect(model.controls.value.find((item) => item.category === "effort")).toBeUndefined();
+
+  await model.setControl("model", "reason-a");
+  expect(model.controls.value.find((item) => item.category === "effort")).toMatchObject({
+    id: "reasoning_effort",
+    current: "high",
+    options: [
+      { value: "low", name: "Low" },
+      { value: "high", name: "High" },
+    ],
+  });
+
+  await model.setControl("reasoning_effort", "low");
+  await model.setControl("model", "reason-b");
+  // "low" is not supported by reason-b, so the preview falls back to reason-b's effortDefault ("max").
+  expect(model.controls.value.find((item) => item.category === "effort")).toMatchObject({
+    id: "reasoning_effort",
+    current: "max",
+    options: [
+      { value: "medium", name: "Medium" },
+      { value: "max", name: "Max" },
+    ],
+  });
+
+  await model.setControl("model", "auto");
+  expect(model.controls.value.find((item) => item.category === "effort")).toBeUndefined();
+});

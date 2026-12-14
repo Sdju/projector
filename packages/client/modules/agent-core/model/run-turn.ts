@@ -97,17 +97,19 @@ export async function streamOrRecoverAnswer(options: {
   signal: AbortSignal;
   firstAttach?: string;
   recover: (turn: AgentTurn | undefined) => Promise<boolean>;
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, assistant, key, backend, start, onEvent, signal, firstAttach, recover } = options;
   try {
     await streamAnswer(assistant, start, onEvent, signal, firstAttach);
+    return true;
   } catch (err) {
     if (err instanceof AgentRunGone) {
       assistant.run = undefined;
-      if (!(await recover(assistant)) && !assistant.text.trim()) assistant.text = INTERRUPTED;
-      return;
+      const restored = await recover(assistant);
+      if (!restored && !assistant.text.trim()) assistant.text = INTERRUPTED;
+      return restored;
     }
-    if (signal.aborted) return;
+    if (signal.aborted) return false;
     let failure: unknown = err;
     let recovered = false;
     if (!assistant.run && !assistant.failure && !assistant.text.trim() && !assistant.tools.length) {
@@ -121,8 +123,11 @@ export async function streamOrRecoverAnswer(options: {
         } catch (rejoinErr) {
           if (rejoinErr instanceof AgentRunGone) {
             assistant.run = undefined;
-            if (!(await recover(assistant)) && !assistant.text.trim()) assistant.text = INTERRUPTED;
-            recovered = true;
+            recovered = await recover(assistant);
+            if (!recovered) {
+              if (!assistant.text.trim()) assistant.text = INTERRUPTED;
+              return false;
+            }
           } else {
             failure = rejoinErr;
           }
@@ -140,5 +145,6 @@ export async function streamOrRecoverAnswer(options: {
     }
     if (recovered) state.error = "";
     else if (!signal.aborted) markAnswerFailed(state, assistant, failure);
+    return recovered;
   }
 }

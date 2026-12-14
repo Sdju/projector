@@ -1,3 +1,4 @@
+import { chatImageSchema } from "./image-cleanup.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chmod, readFile, rename } from "node:fs/promises";
@@ -48,6 +49,7 @@ const SCHEMA = `
     PRIMARY KEY (chat, id)
   );
   CREATE INDEX IF NOT EXISTS turns_parent ON turns (chat, parent, ord);
+  ${chatImageSchema}
   CREATE TABLE IF NOT EXISTS chat_index (
     chat TEXT PRIMARY KEY,
     scope TEXT NOT NULL,

@@ -1,5 +1,5 @@
 export type { FileComparison, FileSides, GitGutter } from "./contract.ts";
-export type { GitOverview } from "./contract.ts";
+export type { GitOverview, RepositoryList } from "./contract.ts";
 export type { SearchHit } from "./contract.ts";
 export type { SearchMatch, SearchOptions } from "./contract.ts";
 export { SEARCH_QUERY_MAX } from "./contract.ts";
@@ -65,6 +65,13 @@ export type {
   GitSyncAction,
 } from "./contract.ts";
 export {
+  normalizeReviewDiffOutput,
+  type ReviewDiffComment,
+  type ReviewDiffOutput,
+  type ReviewDiffScope,
+  type ReviewDiffStartInput,
+} from "./review.ts";
+export {
   durationLabel,
   PIPELINE_ANNOTATION_LEVEL_LABEL,
   PIPELINE_ANNOTATION_LEVEL_TONE,
@@ -128,3 +135,4 @@ export {
   migratePattern,
   normalizeFilesExclude,
 } from "./files-exclude.ts";
+export { resolveChatImage, fileUrlPath, markdownPath } from "./chat-image.ts";

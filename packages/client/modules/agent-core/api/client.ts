@@ -67,6 +67,7 @@ export async function streamAgent(
     parts?: MessagePart[];
     /** The message's own ID, which the agent's transcript keeps (a later rewind refers to it). */
     messageId?: string;
+    assistantId?: string;
     /** Where the kept conversation ends in the agent's transcript. */
     tail?: string;
     /** Feature ids enabled for this chat, overriding the defaults; an empty list means none. */
@@ -99,6 +100,7 @@ export async function streamAgent(
         selection: options.selection,
         parts: options.parts,
         messageId: options.messageId,
+        assistantId: options.assistantId,
         tail: options.tail,
         features: options.features,
         judge: options.judge,
@@ -356,6 +358,8 @@ export async function fetchMcpServers(
 
 /** How far an isolated copy of the project has moved from the project. */
 export interface WorktreeInfo {
+  target?: string;
+  pinned?: boolean;
   id: string;
   branch: string;
   changed: number;

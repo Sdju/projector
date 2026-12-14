@@ -7,8 +7,6 @@ import {
   type RecentAgentRun,
 } from "../../../../agent-core/index.ts";
 
-/** The server pushes changes over the page event stream; the timer only repairs a lost stream. */
-const FALLBACK_MS = 60_000;
 /** A burst of changes is one read: every subscriber of the page shares the same lists. */
 const GAP_MS = 300;
 
@@ -32,7 +30,6 @@ let subscribers = 0;
 let refreshing: Promise<void> | undefined;
 let queued = false;
 let scheduled: ReturnType<typeof setTimeout> | undefined;
-let fallback: ReturnType<typeof setInterval> | undefined;
 let stopTransport: (() => void) | undefined;
 let lastReadAt = 0;
 
@@ -111,8 +108,6 @@ function stopFeed(): void {
   stopTransport = undefined;
   if (scheduled !== undefined) clearTimeout(scheduled);
   scheduled = undefined;
-  if (fallback !== undefined) clearInterval(fallback);
-  fallback = undefined;
   listeners.clear();
   feedJobs.value = [];
   feedRuns.value = [];
@@ -136,8 +131,6 @@ function startFeed(): void {
     window.addEventListener("projector:events-open", resync);
   }
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", visible);
-  fallback = setInterval(() => void read(), FALLBACK_MS);
-  (fallback as { unref?: () => void }).unref?.();
   stopTransport = () => {
     if (typeof window !== "undefined") {
       window.removeEventListener("projector:jobs-changed", push);

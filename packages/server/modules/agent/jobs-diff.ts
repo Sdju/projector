@@ -8,7 +8,7 @@ const MAX_BUFFER = 16 * 1024 * 1024;
 export const PATCH_LIMIT = 60_000;
 const SECRET_NAMES = new Set([".ssh", ".aws", ".npmrc", ".netrc", ".git-credentials"]);
 const SECRET_PATTERNS = [/(^\.|\.)env($|\.)/i, /\.(pem|key)$/i, /^id_(rsa|ed25519)/i, /\.kdbx$/i];
-const secretPath = (path: string) =>
+export const secretPath = (path: string) =>
   path
     .split("/")
     .some(

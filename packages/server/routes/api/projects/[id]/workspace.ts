@@ -358,12 +358,10 @@ export const routes: RouteDefinition[] = [
         return;
       }
       const paths = body.paths ?? body.path;
-      if (
-        !(
-          typeof paths === "string" ||
-          (Array.isArray(paths) && paths.every((path) => typeof path === "string"))
-        )
-      )
+      if (!(
+        typeof paths === "string" ||
+        (Array.isArray(paths) && paths.every((path) => typeof path === "string"))
+      ))
         throw new HttpError(400, "Укажите действие Git и пути файлов");
       json(res, 200, await mutateProjectGit(project.path, body.action, paths));
     },

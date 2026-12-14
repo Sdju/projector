@@ -26,19 +26,8 @@ import { recordTrashEntry, trashEntryId } from "./trash.ts";
 const archiveHelper = fileURLToPath(new URL("./archive.py", import.meta.url));
 import type { FileContent, ArchiveContent } from "@ai-projector/core/modules/workspace/index.ts";
 
-const IMAGE_TYPES: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-  svg: "image/svg+xml",
-};
-/** MIME of an image path; SVG is text and is edited as source, rasters are shown by URL. */
-export function imageType(path: string) {
-  return IMAGE_TYPES[path.split(".").at(-1)?.toLowerCase() ?? ""];
-}
+import { readProjectImage } from "../workspace-image/index.ts";
+export { imageType, readProjectImage } from "../workspace-image/index.ts";
 export const isRasterImage = (path: string) => /\.(?:png|jpe?g|gif|webp|avif)$/i.test(path);
 
 const tooLarge = () =>
@@ -159,23 +148,6 @@ export async function previewProjectFile(
   const data = JSON.parse(stdout) as ArchiveContent & { error?: string; status?: number };
   if (data.error) throw new HttpError(data.status ?? 422, data.error);
   return { path, content: "", archive: data };
-}
-export async function readProjectImage(root: string, path: string) {
-  const type = imageType(path);
-  if (!type) throw new HttpError(415, "Поддерживаются только изображения");
-  const file = await open(await location(root, path), "r");
-  try {
-    const info = await file.stat();
-    if (!info.isFile()) throw new HttpError(400, "Выберите файл");
-    const limit = 8 * MAX_BYTES;
-    if (info.size > limit) throw new HttpError(413, "Изображение больше 8 МБ");
-    const buffer = Buffer.alloc(limit + 1);
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > limit) throw new HttpError(413, "Изображение больше 8 МБ");
-    return { type, content: buffer.subarray(0, bytesRead) };
-  } finally {
-    await file.close();
-  }
 }
 export async function listProjectDirectory(
   root: string,

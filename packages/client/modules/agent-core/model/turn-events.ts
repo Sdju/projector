@@ -4,6 +4,7 @@ import { formatToolInput } from "../lib/tool-input.ts";
 import { summarize, type ChatState } from "./chat-state.ts";
 import { statusPhaseText } from "./events.ts";
 import type { AgentEvent, AgentPart, AgentTurn } from "./types.ts";
+import { noticePart } from "./turn-notices.ts";
 
 /** Parts of a turn: the saved order, or text after tools for turns saved without one. */
 export function legacyParts(turn: AgentTurn): AgentPart[] {
@@ -193,6 +194,12 @@ export function applyAgentEvent(
       if (inputId && shown.has(inputId)) return false;
       if (inputId) shown.add(inputId);
       (assistant.parts ??= legacyParts(assistant)).push({ type: "note", text: event.data.text });
+      return true;
+    }
+    case "notice": {
+      const part = noticePart([...(state.turns ?? []), assistant], event.data);
+      if (!part) return false;
+      (assistant.parts ??= legacyParts(assistant)).push(part);
       return true;
     }
     case "status":

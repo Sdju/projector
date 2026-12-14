@@ -167,6 +167,7 @@ export function onEvent(entry: Live, event: AgentEventName, data: unknown): void
       record(entry, event, { ...body, output: shrink(body.output) });
       return;
     case "input":
+    case "notice":
       record(entry, event, body);
       return;
     case "task":

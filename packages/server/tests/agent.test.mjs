@@ -1,5 +1,7 @@
 import "../../../tests/helpers/builtins.mjs";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -617,39 +619,33 @@ test("ACP client frames JSON-RPC over a real child process", async () => {
   await connection.close();
 });
 
-test("ACP client reports a non-JSON stdout instead of waiting for the handshake", async () => {
-  const { spawn } = await import("node:child_process");
+test.for([
+  { description: "a non-JSON line", stdout: "workspace trust required\n" },
+  { description: "a prompt without trailing newline", stdout: "Password: " },
+])("ACP rejects $description after the stdout grace period", async ({ stdout }) => {
   const { createAcpConnection } = await import("../modules/agents/acp/acp-client.ts");
-  const script = `
-    process.stdout.write("workspace trust required\\n");
-    setInterval(() => {}, 1000);
-  `;
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "pipe"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: vi.fn(),
+  });
   const connection = createAcpConnection(child, { onNotification() {}, onRequest: () => ({}) });
   try {
-    await expect(connection.request("initialize", {})).rejects.toThrow(/не отвечает по ACP/);
+    const rejected = expect(connection.request("initialize", {})).rejects.toMatchObject({
+      message: `Агент не отвечает по ACP: ${stdout.trim()}`,
+      fatal: true,
+    });
+    child.stdout.write(stdout);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(connection.disconnected.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await rejected;
   } finally {
     await connection.close();
   }
-}, 10_000);
-
-test("ACP client reports a non-JSON prompt without trailing newline", async () => {
-  const { spawn } = await import("node:child_process");
-  const { createAcpConnection } = await import("../modules/agents/acp/acp-client.ts");
-  const script = `
-    process.stdout.write("Password: ");
-    setInterval(() => {}, 1000);
-  `;
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "pipe"] });
-  const connection = createAcpConnection(child, { onNotification() {}, onRequest: () => ({}) });
-  try {
-    await expect(connection.request("initialize", {})).rejects.toThrow(
-      /не отвечает по ACP: Password:/,
-    );
-  } finally {
-    await connection.close();
-  }
-}, 10_000);
+});
 
 test("stopping an agent kills its whole process tree", async () => {
   if (process.platform === "win32") return;
@@ -1137,6 +1133,142 @@ test("ACP selection is applied in order, re-reads dependent options and skips re
     { fast: "true" },
   );
   expect(flags).toStrictEqual([["session/set_config_option", "fast", true]]);
+
+  // Effort that appears only after a model change is still applied from selection.
+  const late = [];
+  let lateState = [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: "default",
+      options: [
+        { value: "default", name: "Auto" },
+        { value: "grok-4.7", name: "Grok 4.7" },
+      ],
+    },
+  ];
+  const lateControls = controlsFromSession({ configOptions: lateState });
+  const afterModel = await applySelection(
+    {
+      request: async (method, params) => {
+        late.push([method, params.configId, params.value]);
+        if (params.configId === "model") {
+          lateState = [
+            {
+              id: "model",
+              name: "Model",
+              category: "model",
+              type: "select",
+              currentValue: params.value,
+              options: lateState[0].options,
+            },
+            {
+              id: "reasoning_effort",
+              name: "Effort",
+              category: "thought_level",
+              type: "select",
+              currentValue: "high",
+              options: [
+                { value: "low", name: "Low" },
+                { value: "high", name: "High" },
+              ],
+            },
+          ];
+        } else if (params.configId === "reasoning_effort") {
+          lateState = lateState.map((option) =>
+            option.id === "reasoning_effort" ? { ...option, currentValue: params.value } : option,
+          );
+        }
+        return { configOptions: lateState };
+      },
+    },
+    "s1",
+    lateControls,
+    { model: "grok-4.7", reasoning_effort: "low" },
+  );
+  expect(late).toStrictEqual([
+    ["session/set_config_option", "model", "grok-4.7"],
+    ["session/set_config_option", "reasoning_effort", "low"],
+  ]);
+  expect(afterModel.find((control) => control.id === "reasoning_effort")?.current).toBe("low");
+
+  // Preserved per-model efforts survive set_config_option responses that omit `models` and
+  // `thought_level`, so normalizeControls can still synthesize and apply reasoning_effort.
+  const synth = [];
+  const baseWithEfforts = [
+    {
+      id: "model",
+      category: "model",
+      name: "Model",
+      current: "default",
+      via: "config",
+      options: [
+        { value: "default", name: "Auto" },
+        {
+          value: "grok-4.7",
+          name: "Grok 4.7",
+          effortId: "reasoning_effort",
+          effortDefault: "high",
+          efforts: [
+            { value: "low", name: "Low" },
+            { value: "high", name: "High" },
+          ],
+        },
+      ],
+    },
+  ];
+  const synthesized = await applySelection(
+    {
+      request: async (method, params) => {
+        synth.push([method, params.configId, params.value]);
+        if (params.configId === "model") {
+          return {
+            configOptions: [
+              {
+                id: "model",
+                name: "Model",
+                category: "model",
+                type: "select",
+                currentValue: params.value,
+                options: [
+                  { value: "default", name: "Auto" },
+                  { value: "grok-4.7", name: "Grok 4.7" },
+                ],
+              },
+            ],
+          };
+        }
+        return {};
+      },
+    },
+    "s2",
+    baseWithEfforts,
+    { model: "grok-4.7", reasoning_effort: "low" },
+    (controls) => {
+      if (controls.some((c) => c.category === "effort")) return controls;
+      const model = controls.find((c) => c.category === "model");
+      const opt = model?.options.find((o) => o.value === model.current);
+      if (!opt?.efforts?.length) return controls;
+      return [
+        ...controls,
+        {
+          id: opt.effortId ?? "reasoning_effort",
+          category: "effort",
+          name: "Effort",
+          current: opt.effortDefault ?? opt.efforts[0].value,
+          options: opt.efforts,
+          via: "config",
+        },
+      ];
+    },
+  );
+  expect(synth).toStrictEqual([
+    ["session/set_config_option", "model", "grok-4.7"],
+    ["session/set_config_option", "reasoning_effort", "low"],
+  ]);
+  expect(synthesized.find((control) => control.id === "reasoning_effort")?.current).toBe("low");
 });
 
 test("ACP replay rebuilds the chat from a loaded session", async () => {

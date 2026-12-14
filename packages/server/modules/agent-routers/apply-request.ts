@@ -5,7 +5,7 @@ const str = (value: unknown): string => (typeof value === "string" ? value.trim(
 
 export async function resolveOptionalRoute(
   routerId: string | undefined,
-  context: { message: string; roleId?: string; projectId?: string },
+  context: { message: string; roleId?: string; projectId?: string; allowedBackends?: string[] },
 ): Promise<{ backend: string; selection: Record<string, string> } | undefined> {
   const id = routerId?.trim();
   if (!id) return undefined;

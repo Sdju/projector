@@ -99,6 +99,18 @@ export function mcpConfigsForNames(
   return configs.filter((config) => wanted.has(config.name));
 }
 
+/**
+ * The user's own servers, all of them or just the named ones. A project's `.mcp.json` takes its
+ * own path to an external agent, so this never mixes the two sources.
+ */
+export function userMcpConfigs(
+  configs: readonly McpServerConfig[],
+  names?: readonly string[],
+): McpServerConfig[] {
+  const own = configs.filter((config) => config.source === "user");
+  return mcpConfigsForNames(own, names);
+}
+
 /** The user's server list as written, for the settings page; empty when there is none yet. */
 export async function readUserMcp(): Promise<string> {
   try {

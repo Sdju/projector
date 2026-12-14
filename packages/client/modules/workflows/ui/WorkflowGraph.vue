@@ -103,7 +103,6 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
           {{ stepStatusLabel(node.step.status) }}
         </title>
         <rect :width="node.width" :height="node.height" rx="8" ry="8" class="wf-node-box" />
-        <rect width="3" :height="node.height" rx="1.5" class="wf-node-accent" />
         <circle cx="19" cy="23" r="4" class="wf-node-status-dot" />
         <text x="32" y="27" class="wf-node-title">
           {{ node.step.label.length > 25 ? `${node.step.label.slice(0, 24)}…` : node.step.label }}
@@ -212,7 +211,23 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 .wf-graph-node:hover .wf-node-box,
 .wf-graph-node:focus-visible .wf-node-box {
   fill: var(--bg-3);
-  stroke: var(--focus);
+  stroke-width: 1.75;
+}
+
+.wf-graph-node.is-done .wf-node-box {
+  stroke: var(--run);
+}
+
+.wf-graph-node.is-running .wf-node-box {
+  stroke: var(--info);
+}
+
+.wf-graph-node.is-needs-user .wf-node-box {
+  stroke: var(--warn);
+}
+
+.wf-graph-node.is-error .wf-node-box {
+  stroke: var(--err);
 }
 
 .wf-graph-node.is-selected .wf-node-box {
@@ -221,31 +236,23 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
   stroke-width: 2;
 }
 
-.wf-node-accent,
 .wf-node-status-dot {
   fill: var(--muted);
 }
 
-.wf-graph-node.is-done .wf-node-accent,
 .wf-graph-node.is-done .wf-node-status-dot {
   fill: var(--run);
 }
 
-.wf-graph-node.is-running .wf-node-accent,
 .wf-graph-node.is-running .wf-node-status-dot {
   fill: var(--info);
-}
-
-.wf-graph-node.is-running .wf-node-status-dot {
   animation: wf-node-pulse 1.4s ease-in-out infinite;
 }
 
-.wf-graph-node.is-needs-user .wf-node-accent,
 .wf-graph-node.is-needs-user .wf-node-status-dot {
   fill: var(--warn);
 }
 
-.wf-graph-node.is-error .wf-node-accent,
 .wf-graph-node.is-error .wf-node-status-dot {
   fill: var(--err);
 }

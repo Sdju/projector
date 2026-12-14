@@ -21,6 +21,17 @@ export function fetchWorkflowCatalog(projectId?: string): Promise<WorkflowCatalo
   return request(`/api/workflows${query}`);
 }
 
+export function saveWorkflowDefaults(
+  workflowId: string,
+  projectId: string | undefined,
+  input: unknown,
+): Promise<unknown> {
+  return request("/api/workflows/defaults", {
+    method: "PUT",
+    body: JSON.stringify({ workflowId, projectId, input }),
+  });
+}
+
 export function setWorkflowSlot(
   slot: WorkflowSlotId,
   workflowId: string | null,
@@ -86,10 +97,14 @@ export async function stopWorkflowRun(id: string): Promise<WorkflowRun> {
   return run;
 }
 
-export async function answerWorkflowRun(id: string, value: string): Promise<WorkflowRun> {
+export async function answerWorkflowRun(
+  id: string,
+  value: string,
+  rev?: number,
+): Promise<WorkflowRun> {
   const { run } = await request<{ run: WorkflowRun }>(
     `/api/workflows/runs/${encodeURIComponent(id)}/answer`,
-    { method: "POST", body: JSON.stringify({ value }) },
+    { method: "POST", body: JSON.stringify({ value, rev }) },
   );
   return run;
 }

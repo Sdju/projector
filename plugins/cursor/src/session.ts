@@ -45,6 +45,19 @@ async function readFirstReadable(): Promise<string> {
   throw new Error(AUTH_UNAVAILABLE);
 }
 
+function accessTokenOf(auth: unknown): string | null {
+  if (!auth || typeof auth !== "object" || Array.isArray(auth)) return null;
+  const record = auth as Record<string, unknown>;
+  if (typeof record.accessToken === "string" && record.accessToken.trim())
+    return record.accessToken;
+  const session = record["cursor::session"];
+  if (session && typeof session === "object" && !Array.isArray(session)) {
+    const key = (session as Record<string, unknown>).key;
+    if (typeof key === "string" && key.trim()) return key;
+  }
+  return null;
+}
+
 /** Use Grok CLI credentials, falling back to legacy Cursor Agent locations. */
 export async function readCursorAccessToken(): Promise<string> {
   let auth: unknown;
@@ -57,9 +70,8 @@ export async function readCursorAccessToken(): Promise<string> {
   } catch {
     throw new Error(AUTH_UNAVAILABLE);
   }
-  const token =
-    auth && typeof auth === "object" ? (auth as Record<string, unknown>).accessToken : null;
-  if (typeof token !== "string" || !token.trim()) throw new Error(AUTH_UNAVAILABLE);
+  const token = accessTokenOf(auth);
+  if (!token) throw new Error(AUTH_UNAVAILABLE);
   return token;
 }
 

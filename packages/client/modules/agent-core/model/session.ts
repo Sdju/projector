@@ -49,7 +49,12 @@ import type {
 } from "./types.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 
-type SendOptions = { auto?: string; autoTitle?: string; form?: AgentFormAnswer };
+type SendOptions = {
+  onAnswer?: (answer: string) => void;
+  auto?: string;
+  autoTitle?: string;
+  form?: AgentFormAnswer;
+};
 
 export function useAgent(
   projectId = "",
@@ -58,11 +63,13 @@ export function useAgent(
   options: {
     backend?: AgentBackendId;
     chatId?: string;
+    worktree?: string;
     /** The role captured for a new chat; a saved history may carry its own snapshot. */
     role?: AgentRoleSnapshot;
   } = {},
 ) {
   const backend = options.backend ?? "projector";
+  const initialCopy = !isBuiltinAgent(backend) ? options.worktree : undefined;
   const own = isBuiltinAgent(backend) && !options.chatId;
   const key = own ? projectId : chatKeyOf(backend, projectId, options.chatId ?? "main");
   clearTimeout(releases.get(key));
@@ -138,7 +145,7 @@ export function useAgent(
       attach?: string,
     ) => Promise<void>,
     firstAttach?: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     state.busy = true;
     state.phase = "думает";
     state.abort = new AbortController();
@@ -154,7 +161,7 @@ export function useAgent(
       if (["status", "controls", "tool-result"].includes(event.event)) void actions.deliverQueue();
     };
     try {
-      await streamOrRecoverAnswer({
+      const completed = await streamOrRecoverAnswer({
         state,
         assistant,
         key,
@@ -165,6 +172,9 @@ export function useAgent(
         firstAttach,
         recover,
       });
+      return (
+        completed && !signal.aborted && !state.error && !assistant.failure && !assistant.stopped
+      );
     } finally {
       streamSave.stop();
       const stopped = signal.aborted;
@@ -207,6 +217,7 @@ export function useAgent(
       state.draftParts = [];
     }
     if (state.busy) {
+      if (options?.onAnswer) throw new Error("Чат занят. Дождитесь завершения ответа.");
       state.queue.push({
         id: newId(),
         text: message,
@@ -224,7 +235,8 @@ export function useAgent(
     const previousHistory = chatHistory(state.turns, isBuiltinAgent(backend));
     const resume = sessionIdOf(state.turns);
     const branchFrom = tailOf(state.turns);
-    const copy = worktreeId();
+    const attached = !state.turns.length && !resume ? initialCopy : undefined;
+    const copy = worktreeId() ?? attached;
     const isolate = state.isolate && !copy && !resume && !isBuiltinAgent(backend);
     state.isolate = false;
     const userTurn = userTurnOf(message, content, options);
@@ -239,11 +251,12 @@ export function useAgent(
       at: Date.now(),
       tools: [],
     });
+    if (attached) assistant.worktree = { id: attached, branch: "projector/" + attached };
     state.turns.push(userTurn, assistant);
     // Saved now, not only at the end: a reload or restart mid-answer must not lose the question
     // or the native session the next message resumes.
     persist();
-    await runTurn(assistant, (onEvent, signal, attach) =>
+    const completed = await runTurn(assistant, (onEvent, signal, attach) =>
       streamAgent(message, previousHistory, onEvent, signal, {
         projectId: projectId || undefined,
         chat: key,
@@ -257,6 +270,7 @@ export function useAgent(
             : state.selection,
         parts: content,
         messageId: userTurn.id,
+        assistantId: assistant.id,
         tail: branchFrom,
         features: state.featureOverrides,
         judge: state.judgeOverride,
@@ -271,6 +285,7 @@ export function useAgent(
         },
       }),
     );
+    if (completed) options?.onAnswer?.(assistant.text);
   }
 
   /**
@@ -329,7 +344,6 @@ export function useAgent(
     }
     state.abort?.abort();
   }
-  const { attach, release } = chatPresence(key, () => state.abort?.abort());
   return {
     key,
     turns: computed(() => state.turns),
@@ -371,8 +385,7 @@ export function useAgent(
     mergeCopy: actions.mergeCopy,
     discardCopy: actions.discardCopy,
     stop,
-    attach,
-    release,
+    ...chatPresence(key, () => state.abort?.abort()),
     decide,
     answer,
     answerSecret: answerSecretRequest,

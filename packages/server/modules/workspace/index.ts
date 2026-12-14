@@ -1,3 +1,4 @@
+export { projectRepositories } from "./repositories.ts";
 export { projectEntryInfo, type EntryInfo } from "./info.ts";
 export {
   listProjectDirectory,

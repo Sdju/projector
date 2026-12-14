@@ -73,9 +73,9 @@ export function registerJobCommands(
         const role = roles.find((item) => item.id === roleId);
         if (!role) throw new Error(`Неизвестная chat-роль: ${roleId}`);
         agent = clientAgentByBackend(role.agent);
-        if (!agent || agent.builtin)
+        if (!role.routerId && (!agent || agent.builtin))
           throw new Error(`Роль «${role.name}» указывает на агента без фоновых заданий`);
-        if (typeof options.agent === "string" && options.agent.trim()) {
+        if (!role.routerId && agent && typeof options.agent === "string" && options.agent.trim()) {
           const named =
             clientAgentByBackend(options.agent.toLowerCase()) ??
             clientAgentOf(options.agent.toLowerCase());
@@ -90,7 +90,7 @@ export function registerJobCommands(
       }
       const job = await startJob({
         projectId,
-        backend: agent.backend,
+        backend: agent?.backend ?? "",
         role: roleId || undefined,
         task: text(options, "task"),
         isolate,
@@ -101,7 +101,7 @@ export function registerJobCommands(
     () => true,
     undefined,
     {
-      description: `Запускает фонового агента (${agentTitles()}) с заданием в проекте: сервер ведёт его сам, вкладка чата не нужна, прогресс виден в острове активности. Возвращает идентификатор задания. Вместо agent можно указать role — chat-роль из ide.agent.roles.chat.list: её агент, модель и режим станут снимком задания, а isolate роли включит копию. Запросы разрешений и вопросы агента приходят как состояние needs-user и ждут ответа (ide.agent.job.answer). С isolate: true агент работает в изолированной git-копии проекта (слияние только по просьбе пользователя). Код пишут фоновые агенты, не вы: поручайте им работу, потом проверяйте результат через ide.agent.job.result и git diff.`,
+      description: `Запускает фонового агента (${agentTitles()}) с заданием в проекте: сервер ведёт его сам, вкладка чата не нужна, прогресс виден в острове активности. Возвращает идентификатор задания. Вместо agent можно указать role — chat-роль из ide.agent.roles.chat.list: её агент, модель и режим станут снимком задания, а isolate роли включит копию. Запросы разрешений и вопросы агента приходят как состояние needs-user и ждут ответа (ide.agent.job.answer). С isolate: true агент работает в изолированной git-копии проекта (слияние только по просьбе пользователя). Для длительных автономных задач можно запустить фонового агента. Проверяйте результат через ide.agent.job.result и ide.agent.job.diff.`,
       arguments: {
         agent: `id агента: ${agentIds()}; необязателен, если указан role`,
         role: "id chat-роли из ide.agent.roles.chat.list (необязательно)",

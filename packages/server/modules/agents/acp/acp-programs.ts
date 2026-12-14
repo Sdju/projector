@@ -77,6 +77,11 @@ export interface AcpProgram {
    * only calls it.
    */
   normalizeSelection?: (selection: AgentSelection, controls: AgentControl[]) => AgentSelection;
+  /**
+   * Rewrites the plain ACP controls for this agent (per-model catalogs, id quirks). Shared ACP
+   * only parses `configOptions` / legacy lists; agent-specific enrichment stays here.
+   */
+  normalizeControls?: (controls: AgentControl[], session: unknown) => AgentControl[];
   /** The agent's own request methods (outside ACP), answered by the handler it names. */
   extensions?: Record<
     string,

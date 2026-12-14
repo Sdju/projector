@@ -124,6 +124,13 @@ const turnSchema: z.ZodType<StoredTurn> = z.lazy(() =>
           z.object({ type: z.literal("text"), text: z.string() }),
           z.object({ type: z.literal("tool"), id: z.string() }),
           z.object({ type: z.literal("note"), text: z.string() }),
+          z.object({
+            type: z.literal("notice"),
+            severity: z.enum(["info", "warning", "error"]),
+            title: z.string(),
+            description: z.string().optional(),
+            source: z.string().optional(),
+          }),
           z.object({ type: z.literal("thought"), text: z.string() }),
           z.object({
             type: z.literal("judge"),

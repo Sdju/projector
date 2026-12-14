@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GitSectionHeader from "./GitSectionHeader.vue";
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import UiControl from "../../../../../common/ui/UiControl.vue";
 import UiInline from "../../../../../common/ui/UiInline.vue";
@@ -199,26 +200,24 @@ watch(
 // Expanded commits are immutable, but the list may no longer contain them after a filter.
 watch(commits, (list) => {
   const known = new Set(list.map((commit) => commit.hash));
-  for (const hash of [...expanded.value]) if (!known.has(hash)) expanded.value.delete(hash);
+  for (const hash of expanded.value) if (!known.has(hash)) expanded.value.delete(hash);
 });
 </script>
 
 <template>
   <section class="history" aria-label="История Git">
-    <div class="head">
-      <button
-        class="toggle"
-        :aria-expanded="open"
-        data-command="ide.git.history.toggle"
-        @click="commands.run('ide.git.history.toggle')"
-      >
-        <ProjectorIcon name="chevron-right" class="chevron" :class="{ open }" aria-hidden="true" />
-        <h3>History</h3>
+    <GitSectionHeader
+      title="History"
+      :open="open"
+      command="ide.git.history.toggle"
+      @toggle="commands.run('ide.git.history.toggle')"
+    >
+      <template #summary>
         <span v-if="log.ahead" class="sync" title="Не отправлено в upstream">↑{{ log.ahead }}</span>
         <span v-if="log.behind" class="sync" title="Есть в upstream, нет локально">
           ↓{{ log.behind }}
         </span>
-      </button>
+      </template>
       <UiButton
         v-if="open"
         shape="icon"
@@ -231,7 +230,7 @@ watch(commits, (list) => {
       >
         <ProjectorIcon name="refresh-cw" aria-hidden="true" />
       </UiButton>
-    </div>
+    </GitSectionHeader>
     <template v-if="open">
       <UiInline class="filter" :gap="1.5" align="normal" justify="normal">
         <UiControl
@@ -312,41 +311,6 @@ watch(commits, (list) => {
 </template>
 
 <style scoped>
-.head {
-  /* Заголовок остаётся на виду при прокрутке списка. */
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--popup-surface-tint, var(--bg-sunken));
-  backdrop-filter: var(--popup-surface-filter, none);
-  display: flex;
-  align-items: center;
-  padding-right: var(--sp-3);
-}
-.toggle {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px var(--sp-3) 4px 8px;
-  text-align: left;
-}
-h3 {
-  margin: 0;
-  font-size: var(--fs-2xs);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--muted);
-}
-.chevron {
-  width: 12px;
-  height: 12px;
-  color: var(--faint);
-}
-.chevron.open {
-  transform: rotate(90deg);
-}
 .sync {
   margin-left: 6px;
   font: var(--fs-2xs) var(--mono);

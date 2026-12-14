@@ -15,6 +15,7 @@ import {
   type RouteDefinition,
 } from "../../modules/transport/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
+import { broadcastEvent } from "../../modules/events/index.ts";
 
 async function dockerContext(context: RouteContext) {
   context.res.setHeader("Cache-Control", "no-store");
@@ -47,7 +48,9 @@ export const routes: RouteDefinition[] = [
     path: "/api/docker/settings",
     handler: async (context) => {
       await dockerContext(context);
-      json(context.res, 200, await configureDocker(await readBody(context.req)));
+      const result = await configureDocker(await readBody(context.req));
+      broadcastEvent("docker-changed", { at: Date.now() });
+      json(context.res, 200, result);
     },
   },
   {
@@ -56,9 +59,9 @@ export const routes: RouteDefinition[] = [
     handler: async (context) => {
       const project = await dockerContext(context);
       if (!project) throw new HttpError(400, "Укажите projectId");
-      json(context.res, 200, {
-        binding: await bindDocker(project.id, project.path, await readBody(context.req)),
-      });
+      const binding = await bindDocker(project.id, project.path, await readBody(context.req));
+      broadcastEvent("docker-changed", { at: Date.now(), projectId: project.id });
+      json(context.res, 200, { binding });
     },
   },
   {
@@ -67,7 +70,9 @@ export const routes: RouteDefinition[] = [
     handler: async (context) => {
       const project = await dockerContext(context);
       if (!project) throw new HttpError(400, "Укажите projectId");
-      json(context.res, 201, await dockerAction(project, await readBody(context.req)));
+      const result = await dockerAction(project, await readBody(context.req));
+      broadcastEvent("docker-changed", { at: Date.now(), projectId: project.id });
+      json(context.res, 201, result);
     },
   },
   {
@@ -77,7 +82,9 @@ export const routes: RouteDefinition[] = [
       await dockerContext(context);
       const body = (await readBody(context.req)) as { context?: unknown };
       if (typeof body.context !== "string") throw new HttpError(400, "Укажите Docker context");
-      json(context.res, 200, await startDockerDaemon(body.context));
+      const result = await startDockerDaemon(body.context);
+      broadcastEvent("docker-changed", { at: Date.now() });
+      json(context.res, 200, result);
     },
   },
   {

@@ -14,18 +14,21 @@ const props = defineProps<{
   target: HTMLElement | undefined;
   /** Контейнер обеих зон. */
   stack: HTMLElement | undefined;
+  sibling?: HTMLElement;
+  worktrees?: boolean;
 }>();
 const emit = defineEmits<{ resize: [height: number]; collapse: []; reset: [] }>();
 const measuredHeight = ref(0);
 const measuredMaximum = ref(HISTORY_MIN);
 let measureFrame: number | undefined;
+const available = () => (props.stack?.offsetHeight ?? 0) - (props.sibling?.offsetHeight ?? 0);
 const updateHeight = () => {
   measuredHeight.value = props.target?.offsetHeight ?? 0;
-  measuredMaximum.value = Math.max(HISTORY_MIN, (props.stack?.offsetHeight ?? 0) - CHANGES_MIN);
+  measuredMaximum.value = Math.max(HISTORY_MIN, available() - CHANGES_MIN);
 };
-watch(() => [props.target, props.stack], updateHeight, { immediate: true });
+watch(() => [props.target, props.stack, props.sibling], updateHeight, { immediate: true });
 useResizeObserver(
-  () => [props.target, props.stack],
+  () => [props.target, props.stack, props.sibling],
   () => {
     if (measureFrame !== undefined) return;
     measureFrame = requestAnimationFrame(() => {
@@ -40,7 +43,7 @@ onScopeDispose(() => {
 const STEP = 24;
 const measure = () => ({
   height: props.target?.offsetHeight ?? 0,
-  stack: props.stack?.offsetHeight ?? 0,
+  stack: available(),
 });
 function apply(height: number, stack: number, delta: number) {
   const result = resizeHistory(height, stack, delta);
@@ -70,12 +73,12 @@ function key(event: KeyboardEvent) {
     appearance="line"
     class="splitter"
     :dragging="dragging"
-    aria-label="Граница между изменениями и историей"
+    :aria-label="worktrees ? 'Высота рабочих деревьев' : 'Высота истории Git'"
     :aria-valuenow="measuredHeight"
     aria-valuemin="0"
     :aria-valuemax="measuredMaximum"
     :aria-valuetext="`${measuredHeight} px`"
-    title="Потяните, чтобы изменить высоту истории · если сжать до минимума, она сворачивается · двойной клик возвращает размер"
+    title="Потяните, чтобы изменить высоту раздела · если сжать до минимума, она сворачивается · двойной клик возвращает размер"
     tabindex="0"
     @pointerdown="down"
     @dblclick="emit('reset')"

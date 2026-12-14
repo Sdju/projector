@@ -24,6 +24,7 @@ import {
   type PluginInfo,
 } from "../plugins/index.ts";
 import { beginPluginRoutes, dropPluginRoutes } from "../plugin-routes/index.ts";
+import { projectRoot } from "../trusted-project-file/index.ts";
 
 interface ProjectRuntime {
   signature: string;
@@ -119,6 +120,9 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
   const accepted = new Map<string, AgentBackend>();
   const acceptedHashes = new Map<string, string | undefined>();
 
+  const root = candidates.some((entry) => entry.server)
+    ? await projectRoot(projectId).catch(() => undefined)
+    : undefined;
   for (const entry of candidates) {
     const plugin = entry.id;
     beginPluginRoutes(plugin);
@@ -142,6 +146,7 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
         };
         const backends = await loadCodeAgents(entry.server, entry.hash, {
           plugin,
+          ...(root ? { projectRoot: root } : {}),
           http: entry.http,
           balances: [],
           settings: settingsApi,

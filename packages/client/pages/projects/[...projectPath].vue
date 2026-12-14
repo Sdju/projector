@@ -39,6 +39,7 @@ import { bindProjectAppearance } from "../../modules/appearance/index.ts";
 import UiButton from "../../common/ui/UiButton.vue";
 import { projectInitPrompt, requestChatTab, useAgent } from "../../modules/agent/index.ts";
 import { settingsTabViews } from "../../modules/app-settings/index.ts";
+import { fetchOnboardingState } from "../../modules/onboarding/index.ts";
 import { currentPluginProject, setPluginProject } from "../../modules/plugin-runtime/index.ts";
 import { refreshClientAgents } from "../../modules/agents-integration/catalog/index.ts";
 
@@ -146,16 +147,34 @@ function openInboxTarget() {
   delete query.settings;
   void router.replace({ path: route.path, query });
 }
+// Checked once per page load so the start tab auto-opens on first run without fighting user tabs.
+let onboardingChecked = false;
+async function openOnboardingIfNeeded(targetProjectId: string) {
+  if (onboardingChecked) return;
+  onboardingChecked = true;
+  try {
+    const state = await fetchOnboardingState({ checkOnly: true });
+    if (!state.needsOnboarding) return;
+    if (projectId.value !== targetProjectId || !workspace.value) return;
+    workspace.value.openTab("start", undefined, { preview: false });
+  } catch {
+    // Offline or mocked environment: leave the workspace as is.
+  }
+}
 function suggestInit(instance: unknown) {
   workspace.value = instance as InstanceType<typeof ProjectWorkspace> | undefined;
   if (!workspace.value) return;
   openInboxTarget();
-  if (!initProjectId || initProjectId !== projectId.value) return;
+  if (!initProjectId || initProjectId !== projectId.value) {
+    void openOnboardingIfNeeded(projectId.value);
+    return;
+  }
   const id = initProjectId;
   initProjectId = "";
   const agent = useAgent(id);
   if (!agent.draft.value.trim() && !agent.turns.value.length) agent.draft.value = projectInitPrompt;
   workspace.value.openTab("agent");
+  void openOnboardingIfNeeded(id);
 }
 // The inbox may link to settings of the project that is already open; the page is not remounted then.
 watch(

@@ -1,20 +1,37 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import type { AgentBackend, AgentUsage, AgentUsageWindowDefinition } from "./api.ts";
+import { cursorPostJson, readCursorAccessToken } from "./session.ts";
 
 export { readCursorAccessToken } from "./session.ts";
 
+/** Server-side region gate passed in by `api.network`; the plugin never probes it itself. */
 export type AssertUsageRegion = (timeoutMs?: number) => Promise<void>;
-export type GrokUsageRunner = (timeoutMs: number) => Promise<string>;
 
+export const GROK_USAGE_URL =
+  "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
 const MONTH_SECONDS = 30 * 24 * 60 * 60;
-const execFileAsync = promisify(execFile);
+
+const GROK_AUTO_MODEL = /^(auto|default|(?:cursor-)?grok|composer|vega)(?:$|[^a-z])/i;
+
+export const selectGrokUsageWindows: NonNullable<AgentBackend["selectUsageWindows"]> = (
+  { model },
+  names,
+) => {
+  if (!names.includes("auto") && !names.includes("api")) return names;
+  return [!model || GROK_AUTO_MODEL.test(model) ? "auto" : "api"];
+};
 
 export const grokUsageWindows: readonly AgentUsageWindowDefinition[] = [
   {
-    name: "total",
-    label: "Всего",
-    shortLabel: "вс",
+    name: "auto",
+    label: "Модели Grok",
+    shortLabel: "Grok",
+    periodSeconds: MONTH_SECONDS,
+    ticks: [7, 14, 21, 28].map((day) => (day / 30) * 100),
+  },
+  {
+    name: "api",
+    label: "Другие модели",
+    shortLabel: "др",
     periodSeconds: MONTH_SECONDS,
     ticks: [7, 14, 21, 28].map((day) => (day / 30) * 100),
   },
@@ -26,29 +43,27 @@ interface GrokUsageWindow {
   limited: boolean;
 }
 
-type GrokWindows = Record<"total", GrokUsageWindow>;
+type GrokWindows = Record<"auto" | "api", GrokUsageWindow>;
 
-async function runGrokUsage(timeoutMs: number): Promise<string> {
-  const { stdout } = await execFileAsync("agent", ["usage", "--json"], {
-    timeout: timeoutMs,
-    killSignal: "SIGTERM",
-    maxBuffer: 1024 * 1024,
-    windowsHide: true,
-  });
-  return stdout;
-}
-
+/** Fixed official destination, bounded request, no upstream body in errors. */
 export async function readGrokUsage(
   assertUsageRegion: AssertUsageRegion,
   timeoutMs = 10000,
-  runner: GrokUsageRunner = runGrokUsage,
 ): Promise<unknown> {
+  const token = await readCursorAccessToken();
   await assertUsageRegion(timeoutMs);
-  try {
-    return JSON.parse(await runner(timeoutMs));
-  } catch {
-    throw new Error("Не удалось получить лимиты Grok; выполните agent login");
-  }
+  return cursorPostJson(
+    GROK_USAGE_URL,
+    "{}",
+    {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "Connect-Protocol-Version": "1",
+    },
+    timeoutMs,
+    "Не удалось получить лимиты Grok",
+  );
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -62,32 +77,38 @@ function percent(value: unknown): number | null {
 }
 
 function resetsAt(value: unknown): number | null {
-  if (typeof value !== "string" || !value.trim()) return null;
-  const seconds = Date.parse(value) / 1000;
-  return Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : null;
+  if (typeof value === "string" && value.trim()) {
+    const ms = Number(value);
+    if (Number.isFinite(ms) && ms > 0) return Math.floor(ms > 1e12 ? ms / 1000 : ms);
+    const parsed = Date.parse(value) / 1000;
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+  }
+  if (typeof value === "number" && Number.isFinite(value) && value > 0)
+    return Math.floor(value > 1e12 ? value / 1000 : value);
+  return null;
 }
 
 export function grokWindows(payload: unknown): GrokWindows | null {
   const body = record(payload);
-  if (body?.status !== "ok") return null;
-  const usedPercent = percent(body.usedPercent);
-  if (usedPercent === null) return null;
-  return {
-    total: {
-      usedPercent,
-      resetsAt: resetsAt(body.resetsAt),
-      limited: usedPercent >= 100,
-    },
-  };
+  const plan = record(body?.planUsage);
+  if (!plan) return null;
+  const reset = resetsAt(body?.billingCycleEnd);
+  function window(name: "autoPercentUsed" | "apiPercentUsed"): GrokUsageWindow | null {
+    const used = percent(plan?.[name]);
+    if (used === null) return null;
+    return { usedPercent: used, resetsAt: reset, limited: used >= 100 };
+  }
+  const auto = window("autoPercentUsed");
+  const api = window("apiPercentUsed");
+  return auto && api ? { auto, api } : null;
 }
 
 export async function readGrokLimits(
   assertUsageRegion: AssertUsageRegion,
   now = Date.now(),
-  runner?: GrokUsageRunner,
 ): Promise<AgentUsage> {
   try {
-    const windows = grokWindows(await readGrokUsage(assertUsageRegion, 10000, runner));
+    const windows = grokWindows(await readGrokUsage(assertUsageRegion));
     return windows
       ? { status: "ready", windows, checkedAt: now }
       : {

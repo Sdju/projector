@@ -60,8 +60,8 @@ Lens — отдельный процесс чтения, а не второй а
 - Каждое обновление — отдельный платный запрос с историей до 12 000 символов; таймер работает только пока агент занят, скрытая вкладка не опрашивается.
 - Ошибки показываются в панели и не пишутся в лог; при неудаче остаётся прежняя подпись.
 - Внешние агенты тоже видят Lens: модель — провайдер Projector из настроек, а не агент чата.
-- Фоновый `subagent` OpenCode не отдаёт дочернюю сессию: задача появляется, но Lens читает только постановку. Разбор — [opencode-background-subagents](in-process/opencode-background-subagents.md).
+- Фоновый `subagent` OpenCode не отдаёт дочернюю сессию: задача появляется, но Lens читает только постановку.
 
 ## Проверки
 
-`tests/agent-lens.test.mjs`, `tests/agent-task-turns.test.mjs`, `tests/agent-lens-api.test.mjs`.
+`packages/client/tests/agent-lens.cases.mjs`, `packages/client/tests/agent-task-turns.cases.mjs`, `packages/server/tests/agent-lens-api.test.mjs`.

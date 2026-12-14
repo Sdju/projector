@@ -3,14 +3,9 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import {
   copyAgentRouter,
   ROUTER_LIMITS,
-  type AgentRouteDecision,
   type AgentRouter,
   type AgentRouterCandidate,
-  type AgentRouterOption,
-  type AgentRouterRule,
   type AgentRouterStrategy,
-  type AgentRouterTier,
-  type AgentTaskComplexity,
 } from "@ai-projector/core/modules/agent-router/index.ts";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
@@ -20,12 +15,10 @@ import UiControl from "../../../common/ui/UiControl.vue";
 import UiField from "../../../common/ui/UiField.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
+import UiSpinner from "../../../common/ui/UiSpinner.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
-import AgentRouterOptionsEditor from "./AgentRouterOptionsEditor.vue";
 import { useAgentRouters, type RouterControl } from "../model/routers.ts";
-
-type EditorTab = "options" | "candidates" | "general" | "rules" | "preview";
 
 const {
   routers,
@@ -38,14 +31,12 @@ const {
   create,
   save,
   remove,
-  reset,
   preview,
   controlsFor,
 } = useAgentRouters();
 
 const selectedId = ref("");
 const creating = ref(false);
-const activeTab = ref<EditorTab>("options");
 const controlsCache = reactive<Record<string, RouterControl[]>>({});
 
 const draft = reactive<{
@@ -54,52 +45,61 @@ const draft = reactive<{
   strategy: AgentRouterStrategy;
   unknownQuota: "allow" | "skip";
   cooldownSeconds: number;
-  autoDiscover: boolean;
   candidates: AgentRouterCandidate[];
-  options: AgentRouterOption[];
-  rules: AgentRouterRule[];
 }>({
   name: "",
   description: "",
-  strategy: "smart",
+  strategy: "cascade",
   unknownQuota: "allow",
   cooldownSeconds: 120,
-  autoDiscover: false,
   candidates: [],
-  options: [],
-  rules: [],
 });
 
-const previewMessage = ref("Проведи ревью изменений и найди потенциальные баги");
-const previewHasImages = ref(false);
-const previewFileCount = ref(0);
 const previewBusy = ref(false);
 const previewError = ref("");
-const previewResult = ref<AgentRouteDecision | null>(null);
+const chosenId = ref("");
+const reasons = ref(new Map<string, string>());
+const updating = computed(() => previewBusy.value || loadingControls.value);
 
 const selectedRouter = computed(() => routers.value.find((item) => item.id === selectedId.value));
 const editing = computed(() => creating.value || Boolean(selectedRouter.value));
-const hasOptionsTab = computed(() =>
-  Boolean(selectedRouter.value?.builtin || draft.options.length),
-);
+
+const strategyHints: Record<AgentRouterStrategy, string> = {
+  cascade:
+    "Выбираем первого по списку. При перерасходе больше 8 п. п. даём приоритет остальным. Если перерасход у всех, сохраняем порядок.",
+  pace: "Выбираем наибольший запас относительно плана. При равном запасе выбираем первого по списку.",
+  ordered:
+    "Первый доступный исполнитель с неисчерпанной квотой. Неизвестный остаток не мешает запуску.",
+};
 
 const STRATEGY_LABEL: Record<AgentRouterStrategy, string> = {
-  smart: "Smart",
-  priority: "Priority",
-  cheapest: "Cheapest",
-  quota: "Quota",
+  pace: "По графику расхода",
+  cascade: "Приоритет с учётом графика",
+  ordered: "Строго по порядку",
 };
 
 async function ensureControls(backend: string) {
   if (!backend || controlsCache[backend]) return;
-  controlsCache[backend] = await controlsFor(backend);
+  try {
+    controlsCache[backend] = await controlsFor(backend);
+  } catch {
+    controlsCache[backend] = [];
+  }
 }
 
 function modelControlOf(backend: string): RouterControl | undefined {
   const list = controlsCache[backend] ?? [];
-  return list.find((item) => item.id === "provider") ?? list.find((item) => item.id === "model");
+  return (
+    list.find((item) => item.id === "provider") ??
+    list.find((item) => item.id === "model" || item.category === "model")
+  );
 }
 
+function extraControls(backend: string) {
+  return (controlsCache[backend] ?? []).filter(
+    (c) => c !== modelControlOf(backend) && c.options?.length,
+  );
+}
 function loadDraftFrom(router: AgentRouter) {
   const copy = copyAgentRouter(router);
   draft.name = copy.name;
@@ -107,13 +107,9 @@ function loadDraftFrom(router: AgentRouter) {
   draft.strategy = copy.strategy;
   draft.unknownQuota = copy.unknownQuota ?? "allow";
   draft.cooldownSeconds = copy.cooldownSeconds ?? 120;
-  draft.autoDiscover = copy.autoDiscover === true;
   draft.candidates = copy.candidates;
-  draft.options = copy.options ?? [];
-  draft.rules = copy.rules ?? [];
-  previewResult.value = null;
+  reasons.value.clear();
   previewError.value = "";
-  activeTab.value = copy.builtin || copy.options?.length ? "options" : "candidates";
   for (const candidate of copy.candidates) void ensureControls(candidate.backend);
 }
 
@@ -131,32 +127,27 @@ function backToList() {
 }
 
 async function startCreate() {
-  creating.value = true;
   selectedId.value = "";
   const defaultBackend = agents.value[0]?.backend ?? "projector";
   await ensureControls(defaultBackend);
   const control = modelControlOf(defaultBackend);
   const initialSelection: Record<string, string> = {};
   if (control?.current) initialSelection[control.id] = control.current;
+  creating.value = true;
   draft.name = "Новый роутер";
   draft.description = "";
-  draft.strategy = "smart";
+  draft.strategy = "cascade";
   draft.unknownQuota = "allow";
   draft.cooldownSeconds = 120;
-  draft.autoDiscover = false;
   draft.candidates = [
     {
       id: "cand-1",
       backend: defaultBackend,
       ...(Object.keys(initialSelection).length ? { selection: initialSelection } : {}),
-      tier: "balanced",
     },
   ];
-  draft.options = [];
-  draft.rules = [];
-  previewResult.value = null;
+  reasons.value.clear();
   previewError.value = "";
-  activeTab.value = "candidates";
 }
 
 function openRouter(id: string) {
@@ -183,12 +174,11 @@ async function addCandidate() {
     id: nextCandidateId(),
     backend: defaultBackend,
     ...(control && nextOption ? { selection: { [control.id]: nextOption } } : {}),
-    tier: "balanced",
   });
 }
 
 function removeCandidate(index: number) {
-  if (draft.candidates.length <= 1 && !hasOptionsTab.value) return;
+  if (draft.candidates.length <= 1) return;
   draft.candidates.splice(index, 1);
 }
 
@@ -200,78 +190,32 @@ function moveCandidate(index: number, offset: number) {
 }
 
 async function changeCandidateBackend(index: number, backend: string) {
-  await ensureControls(backend);
-  const control = modelControlOf(backend);
   const candidate = draft.candidates[index];
   if (!candidate) return;
   candidate.backend = backend;
+  candidate.selection = undefined;
+  await ensureControls(backend);
+  if (candidate.backend !== backend || candidate.selection) return;
+  const control = modelControlOf(backend);
   candidate.selection = control?.current ? { [control.id]: control.current } : undefined;
 }
 
+function setExtra(candidate: AgentRouterCandidate, key: string, value: string) {
+  if (value) (candidate.selection ??= {})[key] = value;
+  else if (candidate.selection) delete candidate.selection[key];
+}
 function changeCandidateModel(index: number, value: string) {
   const candidate = draft.candidates[index];
   if (!candidate) return;
   const control = modelControlOf(candidate.backend);
   const key = control?.id ?? (candidate.backend === "projector" ? "provider" : "model");
-  candidate.selection = value ? { ...(candidate.selection ?? {}), [key]: value } : undefined;
+  setExtra(candidate, key, value);
 }
 
 function candidateModelValue(candidate: AgentRouterCandidate): string {
   const control = modelControlOf(candidate.backend);
   if (control) return candidate.selection?.[control.id] ?? "";
   return candidate.selection?.provider ?? candidate.selection?.model ?? "";
-}
-
-function changeCandidateTags(index: number, text: string) {
-  const candidate = draft.candidates[index];
-  if (!candidate) return;
-  const tags = text
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  candidate.tags = tags.length ? tags : undefined;
-}
-
-function addRule() {
-  if (draft.rules.length >= ROUTER_LIMITS.rules) return;
-  draft.rules.push({
-    id: `rule-${draft.rules.length + 1}`,
-    name: "",
-    when: { patterns: ["ревью"] },
-    prefer: { tiers: ["deep"] },
-  });
-}
-
-function removeRule(index: number) {
-  draft.rules.splice(index, 1);
-}
-
-function updateRulePatterns(index: number, value: string) {
-  const rule = draft.rules[index];
-  if (!rule) return;
-  const patterns = value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  rule.when = { ...rule.when, patterns: patterns.length ? patterns : undefined };
-}
-
-function updateRuleComplexity(index: number, value: string) {
-  const rule = draft.rules[index];
-  if (!rule) return;
-  rule.when = { ...rule.when, complexity: value ? [value as AgentTaskComplexity] : undefined };
-}
-
-function updateRulePreferTier(index: number, value: string) {
-  const rule = draft.rules[index];
-  if (!rule) return;
-  rule.prefer = { ...rule.prefer, tiers: value ? [value as AgentRouterTier] : undefined };
-}
-
-function updateRulePreferBackend(index: number, value: string) {
-  const rule = draft.rules[index];
-  if (!rule) return;
-  rule.prefer = { ...rule.prefer, backends: value ? [value] : undefined };
 }
 
 function buildPayload(): Partial<AgentRouter> {
@@ -281,14 +225,10 @@ function buildPayload(): Partial<AgentRouter> {
     strategy: draft.strategy,
     unknownQuota: draft.unknownQuota,
     cooldownSeconds: Number.isFinite(draft.cooldownSeconds) ? draft.cooldownSeconds : 120,
-    ...(draft.autoDiscover ? { autoDiscover: true } : {}),
     candidates: draft.candidates.map((item) => ({
       ...item,
       selection: item.selection ? { ...item.selection } : undefined,
-      tags: item.tags ? [...item.tags] : undefined,
     })),
-    ...(draft.options.length ? { options: draft.options } : {}),
-    rules: draft.rules.length ? draft.rules : undefined,
   };
 }
 
@@ -309,28 +249,66 @@ async function deleteSelected() {
   backToList();
 }
 
-async function resetSelected() {
-  if (!selectedId.value) return;
-  await reset(selectedId.value);
-  if (selectedRouter.value) loadDraftFrom(selectedRouter.value);
+const loadingControls = computed(() => draft.candidates.some((c) => !controlsCache[c.backend]));
+// Keep quota text for unchanged rows while the new order is being calculated.
+function reasonKey(candidate: AgentRouterCandidate) {
+  return JSON.stringify([candidate.id, candidate.backend, candidate.selection]);
 }
-
+const invalid = computed(() =>
+  draft.candidates.some((c) => c.backend === "projector" && !c.selection?.provider?.includes(":")),
+);
+let revision = 0;
+watch(
+  // A rename does not change the route. Wait for backend defaults before previewing.
+  () =>
+    editing.value && !loadingControls.value && !invalid.value
+      ? [selectedId.value, draft.strategy, draft.unknownQuota, draft.candidates]
+      : null,
+  (payload, _, cleanup) => {
+    revision++;
+    previewError.value = "";
+    previewBusy.value = Boolean(payload);
+    chosenId.value = "";
+    if (!payload) return;
+    const timer = setTimeout(() => void runPreview(), 400);
+    const refresh = setInterval(() => {
+      if (!document.hidden && !previewBusy.value) void runPreview();
+    }, 60000);
+    cleanup(() => {
+      clearTimeout(timer);
+      clearInterval(refresh);
+    });
+  },
+  { deep: true },
+);
 async function runPreview() {
+  const current = ++revision;
   previewBusy.value = true;
   previewError.value = "";
+  const payload = buildPayload();
   try {
     const res = await preview({
-      router: { ...buildPayload(), id: selectedId.value || "router-preview" },
-      message: previewMessage.value,
-      hasImages: previewHasImages.value,
-      fileCount: previewFileCount.value,
+      router: {
+        ...payload,
+        name: draft.name.trim() || "Предпросмотр",
+        id: selectedId.value || "router-preview",
+      },
+      message: "",
     });
-    previewResult.value = res.decision;
+    if (current === revision) {
+      chosenId.value = res.decision.chosen.candidateId;
+      const byId = new Map(res.decision.evaluations.map((e) => [e.candidateId, e.reason]));
+      reasons.value = new Map(
+        (payload.candidates ?? []).map((c) => [reasonKey(c), byId.get(c.id) ?? ""]),
+      );
+    }
   } catch (err) {
-    previewResult.value = null;
+    if (current !== revision) return;
+    chosenId.value = "";
+    reasons.value.clear();
     previewError.value = err instanceof Error ? err.message : "Не удалось проверить роутер";
   } finally {
-    previewBusy.value = false;
+    if (current === revision) previewBusy.value = false;
   }
 }
 
@@ -339,17 +317,17 @@ onMounted(() => void load().catch(() => undefined));
 
 <template>
   <section class="routers-root" data-testid="agent-routers-settings">
-    <UiMessage v-if="error" tone="danger">{{ error }}</UiMessage>
-    <UiMessage v-else-if="notice">{{ notice }}</UiMessage>
+    <UiMessage v-if="!editing && error" tone="danger">{{ error }}</UiMessage>
+    <UiMessage v-else-if="!editing && notice">{{ notice }}</UiMessage>
     <UiLoader v-if="!loaded" size="sm">Читаю роутеры…</UiLoader>
 
     <template v-else-if="!editing">
       <div class="overview-head">
         <div>
-          <h3>Профили маршрутизации</h3>
+          <h3>Каскады моделей</h3>
           <p class="summary">
-            Откройте роутер, чтобы настроить приоритет вариантов, кандидатов, правила и проверить
-            выбор на задаче.
+            Соберите каскад моделей и назначьте его роли. При запуске Projector проверит доступность
+            и расход квот.
           </p>
         </div>
         <UiButton appearance="solid" size="sm" :disabled="busy" @click="startCreate">
@@ -367,23 +345,18 @@ onMounted(() => void load().catch(() => undefined));
           @click="openRouter(item.id)"
         >
           <span class="tile-icon">
-            <ProjectorIcon
-              :name="item.builtin ? 'sparkles' : 'git-branch'"
-              class="ico-lg"
-              aria-hidden="true"
-            />
+            <ProjectorIcon name="git-branch" class="ico-lg" aria-hidden="true" />
           </span>
           <span class="tile-copy">
             <span class="tile-head">
               <span class="tile-title">{{ item.name }}</span>
-              <UiBadge v-if="item.builtin">встроенный</UiBadge>
             </span>
             <span class="tile-sub">
               {{ STRATEGY_LABEL[item.strategy] }} ·
               {{
-                item.options?.length
-                  ? `${item.options.length} вар.`
-                  : `${item.candidates.length} канд.`
+                item.candidates
+                  .map((c) => agents.find((a) => a.backend === c.backend)?.title ?? c.backend)
+                  .join(" → ")
               }}
             </span>
             <span v-if="item.description" class="tile-desc">{{ item.description }}</span>
@@ -400,20 +373,11 @@ onMounted(() => void load().catch(() => undefined));
             <ProjectorIcon name="arrow-left" class="ico" aria-hidden="true" />
             Все роутеры
           </UiButton>
-          <h3>{{ creating ? "Новый роутер" : draft.name || selectedId }}</h3>
-          <UiBadge v-if="selectedRouter?.builtin">встроенный</UiBadge>
+          <h3>{{ creating ? "Новый роутер" : selectedRouter?.name || selectedId }}</h3>
         </div>
         <UiInline :gap="2">
           <UiButton
-            v-if="!creating && selectedRouter?.builtin"
-            appearance="quiet"
-            size="sm"
-            :disabled="busy"
-            @click="resetSelected"
-            >Сбросить</UiButton
-          >
-          <UiButton
-            v-else-if="!creating && selectedId"
+            v-if="!creating && selectedId"
             appearance="quiet"
             size="sm"
             tone="danger"
@@ -424,77 +388,62 @@ onMounted(() => void load().catch(() => undefined));
           <UiButton
             appearance="solid"
             size="sm"
-            :disabled="busy || !draft.name.trim()"
+            :disabled="busy || loadingControls || invalid || !draft.name.trim()"
             @click="submit"
             >Сохранить</UiButton
           >
         </UiInline>
       </div>
 
-      <div class="tabs" role="tablist">
-        <button
-          v-if="hasOptionsTab"
-          type="button"
-          role="tab"
-          class="tab"
-          :class="{ active: activeTab === 'options' }"
-          @click="activeTab = 'options'"
+      <div class="tab-pane">
+        <div class="grid-2">
+          <UiField v-slot="{ control }" label="Название"
+            ><UiControl
+              v-bind="control"
+              v-model="draft.name"
+              :disabled="busy"
+              placeholder="Smart Model"
+          /></UiField>
+          <UiField v-slot="{ control }" label="Способ выбора"
+            ><UiControl as="select" v-bind="control" v-model="draft.strategy" :disabled="busy">
+              <option value="cascade">{{ STRATEGY_LABEL.cascade }}</option>
+              <option value="pace">{{ STRATEGY_LABEL.pace }}</option>
+              <option value="ordered">{{ STRATEGY_LABEL.ordered }}</option>
+            </UiControl></UiField
+          >
+        </div>
+        <div class="strategy-hints">
+          <UiHint
+            v-for="(hint, key) in strategyHints"
+            :key="key"
+            :class="{ reserved: key !== draft.strategy }"
+            >{{ hint }}</UiHint
+          >
+        </div>
+        <UiField v-slot="{ control }" label="Если график неизвестен"
+          ><UiControl as="select" v-bind="control" v-if="draft.strategy === 'ordered'" disabled
+            ><option>Сохранить порядок</option></UiControl
+          >
+          <UiControl
+            v-else
+            as="select"
+            v-bind="control"
+            v-model="draft.unknownQuota"
+            :disabled="busy"
+            ><option value="allow">В последнюю очередь</option>
+            <option value="skip">Пропустить</option></UiControl
+          ></UiField
         >
-          Варианты ({{ draft.options.length }})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab"
-          :class="{ active: activeTab === 'candidates' }"
-          @click="activeTab = 'candidates'"
-        >
-          Кандидаты ({{ draft.candidates.length }})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab"
-          :class="{ active: activeTab === 'general' }"
-          @click="activeTab = 'general'"
-        >
-          Основное
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab"
-          :class="{ active: activeTab === 'rules' }"
-          @click="activeTab = 'rules'"
-        >
-          Правила ({{ draft.rules.length }})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab"
-          :class="{ active: activeTab === 'preview' }"
-          @click="activeTab = 'preview'"
-        >
-          Проверка
-        </button>
       </div>
-
-      <div v-if="activeTab === 'options'" class="tab-pane">
-        <AgentRouterOptionsEditor
-          :options="draft.options"
-          :available-routers="routers"
-          :agents="agents"
-          :current-router-id="selectedId"
-          :busy="busy"
-          @update="draft.options = $event"
-        />
-      </div>
-
-      <div v-else-if="activeTab === 'candidates'" class="tab-pane">
+      <div class="tab-pane">
         <div class="bar">
           <p class="summary">
-            Исполнители (любой агент или модель Projector), из которых роутер выбирает цель.
+            Исполнители
+            <UiSpinner
+              :class="{ reserved: !updating }"
+              class="preview-spinner"
+              label="Проверяю доступность"
+            />
           </p>
           <UiButton
             appearance="outline"
@@ -503,14 +452,9 @@ onMounted(() => void load().catch(() => undefined));
             @click="addCandidate"
           >
             <ProjectorIcon name="plus" class="ico" aria-hidden="true" />
-            Добавить кандидата
+            Добавить исполнителя
           </UiButton>
         </div>
-
-        <UiHint v-if="!draft.candidates.length && draft.autoDiscover">
-          Явные кандидаты не заданы — включён автоподбор из всех доступных агентов и моделей
-          провайдеров.
-        </UiHint>
 
         <div
           v-for="(candidate, index) in draft.candidates"
@@ -519,7 +463,13 @@ onMounted(() => void load().catch(() => undefined));
           :data-candidate-id="candidate.id"
         >
           <div class="sub-head">
-            <strong>{{ index + 1 }}. {{ candidate.id }}</strong>
+            <strong
+              >{{ index + 1 }}.
+              {{
+                agents.find((a) => a.backend === candidate.backend)?.title ?? candidate.backend
+              }}</strong
+            >
+            <UiBadge :class="{ reserved: chosenId !== candidate.id }">Выбран сейчас</UiBadge>
             <UiInline :gap="1">
               <UiButton
                 shape="icon"
@@ -544,7 +494,7 @@ onMounted(() => void load().catch(() => undefined));
                 size="sm"
                 tone="danger"
                 title="Удалить"
-                :disabled="busy || (draft.candidates.length <= 1 && !hasOptionsTab)"
+                :disabled="busy || draft.candidates.length <= 1"
                 @click="removeCandidate(index)"
               >
                 <ProjectorIcon name="trash-2" class="ico" aria-hidden="true" />
@@ -567,14 +517,23 @@ onMounted(() => void load().catch(() => undefined));
             </UiField>
             <UiField v-slot="{ control }" label="Модель / провайдер">
               <UiControl
-                v-if="modelControlOf(candidate.backend)?.options.length"
+                v-if="
+                  !controlsCache[candidate.backend] ||
+                  modelControlOf(candidate.backend)?.options.length
+                "
                 as="select"
                 v-bind="control"
                 :value="candidateModelValue(candidate)"
-                :disabled="busy"
+                :disabled="busy || !controlsCache[candidate.backend]"
                 @change="changeCandidateModel(index, ($event.target as HTMLSelectElement).value)"
               >
-                <option value="">По умолчанию агента</option>
+                <option
+                  v-if="!controlsCache[candidate.backend]"
+                  :value="candidateModelValue(candidate)"
+                >
+                  {{ candidateModelValue(candidate) || "Загрузка…" }}
+                </option>
+                <option v-else value="">По умолчанию агента</option>
                 <option
                   v-for="opt in modelControlOf(candidate.backend)?.options ?? []"
                   :key="opt.value"
@@ -588,244 +547,90 @@ onMounted(() => void load().catch(() => undefined));
                 v-bind="control"
                 :value="candidateModelValue(candidate)"
                 :disabled="busy"
-                placeholder="provider:model"
+                :placeholder="
+                  candidate.backend === 'projector'
+                    ? 'provider:model'
+                    : 'ID модели или по умолчанию'
+                "
                 @input="changeCandidateModel(index, ($event.target as HTMLInputElement).value)"
               />
             </UiField>
-            <UiField v-slot="{ control }" label="Уровень (tier)">
-              <UiControl as="select" v-bind="control" v-model="candidate.tier" :disabled="busy">
-                <option value="fast">Fast</option>
-                <option value="balanced">Balanced</option>
-                <option value="deep">Deep</option>
-              </UiControl>
-            </UiField>
-            <UiField v-slot="{ control }" label="Мин. квота, %">
-              <UiControl
-                v-bind="control"
-                type="number"
-                min="0"
-                max="100"
-                :value="candidate.minRemainingPercent ?? ''"
-                :disabled="busy"
-                placeholder="любой остаток"
-                @input="
-                  candidate.minRemainingPercent =
-                    ($event.target as HTMLInputElement).value === ''
-                      ? undefined
-                      : ($event.target as HTMLInputElement).valueAsNumber
-                "
-              />
-            </UiField>
-            <UiField v-slot="{ control }" label="Теги (через запятую)">
-              <UiControl
-                v-bind="control"
-                :value="(candidate.tags ?? []).join(', ')"
-                :disabled="busy"
-                placeholder="review, code, vision"
-                @input="changeCandidateTags(index, ($event.target as HTMLInputElement).value)"
-              />
-            </UiField>
-            <UiField v-slot="{ control }" label="ID квоты (если отличается)">
-              <UiControl
-                v-bind="control"
-                :value="candidate.quotaModelId ?? ''"
-                :disabled="busy"
-                placeholder="опционально"
-                @input="
-                  candidate.quotaModelId =
-                    ($event.target as HTMLInputElement).value.trim() || undefined
-                "
-              />
-            </UiField>
           </div>
-        </div>
-      </div>
-
-      <div v-else-if="activeTab === 'general'" class="tab-pane">
-        <div class="grid-2">
-          <UiField v-slot="{ control }" label="Название">
-            <UiControl
-              v-bind="control"
-              v-model="draft.name"
-              :disabled="busy"
-              placeholder="Smart Review"
-            />
-          </UiField>
-          <UiField v-slot="{ control }" label="Стратегия">
-            <UiControl as="select" v-bind="control" v-model="draft.strategy" :disabled="busy">
-              <option value="smart">Smart — автоподбор по сложности и квотам</option>
-              <option value="priority">Priority — строгий порядок</option>
-              <option value="cheapest">Cheapest — минимальная цена</option>
-              <option value="quota">Quota — максимум остатка квоты</option>
-            </UiControl>
-          </UiField>
-        </div>
-
-        <UiField v-slot="{ control }" label="Описание">
-          <UiControl
-            v-bind="control"
-            v-model="draft.description"
-            :disabled="busy"
-            placeholder="Для каких задач предназначен роутер"
-          />
-        </UiField>
-
-        <div class="grid-2">
-          <UiField v-slot="{ control }" label="Неизвестная квота">
-            <UiControl as="select" v-bind="control" v-model="draft.unknownQuota" :disabled="busy">
-              <option value="allow">Оставить кандидата</option>
-              <option value="skip">Пропустить кандидата</option>
-            </UiControl>
-          </UiField>
-          <UiField v-slot="{ control }" label="Cooldown после лимита, сек">
-            <UiControl
-              v-bind="control"
-              v-model.number="draft.cooldownSeconds"
-              type="number"
-              min="0"
-              max="86400"
-              :disabled="busy"
-            />
-          </UiField>
-        </div>
-      </div>
-
-      <div v-else-if="activeTab === 'rules'" class="tab-pane">
-        <div class="bar">
-          <p class="summary">
-            Детерминированные правила: срабатывают за миллисекунды без вызова LLM.
-          </p>
-          <UiButton
-            appearance="outline"
-            size="sm"
-            :disabled="busy || draft.rules.length >= ROUTER_LIMITS.rules"
-            @click="addRule"
+          <details
+            :key="candidate.backend"
+            class="extra"
+            :class="{ reserved: !extraControls(candidate.backend).length }"
           >
-            <ProjectorIcon name="plus" class="ico" aria-hidden="true" />
-            Добавить правило
-          </UiButton>
-        </div>
-
-        <div v-for="(rule, index) in draft.rules" :key="rule.id" class="sub-card">
-          <div class="sub-head">
-            <strong>Правило {{ index + 1 }}</strong>
-            <UiButton
-              shape="icon"
-              size="sm"
-              tone="danger"
-              :disabled="busy"
-              @click="removeRule(index)"
-            >
-              <ProjectorIcon name="trash-2" class="ico" aria-hidden="true" />
-            </UiButton>
-          </div>
-          <div class="grid-2">
-            <UiField v-slot="{ control }" label="Ключевые слова">
-              <UiControl
-                v-bind="control"
-                :value="(rule.when.patterns ?? []).join(', ')"
-                :disabled="busy"
-                placeholder="ревью, security, diff"
-                @input="updateRulePatterns(index, ($event.target as HTMLInputElement).value)"
-              />
-            </UiField>
-            <UiField v-slot="{ control }" label="Сложность задачи">
-              <UiControl
-                as="select"
-                v-bind="control"
-                :value="rule.when.complexity?.[0] ?? ''"
-                :disabled="busy"
-                @change="updateRuleComplexity(index, ($event.target as HTMLSelectElement).value)"
+            <summary>Параметры агента</summary>
+            <div class="grid-2">
+              <UiField
+                v-for="extra in extraControls(candidate.backend)"
+                :key="extra.id"
+                v-slot="{ control }"
+                :label="extra.name || extra.id"
               >
-                <option value="">Любая</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </UiControl>
-            </UiField>
-            <UiField v-slot="{ control }" label="Предпочесть уровень">
-              <UiControl
-                as="select"
-                v-bind="control"
-                :value="rule.prefer.tiers?.[0] ?? ''"
-                :disabled="busy"
-                @change="updateRulePreferTier(index, ($event.target as HTMLSelectElement).value)"
+                <UiControl
+                  as="select"
+                  v-bind="control"
+                  :disabled="busy"
+                  :value="candidate.selection?.[extra.id] ?? ''"
+                  @change="
+                    setExtra(candidate, extra.id, ($event.target as HTMLSelectElement).value)
+                  "
+                >
+                  <option value="">По умолчанию агента</option>
+                  <option v-for="opt in extra.options" :key="opt.value" :value="opt.value">
+                    {{ opt.name }}
+                  </option>
+                </UiControl></UiField
               >
-                <option value="">Не важно</option>
-                <option value="fast">Fast</option>
-                <option value="balanced">Balanced</option>
-                <option value="deep">Deep</option>
-              </UiControl>
-            </UiField>
-            <UiField v-slot="{ control }" label="Предпочесть агента">
-              <UiControl
-                as="select"
-                v-bind="control"
-                :value="rule.prefer.backends?.[0] ?? ''"
-                :disabled="busy"
-                @change="updateRulePreferBackend(index, ($event.target as HTMLSelectElement).value)"
-              >
-                <option value="">Любой</option>
-                <option v-for="agent in agents" :key="agent.backend" :value="agent.backend">
-                  {{ agent.title }}
-                </option>
-              </UiControl>
-            </UiField>
-          </div>
-        </div>
-        <UiHint v-if="!draft.rules.length">Правил нет — действует выбранная стратегия.</UiHint>
-      </div>
-
-      <div v-else class="tab-pane">
-        <UiField v-slot="{ control }" label="Тестовая задача (dry-run)">
-          <UiControl
-            v-bind="control"
-            v-model="previewMessage"
-            placeholder="Введите текст задачи…"
-          />
-        </UiField>
-        <div class="bar">
-          <UiInline :gap="3">
-            <label class="check">
-              <input v-model="previewHasImages" type="checkbox" />
-              Есть изображения
-            </label>
-            <label class="check">
-              Файлов:
-              <input v-model.number="previewFileCount" type="number" min="0" max="20" class="num" />
-            </label>
-          </UiInline>
-          <UiButton appearance="solid" size="sm" :busy="previewBusy" @click="runPreview">
-            Проверить
-          </UiButton>
-        </div>
-
-        <UiMessage v-if="previewError" tone="danger">{{ previewError }}</UiMessage>
-        <div v-if="previewResult" class="preview-card">
-          <div class="preview-main">
-            <strong>Выбран: {{ previewResult.chosen.backend }}</strong>
-            <UiBadge v-if="previewResult.chosen.provider">{{
-              previewResult.chosen.provider
-            }}</UiBadge>
-            <UiBadge>score {{ previewResult.chosen.score }}</UiBadge>
-          </div>
-          <p class="summary">{{ previewResult.chosen.reason }}</p>
-          <p class="summary">
-            Сигналы: сложность <code>{{ previewResult.signals.complexity }}</code>, ~{{
-              previewResult.signals.estimatedTokens
-            }}
-            токенов
-            <span v-if="previewResult.signals.matchedRules.length">
-              · правила: {{ previewResult.signals.matchedRules.join(", ") }}
-            </span>
-          </p>
+            </div>
+          </details>
+          <UiHint class="reason" :title="reasons.get(reasonKey(candidate))">{{
+            reasons.get(reasonKey(candidate))
+          }}</UiHint>
         </div>
       </div>
+      <UiMessage v-if="error" tone="danger">{{ error }}</UiMessage>
+      <UiMessage v-else-if="previewError" tone="danger">{{ previewError }}</UiMessage>
+      <UiHint v-else-if="invalid && !loadingControls"
+        >Для Projector выберите провайдера и модель.</UiHint
+      >
+      <UiMessage v-else-if="notice">{{ notice }}</UiMessage>
     </UiCard>
   </section>
 </template>
 
 <style scoped>
+.strategy-hints {
+  display: grid;
+}
+.strategy-hints > * {
+  grid-area: 1/1;
+}
+.reserved {
+  visibility: hidden;
+}
+.preview-spinner {
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+}
+.reason {
+  min-width: 0;
+  min-height: 1lh;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.routers-root,
+.editor-card,
+.tab-pane,
+.sub-card {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
 .routers-root {
   display: grid;
   gap: var(--sp-3);
@@ -922,6 +727,7 @@ onMounted(() => void load().catch(() => undefined));
   flex-shrink: 0;
 }
 .editor-card {
+  container-type: inline-size;
   display: grid;
   gap: var(--sp-3);
 }
@@ -938,32 +744,6 @@ onMounted(() => void load().catch(() => undefined));
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
-.tabs {
-  display: flex;
-  gap: var(--sp-1);
-  border-bottom: 1px solid var(--line);
-  padding-bottom: var(--sp-1);
-  flex-wrap: wrap;
-}
-.tab {
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-}
-.tab:hover {
-  color: var(--text);
-  background: var(--bg-2);
-}
-.tab.active {
-  color: var(--text);
-  background: var(--bg-3);
-  border-color: var(--line);
-  font-weight: 500;
-}
 .tab-pane {
   display: grid;
   gap: var(--sp-3);
@@ -976,6 +756,14 @@ onMounted(() => void load().catch(() => undefined));
   border-radius: var(--r-md);
   background: var(--bg-2);
 }
+.extra summary {
+  cursor: pointer;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.extra[open] summary {
+  margin-bottom: var(--sp-2);
+}
 .sub-head {
   display: flex;
   align-items: center;
@@ -983,6 +771,10 @@ onMounted(() => void load().catch(() => undefined));
   gap: var(--sp-2);
 }
 .sub-head strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--fs-xs);
   color: var(--text);
 }
@@ -992,31 +784,6 @@ onMounted(() => void load().catch(() => undefined));
   gap: var(--sp-3);
   align-items: start;
 }
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  font-size: var(--fs-xs);
-  color: var(--text);
-}
-.num {
-  width: 58px;
-}
-.preview-card {
-  display: grid;
-  gap: var(--sp-1);
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-2);
-}
-.preview-main {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-  font-size: var(--fs-xs);
-}
 .ico {
   width: 13px;
   height: 13px;
@@ -1024,6 +791,24 @@ onMounted(() => void load().catch(() => undefined));
 .ico-lg {
   width: 16px;
   height: 16px;
+}
+@container (max-width: 480px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+@container (max-width: 340px) {
+  .sub-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sub-head > :last-child {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .sub-head > :nth-child(2) {
+    justify-self: start;
+  }
 }
 @media (max-width: 640px) {
   .grid-2 {

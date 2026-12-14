@@ -1,3 +1,4 @@
+import { resolveOptionalRoute } from "../../modules/agent-routers/index.ts";
 import { stat } from "node:fs/promises";
 import {
   answerJob,
@@ -48,10 +49,18 @@ async function startFrom(body: Record<string, unknown>) {
   if (roleId && !role) throw new Error(`Неизвестная или недоверенная роль: ${roleId}`);
   if (role && role.kind !== "chat")
     throw new Error("Служебную роль нельзя запустить как фоновое задание");
-  const backend = asString(body.backend).trim() || role?.agent || "";
-  if (role && backend !== role.agent)
-    throw new Error(`Роль «${role.name}» принадлежит агенту ${role.agent}`);
   const catalog = listAgentBackends(projectId);
+  const routed = await resolveOptionalRoute(role?.routerId, {
+    projectId,
+    message: asString(body.task),
+    roleId,
+    allowedBackends: catalog
+      .filter((a) => !a.builtin && isHostedAgent(a.id) && isAgentAvailable(a.id))
+      .map((a) => a.id),
+  });
+  const backend = routed?.backend || asString(body.backend).trim() || role?.agent || "";
+  if (role && !routed && backend !== role.agent)
+    throw new Error(`Роль «${role.name}» принадлежит агенту ${role.agent}`);
   const isBuiltin = catalog.some(({ id, builtin }) => id === backend && builtin);
   if (!backend || isBuiltin) {
     const names = catalog
@@ -70,7 +79,7 @@ async function startFrom(body: Record<string, unknown>) {
   if (!project) throw new Error("Проект не найден");
   if (!(await stat(project.path).catch(() => null))?.isDirectory())
     throw new Error("Папка проекта не найдена");
-  const selection = { ...role?.selection, ...selectionFrom(body.selection) };
+  const selection = { ...(routed?.selection ?? role?.selection), ...selectionFrom(body.selection) };
   const mode =
     asString(body.mode) ||
     asString(body.permissionMode) ||
@@ -100,7 +109,9 @@ async function startFrom(body: Record<string, unknown>) {
       origin: asString(body.origin) || undefined,
       permissionMode: mode || undefined,
       selection,
-      role: role ? snapshotOfRole(role) : undefined,
+      role: role
+        ? snapshotOfRole(routed ? { ...role, routerId: undefined, selection } : role)
+        : undefined,
       unattended: body.unattended === true,
     });
   } catch (error) {

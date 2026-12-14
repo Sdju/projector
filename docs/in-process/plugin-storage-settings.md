@@ -1,6 +1,6 @@
 # Настройки и файлы плагина
 
-Рабочий документ. Контракт плагинов — [plugins](../../plugins.md), текущие API — [plugins](../../plugins.md#api).
+Рабочий документ. Контракт плагинов и текущие API — [plugins.md](../plugins.md).
 
 Плоское хранилище (`api.storage`, `plugins/data/<package-key>/state.json`) и декларативные
 настройки (`projector.contributes.settings`, `settings.json`, секреты `type: "secret"` через

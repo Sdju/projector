@@ -1,6 +1,6 @@
-import { expect, test } from "vite-plus/test";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { expect } from "vite-plus/test";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const html = `<!doctype html>
 <link rel="icon" href="data:," />
@@ -73,14 +73,12 @@ const emptyHtml = `<!doctype html>
   window.fixture = { ready: true };
 </script>`;
 
-test.concurrent(
+const trajectoryTest = browserTest(() => ({ pages: { "/surfaces": html, "/empty": emptyHtml } }));
+
+trajectoryTest(
   "the same document fills a tab, the right panel and a .trajectory.json viewer",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/surfaces": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/surfaces"));
     await browser.viewport(1200, 1000);
     const wait = async (expression, ms = 8000) => {
@@ -127,14 +125,10 @@ test.concurrent(
   },
 );
 
-test.concurrent(
+trajectoryTest(
   "the empty panel stays readable in a narrow rail",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/empty": emptyHtml } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/empty"));
     await browser.viewport(360, 600);
 

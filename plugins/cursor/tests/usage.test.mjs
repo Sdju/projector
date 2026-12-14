@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  GROK_USAGE_URL,
   createGrokUsageProvider,
   grokWindows,
   readGrokLimits,
@@ -25,18 +26,17 @@ import {
 import { routes } from "../../../packages/server/routes/api/agent-usage.ts";
 
 const agentId = "cursor-usage-fixture";
+const billingCycleEndMs = Date.parse("2026-12-24T17:13:22Z");
 const payload = {
-  status: "ok",
-  plan: "Pro",
-  period: "monthly",
-  usedPercent: 15.5,
-  resetsAt: "2026-12-24T17:13:22Z",
-  payAsYouGo: { mode: "disabled" },
-  partialFailure: null,
+  billingCycleEnd: String(billingCycleEndMs),
+  planUsage: {
+    autoPercentUsed: 3.25,
+    apiPercentUsed: 26.2,
+    totalPercentUsed: 5.35,
+  },
 };
-let usageRunner = async () => JSON.stringify(payload);
 const grokUsageProvider = createGrokUsageProvider(assertUsageNetworkContext, (checkedAt) =>
-  readGrokLimits(assertUsageNetworkContext, checkedAt, (timeout) => usageRunner(timeout)),
+  readGrokLimits(assertUsageNetworkContext, checkedAt),
 );
 const handleUsage = createRouteDispatcher(routes);
 
@@ -57,49 +57,77 @@ afterAll(() => {
   resetAgentUsageCache();
 });
 beforeEach(() => {
-  usageRunner = async () => JSON.stringify(payload);
   resetAgentUsageCache();
   resetUsageNetworkContext();
 });
 
-test("Grok windows normalize the monthly percentage, reset and exhausted limit", () => {
+test("Grok windows normalize Grok Models (auto) and Other Models (api) percentages and reset", () => {
   const parsed = grokWindows(payload);
-  expect(parsed.total.usedPercent).toBe(15.5);
-  expect(parsed.total.resetsAt).toBe(Date.parse(payload.resetsAt) / 1000);
-  expect(parsed.total.limited).toBe(false);
-  expect(grokWindows({ ...payload, usedPercent: 100 }).total.limited).toBe(true);
-  expect(grokWindows({ ...payload, usedPercent: 150 }).total.usedPercent).toBe(100);
-  expect(grokWindows({ ...payload, resetsAt: "invalid" }).total.resetsAt).toBe(null);
-  for (const value of [-1, NaN, Infinity, "42", null])
-    expect(grokWindows({ ...payload, usedPercent: value })).toBe(null);
-  for (const value of [null, {}, { ...payload, status: "error" }, { usedPercent: 1 }])
+  expect(parsed.auto.usedPercent).toBe(3.25);
+  expect(parsed.api.usedPercent).toBe(26.2);
+  expect(parsed.auto.resetsAt).toBe(billingCycleEndMs / 1000);
+  expect(parsed.api.resetsAt).toBe(billingCycleEndMs / 1000);
+  expect(parsed.auto.limited).toBe(false);
+  expect(parsed.api.limited).toBe(false);
+  expect(
+    grokWindows({ ...payload, planUsage: { ...payload.planUsage, apiPercentUsed: 100 } }).api
+      .limited,
+  ).toBe(true);
+  expect(
+    grokWindows({ ...payload, planUsage: { ...payload.planUsage, autoPercentUsed: 150 } }).auto
+      .usedPercent,
+  ).toBe(100);
+  expect(grokWindows({ ...payload, billingCycleEnd: "invalid" }).auto.resetsAt).toBe(null);
+  expect(grokWindows({ ...payload, billingCycleEnd: "2026-12-24T17:13:22Z" }).auto.resetsAt).toBe(
+    billingCycleEndMs / 1000,
+  );
+  for (const value of [-1, NaN, Infinity, "42", null]) {
+    expect(
+      grokWindows({ ...payload, planUsage: { ...payload.planUsage, autoPercentUsed: value } }),
+    ).toBe(null);
+    expect(
+      grokWindows({ ...payload, planUsage: { ...payload.planUsage, apiPercentUsed: value } }),
+    ).toBe(null);
+  }
+  for (const value of [null, {}, { planUsage: {} }, { planUsage: { totalPercentUsed: 5 } }])
     expect(grokWindows(value)).toBe(null);
 });
 
-describe("Grok usage CLI is bounded, sanitized and cached", () => {
+describe("Grok usage API is bounded, sanitized and cached", () => {
   let previousFetch;
+  let previousAuth;
   beforeAll(() => {
     previousFetch = globalThis.fetch;
+    previousAuth = process.env.GROK_AUTH_CONTENT;
+    process.env.GROK_AUTH_CONTENT = JSON.stringify({
+      "cursor::session": { key: "SECRET-TOKEN" },
+    });
   });
   afterAll(() => {
     globalThis.fetch = previousFetch;
+    if (previousAuth === undefined) delete process.env.GROK_AUTH_CONTENT;
+    else process.env.GROK_AUTH_CONTENT = previousAuth;
   });
 
-  test("concurrent polls, repeated reads and HTTP route share one CLI request", async () => {
+  test("concurrent polls, repeated reads and HTTP route share one API request", async () => {
     let regionCalls = 0;
     let grokCalls = 0;
     globalThis.fetch = async (url, options) => {
-      expect(url).toBe("https://ipwho.is/");
-      expect(options.method ?? "GET").toBe("GET");
+      if (url === "https://ipwho.is/") {
+        expect(options.method ?? "GET").toBe("GET");
+        expect(options.redirect).toBe("error");
+        expect(options.signal instanceof AbortSignal).toBeTruthy();
+        regionCalls++;
+        return Response.json({ success: true, is_eu: true, ip: "SECRET" });
+      }
+      expect(url).toBe(GROK_USAGE_URL);
+      expect(options.method).toBe("POST");
+      expect(options.headers.Authorization).toBe("Bearer SECRET-TOKEN");
+      expect(options.headers["Connect-Protocol-Version"]).toBe("1");
       expect(options.redirect).toBe("error");
       expect(options.signal instanceof AbortSignal).toBeTruthy();
-      regionCalls++;
-      return Response.json({ success: true, is_eu: true, ip: "SECRET" });
-    };
-    usageRunner = async (timeout) => {
       grokCalls++;
-      expect(timeout).toBe(10000);
-      return JSON.stringify({ ...payload, account: "SECRET" });
+      return Response.json({ ...payload, account: "SECRET" });
     };
     const [a, b] = await Promise.all([
       readAgentUsageLimits(agentId),
@@ -107,7 +135,8 @@ describe("Grok usage CLI is bounded, sanitized and cached", () => {
     ]);
     expect(a).toBe(b);
     expect(a.status).toBe("ready");
-    expect(a.windows.total.usedPercent).toBe(15.5);
+    expect(a.windows.auto.usedPercent).toBe(3.25);
+    expect(a.windows.api.usedPercent).toBe(26.2);
     expect(await readAgentUsageLimits(agentId)).toBe(a);
     const headers = {};
     let body;
@@ -139,15 +168,15 @@ describe("Grok usage CLI is bounded, sanitized and cached", () => {
     expect(regionCalls).toBe(2);
   });
 
-  test("failed network probe blocks the Grok CLI request", async () => {
+  test("failed network probe blocks the Grok API request", async () => {
     let grokCalls = 0;
     for (const body of [
       { success: false, is_eu: true, message: "SECRET" },
       { success: true, is_eu: false, country_code: "GB" },
       { success: true, ip: "SECRET" },
     ]) {
-      globalThis.fetch = async () => Response.json(body);
-      usageRunner = async () => {
+      globalThis.fetch = async (url) => {
+        if (url === "https://ipwho.is/") return Response.json(body);
         grokCalls++;
         throw new Error("must not run after failed probe");
       };
@@ -161,13 +190,14 @@ describe("Grok usage CLI is bounded, sanitized and cached", () => {
     expect(grokCalls).toBe(0);
   });
 
-  test("CLI failures and malformed responses do not expose stderr or credentials", async () => {
-    for (const output of [
-      "SECRET invalid JSON",
-      JSON.stringify({ status: "error", message: "SECRET" }),
+  test("API failures and malformed responses do not expose body or credentials", async () => {
+    for (const response of [
+      () => new Response("SECRET invalid JSON", { status: 200 }),
+      () => Response.json({ status: "error", message: "SECRET" }),
+      () => new Response("SECRET unauthorized", { status: 401 }),
     ]) {
-      globalThis.fetch = async () => Response.json({ success: true, is_eu: true });
-      usageRunner = async () => output;
+      globalThis.fetch = async (url) =>
+        url === "https://ipwho.is/" ? Response.json({ success: true, is_eu: true }) : response();
       const result = await readAgentUsageLimits(agentId);
       expect(result.status).toBe("unavailable");
       expect(result.windows).toBe(null);
@@ -175,10 +205,11 @@ describe("Grok usage CLI is bounded, sanitized and cached", () => {
       resetAgentUsageCache();
       resetUsageNetworkContext();
     }
-    usageRunner = async () => {
-      throw new Error("SECRET stderr");
+    globalThis.fetch = async (url) => {
+      if (url === "https://ipwho.is/") return Response.json({ success: true, is_eu: true });
+      throw new Error("SECRET network failure");
     };
-    await expect(readGrokUsage(assertUsageNetworkContext, 10000, usageRunner)).rejects.toThrow(
+    await expect(readGrokUsage(assertUsageNetworkContext, 10000)).rejects.toThrow(
       /Не удалось получить лимиты Grok/,
     );
   });
@@ -206,10 +237,19 @@ describe("Grok auth supports the new CLI and legacy Cursor locations", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  test("XDG file and Grok env override use only the access token", async () => {
+  test("XDG file and Grok env override support both cursor::session.key and legacy accessToken", async () => {
     const authFile = join(directory, "grok", "auth.json");
+    await writeFile(
+      authFile,
+      JSON.stringify({ "cursor::session": { key: "session-fixture", refresh_token: "r" } }),
+    );
+    expect(await readCursorAccessToken()).toBe("session-fixture");
     await writeFile(authFile, JSON.stringify({ accessToken: "file-fixture", refreshToken: "r" }));
     expect(await readCursorAccessToken()).toBe("file-fixture");
+    process.env.GROK_AUTH_CONTENT = JSON.stringify({
+      "cursor::session": { key: "env-session-fixture" },
+    });
+    expect(await readCursorAccessToken()).toBe("env-session-fixture");
     process.env.GROK_AUTH_CONTENT = JSON.stringify({ accessToken: "env-fixture" });
     expect(await readCursorAccessToken()).toBe("env-fixture");
     delete process.env.GROK_AUTH_CONTENT;

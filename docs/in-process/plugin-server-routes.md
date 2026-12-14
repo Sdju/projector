@@ -2,7 +2,7 @@
 
 Вариант A реализован: `contributes.http`, `api.http.register`, реестр
 `server/modules/plugin-routes` и префикс `/api/plugins/<package-key>/`. Поведение и примеры
-описаны в [plugins.md](../../plugins.md#http-маршруты).
+описаны в [plugins.md](../plugins.md).
 
 Обработчики маршрутов осознанно выполняются in-process как доверенный серверный код на общем
 `PluginScope`; вынос в отдельный процесс с RPC-прокси (песочница) вне рамок текущего курса.

@@ -16,7 +16,9 @@ test(
   { skip: !chromium, timeout: 60000 },
   async ({ onTestFinished }) => {
     const root = await mkdtemp(join(tmpdir(), "projector-hub-plugin-modules-"));
-    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    onTestFinished(() =>
+      rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+    );
     const reserve = createServer();
     reserve.listen(0, "127.0.0.1");
     await once(reserve, "listening");

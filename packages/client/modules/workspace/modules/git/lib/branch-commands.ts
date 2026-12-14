@@ -6,6 +6,7 @@ import {
   useCommandRegistrar,
   type useCommandScope,
 } from "../../../../../common/utilities/commands.ts";
+import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 import type { GitBranchesState } from "./git-branches.ts";
 
 export interface BranchCommandContext {
@@ -145,10 +146,15 @@ export function registerBranchCommands(ctx: BranchCommandContext) {
       const branch = nameArg(value);
       let force = args.force === true;
       if (args.confirm !== true) {
-        const message = branch.merged
-          ? `Удалить ветку ${branch.name}?`
-          : `Ветка ${branch.name} не слита в текущую. Удалить вместе с её коммитами?`;
-        if (!window.confirm(message)) return;
+        const confirmed = await confirmDialog({
+          title: `Удалить ветку «${branch.name}»?`,
+          message: branch.merged
+            ? undefined
+            : "Ветка не слита в текущую. Она будет удалена вместе со своими коммитами.",
+          confirmLabel: "Удалить",
+          tone: "danger",
+        });
+        if (!confirmed) return;
         force = !branch.merged;
       }
       await apply("delete", { name: branch.name, force }, false);

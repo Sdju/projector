@@ -1,3 +1,4 @@
+import { canvasViews } from "./canvas-views.ts";
 import {
   inject,
   onBeforeUnmount,
@@ -22,7 +23,19 @@ import { KeybindingsEditor } from "../../ide/index.ts";
 import { AnalyticsSettings } from "../../analytics/index.ts";
 import { LanInfoPanel } from "../../network/index.ts";
 import { DockerPanel } from "../../docker/index.ts";
-import { AgentChat, AgentJobTab, AgentTaskTab, roleFromParam } from "../../agent/index.ts";
+import {
+  AgentChat,
+  AgentJobTab,
+  AgentTaskTab,
+  roleFromParam,
+  useAgent,
+} from "../../agent/index.ts";
+import { newId } from "../../../common/utilities/new-id.ts";
+import {
+  SETUP_ASSIST_PROMPT,
+  StartTab,
+  type OnboardingChatTarget,
+} from "../../onboarding/index.ts";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
 import { BrowserPanel } from "../../browser/index.ts";
 import { JobView, PipelineView } from "../modules/pipelines/index.ts";
@@ -59,13 +72,14 @@ const chatTitle = (tab: OpenFile) =>
   tab.params?.title ? {} : { onTitle: (title: string) => (tab.path = title) };
 
 /** A chat tab of one external agent: its own conversation, history and approvals. */
-const agentChat = (backend: string): TabView => ({
+const agentChat = (backend?: string): TabView => ({
   component: AgentChat,
   keepAlive: true,
   props: (tab, host) => ({
     projectId: host.projectId,
-    backend,
+    backend: backend ?? tab.params?.backend,
     chatId: tab.params?.chatId,
+    worktree: tab.params?.worktree,
     role: roleFromParam(tab.params?.role),
     ...chatTitle(tab),
   }),
@@ -76,6 +90,7 @@ export interface TabHost {
   projectId: string;
   openFile(path: string, line?: number): void;
   openTab(id: string, params?: TabParams, options?: { preview?: boolean }): void;
+  closeTab?(key: string): void;
   openCommitDiff(hash: string, path: string): void;
   openCommitTree(hash: string): void;
   /** Opens the changed files of two snapshots in a sidebar section. */
@@ -154,9 +169,39 @@ export function integrationTabViews(provider: "GitHub" | "GitLab"): TabViews {
 /** Base views of a workspace; agent chats come from the catalog registered before mounting. */
 export function baseTabViews(): TabViews {
   return {
+    start: {
+      component: StartTab,
+      keepAlive: true,
+      scroll: true,
+      ownKeys: true,
+      props: (tab, host) => ({
+        projectId: host.projectId,
+        onCompleted: (target: OnboardingChatTarget) => {
+          host.closeTab?.(tab.key);
+          const chatId = newId();
+          const backend = target.kind === "external" ? target.backend : "projector";
+          const agent = useAgent(host.projectId, undefined, { backend, chatId });
+          if (!agent.draft.value.trim() && !agent.turns.value.length) {
+            agent.draft.value = SETUP_ASSIST_PROMPT;
+          }
+          if (target.kind === "external") {
+            host.openTab(target.program, { backend: target.backend, chatId }, { preview: false });
+          } else {
+            host.openTab("agent", { chatId }, { preview: false });
+          }
+        },
+        onSkipped: () => {
+          host.closeTab?.(tab.key);
+        },
+        onOpenSettings: () => {
+          host.run("ide.workbench.settings.open");
+        },
+      }),
+    },
     keybindings: { component: KeybindingsEditor, ownKeys: true, keepAlive: true },
     media: { component: MediaPanel, keepAlive: true, scroll: true },
     ...workflowTabViews(),
+    ...canvasViews,
     analytics: { component: AnalyticsSettings, keepAlive: true, scroll: true },
     network: { component: LanInfoPanel, ownKeys: true, keepAlive: true },
     docker: { component: DockerPanel, keepAlive: true },
@@ -182,17 +227,7 @@ export function baseTabViews(): TabViews {
         },
       }),
     },
-    agent: {
-      component: AgentChat,
-      keepAlive: true,
-      props: (tab, host) => ({
-        projectId: host.projectId,
-        backend: tab.params?.backend,
-        chatId: tab.params?.chatId,
-        role: roleFromParam(tab.params?.role),
-        ...chatTitle(tab),
-      }),
-    },
+    agent: agentChat(),
     "agent-task": {
       component: AgentTaskTab,
       keepAlive: true,

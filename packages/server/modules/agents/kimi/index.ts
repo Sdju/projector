@@ -1,5 +1,6 @@
 import { createAcpBackend } from "../acp/index.ts";
 import type { AgentBackend } from "../../agent/index.ts";
+import { kimiUsage } from "../../agents-integration/kimi/index.ts";
 import { createKimiDialect } from "./dialect.ts";
 import { prepareKimiFollowUp } from "./follow-up.ts";
 import { kimiUsageLog } from "./usage-log.ts";
@@ -29,6 +30,7 @@ export const kimiProgram = {
 
 export const kimiBackend: AgentBackend = {
   ...createAcpBackend(kimiProgram),
+  usage: { kind: "function", read: kimiUsage, cache: false },
   usageLog: kimiUsageLog,
 };
 export { kimiUsageLog };

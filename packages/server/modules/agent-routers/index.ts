@@ -2,25 +2,19 @@ export {
   createAgentRouter,
   deleteAgentRouter,
   readAgentRouter,
-  resetBuiltinRouter,
   routerSettings,
   routersFile,
   saveAgentRouter,
   type AgentRouterSettings,
 } from "./store.ts";
-export { discoverAvailableCandidates } from "./discover.ts";
+
 export {
   candidateCooldownKey,
   candidateCooldownUntil,
   clearRouterCooldowns,
   markCandidateCooldown,
 } from "./cooldown.ts";
-export {
-  analyzeTaskSignals,
-  matchesCondition,
-  matchesPreference,
-  type RouteTaskContext,
-} from "./heuristics.ts";
+export type { RouteStrategy, RouteChoice, RouteTaskContext } from "./strategy.ts";
 export {
   resolveAgentRoute,
   type AgentRouterDependencies,

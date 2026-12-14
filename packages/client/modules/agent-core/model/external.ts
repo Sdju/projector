@@ -71,6 +71,58 @@ export function useExternalAgent(
     });
   }
 
+  /**
+   * Swaps or hides the effort control from the selected model's `efforts` catalog, so the Brain
+   * chip updates before the next turn when an agent attached per-model menus.
+   */
+  function syncEffortForModel(
+    list: AgentControl[],
+    modelId: string,
+    selection: AgentSelection,
+  ): AgentControl[] {
+    const model = list.find((control) => control.category === "model");
+    // Agents that do not attach per-model effort catalogs manage their effort control on their own.
+    if (!model?.options.some((item) => item.efforts?.length)) return list;
+    const option = model.options.find((item) => item.value === modelId);
+    const efforts = option?.efforts;
+    const effortIndex = list.findIndex((control) => control.category === "effort");
+    const existing = effortIndex >= 0 ? list[effortIndex] : undefined;
+    if (!efforts?.length) {
+      return effortIndex >= 0 ? list.filter((_, index) => index !== effortIndex) : list;
+    }
+    const effortId = option?.effortId ?? existing?.id ?? "effort";
+    const chosen = selection[effortId];
+    const current =
+      (chosen && efforts.some((item) => item.value === chosen) && chosen) ||
+      (option?.effortDefault &&
+        efforts.some((item) => item.value === option.effortDefault) &&
+        option.effortDefault) ||
+      (existing?.current &&
+        efforts.some((item) => item.value === existing.current) &&
+        existing.current) ||
+      efforts[0]!.value;
+    const effortControl: AgentControl = {
+      id: effortId,
+      category: "effort",
+      name: existing?.name ?? "Effort",
+      ...(existing?.description ? { description: existing.description } : {}),
+      current,
+      options: efforts.map((item) => ({ ...item })),
+    };
+    if (effortIndex >= 0)
+      return list.map((control, index) => (index === effortIndex ? effortControl : control));
+    const modelIndex = list.findIndex((control) => control.category === "model");
+    const next = [...list];
+    next.splice(modelIndex >= 0 ? modelIndex + 1 : 0, 0, effortControl);
+    return next;
+  }
+
+  function controlsForSelection(list: AgentControl[]): AgentControl[] {
+    const chosen = withChoice(list);
+    const model = chosen.find((control) => control.category === "model")?.current;
+    return model ? syncEffortForModel(chosen, model, state.selection) : chosen;
+  }
+
   /** Reads what the agent offers and starts from the saved choice for this agent. */
   async function loadControls(): Promise<void> {
     if (external && !projectId) return;
@@ -93,7 +145,7 @@ export function useExternalAgent(
             );
           }),
         );
-      state.controls = withChoice(offered.controls);
+      state.controls = controlsForSelection(offered.controls);
       state.controlsError = "";
     } catch (err) {
       state.controlsError = err instanceof Error ? err.message : "Не удалось получить настройки";
@@ -117,7 +169,10 @@ export function useExternalAgent(
     if (!control.options.some((option) => option.value === value))
       throw new Error(`У настройки «${control.name}» нет значения «${value}»`);
     state.selection = { ...state.selection, [id]: value };
-    state.controls = withChoice(state.controls);
+    state.controls =
+      control.category === "model"
+        ? syncEffortForModel(withChoice(state.controls), value, state.selection)
+        : withChoice(state.controls);
     // A role chat keeps its own copy: changing a model here must not rewrite the global default
     // for every new chat of this agent.
     if (state.roleSnapshot) {

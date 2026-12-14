@@ -50,6 +50,7 @@ export { inferProviderKind, isBuiltinProviderKind, isProviderKind } from "./kind
 export type { AgentHistoryTool, AgentHistoryTurn, ProviderModel } from "./types.ts";
 export type {
   BuiltinProviderKind,
+  OpenAIProviderPublic,
   OpenAIProviderWrite,
   ProviderBalance,
   ProviderKind,

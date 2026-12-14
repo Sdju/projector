@@ -1,14 +1,21 @@
 import type { Server } from "node:http";
 import type { HttpServer } from "vite";
 import { EventEmitter } from "node:events";
-import { WebSocket, WebSocketServer } from "ws";
-import { protectLanSockets } from "../access/index.ts";
+import { WebSocket, WebSocketServer, type RawData } from "ws";
+import { isLocalRequest, protectLanSockets } from "../access/index.ts";
+import { attachEventStream, type EventStreamHandle } from "../events/index.ts";
 import {
   onTerminalSessionsChanged,
   subscribeTerminalPeer,
   type TerminalPeer,
 } from "../terminal/index.ts";
 import { defaultTerminalControlHandlers, type TerminalControlHandlers } from "./handlers.ts";
+
+function decodeRawData(raw: RawData): string {
+  if (Array.isArray(raw)) return Buffer.concat(raw).toString("utf8");
+  if (raw instanceof ArrayBuffer) return Buffer.from(raw).toString("utf8");
+  return raw.toString("utf8");
+}
 
 /** Each browser consumer has independent ACK accounting, even on a shared physical socket. */
 class Channel extends EventEmitter implements TerminalPeer {
@@ -123,7 +130,7 @@ export function attachSharedTerminalServer(
       alive.add(client);
       client.on("pong", () => alive.add(client));
       client.on("error", () => client.terminate());
-      bind(client, kind, handlers);
+      bind(client, kind, handlers, isLocalRequest(req));
     });
   };
   server.on("upgrade", upgrade);
@@ -131,9 +138,15 @@ export function attachSharedTerminalServer(
   return dispose;
 }
 
-function bind(socket: WebSocket, kind: "control" | "data", handlers: TerminalControlHandlers) {
+function bind(
+  socket: WebSocket,
+  kind: "control" | "data",
+  handlers: TerminalControlHandlers,
+  local: boolean,
+) {
   const channels = new Map<string, Channel>();
   const opening = new Map<string, object>();
+  let eventStream: EventStreamHandle | undefined;
   let pumping: ReturnType<typeof setTimeout> | undefined;
   let cursor = 0;
   const send = (message: unknown) => {
@@ -192,15 +205,42 @@ function bind(socket: WebSocket, kind: "control" | "data", handlers: TerminalCon
       : () => {};
   socket.on("close", () => {
     unsubscribe();
+    eventStream?.close();
+    eventStream = undefined;
     clearTimeout(pumping);
     opening.clear();
     for (const peer of channels.values()) peer.close(1001);
     channels.clear();
   });
+  const pageIds = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value.filter(
+          (item): item is string => typeof item === "string" && !!item && item.length <= 100,
+        )
+      : [];
   socket.on("message", (raw, binary) => {
     try {
       if (binary) throw new Error("Ожидается JSON");
-      const message = JSON.parse(raw.toString());
+      const message = JSON.parse(decodeRawData(raw));
+      if (kind === "control" && message.type === "events-join") {
+        const stream = message.stream;
+        if (typeof stream !== "string" || !stream || stream.length > 100)
+          throw new Error("Некорректный поток событий");
+        eventStream?.close();
+        eventStream = attachEventStream(stream, local, (name, data) =>
+          send({ type: "event", name, data: JSON.stringify(data) }),
+        );
+        eventStream.updatePages(pageIds(message.pages), []);
+        send({ type: "events-opened" });
+        return;
+      }
+      if (kind === "control" && message.type === "events-pages") {
+        const add = pageIds(message.add);
+        const remove = pageIds(message.remove);
+        eventStream?.updatePages(add, remove);
+        if (add.length) send({ type: "events-pages-synced", add });
+        return;
+      }
       const id = message.channel;
       if (typeof id !== "string" || !id || id.length > 100) throw new Error("Некорректный канал");
       if (message.type === "close") {

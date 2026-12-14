@@ -52,7 +52,7 @@ export interface WorkspaceWatch {
   subscribe(handlers: WorkspaceWatchHandlers): () => void;
 }
 export interface FilesProvider extends ReadProvider {
-  assetUrl(path: string, external?: boolean): string;
+  assetUrl(path: string, external?: boolean, turn?: string): string;
   /** Commit currently displayed by a remote workspace with no working copy. */
   currentRevision?(): string;
   /** Address of an asset inside a snapshot; only providers that can serve it implement this. */
@@ -85,7 +85,7 @@ export interface FilesProvider extends ReadProvider {
   /** Optional live change stream; transport and project filtering belong to the adapter. */
   watch?: WorkspaceWatch;
 }
-export type GitWrite = "git" | "branch" | "sync" | "commit" | "commit-message";
+export type GitWrite = "git" | "branch" | "sync" | "commit" | "commit-message" | "review";
 export interface GitProvider extends ReadProvider {
   /** False when history can only follow the opened ref. */
   allBranches?: boolean;

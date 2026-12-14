@@ -19,6 +19,7 @@ import { writeFileAtomic } from "../atomic-files/index.ts";
 import { HttpError } from "../http/index.ts";
 import { projectRoot } from "../trusted-project-file/index.ts";
 import { BUILTIN_WORKFLOWS, BUILTIN_WORKFLOW_TEMPLATES } from "./builtins.ts";
+import { readWorkflowDefaults } from "./defaults.ts";
 import { readSlotOverrides, userWorkflowsDir } from "./store.ts";
 import {
   projectWorkflowTrustState,
@@ -227,9 +228,10 @@ export async function loadAllWorkflows(projectId?: string): Promise<{
 }
 
 export async function getWorkflowCatalog(projectId?: string): Promise<WorkflowCatalog> {
-  const [{ items, projectTrust }, overrides] = await Promise.all([
+  const [{ items, projectTrust }, overrides, defaults] = await Promise.all([
     loadAllWorkflows(projectId),
     readSlotOverrides(),
+    readWorkflowDefaults(projectId),
   ]);
 
   const bindings: WorkflowSlotBinding[] = [];
@@ -245,6 +247,7 @@ export async function getWorkflowCatalog(projectId?: string): Promise<WorkflowCa
   return {
     workflows: items.map(({ descriptor, definition }) => ({
       ...descriptor,
+      ...(definition && defaults[descriptor.id] && { savedInput: defaults[descriptor.id] }),
       ...(definition?.input && { inputSchema: describeInputSchema(definition.input) }),
     })),
     slots: [...WORKFLOW_SLOTS],

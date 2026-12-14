@@ -23,6 +23,8 @@ interface Preferences {
   disabledAgents: string[];
   /** The dock may collapse its right panel into a rail; projects can override it locally. */
   rightPanel: boolean;
+  /** Whether the initial subscription setup tab was completed or skipped. */
+  onboardingCompleted: boolean;
 }
 
 export type AgentSessionMode = "tui" | "gui";
@@ -60,6 +62,7 @@ export async function preferences(): Promise<Preferences> {
       agentDefaults: agentDefaults(data.agentDefaults),
       disabledAgents: disabledAgents(data.disabledAgents),
       rightPanel: data.rightPanel === true,
+      onboardingCompleted: data.onboardingCompleted === true,
     };
   } catch {
     return {
@@ -72,6 +75,7 @@ export async function preferences(): Promise<Preferences> {
       agentDefaults: {},
       disabledAgents: [],
       rightPanel: false,
+      onboardingCompleted: false,
     };
   }
 }
@@ -158,6 +162,20 @@ export async function setAgentEnabled(backend: string, enabled: boolean): Promis
   await updatePreferences((value) => {
     const rest = value.disabledAgents.filter((id) => id !== backend);
     value.disabledAgents = enabled ? rest : [...rest, backend];
+  });
+}
+/** Replaces the full list of disabled external agents in one atomic write. */
+export async function setDisabledAgents(disabled: readonly string[]): Promise<void> {
+  const allowed = new Set(catalog.toggleable());
+  const next = [...new Set(disabled.filter((id) => allowed.has(id)))];
+  await updatePreferences((value) => {
+    value.disabledAgents = next;
+  });
+}
+/** Marks initial subscription onboarding as completed or resets it. */
+export async function setOnboardingCompleted(completed: boolean): Promise<void> {
+  await updatePreferences((value) => {
+    value.onboardingCompleted = completed;
   });
 }
 /** Remembers one control choice of an agent backend as the default for new chats. */
