@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import {
   USAGE_PERIOD_SECONDS,
+  usageWindowTicks,
   type AgentUsage,
   type AgentUsageWindowDefinition,
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
@@ -21,42 +22,41 @@ const props = defineProps<{
   windows?: readonly AgentUsageWindowDefinition[];
 }>();
 
-const ticks = [25, 50, 75];
 const fallbackDefinitions: readonly UsageWindowDefinition[] = [
   {
     name: "rolling",
     label: "5 часов",
     shortLabel: "5ч",
     periodSeconds: USAGE_PERIOD_SECONDS.hours5,
-    ticks,
+    ticks: usageWindowTicks(USAGE_PERIOD_SECONDS.hours5),
   },
   {
     name: "weekly",
     label: "Неделя",
     shortLabel: "нед",
     periodSeconds: USAGE_PERIOD_SECONDS.week,
-    ticks,
+    ticks: usageWindowTicks(USAGE_PERIOD_SECONDS.week),
   },
   {
     name: "monthly",
     label: "Месяц",
     shortLabel: "мес",
     periodSeconds: USAGE_PERIOD_SECONDS.month,
-    ticks,
+    ticks: usageWindowTicks(USAGE_PERIOD_SECONDS.month),
   },
   {
     name: "daily",
     label: "День",
     shortLabel: "день",
     periodSeconds: 86400,
-    ticks,
+    ticks: usageWindowTicks(86400),
   },
   {
     name: "default",
     label: "Лимит",
     shortLabel: "лимит",
     periodSeconds: 0,
-    ticks,
+    ticks: usageWindowTicks(0),
   },
 ];
 const definitions = props.windows?.length
@@ -67,7 +67,7 @@ const definitions = props.windows?.length
       ...(window.group ? { group: window.group } : {}),
       ...(window.groupShort ? { groupShort: window.groupShort } : {}),
       periodSeconds: window.periodSeconds,
-      ticks: window.ticks?.length ? window.ticks : ticks,
+      ticks: window.ticks?.length ? window.ticks : usageWindowTicks(window.periodSeconds),
     }))
   : fallbackDefinitions;
 const agent = props.agentId ?? "agent";

@@ -151,7 +151,7 @@ export interface AgentUsageWindowDefinition {
   groupShort?: string;
   /** Cycle length used for the pace estimate; zero disables it. */
   periodSeconds: number;
-  /** Meter marks in percent; the shared indicator supplies its own when absent. */
+  /** Meter marks in percent; absent uses `usageWindowTicks(periodSeconds)`. */
   ticks?: readonly number[];
 }
 
@@ -336,6 +336,30 @@ export const USAGE_PERIOD_SECONDS = {
   weekly: 7 * 86400,
   monthly: 30 * 86400,
 } as const;
+
+const HOUR_SECONDS = 3600;
+const DAY_SECONDS = 86400;
+const WEEK_SECONDS = 7 * DAY_SECONDS;
+const QUARTILE_TICKS = [25, 50, 75] as const;
+
+/**
+ * Meter marks for a limit window: the period's primary unit, not quartiles.
+ * 5h → hours, week → days, month → weeks. The 100% edge is the bar itself.
+ */
+export function usageWindowTicks(periodSeconds: number): number[] {
+  if (!Number.isFinite(periodSeconds) || periodSeconds <= 0) return [...QUARTILE_TICKS];
+  const unit =
+    periodSeconds <= 12 * HOUR_SECONDS
+      ? HOUR_SECONDS
+      : periodSeconds <= 14 * DAY_SECONDS
+        ? DAY_SECONDS
+        : WEEK_SECONDS;
+  const ticks: number[] = [];
+  for (let elapsed = unit; elapsed < periodSeconds; elapsed += unit) {
+    ticks.push((elapsed / periodSeconds) * 100);
+  }
+  return ticks.length ? ticks : [...QUARTILE_TICKS];
+}
 
 /** Cycle length of a window name; adapters that expose other windows get no pace estimate. */
 export function limitPeriodSeconds(window: string): number | null {

@@ -2,7 +2,9 @@ import { expect, test } from "vite-plus/test";
 import {
   expectedUsagePercent,
   limitPeriodSeconds,
+  USAGE_PERIOD_SECONDS,
   usagePaceTone,
+  usageWindowTicks,
 } from "../modules/usage-analytics/index.ts";
 import { usageWindowsOf } from "../../server/modules/usage-analytics/index.ts";
 
@@ -49,4 +51,16 @@ test("window names map to cycle lengths and the expected spent share", () => {
   expect(usagePaceTone(30, resetsAt, period, now)).toBe("spare");
   expect(usagePaceTone(70, resetsAt, period, now)).toBe("hot");
   expect(usagePaceTone(100, resetsAt, period, now)).toBe("over");
+});
+
+test("meter ticks follow the period's primary unit", () => {
+  expect(usageWindowTicks(USAGE_PERIOD_SECONDS.hours5)).toEqual([20, 40, 60, 80]);
+  expect(usageWindowTicks(USAGE_PERIOD_SECONDS.week)).toEqual(
+    [1, 2, 3, 4, 5, 6].map((day) => (day / 7) * 100),
+  );
+  expect(usageWindowTicks(USAGE_PERIOD_SECONDS.month)).toEqual(
+    [7, 14, 21, 28].map((day) => (day / 30) * 100),
+  );
+  expect(usageWindowTicks(0)).toEqual([25, 50, 75]);
+  expect(usageWindowTicks(86400)).toEqual([25, 50, 75]);
 });
