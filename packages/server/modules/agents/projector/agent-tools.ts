@@ -19,6 +19,7 @@ import { fetchPage, PAGE_CHARS } from "./projector-web.ts";
 import { findSkill, listSkills, type Skill } from "./projector-skills.ts";
 import { webSearch } from "./projector-web-search.ts";
 import { showSecretOnPage } from "./secrets/secret-show.ts";
+import { readBotMemory, writeBotMemory } from "../../agent-bots/index.ts";
 
 /** Milliseconds a bash call may run in a Docker environment; `PROJECTOR_AGENT_BASH_SECONDS`, 0 is no limit. */
 const BASH_TIMEOUT = (Number(process.env.PROJECTOR_AGENT_BASH_SECONDS) || 0) * 1_000;
@@ -26,6 +27,7 @@ const BASH_TIMEOUT = (Number(process.env.PROJECTOR_AGENT_BASH_SECONDS) || 0) * 1
 export interface AgentToolContext extends ToolSpecContext {
   cwd?: string;
   projectId?: string;
+  botId?: string;
   signal?: AbortSignal;
   guard: GuardOptions;
   /** Puts questions to the user; absent when the client cannot show them. */
@@ -106,25 +108,40 @@ export function createAgentTools(context: AgentToolContext) {
     guard: context.guard,
     writable: true,
   });
+  const memoryScope = z.enum(
+    (context.botId ? ["user", "project", "bot"] : ["user", "project"]) as [
+      "user",
+      "project",
+      "bot",
+    ],
+  );
   return {
     ...specTools,
     ...fileTools,
     memory_read: tool({
-      description:
-        "Читает заметки, которые пользователь просил запомнить: общие (user) или этого проекта (project). Они уже есть в твоём промпте; читай, если нужен полный текст перед правкой.",
-      inputSchema: z.object({ scope: z.enum(["user", "project"]) }),
-      execute: async ({ scope }) => ({ text: await readMemory(scope, context.cwd) }),
+      description: `Читает заметки, которые пользователь просил запомнить: общие (user), этого проекта (project)${context.botId ? " или этого бота (bot)" : ""}. Они уже есть в твоём промпте; читай, если нужен полный текст перед правкой.`,
+      inputSchema: z.object({ scope: memoryScope }),
+      execute: async ({ scope }) => {
+        if (scope === "bot") {
+          if (!context.botId) throw new Error("Этот чат не принадлежит боту");
+          return { text: await readBotMemory(context.botId) };
+        }
+        return { text: await readMemory(scope, context.cwd) };
+      },
     }),
     memory_write: tool({
-      description:
-        "Записывает заметку, которую пользователь просил запомнить («запомни…», «всегда делай…»). Только по просьбе пользователя, не по своей инициативе; секреты не записывай. scope user — для всех проектов, project — для текущего. mode append добавляет строку, replace заменяет заметки целиком (так же стирают лишнее; пустой text удаляет). Лимит 6000 знаков на область: сначала memory_read.",
+      description: `Записывает заметку, которую пользователь просил запомнить («запомни…», «всегда делай…»). Только по просьбе пользователя, не по своей инициативе; секреты не записывай. scope user — для всех проектов, project — для текущего${context.botId ? ", bot — для этого бота" : ""}. mode append добавляет строку, replace заменяет заметки целиком (так же стирают лишнее; пустой text удаляет). Лимит 6000 знаков на область: сначала memory_read.`,
       inputSchema: z.object({
-        scope: z.enum(["user", "project"]),
+        scope: memoryScope,
         text: z.string(),
         mode: z.enum(["append", "replace"]).default("append"),
       }),
       execute: async ({ scope, text, mode }) => {
         await guardMemory(context.guard, { scope, mode, text });
+        if (scope === "bot") {
+          if (!context.botId) throw new Error("Этот чат не принадлежит боту");
+          return { text: await writeBotMemory(context.botId, text, mode) };
+        }
         return { text: await writeMemory(scope, context.cwd, text, mode) };
       },
     }),

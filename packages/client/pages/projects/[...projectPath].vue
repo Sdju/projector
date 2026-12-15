@@ -42,6 +42,7 @@ import { settingsTabViews } from "../../modules/app-settings/index.ts";
 import { fetchOnboardingState } from "../../modules/onboarding/index.ts";
 import { currentPluginProject, setPluginProject } from "../../modules/plugin-runtime/index.ts";
 import { refreshClientAgents } from "../../modules/agents-integration/catalog/index.ts";
+import { botHomeTarget, readBot } from "../../modules/agent-bots/index.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -132,8 +133,26 @@ function openInboxTarget() {
   if (!workspace.value || !project.value || route.path !== projectRoute(project.value.path)) return;
   const job = typeof route.query.job === "string" ? route.query.job : "";
   const chat = typeof route.query.chat === "string" ? route.query.chat : "";
+  const bot = typeof route.query.bot === "string" ? route.query.bot : "";
   const section = typeof route.query.settings === "string" ? route.query.settings : "";
-  if (!job && !chat && !section) return;
+  if (!job && !chat && !section && !bot) return;
+  if (bot) {
+    void (async () => {
+      const record = await readBot(bot);
+      if (record.projectId !== projectId.value) throw new Error("Бот принадлежит другому проекту");
+      const target = await botHomeTarget(record, projectId.value);
+      workspace.value?.openTab(target.tab, target.params, { preview: false });
+    })()
+      .catch((error) => {
+        openError.value = error instanceof Error ? error.message : "Не удалось открыть бота";
+      })
+      .finally(() => {
+        const query = { ...route.query };
+        delete query.bot;
+        void router.replace({ path: route.path, query });
+      });
+    return;
+  }
   if (job) workspace.value?.openTab("agent-job", { job });
   else if (chat) {
     if (!requestChatTab(projectId.value, chat)) workspace.value?.openTab("agent", { chatId: chat });
@@ -178,7 +197,13 @@ function suggestInit(instance: unknown) {
 }
 // The inbox may link to settings of the project that is already open; the page is not remounted then.
 watch(
-  [() => route.path, () => route.query.job, () => route.query.chat, () => route.query.settings],
+  [
+    () => route.path,
+    () => route.query.job,
+    () => route.query.chat,
+    () => route.query.bot,
+    () => route.query.settings,
+  ],
   () => {
     if (workspace.value) openInboxTarget();
   },

@@ -27,7 +27,7 @@ export async function projectorSystem(
     enabledFeatureText("projector", options.features),
     featureText("projector", "widgets", options.features),
     projectInstructions(options.cwd),
-    memorySection(options.cwd),
+    memorySection(options.cwd, options.role?.botId),
   ]);
   const skillsText = skillsSection(context.skills);
   const summaryText = summarySection(context.summary);

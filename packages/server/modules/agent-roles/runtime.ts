@@ -5,6 +5,7 @@ import {
   type AgentRoleTemplateValues,
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import { listSkills } from "../agent-skills/index.ts";
+import { botMemorySection } from "../agent-bots/index.ts";
 
 /** The role as the prompt names it; `{role}` in a template expands to this line. */
 export function roleTemplateTitle(role?: Pick<AgentRoleSnapshot, "name">): string {
@@ -64,13 +65,14 @@ export async function roleContext(
 ): Promise<string> {
   if (!role) return "";
   const skills = await roleSkillsText(role, cwd);
+  const memory = (await botMemorySection(role.botId)).trim();
   if (role.template && role.prompt?.trim()) {
     return rolePromptText(role, {
       system: "",
       features: "",
       widgets: "",
       project: cwd ? `Текущий проект: ${cwd}` : "",
-      memory: "",
+      memory,
       mcp: "",
       summary: "",
       skills,
@@ -79,6 +81,7 @@ export async function roleContext(
     }).trim();
   }
   const parts: string[] = [rolePromptText(role)].filter(Boolean);
+  if (memory) parts.push(memory);
   if (role.skills !== undefined) parts.push(skills);
   return parts.filter(Boolean).join("\n\n");
 }

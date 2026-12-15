@@ -109,6 +109,7 @@ async function turn(
     : createAgentTools({
         cwd: options.cwd,
         projectId: options.projectId,
+        botId: options.role?.botId,
         commands: options.commands,
         signal: options.abort,
         ask: options.ask,

@@ -167,7 +167,12 @@ export async function guardMemory(
   await ask(options, {
     tool: "memory_write",
     input: call,
-    title: call.scope === "user" ? "Запомнить для всех проектов" : "Запомнить для этого проекта",
+    title:
+      call.scope === "user"
+        ? "Запомнить для всех проектов"
+        : call.scope === "bot"
+          ? "Запомнить для этого бота"
+          : "Запомнить для этого проекта",
     detail: `${call.mode === "append" ? "Добавить" : "Заменить заметки на"}:\n${call.text}`,
   });
 }

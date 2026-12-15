@@ -22,6 +22,7 @@ import {
   roleOf,
   roleSection,
 } from "../agent-roles/index.ts";
+import { agentBotsCatalog, botOf, botSection, loadBots } from "../agent-bots/index.ts";
 import { loadPresetBundle, presetOf, presetSection, presetsOf } from "../agent-presets/index.ts";
 import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 import { clientAgents } from "../agents-integration/catalog/index.ts";
@@ -56,6 +57,7 @@ const { isEnabled, modeOf } = useAgentModes();
 onMounted(() => {
   void load();
   void loadAgentRoles().catch(() => undefined);
+  void loadBots().catch(() => undefined);
   void loadPresetBundle().catch(() => undefined);
 });
 // Balances follow every load or save, so a freshly saved key shows its balance right away.
@@ -131,6 +133,29 @@ const sections = computed(() =>
                 hint: agentTitle(role.agent),
               },
         ),
+      };
+    }
+    if (section.id === "agent-bots") {
+      const agents = clientAgents();
+      return {
+        ...section,
+        keywords: `${section.keywords} ${agentBotsCatalog.value.map((bot) => bot.name).join(" ")}`,
+        props: {
+          botId: botOf(current.value),
+          onOpen: (id?: string) => select(id ? botSection(id) : "agent-bots"),
+        },
+        items: agentBotsCatalog.value.map((bot) => ({
+          id: botSection(bot.id),
+          title: bot.name,
+          badgeComponent: RoleAvatar,
+          badgeProps: {
+            avatar: bot.role.avatar,
+            name: bot.name,
+            fallbackIcon: agents.find((agent) => agent.backend === bot.agent)?.icon ?? "bot",
+            size: 18,
+          },
+          hint: agents.find((agent) => agent.backend === bot.agent)?.title ?? bot.agent,
+        })),
       };
     }
     if (section.id === "agent-presets") {

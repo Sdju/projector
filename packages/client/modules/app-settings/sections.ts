@@ -20,6 +20,7 @@ import {
   AgentJudgeSettings,
 } from "../agent/index.ts";
 import { AgentRoleSettings } from "../agent-roles/index.ts";
+import { AgentBotSettings } from "../agent-bots/index.ts";
 import { AgentRouterSettings } from "../agent-routers/index.ts";
 import { AgentPresetsSettings } from "../agent-presets/index.ts";
 import { type SettingsSection } from "../settings/index.ts";
@@ -199,6 +200,15 @@ export const settingsSections: SettingsSection[] = [
     keywords:
       "роли agent roles doctor lens judge listener доктор линза судья модель служебные внутренние вызовы chat роль чата пресет preset распознавание речь диктовка медиа speech transcribe контекст словарь",
     component: AgentRoleSettings,
+  },
+  {
+    id: "agent-bots",
+    title: "Боты",
+    group: "Агент",
+    icon: "bot",
+    description: "Постоянные сотрудники на chat-ролях, с Home Chat и собственной памятью.",
+    keywords: "боты постоянный сотрудник coworker home chat память боты ассистент",
+    component: AgentBotSettings,
   },
   {
     id: "agent-routers",

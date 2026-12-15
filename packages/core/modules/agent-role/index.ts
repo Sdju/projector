@@ -85,6 +85,8 @@ export interface AgentRole {
 export interface AgentRoleSnapshot {
   roleId: string;
   name: string;
+  /** Persistent bot whose Home Chat uses this snapshot. */
+  botId?: string;
   displayName?: string;
   avatar?: AgentRoleAvatar;
   /** Reusable router id bound to this role when the chat started. */
@@ -379,9 +381,12 @@ export function normalizeRoleSnapshot(value: unknown): AgentRoleSnapshot | undef
   if (row.routerId !== undefined && rawRouterId !== "" && !ROUTER_ID.test(rawRouterId))
     return undefined;
   const routerId = rawRouterId || undefined;
+  const botId = typeof row.botId === "string" ? row.botId.trim() : "";
+  if (botId && !/^bot-[a-f0-9]{12}$/.test(botId)) return undefined;
   return {
     roleId,
     name,
+    ...(botId ? { botId } : {}),
     ...(displayName ? { displayName } : {}),
     ...(avatar ? { avatar } : {}),
     ...(routerId ? { routerId } : {}),

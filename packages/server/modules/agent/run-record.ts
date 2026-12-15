@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { JudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
+import { BOT_ID } from "@ai-projector/core/modules/agent-bot/index.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { AgentHistoryTool, AgentHistoryTurn } from "../providers/index.ts";
 import type { AgentSelection } from "./controls.ts";
@@ -85,6 +86,7 @@ export function isAgentRoleSnapshot(value: unknown): value is AgentRoleSnapshot 
   if (!isRecord(value)) return false;
   if (!isText(value.roleId) || !value.roleId) return false;
   if (!isText(value.name) || !value.name) return false;
+  if (!optionalField(value, "botId", (item) => isText(item) && BOT_ID.test(item))) return false;
   if (!optionalField(value, "routerId", isText)) return false;
   if (!isStringMap(value.selection)) return false;
   if (!optionalField(value, "permissionMode", (item) => ROLE_PERMISSION_MODES.has(item as string)))

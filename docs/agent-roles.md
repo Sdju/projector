@@ -36,6 +36,7 @@
   - форк чата сохраняет тот же снимок;
   - смена модели внутри ролевого чата меняет только снимок этого чата, не затрагивая `agentDefaults`;
   - `displayName` и `avatar` (PNG/JPEG/WebP/GIF ≤ **2 МБ**, хранятся в `$XDG_DATA_HOME/projector/agent/role-avatars/`) также фиксируются в снимке.
+- Необязательный `botId` означает, что это Home Chat постоянного бота. Он сохраняется в том же снимке и подключает bot-scope память; см. [боты](agent-bots.md).
 - Пустое значение в `selection` наследует умолчание агента. `permissionMode`: `default` | `auto` | `bypassPermissions`. `isolate: true` включает изолированную git-копию при запуске фонового задания.
 
 ## `prompt`, `template: true`, `skills` и `mcp`
