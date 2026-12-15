@@ -5,7 +5,7 @@ import type { FileWrite, GitWrite, WorkspaceProfile } from "./profile.ts";
 import { defineTab, singletonTab } from "./tabs.ts";
 import { localWorkspaceWatch } from "./local-watch.ts";
 import { workspaceAside, workspaceUtility } from "./sidebar.ts";
-import { chatTabLabel } from "../agent-core/lib/chat-tab.ts";
+import { chatTabLabel } from "./chat-tab.ts";
 
 const base = (projectId: string) =>
   deviceUrl(`/api/projects/${encodeURIComponent(projectId)}/workspace`);

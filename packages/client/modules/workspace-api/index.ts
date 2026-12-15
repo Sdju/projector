@@ -78,6 +78,7 @@ export {
   type WorkspaceWatchHandlers,
 } from "./profile.ts";
 export { agentChatTab, createLocalWorkspaceProfile } from "./local.ts";
+export { chatTabLabel, roleFromParam, roleParam } from "./chat-tab.ts";
 export {
   groupPipelineStages,
   PIPELINE_PROBLEM_STATUSES,
