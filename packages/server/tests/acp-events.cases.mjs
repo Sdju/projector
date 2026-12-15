@@ -696,6 +696,51 @@ test("kimi TaskStop closes tracked background task and arms follow-up even for p
   expect(nextMapper.hadBackground).toBe(true);
 });
 
+test("kimi run_in_background Bash finishing without a running receipt arms follow-up", () => {
+  const mapper = createAcpEventMapper(() => {}, "Kimi", createKimiDialect());
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "3:b1",
+    title: "Bash",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { command: "vp run check", run_in_background: true, description: "Full gate" },
+  });
+  // Kimi 2.7+ ACP emits no intermediate receipt; only the final output arrives when the process exits.
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "3:b1",
+    status: "failed",
+    content: [
+      {
+        type: "content",
+        content: { type: "text", text: "Tool output exceeded 50000 characters..." },
+      },
+    ],
+  });
+  expect(mapper.hadBackground).toBe(true);
+});
+
+test("kimi WaitFor interrupted by steer arms follow-up for completionHandoff", () => {
+  const mapper = createAcpEventMapper(() => {}, "Kimi", createKimiDialect());
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "5:w1",
+    title: "WaitFor",
+    kind: "other",
+    status: "in_progress",
+    rawInput: { task_id: "bash-i1ld8h0e", timeout: 90 },
+  });
+  mapper.handleUpdate(
+    "s",
+    readResult(
+      "5:w1",
+      "wait_status: interrupted\nreason: steer\ntask_id: bash-i1ld8h0e\nwaited_ms: 14099\n",
+    ),
+  );
+  expect(mapper.hadBackground).toBe(true);
+});
+
 test("kimi background state falls back to task.terminated in wire.jsonl (Kimi 2.7+)", async () => {
   const home = await mkdtemp(join(tmpdir(), "projector-kimi-wire-state-"));
   try {

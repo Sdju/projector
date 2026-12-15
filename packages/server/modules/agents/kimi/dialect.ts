@@ -75,10 +75,12 @@ function waitForResult(output: string) {
   if (!waitStatus) return undefined;
   const taskId = /(?:^|\n)task_id:\s*(\S+)/i.exec(text)?.[1];
   const status = /(?:^|\n)status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
+  const reason = /(?:^|\n)reason:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
   return {
     waitStatus,
     ...(taskId ? { taskId } : {}),
     ...(status ? { status } : {}),
+    ...(reason ? { reason } : {}),
   };
 }
 
@@ -221,9 +223,12 @@ export function createKimiDialect(readTask = kimiBackgroundState()): AcpDialect 
 
       const wait = waitForResult(output);
       if (wait) {
-        if (wait.waitStatus === "completed") {
+        if (
+          wait.waitStatus === "completed" ||
+          (wait.waitStatus === "interrupted" && wait.reason === "steer")
+        ) {
           handoffPending = true;
-          if (wait.taskId) {
+          if (wait.waitStatus === "completed" && wait.taskId) {
             for (const [bgId, entry] of background) {
               if (entry.taskId !== wait.taskId) continue;
               background.delete(bgId);
@@ -264,6 +269,14 @@ export function createKimiDialect(readTask = kimiBackgroundState()): AcpDialect 
             ...(summary ? { summary } : {}),
           },
         ];
+      }
+
+      // Kimi 2.7+ ACP often omits the intermediate `status: running` receipt for `run_in_background`
+      // Bash calls and only emits `tool_call_update` once the detached process actually finishes,
+      // which still triggers `completionHandoff` at the end of the step.
+      if (shell?.background) {
+        handoffPending = true;
+        return [];
       }
 
       const known = open.get(id);
