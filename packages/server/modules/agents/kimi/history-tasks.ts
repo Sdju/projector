@@ -10,13 +10,32 @@ export type KimiHistoryTurn = {
   variants?: KimiHistoryTurn[][];
 };
 
+function unwrapReceiptText(output: string): string {
+  const trimmed = output.trim();
+  if (!trimmed.startsWith("[")) return output;
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (!Array.isArray(parsed)) return output;
+    const texts = parsed
+      .map((item) => {
+        const block = item as { type?: unknown; text?: unknown } | null;
+        return block?.type === "text" && typeof block.text === "string" ? block.text : "";
+      })
+      .filter(Boolean);
+    return texts.length ? texts.join("\n") : output;
+  } catch {
+    return output;
+  }
+}
+
 /** Fields shared by Agent tool receipts (`status: running|completed|failed|lost|…`). */
 function agentReceipt(output: string) {
-  const status = /(?:^|\n)status:\s*(\S+)/i.exec(output)?.[1]?.toLowerCase();
+  const text = unwrapReceiptText(output);
+  const status = /(?:^|\n)status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
   if (!status) return undefined;
-  const agentId = /(?:^|\n)agent_id:\s*(\S+)/i.exec(output)?.[1];
-  const subagent = /(?:^|\n)actual_subagent_type:\s*(\S+)/i.exec(output)?.[1];
-  const description = /(?:^|\n)description:\s*(.+)/i.exec(output)?.[1]?.trim();
+  const agentId = /(?:^|\n)agent_id:\s*(\S+)/i.exec(text)?.[1];
+  const subagent = /(?:^|\n)actual_subagent_type:\s*(\S+)/i.exec(text)?.[1];
+  const description = /(?:^|\n)description:\s*(.+)/i.exec(text)?.[1]?.trim();
   return {
     status,
     ...(agentId ? { session: agentId } : {}),
@@ -25,14 +44,15 @@ function agentReceipt(output: string) {
   };
 }
 
-/** A Bash receipt for a command detached by Kimi's tool timeout. */
+/** A Bash receipt for a command detached by Kimi's tool timeout or `run_in_background`. */
 function bashReceipt(output: string) {
-  const taskId = /(?:^|\n)task_id:\s*(bash-[\w-]+)/i.exec(output)?.[1];
-  const status = /(?:^|\n)status:\s*(\S+)/i.exec(output)?.[1]?.toLowerCase();
+  const text = unwrapReceiptText(output);
+  const taskId = /(?:^|\n)task_id:\s*(bash-[\w-]+)/i.exec(text)?.[1];
+  const status = /(?:^|\n)status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
   if (!taskId || status !== "running") return undefined;
-  if (!/(?:^|\n)pid:\s*\d+/i.test(output)) return undefined;
-  if (!/(?:^|\n)automatic_notification:\s*true/i.test(output)) return undefined;
-  const description = /(?:^|\n)description:\s*(.+)/i.exec(output)?.[1]?.trim();
+  if (!/(?:^|\n)pid:\s*\d+/i.test(text)) return undefined;
+  if (!/(?:^|\n)automatic_notification:\s*true/i.test(text)) return undefined;
+  const description = /(?:^|\n)description:\s*(.+)/i.exec(text)?.[1]?.trim();
   return { taskId, ...(description ? { description } : {}) };
 }
 

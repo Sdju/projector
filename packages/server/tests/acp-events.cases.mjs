@@ -499,7 +499,7 @@ test("kimi explicit background Bash is a soft hold", () => {
   });
 });
 
-test("kimi WaitFor completion closes background Bash and marks follow-up until the model speaks", () => {
+test("kimi WaitFor completion closes background Bash and keeps follow-up pending", () => {
   const events = [];
   const mapper = createAcpEventMapper(
     (type, data) => events.push([type, data]),
@@ -565,13 +565,135 @@ test("kimi WaitFor completion closes background Bash and marks follow-up until t
   expect(mapper.hadBackground).toBe(true);
   const tasks = events.filter(([type]) => type === "task").map(([, data]) => data);
   expect(tasks.at(-1)).toMatchObject({ id: "6:b1", status: "done" });
+});
 
-  // Once the model speaks (e.g. in the notify turn), the handoff flag clears.
+test("kimi 2.7+ JSON-encoded background Bash receipt survives sibling tools until handoff", () => {
+  const events = [];
+  const mapper = createAcpEventMapper(
+    (type, data) => events.push([type, data]),
+    "Kimi",
+    createKimiDialect(),
+  );
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "0:b1",
+    title: "Bash",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { command: "vp dev --port 5183", run_in_background: true, description: "Dev server" },
+  });
+  mapper.handleUpdate(
+    "s",
+    readResult(
+      "0:b1",
+      JSON.stringify([
+        {
+          type: "text",
+          text: "task_id: bash-rb7t40d1\npid: 300609\ndescription: Dev server\nstatus: running\nautomatic_notification: true\n",
+        },
+      ]),
+    ),
+  );
+  expect(mapper.keepsProcess).toBe(true);
+  expect(mapper.hadBackground).toBe(false);
+
+  // Background process fails mid-step, then sibling tools and text finish the same step.
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "0:b1",
+    status: "failed",
+    content: [
+      { type: "content", content: { type: "text", text: "Command failed with exit code: 1." } },
+    ],
+  });
+  expect(mapper.hadBackground).toBe(true);
+
   mapper.handleUpdate("s", {
     sessionUpdate: "agent_message_chunk",
-    content: { type: "text", text: "Закоммитил изменения." },
+    content: { type: "text", text: "Проверяю сервер." },
   });
-  expect(mapper.hadBackground).toBe(false);
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "0:g1",
+    title: "Grep",
+    kind: "read",
+    status: "in_progress",
+    rawInput: { pattern: "router-view" },
+  });
+  mapper.handleUpdate("s", readResult("0:g1", "App.vue:152: <router-view />"));
+
+  // Kimi still triggers completionHandoff at the end of the step, so follow-up must stay armed.
+  expect(mapper.hadBackground).toBe(true);
+  const tasks = events.filter(([type]) => type === "task").map(([, data]) => data);
+  expect(tasks.at(-1)).toMatchObject({ id: "0:b1", status: "error" });
+});
+
+test("kimi TaskStop closes tracked background task and arms follow-up even for prior-turn tasks", () => {
+  const events = [];
+  const mapper = createAcpEventMapper(
+    (type, data) => events.push([type, data]),
+    "Kimi",
+    createKimiDialect(),
+  );
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "4:b1",
+    title: "Bash",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { command: "vp dev", run_in_background: true, description: "Standard mode" },
+  });
+  mapper.handleUpdate(
+    "s",
+    readResult(
+      "4:b1",
+      JSON.stringify([
+        {
+          type: "text",
+          text: "task_id: bash-368res6h\npid: 309092\ndescription: Standard mode\nstatus: running\nautomatic_notification: true\n",
+        },
+      ]),
+    ),
+  );
+  mapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "4:s1",
+    title: "TaskStop",
+    kind: "other",
+    status: "in_progress",
+    rawInput: { task_id: "bash-368res6h", reason: "Switch mode" },
+  });
+  mapper.handleUpdate(
+    "s",
+    readResult(
+      "4:s1",
+      "Wall time: 33.491 seconds\ntask_id: bash-368res6h\nstatus: killed\nreason: Switch mode",
+    ),
+  );
+  expect(mapper.keepsProcess).toBe(false);
+  expect(mapper.hadBackground).toBe(true);
+  const tasks = events.filter(([type]) => type === "task").map(([, data]) => data);
+  expect(tasks.at(-1)).toMatchObject({ id: "4:b1", status: "stopped" });
+
+  // A fresh dialect (next turn) stopping a task started earlier still arms follow-up.
+  const nextMapper = createAcpEventMapper(() => {}, "Kimi", createKimiDialect());
+  nextMapper.handleUpdate("s", {
+    sessionUpdate: "tool_call",
+    toolCallId: "5:s1",
+    title: "TaskStop",
+    kind: "other",
+    status: "completed",
+    content: [
+      {
+        type: "content",
+        content: {
+          type: "text",
+          text: "Wall time: 10.0 seconds\ntask_id: bash-old\nstatus: killed\nreason: Cleanup",
+        },
+      },
+    ],
+  });
+  expect(nextMapper.hadBackground).toBe(true);
 });
 
 test("kimi background state falls back to task.terminated in wire.jsonl (Kimi 2.7+)", async () => {

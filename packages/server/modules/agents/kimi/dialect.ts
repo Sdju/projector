@@ -46,12 +46,35 @@ function agentInput(update: AcpUpdate) {
   };
 }
 
+/**
+ * Kimi 2.7+ returns structured `[{ type: "text", text }]` arrays for detached Bash receipts,
+ * which `kimi acp` serializes with `JSON.stringify` into the ACP content text.
+ */
+function unwrapReceiptText(output: string): string {
+  const trimmed = output.trim();
+  if (!trimmed.startsWith("[")) return output;
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (!Array.isArray(parsed)) return output;
+    const texts = parsed
+      .map((item) => {
+        const block = item as { type?: unknown; text?: unknown } | null;
+        return block?.type === "text" && typeof block.text === "string" ? block.text : "";
+      })
+      .filter(Boolean);
+    return texts.length ? texts.join("\n") : output;
+  } catch {
+    return output;
+  }
+}
+
 /** Parsed result of Kimi's `WaitFor` tool (`wait_status: completed|timed_out|interrupted|no_tasks`). */
 function waitForResult(output: string) {
-  const waitStatus = /(?:^|\n)wait_status:\s*(\S+)/i.exec(output)?.[1]?.toLowerCase();
+  const text = unwrapReceiptText(output);
+  const waitStatus = /(?:^|\n)wait_status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
   if (!waitStatus) return undefined;
-  const taskId = /(?:^|\n)task_id:\s*(\S+)/i.exec(output)?.[1];
-  const status = /(?:^|\n)status:\s*(\S+)/i.exec(output)?.[1]?.toLowerCase();
+  const taskId = /(?:^|\n)task_id:\s*(\S+)/i.exec(text)?.[1];
+  const status = /(?:^|\n)status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
   return {
     waitStatus,
     ...(taskId ? { taskId } : {}),
@@ -59,14 +82,26 @@ function waitForResult(output: string) {
   };
 }
 
+/** Parsed result of Kimi's `TaskStop` tool (`Wall time: ...`, `task_id: ...`, `status: killed|...`, `reason: ...`). */
+function taskStopResult(output: string) {
+  const text = unwrapReceiptText(output);
+  if (/(?:^|\n)wait_status:/i.test(text) || /(?:^|\n)pid:\s*\d+/i.test(text)) return undefined;
+  if (!/(?:^|\n)wall time:/i.test(text) || !/(?:^|\n)reason:/i.test(text)) return undefined;
+  const taskId = /(?:^|\n)task_id:\s*(\S+)/i.exec(text)?.[1];
+  const status = /(?:^|\n)status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
+  if (!taskId || !status) return undefined;
+  return { taskId, status };
+}
+
 /** Fields shared by Agent tool receipts (`status: running|completed|failed|lost|…`). */
 function agentReceipt(output: string) {
-  const status = /(?:^|\n)status:\s*(\S+)/i.exec(output)?.[1]?.toLowerCase();
+  const text = unwrapReceiptText(output);
+  const status = /(?:^|\n)status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
   if (!status) return undefined;
-  const agentId = /(?:^|\n)agent_id:\s*(\S+)/i.exec(output)?.[1];
-  const taskId = /(?:^|\n)task_id:\s*(\S+)/i.exec(output)?.[1];
-  const subagent = /(?:^|\n)actual_subagent_type:\s*(\S+)/i.exec(output)?.[1];
-  const description = /(?:^|\n)description:\s*(.+)/i.exec(output)?.[1]?.trim();
+  const agentId = /(?:^|\n)agent_id:\s*(\S+)/i.exec(text)?.[1];
+  const taskId = /(?:^|\n)task_id:\s*(\S+)/i.exec(text)?.[1];
+  const subagent = /(?:^|\n)actual_subagent_type:\s*(\S+)/i.exec(text)?.[1];
+  const description = /(?:^|\n)description:\s*(.+)/i.exec(text)?.[1]?.trim();
   return {
     status,
     ...(agentId ? { session: agentId } : {}),
@@ -76,16 +111,17 @@ function agentReceipt(output: string) {
   };
 }
 
-/** A Bash receipt for a command detached from the foreground by Kimi's tool timeout. */
+/** A Bash receipt for a command detached from the foreground by Kimi's tool timeout or `run_in_background`. */
 function bashReceipt(output: string) {
-  const taskId = /(?:^|\n)task_id:\s*(bash-[\w-]+)/i.exec(output)?.[1];
-  const status = /(?:^|\n)status:\s*(\S+)/i.exec(output)?.[1]?.toLowerCase();
+  const text = unwrapReceiptText(output);
+  const taskId = /(?:^|\n)task_id:\s*(bash-[\w-]+)/i.exec(text)?.[1];
+  const status = /(?:^|\n)status:\s*(\S+)/i.exec(text)?.[1]?.toLowerCase();
   if (!taskId || status !== "running") return undefined;
   // `WaitFor` and `TaskOutput` also print `task_id` and `status: running`; only the
   // initial receipt names the pid and promises an automatic notification.
-  if (!/(?:^|\n)pid:\s*\d+/i.test(output)) return undefined;
-  if (!/(?:^|\n)automatic_notification:\s*true/i.test(output)) return undefined;
-  const description = /(?:^|\n)description:\s*(.+)/i.exec(output)?.[1]?.trim();
+  if (!/(?:^|\n)pid:\s*\d+/i.test(text)) return undefined;
+  if (!/(?:^|\n)automatic_notification:\s*true/i.test(text)) return undefined;
+  const description = /(?:^|\n)description:\s*(.+)/i.exec(text)?.[1]?.trim();
   return { taskId, ...(description ? { description } : {}) };
 }
 
@@ -114,23 +150,20 @@ function taskStatusOf(status: string): "running" | "done" | "error" | "stopped" 
 /** Kimi can ask permission after end_turn; its local task records provide the final status. */
 export function createKimiDialect(readTask = kimiBackgroundState()): AcpDialect {
   const reads = new Set<string>();
-  const seenTools = new Set<string>();
   const open = new Map<string, { background: boolean; description: string }>();
   const background = new Map<string, { taskId: string; deadline: number }>();
   /** Bash calls by tool id: whether the model asked for a background process, and its command. */
   const bash = new Map<string, { background: boolean; command?: string }>();
   /**
-   * Kimi 2.7+ ends the current turn (`completionHandoff`) right after `WaitFor` or an in-turn
-   * background Bash completion so it can run an automatic `notify` turn. Reset once the agent
-   * speaks or starts another tool call in the same turn.
+   * Kimi 2.7+ sets `completionHandoff = true` whenever a detached background task finishes or is
+   * stopped (`TaskStop`) during an active turn, then ends the turn at the next `deferForRequest`
+   * (after any remaining tool calls in the same step finish) so it can run an automatic `notify`
+   * turn. Do not clear this flag on sibling tool calls or text chunks within the same turn.
    */
   let handoffPending = false;
 
   return extendPlainDialect({
     call(update, id) {
-      const isNewTool = !seenTools.has(id);
-      seenTools.add(id);
-      if (isNewTool && update.title !== "WaitFor") handoffPending = false;
       if (readsFile(update)) reads.add(id);
       if (!bash.has(id) && isShellCall(update)) {
         const input = inputOf(update);
@@ -159,7 +192,6 @@ export function createKimiDialect(readTask = kimiBackgroundState()): AcpDialect 
       return reads.has(id) ? stripReadLineNumbers(output) : output;
     },
     speak() {
-      handoffPending = false;
       return [];
     },
     needsFollowUp() {
@@ -199,6 +231,21 @@ export function createKimiDialect(readTask = kimiBackgroundState()): AcpDialect 
               const status = (wait.status && taskStatusOf(wait.status)) || "done";
               return [{ id: bgId, status }];
             }
+          }
+        }
+        return [];
+      }
+
+      const stopped = taskStopResult(output);
+      if (stopped) {
+        const status = taskStatusOf(stopped.status);
+        if (status && status !== "running") {
+          handoffPending = true;
+          for (const [bgId, entry] of background) {
+            if (entry.taskId !== stopped.taskId) continue;
+            background.delete(bgId);
+            open.delete(bgId);
+            return [{ id: bgId, status }];
           }
         }
         return [];

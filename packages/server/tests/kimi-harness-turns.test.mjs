@@ -135,6 +135,17 @@ test("hydrateKimiHistoryTasks rebuilds detached Bash receipts into shell tasks",
           detail:
             "task_id: bash-x\npid: 123\ndescription: Bash: vp run check\nstatus: running\nautomatic_notification: true\n",
         },
+        {
+          id: "tool_bash_json",
+          name: "Bash",
+          status: "done",
+          detail: JSON.stringify([
+            {
+              type: "text",
+              text: "task_id: bash-y\npid: 456\ndescription: Dev server\nstatus: running\nautomatic_notification: true\n",
+            },
+          ]),
+        },
       ],
       tasks: [],
     },
@@ -149,6 +160,15 @@ test("hydrateKimiHistoryTasks rebuilds detached Bash receipts into shell tasks",
       background: true,
       hold: false,
       tool: "tool_bash",
+    },
+    {
+      id: "tool_bash_json",
+      kind: "shell",
+      title: "Dev server",
+      status: "running",
+      background: true,
+      hold: false,
+      tool: "tool_bash_json",
     },
   ]);
   expect(hydrateKimiHistoryTasks(turns)).toBe(false);
