@@ -35,7 +35,7 @@ function windowOf(
   };
 }
 
-/** Windows of a usage answer: most adapters use `windows`, Codex keeps its only one as `weekly`. */
+/** Windows of a usage answer: most adapters use `windows`; Codex returns them at the top level. */
 export function usageWindowsOf(usage: unknown): Map<string, ReturnType<typeof windowOf>> {
   const payload = recordOf(usage);
   const windows = new Map<string, ReturnType<typeof windowOf>>();
@@ -47,9 +47,9 @@ export function usageWindowsOf(usage: unknown): Map<string, ReturnType<typeof wi
       if (window) windows.set(name, window);
     }
   }
-  if (!windows.size) {
-    const weekly = windowOf(payload.weekly);
-    if (weekly) windows.set("weekly", weekly);
+  for (const name of ["rolling", "weekly"]) {
+    const window = windowOf(payload[name]);
+    if (window) windows.set(name, window);
   }
   return windows;
 }

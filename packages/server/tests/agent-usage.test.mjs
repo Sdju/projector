@@ -78,6 +78,24 @@ test("a function provider returns normalized windows and its errors are explicit
   });
 });
 
+test("Codex top-level rolling and weekly windows are both normalized", async () => {
+  register("usage-codex-windows", {
+    kind: "function",
+    read: () => ({
+      status: "ready",
+      rolling: { usedPercent: 96, resetsAt: 1700000000 },
+      weekly: { usedPercent: 45, resetsAt: 1700604800 },
+    }),
+  });
+  expect(await readAgentUsageLimits("usage-codex-windows")).toMatchObject({
+    status: "ready",
+    windows: {
+      rolling: { usedPercent: 96, resetsAt: 1700000000 },
+      weekly: { usedPercent: 45, resetsAt: 1700604800 },
+    },
+  });
+});
+
 test("a missing provider and a failing command are explicit unavailable answers", async () => {
   register("usage-none", undefined);
   expect(await readAgentUsageLimits("usage-none")).toMatchObject({
