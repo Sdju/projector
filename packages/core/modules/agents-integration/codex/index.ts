@@ -6,6 +6,7 @@ export interface CodexUsageWindow {
 
 export interface CodexUsage {
   status: "ready" | "unavailable";
+  rolling: CodexUsageWindow | null;
   weekly: CodexUsageWindow | null;
   checkedAt: number;
   message: string | null;

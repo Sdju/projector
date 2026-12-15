@@ -2,11 +2,31 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vite-pl
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { weeklyWindow, codexUsage } from "../modules/agents-integration/codex/usage.ts";
+import {
+  rollingWindow,
+  weeklyWindow,
+  codexUsage,
+} from "../modules/agents-integration/codex/usage.ts";
 import { readCodexRateLimits } from "../modules/agents-integration/codex/cli.ts";
 import { NETWORK_CONTEXT_URL, resetUsageNetworkContext } from "../modules/network/index.ts";
 
 const weekly = { usedPercent: 40, windowDurationMins: 10080, resetsAt: 1791574411 };
+const rolling = { usedPercent: 25, windowDurationMins: 300, resetsAt: 1791571811 };
+test("the optional five-hour quota appears only when ChatGPT reports it", () => {
+  expect(rollingWindow({ rateLimits: { primary: rolling, secondary: weekly } })).toStrictEqual(
+    rolling,
+  );
+  expect(rollingWindow({ rateLimits: { primary: weekly } })).toBe(null);
+  expect(
+    rollingWindow({
+      rateLimitsByLimitId: {
+        codex: { primary: weekly },
+        base_model_inference: { primary: rolling },
+      },
+    }),
+  ).toBe(null);
+});
+
 test("weekly quota follows duration and codex bucket, never another model's quota", () => {
   expect(
     weeklyWindow({
@@ -103,6 +123,7 @@ process.stdin.on('data', chunk => {
     const [a, b] = await Promise.all([codexUsage(), codexUsage()]);
     expect(a).toBe(b);
     expect(a.status).toBe("ready");
+    expect(a.rolling).toBe(null);
     expect(a.weekly).toStrictEqual(weekly);
     expect(await codexUsage()).toBe(a);
     const after = (await readFile(trace, "utf8")).trim().split("\n").length;

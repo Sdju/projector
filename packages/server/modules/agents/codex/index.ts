@@ -26,6 +26,12 @@ export const codexBackend: AgentBackend = {
   usage: { kind: "function", read: codexUsage },
   usageWindows: [
     {
+      name: "rolling",
+      label: "5 часов",
+      shortLabel: "5ч",
+      periodSeconds: USAGE_PERIOD_SECONDS.hours5,
+    },
+    {
       name: "weekly",
       label: "Неделя",
       shortLabel: "нед",
