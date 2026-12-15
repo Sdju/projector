@@ -4,14 +4,19 @@ import { newId } from "../../../common/utilities/new-id.ts";
 import { commandArgs } from "../../../common/utilities/commands.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import {
+  applyAgentRoles,
+  createChatRole,
   focusedRoleId,
   loadChatRoles,
   projectRoleSection,
+  removeChatRole,
   roleSection,
+  writeChatRole,
 } from "../../agent-roles/index.ts";
 import { roleParam } from "../../agent-core/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
+import type { AgentRole } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
 import { projectSettingsSection } from "../../catalog/index.ts";
@@ -59,6 +64,127 @@ export function registerRoleCommands(
     {
       description:
         "Возвращает chat-роли, которые можно открыть командой ide.agent.role.open или править ide.agent.role.edit: id, название, агент, настройки и source (global или project). Служебные роли (Доктор, Lens, Судья, Listener) сюда не входят — они не открывают чат.",
+    },
+  );
+  register(
+    "ide.agent.roles.create",
+    "Создать chat-роль",
+    async (args) => {
+      const input = commandArgs(args);
+      if (typeof input.name !== "string" || !input.name.trim())
+        throw new Error("name: название роли");
+      if (typeof input.agent !== "string" || !input.agent) throw new Error("agent: id агента");
+      const value: Partial<AgentRole> = {
+        name: input.name,
+        agent: input.agent,
+        selection:
+          input.selection && typeof input.selection === "object" && !Array.isArray(input.selection)
+            ? (input.selection as AgentRole["selection"])
+            : {},
+      };
+      for (const key of [
+        "displayName",
+        "avatar",
+        "description",
+        "routerId",
+        "permissionMode",
+        "isolate",
+        "prompt",
+        "template",
+        "skills",
+        "mcp",
+      ] as const)
+        if (input[key] !== undefined) (value as Record<string, unknown>)[key] = input[key];
+      const data = await createChatRole(value);
+      applyAgentRoles(data);
+      if (!data.created) throw new Error("Сервер не вернул созданную роль");
+      return data.created;
+    },
+    () => true,
+    undefined,
+    {
+      description:
+        "Создаёт глобальную chat-роль по явной просьбе пользователя. Обязательны name и agent (например projector, claude-code, codex). Без routerId роль использует фиксированного агента. selection, prompt, skills и mcp необязательны. Возвращает созданную роль для ide.agent.bot.create.",
+      arguments: {
+        name: "Название роли",
+        agent: "ID агента",
+        routerId: "ID роутера; не передавайте для фиксированного агента",
+        selection: "Объект control id → value",
+        prompt: "Дополнительные инструкции",
+        skills: "Массив имён навыков",
+        mcp: "Массив имён MCP-серверов",
+      },
+    },
+  );
+  register(
+    "ide.agent.roles.save",
+    "Сохранить глобальную chat-роль",
+    async (args) => {
+      const input = commandArgs(args);
+      const id = input.role;
+      if (typeof id !== "string" || !id) throw new Error("role: id chat-роли");
+      const known = (await loadChatRoles(projectId)).find(
+        (role) => role.id === id && role.source === "global",
+      );
+      if (!known) throw new Error(`Глобальная chat-роль не найдена: ${id}`);
+      const value: Partial<AgentRole> = { ...known };
+      for (const key of [
+        "name",
+        "displayName",
+        "avatar",
+        "description",
+        "agent",
+        "routerId",
+        "selection",
+        "permissionMode",
+        "isolate",
+        "prompt",
+        "template",
+        "skills",
+        "mcp",
+      ] as const) {
+        if (input[key] === undefined) continue;
+        if ((key === "routerId" || key === "avatar") && input[key] === null) delete value[key];
+        else (value as Record<string, unknown>)[key] = input[key];
+      }
+      const data = await writeChatRole(id, value);
+      applyAgentRoles(data);
+      return data.roles.find((role) => role.id === id);
+    },
+    () => true,
+    undefined,
+    {
+      description:
+        "Обновляет поля глобальной chat-роли. Непереданные поля сохраняются; routerId: null отключает роутер. Уже открытые чаты и боты сохраняют прежний снимок. Проектные роли меняются командами ide.agent.projectRoles.*.",
+      arguments: {
+        role: "ID глобальной chat-роли",
+        name: "Новое название",
+        agent: "ID агента",
+        routerId: "ID роутера или null",
+        selection: "Объект control id → value",
+        prompt: "Дополнительные инструкции",
+      },
+    },
+  );
+  register(
+    "ide.agent.roles.delete",
+    "Удалить глобальную chat-роль",
+    async (args) => {
+      const id = commandArgs(args).role;
+      if (typeof id !== "string" || !id) throw new Error("role: id chat-роли");
+      const known = (await loadChatRoles(projectId)).find(
+        (role) => role.id === id && role.source === "global",
+      );
+      if (!known) throw new Error(`Глобальная chat-роль не найдена: ${id}`);
+      applyAgentRoles(await removeChatRole(id));
+      return { role: id, deleted: true };
+    },
+    () => true,
+    undefined,
+    {
+      description:
+        "Удаляет глобальную chat-роль только по явной просьбе пользователя. Открытые чаты и боты сохраняют снимок роли.",
+      arguments: { role: "ID глобальной chat-роли" },
     },
   );
   register(

@@ -1,12 +1,19 @@
 import { getCurrentInstance } from "vue";
 import { commandArgs } from "../../../common/utilities/commands.ts";
 import {
+  applyBots,
   botHomeTarget,
+  botSection,
+  createBot,
+  deleteBot,
   forgetBotMemory,
   loadBots,
   readBotMemory,
+  updateBot,
   writeBotMemory,
 } from "../../agent-bots/index.ts";
+import { loadChatRoles } from "../../agent-roles/index.ts";
+import { appSettingsSection } from "../../settings/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 
@@ -49,6 +56,40 @@ export function registerBotCommands(
     },
   );
   register(
+    "ide.agent.bot.create",
+    "Создать постоянного бота",
+    async (args) => {
+      const input = commandArgs(args);
+      if (typeof input.name !== "string" || !input.name.trim())
+        throw new Error("name: название бота");
+      if (typeof input.role !== "string" || !input.role)
+        throw new Error("role: id chat-роли из ide.agent.roles.chat.list");
+      const targetProject =
+        typeof input.projectId === "string" && input.projectId ? input.projectId : projectId;
+      const roles = await loadChatRoles(targetProject);
+      if (!roles.some((role) => role.id === input.role))
+        throw new Error(`Chat-роль недоступна в проекте: ${input.role}`);
+      const data = await createBot({
+        name: input.name,
+        role: input.role,
+        projectId: targetProject,
+      });
+      applyBots(data.bots);
+      return data.bot;
+    },
+    () => true,
+    undefined,
+    {
+      description:
+        "Создаёт постоянного бота из chat-роли по явной просьбе пользователя. Роль фиксируется снимком. projectId необязателен: по умолчанию текущий проект. После создания откройте Home Chat командой ide.agent.bot.open.",
+      arguments: {
+        name: "Название бота",
+        role: "ID chat-роли из ide.agent.roles.chat.list",
+        projectId: "ID основного проекта; по умолчанию текущий",
+      },
+    },
+  );
+  register(
     "ide.agent.bot.open",
     "Открыть Home Chat бота",
     async (args) => {
@@ -66,6 +107,60 @@ export function registerBotCommands(
       description:
         "Открывает или фокусирует постоянный Home Chat бота в его основном проекте. Список id даёт ide.agent.bots.list.",
       arguments: { bot: "ID бота из ide.agent.bots.list" },
+    },
+  );
+  register(
+    "ide.agent.bot.rename",
+    "Переименовать бота",
+    async (args) => {
+      const bot = await find(args);
+      const name = commandArgs(args).name;
+      if (typeof name !== "string" || !name.trim()) throw new Error("name: новое название бота");
+      const data = await updateBot(bot.id, { name });
+      applyBots(data.bots);
+      return data.bot;
+    },
+    () => true,
+    undefined,
+    {
+      description: "Меняет название бота по явной просьбе пользователя, сохраняя его Home Chat.",
+      arguments: { bot: "ID бота", name: "Новое название" },
+    },
+  );
+  register(
+    "ide.agent.bot.edit",
+    "Открыть настройки бота",
+    async (args) => {
+      const bot = await find(args);
+      if (!api) throw new Error("Настройки бота открываются только в рабочей области проекта");
+      appSettingsSection.value = botSection(bot.id);
+      await api.executeCommand("ide.workbench.settings.open", undefined, {
+        scope: `editor:${projectId}`,
+      });
+      return { bot: bot.id, name: bot.name, section: botSection(bot.id) };
+    },
+    () => true,
+    undefined,
+    {
+      description:
+        "Открывает карточку бота в Настройки → Боты для просмотра и редактирования памяти.",
+      arguments: { bot: "ID бота" },
+    },
+  );
+  register(
+    "ide.agent.bot.delete",
+    "Удалить бота",
+    async (args) => {
+      const bot = await find(args);
+      applyBots((await deleteBot(bot.id)).bots);
+      return { bot: bot.id, deleted: true };
+    },
+    () => true,
+    undefined,
+    {
+      description:
+        "Удаляет бота и его память только по явной просьбе пользователя. Сохранённые чаты, задания и рабочие деревья не удаляются.",
+      arguments: { bot: "ID бота" },
     },
   );
   register(

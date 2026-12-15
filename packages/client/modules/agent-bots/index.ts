@@ -7,4 +7,12 @@ export {
   botSection,
   loadBots,
 } from "./model/bots.ts";
-export { forgetBotMemory, readBot, readBotMemory, writeBotMemory } from "./api/bots.ts";
+export {
+  createBot,
+  deleteBot,
+  forgetBotMemory,
+  readBot,
+  readBotMemory,
+  updateBot,
+  writeBotMemory,
+} from "./api/bots.ts";

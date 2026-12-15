@@ -168,13 +168,15 @@ export function registerAgentCommands(register: RegisterCommand, projectId: stri
     "ide.agent.chat.send",
     "Отправить сообщение агенту",
     async (args) => {
-      await find(args).send(text(commandArgs(args), "text"));
+      const chat = find(args);
+      void chat.send(text(commandArgs(args), "text")).catch(() => undefined);
+      return { accepted: true, chat: chat.key };
     },
     anyChat,
     undefined,
     {
       description:
-        "Отправляет сообщение в открытый чат агента. Если агент ещё отвечает, сообщение передаётся перед следующим запросом к модели, если агент поддерживает уточнения во время работы; иначе — после ответа.",
+        "Ставит сообщение в открытый чат агента и сразу возвращает { accepted, chat }, не ожидая завершения ответа. Ход может длиться любое время; результат читайте через ide.agent.chat.status или ide.agent.turns.list. Если агент ещё отвечает, сообщение передаётся перед следующим запросом к модели, если агент поддерживает уточнения во время работы; иначе — после ответа.",
       arguments: { text: "Текст сообщения", chat: CHAT },
     },
   );

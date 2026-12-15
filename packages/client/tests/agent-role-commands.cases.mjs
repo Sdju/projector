@@ -44,8 +44,20 @@ afterEach(() => {
 function stubRoles({ global = [globalRole], project = [], trusted = false } = {}) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url) => {
+    vi.fn(async (url, init) => {
       const href = String(url);
+      if (href === "/api/agent/roles" && init?.method === "POST") {
+        const input = JSON.parse(init.body).role;
+        const created = { ...globalRole, ...input, id: "role-new", kind: "chat", inherited: false };
+        return reply({ roles: [created], file: "/tmp/r.json", created });
+      }
+      if (href === "/api/agent/roles/role-g" && init?.method === "PUT") {
+        const input = JSON.parse(init.body).role;
+        const saved = { ...globalRole, ...input, inherited: false };
+        return reply({ roles: [saved], file: "/tmp/r.json" });
+      }
+      if (href === "/api/agent/roles/role-g" && init?.method === "DELETE")
+        return reply({ roles: [], file: "/tmp/r.json" });
       if (href.startsWith("/api/agent/roles")) return reply({ roles: global, file: "/tmp/r.json" });
       if (href.includes("/api/agent/project-roles"))
         return reply({
@@ -63,6 +75,34 @@ function stubRoles({ global = [globalRole], project = [], trusted = false } = {}
 
 test("the role commands are registered with descriptions for the agent", () => {
   for (const { meta } of commands.values()) expect(meta.description.length).toBeGreaterThan(20);
+});
+
+test("create is available in the project catalog and creates a fixed-agent role", async () => {
+  stubRoles();
+  expect(commands.has("ide.agent.roles.create")).toBe(true);
+  const created = await commands
+    .get("ide.agent.roles.create")
+    .run({ name: "Projector only", agent: "projector" });
+  expect(created).toMatchObject({
+    id: "role-new",
+    name: "Projector only",
+    agent: "projector",
+    selection: {},
+  });
+  expect(created.routerId).toBeUndefined();
+});
+
+test("save can detach a router and delete removes a global role", async () => {
+  stubRoles();
+  const saved = await commands
+    .get("ide.agent.roles.save")
+    .run({ role: "role-g", routerId: null, prompt: "Review the diff" });
+  expect(saved).toMatchObject({ id: "role-g", prompt: "Review the diff" });
+  expect(saved.routerId).toBeUndefined();
+  expect(await commands.get("ide.agent.roles.delete").run({ role: "role-g" })).toEqual({
+    role: "role-g",
+    deleted: true,
+  });
 });
 
 test("edit opens Projector settings for a global chat role", async () => {

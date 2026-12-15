@@ -78,6 +78,7 @@ await ide.executeCommand(
 - Встроенный агент и внешние агенты (при включённой возможности `ide`, см. [agent-features.md](agent-features.md)) получают три инструмента: `list_commands`, `describe_command`, `execute_command`.
 - **Инвариант вызова:** `execute_command` требует предварительного `describe_command` в том же запросе и повторно проверяет `enabled` на странице.
 - Делегирование идёт через SSE-событие `command-request` в исходный браузер и одноразовый `POST /api/agent/tool-result` (таймаут 60 с; чужие проекты и размонтированные регистрации отклоняются; маршруты требуют loopback и отклоняют чужой `Origin`).
+- `ide.agent.chat.send` не держит этот мост до конца ответа: команда только ставит сообщение в чат и возвращает `{ accepted, chat }`. Сам ход не ограничен 60 секундами; готовность и ответ проверяют через `ide.agent.chat.status` и `ide.agent.turns.list`.
 - Для внешних агентов (Claude Code, ACP) stdio-сервер `projector-ide` передаётся inline (не пишется в конфиги проекта/агента) с `PROJECTOR_PROJECT_ID` и `PROJECTOR_MCP_TOKEN_FILE` (`agent/ide-mcp.token`, `0600`); первая ответившая страница становится владельцем MCP-сессии.
 
 ## Где искать конкретные семейства команд

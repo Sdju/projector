@@ -68,12 +68,16 @@
 В scope проекта:
 
 - `ide.agent.bots.list` — боты, снимки ролей, `homeChatId` и `availableHere`;
+- `ide.agent.bot.create` `{ name, role, projectId? }` — создать бота из доступной chat-роли; без `projectId` используется текущий проект;
 - `ide.agent.bot.open` `{ bot }` — открыть Home Chat в основном проекте;
+- `ide.agent.bot.rename` `{ bot, name }`;
+- `ide.agent.bot.edit` `{ bot }` — открыть карточку в настройках;
+- `ide.agent.bot.delete` `{ bot }` — удалить бота и память, сохранив чаты;
 - `ide.agent.bot.memory.read` `{ bot }`;
 - `ide.agent.bot.memory.write` `{ bot, text }` — заменить память по явной просьбе пользователя;
 - `ide.agent.bot.memory.forget` `{ bot, fact }`.
 
-В настройках дополнительно зарегистрированы `ide.agent.bot.create`, `.rename`, `.delete` и `ide.agent.bot.memory.save` для кнопок карточек.
+Кнопки карточек в настройках используют тот же CRUD-контракт; дополнительный `ide.agent.bot.memory.save` сохраняет текущий текст редактора.
 
 ## Код
 

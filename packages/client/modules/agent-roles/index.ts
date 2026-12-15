@@ -41,3 +41,4 @@ export {
   type RoleSkill,
 } from "./model/resources.ts";
 export type { AgentRoleSettings as AgentRoleSettingsData } from "./api/roles.ts";
+export { createChatRole, removeChatRole, writeChatRole } from "./api/roles.ts";
