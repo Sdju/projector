@@ -21,6 +21,7 @@ import { registerAppUpdateCommands } from "../modules/app-update/index.ts";
 import { registerMediaCommands } from "../modules/media/index.ts";
 import UiDialogHost from "../common/ui/UiDialogHost.vue";
 import UiNoticeHost from "../common/ui/UiNoticeHost.vue";
+import { discardResponseBody } from "../common/utilities/response-body.ts";
 import { PluginOverlayHost } from "../modules/plugin-runtime/index.ts";
 import AppShell from "./layouts/AppShell.vue";
 
@@ -117,7 +118,9 @@ function windowBlur() {
   cancelHide();
   blurTimer = setTimeout(() => {
     if (route.name === "launcher" && !document.hasFocus()) {
-      void fetch("/api/app/hide", { method: "POST" }).catch(() => undefined);
+      void fetch("/api/app/hide", { method: "POST" })
+        .then(discardResponseBody)
+        .catch(() => undefined);
     }
   }, 100);
 }

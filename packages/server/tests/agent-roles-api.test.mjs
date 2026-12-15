@@ -231,7 +231,10 @@ test("history API keeps the messages waiting for the answer", async () => {
       body: JSON.stringify({ turns: [], queue }),
     });
     expect(write.status).toBe(200);
-    expect((await write.json()).queue).toEqual(queue);
+    const writeBody = await write.json();
+    expect(writeBody.ok).toBe(true);
+    expect(writeBody.queue).toEqual(queue);
+    expect(writeBody.turns).toBeUndefined();
 
     const read = await (await fetch(`${origin}/api/agent/history/queue-chat`)).json();
     expect(read.queue).toEqual(queue);

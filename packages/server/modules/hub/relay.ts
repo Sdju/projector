@@ -120,6 +120,11 @@ function relay(
       return;
     }
     const headers = { ...incoming.headers };
+    const connectionTokens = String(headers.connection ?? "")
+      .split(",")
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean);
+    for (const name of [...HOP_BY_HOP_HEADERS, ...connectionTokens]) delete headers[name];
     delete headers["set-cookie"];
     // A stale relay must surface the failure in the local UI instead of triggering Hub login.
     if (headers["www-authenticate"] === 'Session realm="Projector Hub"')

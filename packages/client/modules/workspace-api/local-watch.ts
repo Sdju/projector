@@ -1,4 +1,5 @@
 import { pageClientId } from "../../common/utilities/page-client.ts";
+import { discardResponseBody } from "../../common/utilities/response-body.ts";
 import type { WorkspaceWatch } from "./profile.ts";
 
 /** HTTP subscriptions and the runner's shared SSE stream belong to the local provider. */
@@ -11,7 +12,10 @@ export function localWorkspaceWatch(projectId: string): WorkspaceWatch {
         body: JSON.stringify({ client: pageClientId, ...patch }),
         keepalive,
       }).then(
-        (response) => response.ok,
+        async (response) => {
+          await discardResponseBody(response);
+          return response.ok;
+        },
         () => false,
       );
     },

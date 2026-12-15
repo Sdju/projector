@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import {
   publishSharedSnapshot,
   readSharedSnapshot,
@@ -71,7 +72,10 @@ export function useUsagePolling<T>(
       const response = await fetch(fresh ? withUsageFresh(resolveUrl(), fresh) : resolveUrl(), {
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error("Usage unavailable");
+      if (!response.ok) {
+        await discardResponseBody(response);
+        throw new Error("Usage unavailable");
+      }
       const value: T = await response.json();
       if (!disposed) accept(value, Date.now());
     } catch {

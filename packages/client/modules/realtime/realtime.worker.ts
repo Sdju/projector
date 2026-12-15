@@ -4,6 +4,8 @@
  * - One lazy `data` WebSocket carries terminal PTY streams only while a terminal is open.
  * - Zero HTTP/1.1 connection slots consumed in normal operation (SSE fallback only when WS is absent).
  */
+import { discardResponseBody } from "../../common/utilities/response-body.ts";
+
 type Open = { type: "open"; channel: string; projectId: string; sessionId?: string; url: string };
 type Consumer = {
   port: MessagePort;
@@ -62,7 +64,10 @@ function syncSsePages(add: string[], remove: string[]) {
     body: JSON.stringify({ stream, add, remove }),
     keepalive: true,
   }).then(
-    (response) => response.ok,
+    async (response) => {
+      await discardResponseBody(response);
+      return response.ok;
+    },
     () => false,
   );
 }

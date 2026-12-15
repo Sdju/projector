@@ -1,4 +1,5 @@
 import { newId } from "../../../common/utilities/new-id.ts";
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import { forkAt, type ForkMode } from "../../agent-core/index.ts";
 import { chatKeyOf } from "../../agent-core/index.ts";
 import { holdDraft } from "../../agent-core/index.ts";
@@ -70,6 +71,7 @@ export async function forkChat(request: ForkRequest): Promise<ForkResult> {
     const data = (await response.json().catch(() => ({}))) as { error?: string };
     throw new Error(data.error || "Не удалось сохранить ветку чата");
   }
+  await discardResponseBody(response);
   if (slice.draft) holdDraft(chat, slice.draft);
   return { chat, chatId, title };
 }

@@ -1,6 +1,7 @@
 import type { JudgeVerdict } from "@ai-projector/core/modules/agent-judge/index.ts";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import type { AgentBackendId, AgentQuestionRequest, AgentSecretRequest } from "../model/types.ts";
 
 /** A pending user-facing request of a live run (permission with Judge, question, secret). */
@@ -58,7 +59,10 @@ export async function fetchRunsFeed(
 ): Promise<{ runs: LiveAgentRun[]; recent: RecentAgentRun[] }> {
   const path = base ? `${base}/agent/runs` : deviceUrl("/api/agent/runs");
   const response = await fetch(path, { cache: "no-store", signal });
-  if (!response.ok) throw new Error("Не удалось получить работающие процессы агентов");
+  if (!response.ok) {
+    await discardResponseBody(response);
+    throw new Error("Не удалось получить работающие процессы агентов");
+  }
   const data = (await response.json()) as { runs?: LiveAgentRun[]; recent?: RecentAgentRun[] };
   return { runs: data.runs ?? [], recent: data.recent ?? [] };
 }

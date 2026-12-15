@@ -1,3 +1,4 @@
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import { announceChat } from "./chat-sync.ts";
 import { queued, savedQueue, saves, type ChatState } from "./chat-state.ts";
 
@@ -39,6 +40,7 @@ export function saveChat(
         );
         throw new Error(`Не удалось сохранить историю чата: ${detail}`);
       }
+      await discardResponseBody(response);
       announceChat(key);
     });
   saves.set(key, saving);

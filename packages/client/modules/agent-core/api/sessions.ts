@@ -1,3 +1,4 @@
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import { getJson } from "./client.ts";
 import type { AgentBackendId } from "../model/types.ts";
 
@@ -48,5 +49,6 @@ export async function injectAgentMessage(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messageId, text, inputId }),
   });
+  await discardResponseBody(response);
   return response.ok;
 }

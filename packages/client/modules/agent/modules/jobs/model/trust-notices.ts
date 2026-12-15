@@ -2,6 +2,7 @@ import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
 import type { TrustNotice } from "@ai-projector/core/modules/trust-notices/index.ts";
 import { deviceApiUrl, notifyInbox } from "../../../../agent-core/index.ts";
 import { deviceBase } from "../../../../../common/utilities/device-url.ts";
+import { discardResponseBody } from "../../../../../common/utilities/response-body.ts";
 import { projectRoute } from "../../../../project/index.ts";
 
 /** Read notices are still listed; the mark only clears the attention counter. */
@@ -93,7 +94,10 @@ async function load(): Promise<void> {
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) return;
+    if (!response.ok) {
+      await discardResponseBody(response);
+      return;
+    }
     const data = (await response.json()) as { notices?: TrustNotice[] };
     lastLoadedAt = Date.now();
     apply(Array.isArray(data.notices) ? data.notices : [], true);

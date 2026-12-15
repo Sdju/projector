@@ -6,6 +6,7 @@ import {
 } from "@ai-projector/core/modules/ide/index.ts";
 import { chooseDialog, type DialogDetail } from "../../common/utilities/dialog.ts";
 import { pageClientId } from "../../common/utilities/page-client.ts";
+import { discardResponseBody } from "../../common/utilities/response-body.ts";
 
 interface IdeCommandEvent {
   id: string;
@@ -136,8 +137,11 @@ export function listenIdeCommands(api: ReturnType<typeof createCommandService>):
         id: event.id,
         page: pageClientId,
       });
-      const claimed = claim.ok && (await claim.json()).claimed === true;
-      if (!claimed || expired()) return;
+      if (!claim.ok) {
+        await discardResponseBody(claim);
+        return;
+      }
+      if ((await claim.json()).claimed !== true || expired()) return;
 
       const request = event.request;
       if (request.operation === "execute" && request.command && !commandIsSafe(request.command)) {
@@ -180,7 +184,7 @@ export function listenIdeCommands(api: ReturnType<typeof createCommandService>):
         id: event.id,
         page: pageClientId,
         output,
-      });
+      }).then(discardResponseBody);
     } catch (error) {
       // After the deadline the server has already removed the request and told the agent.
       if (expired()) return;
@@ -188,7 +192,9 @@ export function listenIdeCommands(api: ReturnType<typeof createCommandService>):
         id: event.id,
         page: pageClientId,
         error: error instanceof Error ? error.message : "Не удалось выполнить команду",
-      }).catch(() => undefined);
+      })
+        .then(discardResponseBody)
+        .catch(() => undefined);
     } finally {
       clearTimeout(timer);
       controllers.delete(event.id);

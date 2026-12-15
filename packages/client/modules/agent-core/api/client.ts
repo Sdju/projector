@@ -1,6 +1,7 @@
 import type { JudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import { clearPendingRequest } from "../model/chat-state.ts";
 import { answerCommand } from "./commands.ts";
 import { EVENTS_UNAVAILABLE, EventStreamRefused, streamViaEvents } from "./event-stream.ts";
@@ -159,11 +160,12 @@ export { repairAnswer, repairForm } from "./repair.ts";
 /** Stops an answer in progress; closing the page only detaches from it. */
 export async function cancelAgentRun(runId: string, base?: string): Promise<void> {
   const path = base ? `${base}/agent/cancel` : deviceUrl("/api/agent/cancel");
-  await fetch(path, {
+  const response = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ runId }),
   });
+  await discardResponseBody(response);
 }
 
 function toolResultUrl(base?: string): string {
@@ -182,6 +184,7 @@ export async function answerPermission(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id, output: { allow, always } }),
   });
+  await discardResponseBody(response);
   if (!base) clearPendingRequest(id);
   if (!response.ok) throw new Error("Запрос разрешения уже закрыт");
 }
@@ -197,6 +200,7 @@ export async function answerQuestion(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id, output: answers ? { answers } : {} }),
   });
+  await discardResponseBody(response);
   if (!base) clearPendingRequest(id);
   if (!response.ok) throw new Error("Вопрос уже закрыт");
 }
@@ -211,6 +215,7 @@ export async function answerSecret(id: string, value: string | null, base?: stri
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id, output: value ? { value } : {} }),
   });
+  await discardResponseBody(response);
   if (!base) clearPendingRequest(id);
   if (!response.ok) throw new Error("Запрос секрета уже закрыт");
 }

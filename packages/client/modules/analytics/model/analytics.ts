@@ -11,6 +11,7 @@ import { withUsageFresh } from "../../agents-integration/usage/index.ts";
 import { useAgentModes } from "../../agent/index.ts";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import { countRu } from "../../../common/utilities/plural.ts";
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import { readUsageAnalytics } from "../api/analytics.ts";
 import { isDayKey, useUsageDay } from "./day.ts";
 import { formatDay, formatRange, formatTokens, windowLabel } from "./format.ts";
@@ -78,7 +79,7 @@ export function useUsageAnalytics() {
     try {
       await Promise.allSettled(
         [...urls.map((url) => withUsageFresh(url, "auto")), "/api/providers/balances"].map((url) =>
-          fetch(url, { cache: "no-store" }),
+          fetch(url, { cache: "no-store" }).then(discardResponseBody),
         ),
       );
     } finally {

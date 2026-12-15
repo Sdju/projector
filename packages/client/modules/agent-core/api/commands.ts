@@ -1,3 +1,4 @@
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import type { AgentCommandRequest } from "../model/types.ts";
 
 /**
@@ -23,5 +24,6 @@ export async function answerCommand(
     body: JSON.stringify({ id, ...result }),
     signal,
   });
+  await discardResponseBody(reply);
   if (!reply.ok) throw new Error("Не удалось передать результат команды агенту");
 }

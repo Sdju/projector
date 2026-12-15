@@ -162,9 +162,8 @@ async function defaultsState() {
   return { defaults: (await preferences()).agentDefaults };
 }
 
-function historyState<Turns>(id: string, turns: Turns) {
+function historyMeta(id: string) {
   return {
-    turns,
     features: readChatFeatures(id) ?? null,
     judge: readChatJudge(id) ?? null,
     queue: readChatQueue(id) ?? null,
@@ -192,7 +191,7 @@ async function loadHistoryForClient(id: string) {
 export const routes: RouteDefinition[] = [
   route("GET", "/api/agent/history/:id", async ({ res, params }) => {
     const id = decodeURIComponent(params.id!);
-    json(res, 200, historyState(id, await loadHistoryForClient(id)));
+    json(res, 200, { turns: await loadHistoryForClient(id), ...historyMeta(id) });
   }),
   route("PUT", "/api/agent/history/:id", async ({ req, res, params }) => {
     const id = decodeURIComponent(params.id!);
@@ -200,7 +199,7 @@ export const routes: RouteDefinition[] = [
     const project = asString(body.projectId);
     const backend = asString(body.backend);
     const title = asString(body.title);
-    const turns = await writeAgentHistory(
+    await writeAgentHistory(
       id,
       body.turns,
       project && backend ? { project, backend, ...(title ? { title } : {}) } : undefined,
@@ -209,7 +208,8 @@ export const routes: RouteDefinition[] = [
       body.role,
       body.queue,
     );
-    json(res, 200, historyState(id, turns));
+    // Do not echo turns on autosave: large chats stall HTTP/1.1 pools if unconsumed.
+    json(res, 200, { ok: true, ...historyMeta(id) });
   }),
   route("GET", "/api/agent/backends", ({ res, url }) => {
     const projectId = url.searchParams.get("projectId")?.trim() || undefined;

@@ -1,5 +1,6 @@
 import { pageClientId } from "../../../common/utilities/page-client.ts";
 import { newId } from "../../../common/utilities/new-id.ts";
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import type { AgentEvent } from "../model/types.ts";
 
 /** The events stream of the page is not open: the answer has to come in the response instead. */
@@ -52,7 +53,9 @@ export async function streamViaEvents(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ stream }),
       keepalive: true,
-    }).catch(() => {});
+    })
+      .then(discardResponseBody)
+      .catch(() => {});
     finish(new DOMException("Aborted", "AbortError"));
   };
   window.addEventListener("projector:agent", onAgent);
@@ -66,7 +69,10 @@ export async function streamViaEvents(
       body: JSON.stringify({ ...body, client: pageClientId, stream }),
       signal,
     });
-    if (response.status === 409) return EVENTS_UNAVAILABLE;
+    if (response.status === 409) {
+      await discardResponseBody(response);
+      return EVENTS_UNAVAILABLE;
+    }
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       throw new EventStreamRefused(payload?.error || "Агент недоступен", response.status);

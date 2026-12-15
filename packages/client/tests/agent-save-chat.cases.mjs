@@ -34,3 +34,18 @@ test("a save rejected by the server keeps its reason", async () => {
     expect(state.error).toBe("Не удалось сохранить историю чата: Повторяющийся ID сообщения: a1"),
   );
 });
+
+test("a successful save cancels the response body to release the HTTP/1.1 slot", async () => {
+  const cancel = vi.fn(async () => undefined);
+  vi.stubGlobal("fetch", async () => ({
+    ok: true,
+    status: 200,
+    body: { cancel },
+  }));
+  const state = createState();
+
+  saveChat("save-cancel-body", "/api/agent/history/chat", state);
+
+  await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+  expect(state.error).toBe("");
+});

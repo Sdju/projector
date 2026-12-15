@@ -1,4 +1,5 @@
 import { computed, ref, toValue, type MaybeRefOrGetter } from "vue";
+import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 
 const orders = ref<Record<string, string[]>>({});
 let loading: Promise<void> | undefined;
@@ -7,7 +8,10 @@ let writes = Promise.resolve();
 function loadOrders() {
   loading ??= fetch("/api/ide/action-order")
     .then(async (response) => {
-      if (!response.ok) throw new Error("Не удалось загрузить порядок кнопок");
+      if (!response.ok) {
+        await discardResponseBody(response);
+        throw new Error("Не удалось загрузить порядок кнопок");
+      }
       orders.value = await response.json();
     })
     .catch((error: unknown) => {
@@ -61,6 +65,7 @@ export function useActionOrder(scope: MaybeRefOrGetter<string>) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scope: key, ids }),
       });
+      await discardResponseBody(response);
       if (!response.ok) throw new Error("Не удалось сохранить порядок кнопок");
       orders.value = { ...orders.value, [key]: ids };
     });
