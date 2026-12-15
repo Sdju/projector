@@ -7,6 +7,7 @@ import type {
   GitCommitDetail,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import UiButton from "../../../../../common/ui/UiButton.vue";
+import ChangedFilesHead from "./ChangedFilesHead.vue";
 import { useFileIconTheme } from "../../../../file-icons/index.ts";
 import ChangedFileRow from "./ChangedFileRow.vue";
 import { CHANGED_FILES_PREVIEW, type ChangedFileItem } from "../lib/changed-files.ts";
@@ -65,21 +66,22 @@ watch(
 </script>
 
 <template>
-  <div>
-    <h3>
-      Файлы <span>{{ files.length }}</span>
-      <b class="add">+{{ detail.additions }}</b>
-      <b class="del">−{{ detail.deletions }}</b>
+  <div class="files-section">
+    <ChangedFilesHead title="Файлы" :count="files.length">
+      <template #totals>
+        <b class="add">+{{ detail.additions }}</b>
+        <b class="del">−{{ detail.deletions }}</b>
+      </template>
+      <slot name="actions" />
       <UiButton
         v-if="textFiles.length"
         size="sm"
-        class="all"
         data-command="ide.git.commit.files.toggleAll"
         @click="emit('toggleAll')"
       >
         {{ expanded.size ? "Свернуть всё" : "Развернуть всё" }}
       </UiButton>
-    </h3>
+    </ChangedFilesHead>
     <UiHint
       size="xs"
       leading="inherit"
@@ -123,19 +125,8 @@ watch(
 </template>
 
 <style scoped>
-h3 {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: var(--sp-4) 0 var(--sp-2);
-  font-size: var(--fs-2xs);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--muted);
-}
-h3 span {
-  color: var(--faint);
+.files-section {
+  margin-top: var(--sp-4);
 }
 .files {
   list-style: none;
@@ -158,9 +149,6 @@ h3 span {
   min-height: var(--control-h-sm);
   color: var(--muted);
   font-size: var(--fs-2xs);
-}
-.all {
-  margin-left: auto;
 }
 .add,
 .del {

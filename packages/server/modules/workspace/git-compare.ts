@@ -8,6 +8,7 @@ import {
   type FileSides,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { git, gitText } from "./git.ts";
+import { parseNumstat } from "./git-numstat.ts";
 import { excludePatterns } from "./files-exclude.ts";
 import { resolveRevision, validateRelativePath } from "./git-tree.ts";
 
@@ -20,37 +21,6 @@ async function projectPrefix(root: string) {
 function relativePath(path: string, prefix: string) {
   if (!prefix) return path;
   return path.startsWith(prefix) ? path.slice(prefix.length) : "";
-}
-
-interface ChangeStats {
-  additions?: number;
-  deletions?: number;
-  binary?: boolean;
-}
-
-/** `--numstat -z` emits `add\tdel\tpath`, or `add\tdel\t\0old\0new` for a rename. */
-function parseNumstat(raw: string) {
-  const result = new Map<string, ChangeStats>();
-  const tokens = raw.split("\0");
-  for (let index = 0; index < tokens.length;) {
-    const token = tokens[index++];
-    if (!token) continue;
-    const [additions = "", deletions = "", inlinePath = ""] = token.split("\t");
-    let path = inlinePath;
-    if (!path) {
-      index++;
-      path = tokens[index++] ?? "";
-    }
-    if (!path) continue;
-    const binary = additions === "-" || deletions === "-";
-    result.set(
-      path,
-      binary
-        ? { binary: true }
-        : { additions: Number(additions) || 0, deletions: Number(deletions) || 0 },
-    );
-  }
-  return result;
 }
 
 /**

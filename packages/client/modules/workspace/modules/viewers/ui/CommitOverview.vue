@@ -154,24 +154,6 @@ watch(() => [props.projectId, props.hash], load, { immediate: true });
     >
     <UiArticle v-else-if="detail">
       <CommitMeta :detail="detail" @open-commit="emit('openCommit', $event)" />
-      <div v-if="canOpenTree || canCompare" class="commit-actions">
-        <UiButton
-          v-if="canCompare"
-          size="sm"
-          data-command="ide.git.commit.openChanges"
-          @click="commands.run('ide.git.commit.openChanges')"
-        >
-          Изменения коммита
-        </UiButton>
-        <UiButton
-          v-if="canOpenTree"
-          size="sm"
-          data-command="ide.git.commit.openTree"
-          @click="commands.run('ide.git.commit.openTree')"
-        >
-          Файлы коммита
-        </UiButton>
-      </div>
       <CommitFiles
         :detail="detail"
         :project-id="projectId"
@@ -182,15 +164,26 @@ watch(() => [props.projectId, props.hash], load, { immediate: true });
         @toggle-all="commands.run('ide.git.commit.files.toggleAll')"
         @open-diff="(path) => emit('openDiff', detail!.hash, path)"
         @resize="(path, height) => (heights[path] = height)"
-      />
+      >
+        <template #actions>
+          <UiButton
+            v-if="canCompare"
+            size="sm"
+            data-command="ide.git.commit.openChanges"
+            @click="commands.run('ide.git.commit.openChanges')"
+          >
+            Изменения коммита
+          </UiButton>
+          <UiButton
+            v-if="canOpenTree"
+            size="sm"
+            data-command="ide.git.commit.openTree"
+            @click="commands.run('ide.git.commit.openTree')"
+          >
+            Файлы коммита
+          </UiButton>
+        </template>
+      </CommitFiles>
     </UiArticle>
   </UiViewerPage>
 </template>
-
-<style scoped>
-.commit-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0 0 var(--sp-2);
-}
-</style>

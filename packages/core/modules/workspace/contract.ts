@@ -54,6 +54,12 @@ export interface GitChange {
   index: string;
   worktree: string;
   executable?: boolean;
+  /** Строки staged-стороны (`git diff --cached --numstat`). */
+  indexAdditions?: number;
+  indexDeletions?: number;
+  /** Строки рабочей копии (`git diff --numstat`). */
+  worktreeAdditions?: number;
+  worktreeDeletions?: number;
 }
 export interface RepositoryList {
   repositories: { path: string; folder: string; git: GitOverview | null }[];

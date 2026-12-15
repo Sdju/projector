@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import MiddleTruncate from "../../../../../common/ui/MiddleTruncate.vue";
 import UiActionRow from "../../../../../common/ui/UiActionRow.vue";
 import { computed, ref } from "vue";
 import { FileIcon, useFileIconTheme } from "../../../../file-icons/index.ts";
@@ -52,6 +53,24 @@ function entryTint(changes: Change[]): GitTint | undefined {
   if (changes.every((change) => ["A", "?"].includes(status(change)))) return "added";
   if (changes.every((change) => status(change) === "D")) return "deleted";
   return undefined;
+}
+function sideStats(change: Change) {
+  return props.staged
+    ? { additions: change.indexAdditions, deletions: change.indexDeletions }
+    : { additions: change.worktreeAdditions, deletions: change.worktreeDeletions };
+}
+function aggregateStats(changes: Change[]) {
+  let additions = 0;
+  let deletions = 0;
+  let any = false;
+  for (const change of changes) {
+    const stats = sideStats(change);
+    if (stats.additions == null && stats.deletions == null) continue;
+    any = true;
+    additions += stats.additions ?? 0;
+    deletions += stats.deletions ?? 0;
+  }
+  return any ? { additions, deletions } : undefined;
 }
 function rowTitle(path: string, originalPath: string | undefined, tint: GitTint | undefined) {
   const label = originalPath ? `${originalPath} → ${path}` : path;
@@ -109,6 +128,7 @@ const rows = computed(() => {
           ? entry.changes.reduce((sum, change) => sum + (props.commentCount?.(change.path) ?? 0), 0)
           : props.commentCount(entry.path)
         : 0,
+      stats: aggregateStats(entry.changes),
     }));
 });
 function toggle(path: string) {
@@ -158,7 +178,7 @@ function startDrag(event: DragEvent, path: string) {
           tone="muted"
           :gap="1.5"
           :fill="false"
-          padding="5px 10px"
+          padding="5px 4px 5px 10px"
           class="entry"
           :disabled="disabled"
           :class="{ selected: !entry.directory && selected === entry.path }"
@@ -189,7 +209,7 @@ function startDrag(event: DragEvent, path: string) {
             />
           </span>
           <FileIcon :icon="entry.icon" />
-          <span class="name u-truncate">{{ entry.name }}</span>
+          <MiddleTruncate class="name" :text="entry.name" />
           <span v-if="entry.tint" class="u-sr-only">, {{ tintLabels[entry.tint] }}</span>
           <span
             v-if="entry.remarks && (!entry.directory || collapsed.has(entry.path))"
@@ -199,24 +219,32 @@ function startDrag(event: DragEvent, path: string) {
             <ProjectorIcon name="message-square" aria-hidden="true" />
             {{ entry.remarks }}
           </span>
-          <span v-if="entry.directory" class="count">{{ entry.changes.length }}</span>
         </UiActionRow>
-        <button
-          v-if="!readonly"
-          class="git-action"
-          :disabled="disabled || !canToggle?.(entry.path)"
-          :title="staged ? 'Убрать из Staged' : 'Отметить Staged'"
-          :aria-label="`${staged ? 'Убрать из Staged' : 'Отметить Staged'}: ${entry.path}`"
-          :data-command="staged ? 'ide.git.unstage' : 'ide.git.stage'"
-          @focus="emit('target', entry.path)"
-          @click.stop="emit('change', entry.path)"
-        >
-          <ProjectorIcon name="minus" v-if="staged" aria-hidden="true" /><ProjectorIcon
-            name="plus"
-            v-else
-            aria-hidden="true"
-          />
-        </button>
+        <div v-if="entry.directory || entry.stats || !readonly" class="end">
+          <span v-if="entry.directory || entry.stats" class="meta">
+            <span v-if="entry.directory" class="count">{{ entry.changes.length }}</span>
+            <template v-if="entry.stats">
+              <span class="add">+{{ entry.stats.additions }}</span>
+              <span class="del">−{{ entry.stats.deletions }}</span>
+            </template>
+          </span>
+          <button
+            v-if="!readonly"
+            class="git-action"
+            :disabled="disabled || !canToggle?.(entry.path)"
+            :title="staged ? 'Убрать из Staged' : 'Отметить Staged'"
+            :aria-label="`${staged ? 'Убрать из Staged' : 'Отметить Staged'}: ${entry.path}`"
+            :data-command="staged ? 'ide.git.unstage' : 'ide.git.stage'"
+            @focus="emit('target', entry.path)"
+            @click.stop="emit('change', entry.path)"
+          >
+            <ProjectorIcon name="minus" v-if="staged" aria-hidden="true" /><ProjectorIcon
+              name="plus"
+              v-else
+              aria-hidden="true"
+            />
+          </button>
+        </div>
       </div>
       <GitChangesTree
         v-if="entry.directory"
@@ -251,7 +279,6 @@ function startDrag(event: DragEvent, path: string) {
 .git-row {
   display: flex;
   align-items: center;
-  padding-right: 8px;
 }
 .git-row:hover,
 .git-row:focus-within {
@@ -276,14 +303,34 @@ function startDrag(event: DragEvent, path: string) {
   flex: 1;
   min-width: 0;
 }
+.end {
+  position: relative;
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: var(--sp-2);
+}
+.end:not(:has(.meta)) {
+  min-width: 22px;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
 .git-action {
+  position: absolute;
+  right: var(--sp-2);
+  top: 50%;
+  transform: translateY(-50%);
   display: grid;
   place-items: center;
   padding: 3px;
   border-radius: var(--r-sm);
   color: var(--muted);
   opacity: 0;
-  flex-shrink: 0;
 }
 .git-action svg {
   width: 14px;
@@ -293,11 +340,17 @@ function startDrag(event: DragEvent, path: string) {
 .git-row:focus-within .git-action {
   opacity: 1;
 }
+.git-row:hover:has(.git-action) .meta,
+.git-row:focus-within:has(.git-action) .meta {
+  opacity: 0;
+  pointer-events: none;
+}
 .git-action:hover:not(:disabled) {
   background: var(--active);
   color: var(--text);
 }
-.git-action:disabled {
+.git-row:hover .git-action:disabled,
+.git-row:focus-within .git-action:disabled {
   opacity: 0.35;
 }
 .entry:focus-visible,
@@ -307,6 +360,13 @@ function startDrag(event: DragEvent, path: string) {
 @media (hover: none) {
   .git-action {
     opacity: 1;
+  }
+  .git-action:disabled {
+    opacity: 0.35;
+  }
+  .end:has(.git-action) .meta {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 .glyph {
@@ -330,6 +390,17 @@ function startDrag(event: DragEvent, path: string) {
   flex-shrink: 0;
   font: var(--fs-2xs) var(--mono);
   color: var(--faint);
+}
+.add,
+.del {
+  flex-shrink: 0;
+  font: var(--fs-2xs) var(--mono);
+}
+.add {
+  color: var(--run);
+}
+.del {
+  color: var(--err);
 }
 .remarks {
   display: inline-flex;

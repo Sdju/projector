@@ -160,6 +160,18 @@ defineExpose({ reveal });
                 :class="{ expanded: expanded.has(row.path) || searching }"
               />
             </span>
+            <FileIcon
+              :icon="
+                resolver.resolve(
+                  {
+                    name: row.name.split('/').at(-1)!,
+                    path: row.path,
+                    directory: true,
+                  },
+                  expanded.has(row.path) || searching,
+                )
+              "
+            />
             <MiddleTruncate class="name" :text="row.name" />
             <span class="count">{{ row.files }}</span>
             <span class="add">+{{ row.additions }}</span>
@@ -306,9 +318,8 @@ defineExpose({ reveal });
 .directory .name {
   color: var(--text-2);
 }
-.file :deep(svg) {
-  width: 14px;
-  height: 14px;
+.directory :deep(.file-icon),
+.file :deep(.file-icon) {
   flex-shrink: 0;
 }
 .lifted {

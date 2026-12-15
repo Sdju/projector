@@ -12,9 +12,12 @@ const props = withDefaults(
     active?: boolean;
     disabled?: boolean;
     type?: "button" | "submit" | "reset";
+    /** Если задан, рисуется ссылка с тем же видом, что и кнопка. */
+    href?: string;
   }>(),
   { shape: "rect", size: "md", busy: undefined, type: "button" },
 );
+const tag = computed(() => (props.href ? "a" : "button"));
 const appearance = computed(
   () => props.appearance ?? (props.shape === "icon" ? "quiet" : "outline"),
 );
@@ -24,12 +27,17 @@ const tone = computed(
 </script>
 
 <template>
-  <button
+  <component
+    :is="tag"
     class="btn"
     :class="[appearance, tone, shape, size, { active, 'busy-capable': busy !== undefined }]"
+    :href="href"
+    :target="href ? '_blank' : undefined"
+    :rel="href ? 'noopener noreferrer' : undefined"
     :aria-busy="busy || undefined"
-    :disabled="disabled || busy"
-    :type="type"
+    :disabled="href ? undefined : disabled || busy"
+    :aria-disabled="href && (disabled || busy) ? true : undefined"
+    :type="href ? undefined : type"
   >
     <span v-if="busy !== undefined" class="button-content" :class="{ pending: busy }"
       ><slot
@@ -38,7 +46,7 @@ const tone = computed(
     <span v-if="busy" class="button-spinner">
       <UiSpinner />
     </span>
-  </button>
+  </component>
 </template>
 
 <style scoped>
@@ -52,13 +60,17 @@ const tone = computed(
   align-items: center;
   justify-content: center;
   gap: 6px;
+  cursor: pointer;
   min-height: var(--control-h);
+  background: none;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   padding: 0 var(--sp-3);
   color: var(--button-color);
   font-size: var(--fs-xs);
   white-space: nowrap;
+  text-decoration: none;
+  box-sizing: border-box;
   transition:
     border-color var(--t-fast),
     background var(--t-fast),
@@ -156,8 +168,11 @@ const tone = computed(
 .outline.pill:active:not(:disabled) {
   background: transparent;
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
 }
 .solid:disabled {
   background: transparent;

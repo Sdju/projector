@@ -52,6 +52,8 @@ const changes = computed<GitOverview["changes"]>(
       originalPath: file.originalPath,
       index: file.status,
       worktree: " ",
+      indexAdditions: file.additions,
+      indexDeletions: file.deletions,
     })) ?? [],
 );
 const merge = computed(() => props.commit.parents.length > 1);

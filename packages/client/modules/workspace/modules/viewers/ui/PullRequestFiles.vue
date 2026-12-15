@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
 import UiHint from "../../../../../common/ui/UiHint.vue";
+import ChangedFilesHead from "./ChangedFilesHead.vue";
 import { computed, ref, watch } from "vue";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import type {
@@ -98,14 +98,11 @@ watch(
 
 <template>
   <section class="changes">
-    <div class="head">
-      <UiHeading as="h3" size="sm" tone="secondary" :space-after="0">
-        Изменённые файлы <span class="count">{{ files.length }}</span>
-      </UiHeading>
-      <span class="totals">
+    <ChangedFilesHead title="Изменённые файлы" :count="files.length">
+      <template #totals>
         <b class="add">+{{ additions }}</b>
         <b class="del">−{{ deletions }}</b>
-      </span>
+      </template>
       <UiButton
         v-if="showTrees"
         size="sm"
@@ -124,7 +121,7 @@ watch(
       >
         {{ expanded.size ? "Свернуть всё" : "Развернуть всё" }}
       </UiButton>
-    </div>
+    </ChangedFilesHead>
     <UiHint v-if="!files.length" size="xs" leading="inherit" :space-before="2" class="note"
       >Файлов нет</UiHint
     >
@@ -181,22 +178,7 @@ watch(
 .changes {
   margin-top: var(--sp-4);
 }
-.head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-}
-.count {
-  color: var(--faint);
-  font: var(--fs-2xs) var(--mono);
-}
-.totals {
-  margin-left: auto;
-  font: var(--fs-2xs) var(--mono);
-}
-.head :deep(.btn svg) {
+.changes :deep(.btn svg) {
   width: 13px;
   height: 13px;
 }

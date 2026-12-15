@@ -564,6 +564,29 @@ test("workspace tree, bounded reading, traversal and symlink containment, litera
     }
   });
 });
+test("projectGit reports staged and worktree line counts", async () => {
+  const root = await mkdtemp(join(tmpdir(), "projector-git-numstat-"));
+  const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8" });
+  try {
+    git("init", "-q", "-b", "main");
+    git("config", "user.name", "Workspace Test");
+    git("config", "user.email", "test@example.test");
+    await writeFile(join(root, "tracked.txt"), "a\n");
+    git("add", "tracked.txt");
+    git("commit", "-qm", "initial");
+    await writeFile(join(root, "tracked.txt"), "a\nb\n");
+    await writeFile(join(root, "staged.txt"), "new\n");
+    git("add", "staged.txt");
+    const overview = await projectGit(root);
+    const tracked = overview.changes.find((entry) => entry.path === "tracked.txt");
+    const staged = overview.changes.find((entry) => entry.path === "staged.txt");
+    expect(tracked).toMatchObject({ worktreeAdditions: 1, worktreeDeletions: 0 });
+    expect(staged).toMatchObject({ indexAdditions: 1, indexDeletions: 0 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("Git initialization creates a repository and returns the project changes", async () => {
   const root = await mkdtemp(join(tmpdir(), "projector-git-init-"));
   try {

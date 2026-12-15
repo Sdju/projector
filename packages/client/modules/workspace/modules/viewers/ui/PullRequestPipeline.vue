@@ -68,27 +68,23 @@ register(
           >создан {{ relativeTime(pipeline.createdAt) }}</span
         >
       </button>
-      <UiButton
-        size="sm"
-        data-command="ide.mergeRequest.pipeline.open"
-        @click="
-          emit('openPipeline', {
-            id: props.pipeline.id,
-            number: props.pipeline.number,
-            title: props.pipeline.title || props.pipeline.name,
-          })
-        "
-      >
-        Открыть
-      </UiButton>
-      <a
-        v-if="pipeline.webUrl"
-        class="external"
-        :href="pipeline.webUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        >на {{ host }}</a
-      >
+      <div class="row-actions">
+        <UiButton
+          size="sm"
+          data-command="ide.mergeRequest.pipeline.open"
+          @click="
+            emit('openPipeline', {
+              id: props.pipeline.id,
+              number: props.pipeline.number,
+              title: props.pipeline.title || props.pipeline.name,
+            })
+          "
+        >
+          Открыть
+        </UiButton>
+        <UiButton v-if="pipeline.webUrl" size="sm" :href="pipeline.webUrl">на {{ host }}</UiButton>
+        <slot name="actions" />
+      </div>
     </div>
     <PullRequestPipelineStages
       v-if="open"
@@ -150,10 +146,11 @@ register(
   font-size: var(--fs-2xs);
   white-space: nowrap;
 }
-.external {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  text-decoration: underline;
-  white-space: nowrap;
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-shrink: 0;
 }
 </style>

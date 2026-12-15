@@ -161,6 +161,26 @@ const reviewers = computed(() => {
   }
   return rows.sort((left, right) => Number(right.approved) - Number(left.approved));
 });
+const showMergeStatus = computed(() => {
+  const status = mergeStatus.value;
+  if (!status) return false;
+  return !(detail.value?.pull.draft && status === "draft_status");
+});
+const hasReviewerLine = computed(
+  () => reviewers.value.length > 0 || (approvals.value?.required ?? 0) > 0,
+);
+const canActOnReview = computed(() => canApprove.value || canUnapprove.value);
+const approveHost = computed(() => {
+  if (!canActOnReview.value) return null;
+  if (hasReviewerLine.value) return "review";
+  if (showMergeStatus.value) return "merge";
+  if (pipeline.value) return "pipeline";
+  return "bar";
+});
+const approveLabel = computed(() => (canUnapprove.value ? "Снять одобрение" : "Одобрить"));
+const approveCommand = computed(() =>
+  canUnapprove.value ? "ide.mergeRequest.unapprove" : "ide.mergeRequest.approve",
+);
 const openPipeline = () => {
   if (pipeline.value) emit("openPipeline", { id: pipeline.value.id, title: pipeline.value.name });
 };
@@ -469,17 +489,23 @@ useTabReadout(() => {
       <span class="branches">{{ detail?.pull.head }} → {{ detail?.pull.base }}</span>
     </template>
     <template #summary>
-      <p
-        v-if="mergeStatus && !(detail?.pull.draft && mergeStatus === 'draft_status')"
-        class="merge-status"
-        :class="mergeStatusTone(mergeStatus)"
-      >
+      <p v-if="showMergeStatus" class="merge-status" :class="mergeStatusTone(mergeStatus)">
         <UiStatusDot :tone="mergeStatusTone(mergeStatus)" shrink />
         <span>{{ mergeStatusLabel(mergeStatus) }}</span>
         <span v-if="detail?.hasConflicts" class="conflict">конфликты</span>
         <span v-else-if="detail?.blockingDiscussionsResolved === false" class="conflict"
           >обсуждения не решены</span
         >
+        <span v-if="approveHost === 'merge'" class="row-actions">
+          <UiButton
+            size="sm"
+            :data-command="approveCommand"
+            :busy="approving"
+            @click="handleApproveClick(canApprove)"
+          >
+            {{ approveLabel }}
+          </UiButton>
+        </span>
       </p>
       <PullRequestPipeline
         v-if="pipeline"
@@ -488,11 +514,19 @@ useTabReadout(() => {
         :host="host"
         @open-pipeline="emit('openPipeline', $event)"
         @open-job="openJob"
-      />
-      <div
-        v-if="reviewers.length || canApprove || canUnapprove || (approvals?.required ?? 0) > 0"
-        class="review-line"
       >
+        <template v-if="approveHost === 'pipeline'" #actions>
+          <UiButton
+            size="sm"
+            :data-command="approveCommand"
+            :busy="approving"
+            @click="handleApproveClick(canApprove)"
+          >
+            {{ approveLabel }}
+          </UiButton>
+        </template>
+      </PullRequestPipeline>
+      <div v-if="hasReviewerLine" class="review-line">
         <span v-if="reviewers.length" class="approvals">Ревьюеры</span>
         <span v-for="reviewer in reviewers" :key="reviewer.author.login" class="reviewer">
           <span :class="{ approved: reviewer.approved }">{{ reviewer.author.login }}</span>
@@ -503,27 +537,25 @@ useTabReadout(() => {
         <span v-if="approvals && approvals.required > 0" class="approval-quota">
           Одобрений: {{ approvals.approvedBy.length }} из {{ approvals.required }}
         </span>
+        <span v-if="approveHost === 'review'" class="row-actions">
+          <UiButton
+            size="sm"
+            :data-command="approveCommand"
+            :busy="approving"
+            @click="handleApproveClick(canApprove)"
+          >
+            {{ approveLabel }}
+          </UiButton>
+        </span>
+      </div>
+      <div v-if="approveHost === 'bar'" class="row-actions bar">
         <UiButton
-          v-if="canApprove"
           size="sm"
-          appearance="solid"
-          class="approve-btn"
-          data-command="ide.mergeRequest.approve"
+          :data-command="approveCommand"
           :busy="approving"
-          @click="handleApproveClick(true)"
+          @click="handleApproveClick(canApprove)"
         >
-          Одобрить
-        </UiButton>
-        <UiButton
-          v-else-if="canUnapprove"
-          size="sm"
-          appearance="outline"
-          class="approve-btn"
-          data-command="ide.mergeRequest.unapprove"
-          :busy="approving"
-          @click="handleApproveClick(false)"
-        >
-          Снять одобрение
+          {{ approveLabel }}
         </UiButton>
       </div>
       <UiMessage v-if="actionError" tone="danger" role="alert" class="action-error">
@@ -649,11 +681,19 @@ useTabReadout(() => {
   color: var(--muted);
   font-size: var(--fs-2xs);
 }
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+.row-actions.bar {
+  margin-top: var(--sp-2);
+  justify-content: flex-end;
+}
 .approval-quota {
   color: var(--muted);
-}
-.approve-btn {
-  margin-left: auto;
 }
 .action-error {
   margin-top: var(--sp-2);

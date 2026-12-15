@@ -14,6 +14,7 @@ import { gitlabBaseUrl } from "../gitlab/index.ts";
 import { MAX_BYTES, decode, exec, location, pathExcluded, validatePath } from "./paths.ts";
 import { isExcludedPath } from "@ai-projector/core/modules/workspace/index.ts";
 import { excludePatterns } from "./files-exclude.ts";
+import { parseNumstat, type Numstat } from "./git-numstat.ts";
 import { mutateProjectEntry, mutationLocation, readProjectFile } from "./files.ts";
 import { MAX_TEXT_BYTES } from "@ai-projector/core/modules/workspace/index.ts";
 import type {
@@ -176,6 +177,10 @@ export async function projectGit(
     });
   }
   if (options.summary) return { available: true, branch, changes };
+  const [worktreeStats, indexStats] = await Promise.all([
+    lineCounts(root, false),
+    lineCounts(root, true),
+  ]);
   await Promise.all(
     changes.map(async (change) => {
       change.executable = await location(root, change.path)
@@ -187,7 +192,45 @@ export async function projectGit(
         .catch(() => false);
     }),
   );
+  applyLineCounts(changes, indexStats, "index");
+  applyLineCounts(changes, worktreeStats, "worktree");
   return { available: true, branch, changes };
+}
+
+async function lineCounts(root: string, cached: boolean) {
+  try {
+    return parseNumstat(
+      await git(root, [
+        "diff",
+        ...(cached ? ["--cached"] : []),
+        "--numstat",
+        "-z",
+        "-M",
+        "--relative",
+        "--",
+      ]),
+    );
+  } catch {
+    return new Map<string, Numstat>();
+  }
+}
+
+function applyLineCounts(
+  changes: GitOverview["changes"],
+  stats: Map<string, Numstat>,
+  side: "index" | "worktree",
+) {
+  for (const change of changes) {
+    const stat = stats.get(change.path);
+    if (!stat || stat.binary || stat.additions == null || stat.deletions == null) continue;
+    if (side === "index") {
+      change.indexAdditions = stat.additions;
+      change.indexDeletions = stat.deletions;
+    } else {
+      change.worktreeAdditions = stat.additions;
+      change.worktreeDeletions = stat.deletions;
+    }
+  }
 }
 // Serialize index writes even when multiple SDK clients act at once.
 const pendingGitWrites = new Map<string, Promise<unknown>>();
