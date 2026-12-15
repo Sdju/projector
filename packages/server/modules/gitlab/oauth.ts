@@ -7,7 +7,7 @@ import {
 } from "../integration-store/index.ts";
 import { gitlabBaseUrl } from "./base.ts";
 
-const DEVICE_SCOPE = "read_api read_repository read_user";
+const DEVICE_SCOPE = "api read_repository read_user";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const REFRESH_MARGIN = 60_000;
 const SESSION_EXPIRED = "Сессия GitLab истекла. Войдите снова";

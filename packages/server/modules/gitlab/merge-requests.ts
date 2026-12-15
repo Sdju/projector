@@ -1,7 +1,6 @@
 import { HttpError } from "../http/index.ts";
 import type {
   PullRequest,
-  PullRequestApprovals,
   PullRequestChanges,
   PullRequestComparison,
   PullRequestDetail,
@@ -9,7 +8,6 @@ import type {
   PullRequestFile,
   PullRequestList,
   PullRequestState,
-  PullRequestReview,
   Reaction,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { gitlabReader, type GitlabReader } from "./api.ts";
@@ -24,11 +22,17 @@ import {
   type ApiDiff,
 } from "./browser.ts";
 import { diffVersion, readDiffFile } from "./merge-request-diff.ts";
+import {
+  approvalsOf,
+  approvedBy,
+  mergeRequestDiscussions,
+  mergeRequestNumber,
+  type ApiApprovals,
+} from "./merge-request-discussions.ts";
 import { pipeline, type ApiPipeline } from "./pipelines.ts";
 import {
   awardReactions,
   gitlabLabels,
-  gitlabNotes,
   gitlabUser,
   optional,
   TRACKER_PAGE,
@@ -37,6 +41,14 @@ import {
   type GitlabLabel,
   type GitlabUser,
 } from "./trackers.ts";
+
+export {
+  approveGitlabMergeRequest,
+  createGitlabMergeRequestComment,
+  replyGitlabMergeRequestDiscussion,
+  resolveGitlabMergeRequestDiscussion,
+  unapproveGitlabMergeRequest,
+} from "./merge-request-discussions.ts";
 
 /** GitHub states are the API contract; GitLab calls the open state `opened` and has `merged`. */
 const STATES: Record<string, string> = {
@@ -89,11 +101,6 @@ interface ApiMergeRequest {
   } | null;
   head_pipeline?: ApiPipeline | null;
   pipeline?: ApiPipeline | null;
-}
-interface ApiApprovals {
-  approved_by?: Array<{ user?: GitlabUser }>;
-  approvals_required?: number;
-  approvals_left?: number;
 }
 
 function pullState(raw: ApiMergeRequest): PullRequestState {
@@ -163,37 +170,6 @@ function diffRefsOf(raw: ApiMergeRequest): PullRequestDiffRefs | undefined {
   return { baseSha: base, startSha: raw.diff_refs?.start_sha || base, headSha: head };
 }
 
-function approvalsOf(raw: ApiApprovals): PullRequestApprovals {
-  const approvedBy = (raw.approved_by ?? []).flatMap((entry) =>
-    entry.user ? [gitlabUser(entry.user)] : [],
-  );
-  const required = Number(raw.approvals_required);
-  const left = Number(raw.approvals_left);
-  return {
-    approvedBy,
-    required: Number.isFinite(required) && required > 0 ? required : 0,
-    left: Number.isFinite(left) && left >= 0 ? left : 0,
-  };
-}
-
-function approvedBy(raw: ApiApprovals): PullRequestReview[] {
-  return (raw.approved_by ?? []).flatMap((entry) =>
-    entry.user
-      ? [
-          {
-            id: entry.user.id ?? 0,
-            author: gitlabUser(entry.user),
-            // Approvals are the only review state this endpoint exposes; resubmissions are not.
-            state: "approved" as const,
-            body: "",
-            htmlUrl: "",
-            submittedAt: "",
-          },
-        ]
-      : [],
-  );
-}
-
 /** `/changes` is the pre-16 fallback of `/diffs`: one unpaginated array, still capped at the limit. */
 async function changesFallback(reader: GitlabReader, id: string, iid: number) {
   const data = await reader.get<{ changes?: ApiDiff[] }>(
@@ -245,12 +221,6 @@ async function mergeRequestChanges(
     filesTruncated: truncated || capped || changedFiles > files.length,
     ...(refs ? { diffRefs: refs } : {}),
   };
-}
-
-function mergeRequestNumber(number: number) {
-  if (!Number.isInteger(number) || number <= 0)
-    throw new HttpError(400, "Укажите номер merge request");
-  return number;
 }
 
 /** Lightweight changed-file list for the sidebar tree: no conversation and approvals. */
@@ -331,10 +301,7 @@ export async function browseGitlabMergeRequest(
     optional(reader.get<GitlabAward[]>(`/projects/${id}/merge_requests/${iid}/award_emoji`), []),
     optional(reader.get<ApiApprovals>(`/projects/${id}/merge_requests/${iid}/approvals`), {}),
   ]);
-  const { comments, truncated } = await gitlabNotes(
-    reader,
-    `/projects/${id}/merge_requests/${iid}/notes`,
-  );
+  const { comments, discussions, truncated } = await mergeRequestDiscussions(reader, id, iid);
   let commits = raw.commits_count ?? 0;
   if (raw.commits_count === undefined) {
     const response = await reader
@@ -351,9 +318,11 @@ export async function browseGitlabMergeRequest(
     deletions: changes.files.reduce((sum, file) => sum + file.deletions, 0),
     changedFiles: changes.changedFiles,
     comments,
+    discussions,
+    canWrite: !!reader.target.token,
     reviews: approvedBy(approvals),
     reviewers: (raw.reviewers ?? []).map(gitlabUser),
-    approvals: approvalsOf(approvals),
+    approvals: approvalsOf(approvals, reader.login),
     pipeline: raw.head_pipeline
       ? pipeline(raw.head_pipeline)
       : raw.pipeline

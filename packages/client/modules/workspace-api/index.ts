@@ -25,6 +25,7 @@ import {
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { verifyPullDiff } from "./pull-diff.ts";
 import { createGitWriters } from "./git-write.ts";
+import { createPullWriters } from "./pull-write.ts";
 import { createLocalWorkspaceProfile } from "./local.ts";
 export {
   READ_ACTION_DOMAINS,
@@ -41,7 +42,13 @@ export {
   type WorkspaceScopeReadParams,
   type WorkspaceScopeRequestArgs,
 } from "./actions.ts";
-export { createBrowseReader, WorkspaceRequestError, type BrowseReader } from "./transport.ts";
+export {
+  createBrowseReader,
+  createBrowseWriter,
+  WorkspaceRequestError,
+  type BrowseReader,
+  type BrowseWriter,
+} from "./transport.ts";
 export {
   connectionFilesProvider,
   invalidateFilesExcludeCache,
@@ -63,6 +70,8 @@ export {
   type WorkspaceProfiles,
   type FilesProvider,
   type GitProvider,
+  type PullsProvider,
+  type PullWrite,
   type ReadProvider,
   type WorkspaceWatch,
   type WorkspaceWatchPatch,
@@ -379,3 +388,11 @@ export const {
   generateWorkspaceCommitMessage,
   startWorkspaceReview,
 } = createGitWriters(workspaceProfile);
+
+export const {
+  createWorkspacePullComment,
+  replyWorkspacePullDiscussion,
+  resolveWorkspacePullDiscussion,
+  approveWorkspacePull,
+  unapproveWorkspacePull,
+} = createPullWriters(workspaceProfile);

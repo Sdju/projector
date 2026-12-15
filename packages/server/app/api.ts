@@ -9,6 +9,7 @@ import { handlePluginRoute } from "../modules/plugin-routes/index.ts";
 import { localOrigin } from "../middlewares/local-origin.ts";
 import { routes as integrationsActionsRoutes } from "../routes/api/integrations/[...action].ts";
 import { routes as githubBrowseRoutes } from "../routes/api/integrations/github-browse.ts";
+import { routes as gitlabMergeRequestRoutes } from "../routes/api/integrations/gitlab-merge-requests.ts";
 import { routes as directoriesRoutes } from "../routes/api/directories.ts";
 import { routes as healthRoutes } from "../routes/api/health.ts";
 import { routes as appOpenRoutes } from "../routes/api/app/open.ts";
@@ -106,6 +107,7 @@ const dispatch = createRouteDispatcher([
   ...ideKeybindingsRoutes,
   ...ideCommandsRoutes,
   ...githubBrowseRoutes,
+  ...gitlabMergeRequestRoutes,
   ...integrationsActionsRoutes,
   ...directoriesRoutes,
   ...healthRoutes,

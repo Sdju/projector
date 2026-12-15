@@ -108,31 +108,34 @@ async function gitlabTargetToken(
   return config.credentials.kind === "oauth" ? { token, tokenType: "oauth" } : { token };
 }
 
+async function resolveGitlabTarget(
+  repository: unknown,
+): Promise<{ target: GitlabTarget; login: string }> {
+  const config = await integrationConfig("gitlab");
+  const configuredBase = gitlabBaseUrl(config.settings.url);
+  const configuredInstance = normalizeGitlabInstance(new URL(configuredBase).origin);
+  const { instance, path } = gitlabRepositoryParts(repository, configuredBase);
+  if (instance !== GITLAB_DEFAULT_INSTANCE && instance !== configuredInstance)
+    throw new HttpError(
+      403,
+      "Проект на другом хосте GitLab недоступен. Откройте проект на gitlab.com или настройте этот инстанс",
+    );
+  const base = instance === GITLAB_DEFAULT_INSTANCE ? GITLAB_URL : configuredBase;
+  // A token for a self-hosted instance must not follow a gitlab.com link.
+  const access =
+    instance === configuredInstance ? await gitlabTargetToken(config, base) : { token: "" };
+  return {
+    target: { instance, path, base, ...access },
+    login: access.token ? config.credentials.login || "" : "",
+  };
+}
+
 /**
  * The only hosts Projector may reach: `gitlab.com` anonymously, or the exact instance from settings.
  * The token never goes to a host that is not the configured base.
  */
 export async function gitlabTarget(repository: unknown): Promise<GitlabTarget> {
-  const config = await integrationConfig("gitlab");
-  const configuredBase = gitlabBaseUrl(config.settings.url);
-  const configuredInstance = normalizeGitlabInstance(new URL(configuredBase).origin);
-  const { instance, path } = gitlabRepositoryParts(repository, configuredBase);
-  if (instance === GITLAB_DEFAULT_INSTANCE) {
-    // A token for a self-hosted instance must not follow a gitlab.com link.
-    const access =
-      configuredInstance === GITLAB_DEFAULT_INSTANCE
-        ? await gitlabTargetToken(config, GITLAB_URL)
-        : { token: "" };
-    return { instance, path, base: GITLAB_URL, ...access };
-  }
-  if (instance === configuredInstance) {
-    const access = await gitlabTargetToken(config, configuredBase);
-    return { instance, path, base: configuredBase, ...access };
-  }
-  throw new HttpError(
-    403,
-    "Проект на другом хосте GitLab недоступен. Откройте проект на gitlab.com или настройте этот инстанс",
-  );
+  return (await resolveGitlabTarget(repository)).target;
 }
 
 /**
@@ -171,9 +174,14 @@ function gitlabError(response: Response): HttpError {
   if (response.status === 401)
     return new HttpError(401, "Авторизация GitLab истекла или недействительна. Войдите снова");
   if (response.status === 404) return new HttpError(404, "Проект не найден или нет доступа");
+  if (response.status === 409)
+    return new HttpError(409, "Состояние в GitLab изменилось. Обновите страницу и повторите");
   if (response.status === 429) return new HttpError(429, "Превышен лимит GitLab. Повторите позже");
   if (response.status === 403)
-    return new HttpError(403, "GitLab запретил доступ. Проверьте права токена");
+    return new HttpError(
+      403,
+      "GitLab запретил доступ. Проверьте права токена (для записи нужен scope api)",
+    );
   return new HttpError(
     response.status,
     `GitLab вернул ${response.status}. Проверьте права токена и лимит API`,
@@ -233,7 +241,9 @@ export async function gitlabRequest<T>(
   init: GitlabRequestInit = {},
 ): Promise<GitlabPage<T>> {
   const response = await gitlabFetch(base, path, token, init);
-  const data = (response.status === 204 ? undefined : await response.json()) as T;
+  if (response.status === 204) return { data: undefined as T, headers: response.headers };
+  const raw = await response.text();
+  const data = (raw.trim() ? JSON.parse(raw) : undefined) as T;
   return { data, headers: response.headers };
 }
 
@@ -250,8 +260,16 @@ export async function gitlabBytes(
 
 export interface GitlabReader {
   target: GitlabTarget;
+  /** Username of the authenticated GitLab account, when a token is attached. */
+  login: string;
   request<T>(path: string, init?: GitlabRequestInit): Promise<GitlabPage<T>>;
   get<T>(path: string, init?: GitlabRequestInit): Promise<T>;
+  /** JSON mutation (`POST`/`PUT`/`DELETE`) with the same OAuth recovery. */
+  send<T>(
+    method: "POST" | "PUT" | "DELETE",
+    path: string,
+    payload?: Record<string, unknown>,
+  ): Promise<T>;
   /** Low-level response for endpoints that are not JSON, with the same OAuth recovery. */
   fetch(path: string, init?: GitlabRequestInit): Promise<Response>;
 }
@@ -261,7 +279,7 @@ export interface GitlabReader {
  * gets exactly one forced refresh and one retry; a PAT 401 is returned to the caller unchanged.
  */
 export async function gitlabReader(repository: unknown): Promise<GitlabReader> {
-  const target = await gitlabTarget(repository);
+  const { target, login } = await resolveGitlabTarget(repository);
   const send = <T>(path: string, init: GitlabRequestInit = {}) =>
     gitlabRequest<T>(target.base, path, target.token, {
       ...init,
@@ -285,10 +303,34 @@ export async function gitlabReader(repository: unknown): Promise<GitlabReader> {
     );
   return {
     target,
+    login,
     request,
     get: async <T>(path: string, init?: GitlabRequestInit) => (await request<T>(path, init)).data,
+    send: async <T>(
+      method: "POST" | "PUT" | "DELETE",
+      path: string,
+      payload?: Record<string, unknown>,
+    ) =>
+      (
+        await request<T>(path, {
+          method,
+          ...(payload !== undefined
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              }
+            : {}),
+        })
+      ).data,
     fetch: raw,
   };
+}
+
+/** Repository-bound writer: refuses anonymous requests so mutations always have credentials. */
+export async function gitlabWriter(repository: unknown): Promise<GitlabReader> {
+  const reader = await gitlabReader(repository);
+  if (!reader.target.token) throw new HttpError(401, "Подключите GitLab в настройках интеграции");
+  return reader;
 }
 
 export async function gitlab<T>(

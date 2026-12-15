@@ -66,6 +66,40 @@ export interface PullRequestApprovals {
   /** Number of approvals the host requires; 0 when it does not report a quota. */
   required: number;
   left: number;
+  /** Whether the authenticated user has already approved the merge request. */
+  userHasApproved?: boolean;
+  /** Whether the authenticated user is allowed to approve the merge request. */
+  userCanApprove?: boolean;
+}
+/** Updated approval state returned after approve / unapprove. */
+export interface PullRequestApprovalResult {
+  approvals: PullRequestApprovals;
+  reviews: PullRequestReview[];
+}
+/** Optional diff location for an inline review discussion note. */
+export interface PullRequestCommentPosition {
+  path: string;
+  oldPath?: string;
+  line?: number;
+  oldLine?: number;
+}
+/** One note inside a merge request discussion thread. */
+export interface PullRequestDiscussionNote extends IssueComment {
+  resolvable?: boolean;
+  resolved?: boolean;
+  resolvedBy?: IssueUser;
+  resolvedAt?: string;
+  position?: PullRequestCommentPosition;
+}
+/** Threaded discussion or standalone note on a merge request. */
+export interface PullRequestDiscussion {
+  id: string;
+  /** True for a standalone comment that cannot receive threaded replies. */
+  individualNote: boolean;
+  resolvable: boolean;
+  resolved: boolean;
+  resolvedBy?: IssueUser;
+  notes: PullRequestDiscussionNote[];
 }
 export interface PullRequestDetail {
   pull: PullRequest;
@@ -75,6 +109,10 @@ export interface PullRequestDetail {
   changedFiles: number;
   /** Conversation comments (not inline review comments). */
   comments: IssueComment[];
+  /** Threaded discussions when the host exposes them (e.g. GitLab merge requests). */
+  discussions?: PullRequestDiscussion[];
+  /** Whether the current integration session can post comments, resolve threads and approve. */
+  canWrite?: boolean;
   reviews: PullRequestReview[];
   files: PullRequestFile[];
   /** Reviewers invited to the review, with their current state in `reviews`. */

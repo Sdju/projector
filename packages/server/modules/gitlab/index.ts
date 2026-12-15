@@ -46,6 +46,11 @@ export {
   browseGitlabMergeRequest,
   browseGitlabMergeRequestFiles,
   browseGitlabMergeRequestDiff,
+  createGitlabMergeRequestComment,
+  replyGitlabMergeRequestDiscussion,
+  resolveGitlabMergeRequestDiscussion,
+  approveGitlabMergeRequest,
+  unapproveGitlabMergeRequest,
 } from "./merge-requests.ts";
 export { browseGitlabPipelines, browseGitlabPipeline, browseGitlabJob } from "./pipelines.ts";
 export {

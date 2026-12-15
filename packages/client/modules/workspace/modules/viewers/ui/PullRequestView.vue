@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiHint from "../../../../../common/ui/UiHint.vue";
+import UiMessage from "../../../../../common/ui/UiMessage.vue";
 import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
 import { computed } from "vue";
 import type {
@@ -19,10 +21,12 @@ import {
   useCommandScope,
 } from "../../../../../common/utilities/commands.ts";
 import type { SidebarType } from "../../../../workspace-api/index.ts";
+import { usePullActions } from "../lib/pull-actions.ts";
 import { useTrackerDetail } from "../lib/tracker-detail.ts";
 import { usePullDiffs } from "../lib/pull-diffs.ts";
 import TrackerComments from "./TrackerComments.vue";
 import TrackerDetail from "./TrackerDetail.vue";
+import PullRequestDiscussions from "./PullRequestDiscussions.vue";
 import PullRequestFiles from "./PullRequestFiles.vue";
 import PullRequestPipeline from "./PullRequestPipeline.vue";
 
@@ -53,11 +57,33 @@ const emit = defineEmits<{
   open: [path: string];
   openPipeline: [pipeline: { id: number; title?: string }];
 }>();
-const { detail, loading, error, reload } = useTrackerDetail(
+const { detail, loading, error, reload, update } = useTrackerDetail(
   () => props.projectId,
   () => props.number,
   "pull",
   `Не удалось открыть ${props.noun}`,
+);
+const {
+  supportsWrite,
+  canWrite,
+  approvals,
+  canApprove,
+  canUnapprove,
+  actionError,
+  approving,
+  submittingComment,
+  replyingId,
+  resolvingId,
+  clearError,
+  runApprove,
+  runCreateComment,
+  runReply,
+  runResolve,
+} = usePullActions(
+  () => props.projectId,
+  () => props.number,
+  detail,
+  update,
 );
 const baseSha = computed(() => detail.value?.diffRefs?.baseSha ?? "");
 const headSha = computed(() => detail.value?.diffRefs?.headSha ?? "");
@@ -167,11 +193,54 @@ const openChangesTree = () => {
 const openFile = (path: string, pinned = false) =>
   props.onOpenPullFile?.(props.number, path, headSha.value, pinned, baseSha.value);
 const openJob = (job: { id: number; title: string }) => props.onOpenJob?.(job);
+
+async function handleCreateComment(payload: { body: string; thread: boolean; done: () => void }) {
+  try {
+    await commands.run("ide.mergeRequest.comment.create", {
+      body: payload.body,
+      thread: payload.thread,
+    });
+    payload.done();
+  } catch {
+    /* Ошибка показана в actionError. */
+  }
+}
+
+async function handleReply(payload: { discussionId: string; body: string; done: () => void }) {
+  try {
+    await commands.run("ide.mergeRequest.discussion.reply", {
+      discussionId: payload.discussionId,
+      body: payload.body,
+    });
+    payload.done();
+  } catch {
+    /* Ошибка показана в actionError. */
+  }
+}
+
+async function handleResolve(payload: { discussionId: string; resolved: boolean }) {
+  try {
+    await commands.run("ide.mergeRequest.discussion.resolve", payload);
+  } catch {
+    /* Ошибка показана в actionError. */
+  }
+}
+
+async function handleApproveClick(approve: boolean) {
+  try {
+    await commands.run(approve ? "ide.mergeRequest.approve" : "ide.mergeRequest.unapprove");
+  } catch {
+    /* Ошибка показана в actionError. */
+  }
+}
 register(
   "ide.mergeRequest.refresh",
   "Обновить merge request",
   "Перечитывает состояние, ревью, обсуждение и изменённые файлы merge request.",
-  () => reload(),
+  () => {
+    clearError();
+    reload();
+  },
 );
 register(
   "ide.mergeRequest.files.open",
@@ -238,6 +307,70 @@ register(
   },
   { id: "number: номер джоба", title: "string (необязательно): заголовок" },
 );
+commands.scope.registerCommand({
+  id: "ide.mergeRequest.approve",
+  title: "Одобрить merge request",
+  description: "Ставит одобрение (Approve) на текущий merge request.",
+  enabled: () => canApprove.value && !approving.value,
+  run: () => runApprove(true),
+});
+commands.scope.registerCommand({
+  id: "ide.mergeRequest.unapprove",
+  title: "Снять одобрение merge request",
+  description: "Снимает ваше одобрение (Unapprove) с текущего merge request.",
+  enabled: () => canUnapprove.value && !approving.value,
+  run: () => runApprove(false),
+});
+commands.scope.registerCommand({
+  id: "ide.mergeRequest.comment.create",
+  title: "Написать комментарий в merge request",
+  description:
+    "Добавляет комментарий или начинает новое обсуждение (требующее решения) в merge request.",
+  arguments: {
+    body: "string: текст комментария (Markdown)",
+    thread: "boolean (необязательно): true — начать решаемое обсуждение (тред)",
+  },
+  enabled: () => canWrite.value && !submittingComment.value,
+  run: (value) => {
+    const { body, thread } = commandArgs(value);
+    if (typeof body !== "string" || !body.trim()) throw new Error("Введите текст комментария");
+    return runCreateComment(body, thread === true);
+  },
+});
+commands.scope.registerCommand({
+  id: "ide.mergeRequest.discussion.reply",
+  title: "Ответить в обсуждении merge request",
+  description: "Добавляет ответ в существующий тред обсуждения merge request.",
+  arguments: {
+    discussionId: "string: идентификатор обсуждения",
+    body: "string: текст ответа (Markdown)",
+  },
+  enabled: () => canWrite.value && !replyingId.value,
+  run: (value) => {
+    const { discussionId, body } = commandArgs(value);
+    if (typeof discussionId !== "string" || !discussionId)
+      throw new Error("Укажите discussionId обсуждения");
+    if (typeof body !== "string" || !body.trim()) throw new Error("Введите текст ответа");
+    return runReply(discussionId, body);
+  },
+});
+commands.scope.registerCommand({
+  id: "ide.mergeRequest.discussion.resolve",
+  title: "Решить или открыть обсуждение merge request",
+  description: "Помечает обсуждение merge request как решённое или снимает решение.",
+  arguments: {
+    discussionId: "string: идентификатор обсуждения",
+    resolved: "boolean: true — решить, false — открыть снова",
+  },
+  enabled: () => canWrite.value && !resolvingId.value,
+  run: (value) => {
+    const { discussionId, resolved } = commandArgs(value);
+    if (typeof discussionId !== "string" || !discussionId)
+      throw new Error("Укажите discussionId обсуждения");
+    if (typeof resolved !== "boolean") throw new Error("Укажите resolved (true/false)");
+    return runResolve(discussionId, resolved);
+  },
+});
 
 // Что штатный агент видит во вкладке pull request: состояние, ветки, статистика, ревью и файлы.
 useTabReadout(() => {
@@ -252,6 +385,16 @@ useTabReadout(() => {
   );
   const files = data.files.map((file) => `${FILE_MARK[file.status]} ${filePath(file)}`);
   const shown = files.slice(0, 100);
+  const discussions = (data.discussions ?? []).map((item) => {
+    const first = item.notes[0];
+    const line = first?.position?.line ?? first?.position?.oldLine;
+    const pos = first?.position ? ` [${first.position.path}${line ? `:${line}` : ""}]` : "";
+    const status = item.resolvable ? (item.resolved ? "решено" : "не решено") : "комментарий";
+    const author = first?.author.login ? `@${first.author.login}` : "";
+    const preview = (first?.body ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    return `- [${item.id}] (${status}, сообщений: ${item.notes.length})${pos} ${author}: ${preview}`;
+  });
+  const shownDiscussions = discussions.slice(0, 50);
   return {
     note,
     text: readoutLines(
@@ -276,6 +419,16 @@ useTabReadout(() => {
         ? `Метки: ${pull.labels.map((label) => label.name).join(", ")}`
         : "Метки: нет",
       `Комментариев: ${data.comments.length}`,
+      data.discussions?.some((item) => item.resolvable)
+        ? `Обсуждений нерешённых: ${data.discussions.filter((item) => item.resolvable && !item.resolved).length} из ${data.discussions.filter((item) => item.resolvable).length}`
+        : "",
+      discussions.length
+        ? `Обсуждения (${discussions.length}):\n${shownDiscussions.join("\n")}${
+            discussions.length > shownDiscussions.length
+              ? `\n… ещё ${discussions.length - shownDiscussions.length}`
+              : ""
+          }`
+        : "",
       reviews.length ? `Ревью (${reviews.length}):\n${reviews.join("\n")}` : "Ревью: нет",
       files.length
         ? `Файлы (${files.length}):\n${shown.join("\n")}${
@@ -336,15 +489,46 @@ useTabReadout(() => {
         @open-pipeline="emit('openPipeline', $event)"
         @open-job="openJob"
       />
-      <p v-if="reviewers.length" class="review-line">
-        <span class="approvals">Ревьюеры</span>
+      <div
+        v-if="reviewers.length || canApprove || canUnapprove || (approvals?.required ?? 0) > 0"
+        class="review-line"
+      >
+        <span v-if="reviewers.length" class="approvals">Ревьюеры</span>
         <span v-for="reviewer in reviewers" :key="reviewer.author.login" class="reviewer">
           <span :class="{ approved: reviewer.approved }">{{ reviewer.author.login }}</span>
           <span class="reviewer-mark" :class="{ approved: reviewer.approved }">{{
             reviewer.approved ? "✓" : "○"
           }}</span>
         </span>
-      </p>
+        <span v-if="approvals && approvals.required > 0" class="approval-quota">
+          Одобрений: {{ approvals.approvedBy.length }} из {{ approvals.required }}
+        </span>
+        <UiButton
+          v-if="canApprove"
+          size="sm"
+          appearance="solid"
+          class="approve-btn"
+          data-command="ide.mergeRequest.approve"
+          :busy="approving"
+          @click="handleApproveClick(true)"
+        >
+          Одобрить
+        </UiButton>
+        <UiButton
+          v-else-if="canUnapprove"
+          size="sm"
+          appearance="outline"
+          class="approve-btn"
+          data-command="ide.mergeRequest.unapprove"
+          :busy="approving"
+          @click="handleApproveClick(false)"
+        >
+          Снять одобрение
+        </UiButton>
+      </div>
+      <UiMessage v-if="actionError" tone="danger" role="alert" class="action-error">
+        {{ actionError }}
+      </UiMessage>
     </template>
     <template #stats>
       <p v-if="detail" class="stats">
@@ -381,7 +565,26 @@ useTabReadout(() => {
       @open-tree="commands.run('ide.mergeRequest.files.open')"
       @resize="(path, height) => (heights[path] = height)"
     />
+    <PullRequestDiscussions
+      v-if="detail && detail.discussions !== undefined"
+      :key="`${projectId}:${number}`"
+      :project-id="projectId"
+      :discussions="detail.discussions"
+      :can-write="canWrite"
+      :supports-write="supportsWrite"
+      :can-open-diff="!!detail.diffRefs"
+      :host="host"
+      :submitting-comment="submittingComment"
+      :replying-id="replyingId"
+      :resolving-id="resolvingId"
+      @open="emit('open', $event)"
+      @open-file="openFile"
+      @create-comment="handleCreateComment"
+      @reply="handleReply"
+      @resolve="handleResolve"
+    />
     <TrackerComments
+      v-else
       :project-id="projectId"
       title="Обсуждение"
       empty="Комментариев нет"
@@ -439,11 +642,21 @@ useTabReadout(() => {
 }
 .review-line {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
   margin: var(--sp-2) 0 0;
   color: var(--muted);
   font-size: var(--fs-2xs);
+}
+.approval-quota {
+  color: var(--muted);
+}
+.approve-btn {
+  margin-left: auto;
+}
+.action-error {
+  margin-top: var(--sp-2);
 }
 .approvals {
   color: var(--text-2);

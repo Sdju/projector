@@ -11,6 +11,8 @@ export interface TrackerDetailState<T> {
   loading: Ref<boolean>;
   error: Ref<string>;
   reload(): void;
+  /** Обновляет загруженную карточку на месте без мигания лоадера. */
+  update(fn: (current: T) => T): void;
 }
 
 /** Загрузка деталей tracker; смена вкладки и unmount отменяют применение старого ответа. */
@@ -70,5 +72,13 @@ export function useTrackerDetail(
     },
     { immediate: true },
   );
-  return { detail, loading, error, reload: () => revision.value++ };
+  return {
+    detail,
+    loading,
+    error,
+    reload: () => revision.value++,
+    update: (fn) => {
+      if (detail.value) detail.value = fn(detail.value);
+    },
+  };
 }

@@ -37,7 +37,7 @@ async function connect(value: string) {
     placeholder="glpat-…"
     :token-url="tokenUrl"
     command-id="ide.gitlab.integration.connect"
-    command-description="Подключает GitLab по Personal Access Token (scope read_api и read_repository), введённому в форме, и открывает проект."
+    command-description="Подключает GitLab по Personal Access Token (scope api и read_repository; для чтения достаточно read_api), введённому в форме, и открывает проект."
     readout-note="Подключение к GitLab"
     intro="Установите Personal Access Token, чтобы открыть проект."
     :connect="connect"
@@ -45,8 +45,8 @@ async function connect(value: string) {
   >
     <template #hint>
       <p class="scopes">
-        Нужны права <code>read_api</code> и <code>read_repository</code>. Токен хранится только в
-        настройках Projector на этой машине.
+        Нужны права <code>api</code> и <code>read_repository</code> (для чтения достаточно
+        <code>read_api</code>). Токен хранится только в настройках Projector на этой машине.
       </p>
     </template>
   </TokenConnectionForm>

@@ -14,6 +14,7 @@ export type WorkspaceCapability =
   | "search"
   | "issues"
   | "pulls"
+  | "pullsWrite"
   | "discussions"
   | "pipelines"
   | "releases"
@@ -91,6 +92,10 @@ export interface GitProvider extends ReadProvider {
   allBranches?: boolean;
   write?(endpoint: GitWrite, body: unknown, failure?: string): Promise<unknown>;
 }
+export type PullWrite = "comment" | "reply" | "resolve" | "approve" | "unapprove";
+export interface PullsProvider extends ReadProvider {
+  write?(endpoint: PullWrite, body: unknown, failure?: string): Promise<unknown>;
+}
 
 /** Features the workspace cannot derive from its data providers. */
 export type WorkspaceFeatures = Pick<
@@ -109,7 +114,7 @@ export interface WorkspaceProfile {
     git?: GitProvider;
     search?: ReadProvider;
     issues?: ReadProvider;
-    pulls?: ReadProvider;
+    pulls?: PullsProvider;
     discussions?: ReadProvider;
     pipelines?: ReadProvider;
     releases?: ReadProvider;
@@ -138,6 +143,7 @@ export function profileCapabilities(profile: WorkspaceProfile): Readonly<Workspa
       search: !!profile.providers.search,
       issues: !!profile.providers.issues,
       pulls: !!profile.providers.pulls,
+      pullsWrite: !!profile.providers.pulls?.write,
       discussions: !!profile.providers.discussions,
       pipelines: !!profile.providers.pipelines,
       releases: !!profile.providers.releases,

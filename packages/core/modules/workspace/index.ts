@@ -113,11 +113,15 @@ export type {
 } from "./pipelines.ts";
 export type {
   PullRequest,
+  PullRequestApprovalResult,
   PullRequestApprovals,
   PullRequestChanges,
+  PullRequestCommentPosition,
   PullRequestComparison,
   PullRequestDetail,
   PullRequestDiffRefs,
+  PullRequestDiscussion,
+  PullRequestDiscussionNote,
   PullRequestFile,
   PullRequestList,
   PullRequestReview,

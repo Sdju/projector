@@ -12,12 +12,12 @@ import {
   snapshotTreePage,
   workspaceUtility,
   WORKSPACE_ACTION_UNAVAILABLE,
-  type WorkspaceParams,
   type WorkspaceProfile,
-  type WorkspaceReadAction,
 } from "../workspace-api/index.ts";
 import { formatProjectRef } from "../project/index.ts";
 import {
+  approveMergeRequest,
+  createMergeRequestComment,
   readFile,
   readGit,
   readIssue,
@@ -33,8 +33,12 @@ import {
   readReleases,
   readRepository,
   readTree,
+  replyMergeRequestDiscussion,
+  resolveMergeRequestDiscussion,
   searchSnapshots,
+  unapproveMergeRequest,
 } from "./client.ts";
+import { mergeRequestProvider, type GitlabMergeRequestApi } from "./merge-requests.ts";
 import { releaseProvider } from "./releases.ts";
 import { issueTab, jobTab, pipelineTab, pullTab, releaseTab } from "./tabs.ts";
 
@@ -68,49 +72,13 @@ const repositoryTab = singletonTab(
   "Информация о проекте GitLab",
 );
 
-/** Merge requests add changed-file reads to the numbered resource contract. */
-function mergeRequestProvider(repository: string, api: GitlabWorkspaceApi = defaultApi) {
-  const base = numberedReadProvider(
-    "pulls",
-    "pull",
-    "merge request",
-    repository,
-    api.readMergeRequests ?? readMergeRequests,
-    api.readMergeRequest ?? readMergeRequest,
-  );
-  return {
-    read(action: WorkspaceReadAction, params: WorkspaceParams, signal?: AbortSignal) {
-      if (action !== "pull-files" && action !== "pull-diff")
-        return base.read(action, params, signal);
-      const number = Number(params.number);
-      if (!Number.isInteger(number) || number <= 0) throw new Error("Укажите номер merge request");
-      if (action === "pull-files")
-        return (api.readMergeRequestFiles ?? readMergeRequestFiles)(repository, number, signal);
-      const path = params.path || "";
-      if (!path) throw new Error("Укажите путь файла merge request");
-      return (api.readMergeRequestDiff ?? readMergeRequestDiff)(
-        repository,
-        number,
-        path,
-        signal,
-        params.head,
-        params.base,
-      );
-    },
-  };
-}
-
-export interface GitlabWorkspaceApi {
+export interface GitlabWorkspaceApi extends GitlabMergeRequestApi {
   readRepository: typeof readRepository;
   readTree: typeof readTree;
   readFile: typeof readFile;
   readGit?: typeof readGit;
   readIssues?: typeof readIssues;
   readIssue?: typeof readIssue;
-  readMergeRequests?: typeof readMergeRequests;
-  readMergeRequest?: typeof readMergeRequest;
-  readMergeRequestFiles?: typeof readMergeRequestFiles;
-  readMergeRequestDiff?: typeof readMergeRequestDiff;
   readPipelines?: typeof readPipelines;
   readPipeline?: typeof readPipeline;
   readJob?: typeof readJob;
@@ -130,6 +98,11 @@ const defaultApi: GitlabWorkspaceApi = {
   readMergeRequest,
   readMergeRequestFiles,
   readMergeRequestDiff,
+  createMergeRequestComment,
+  replyMergeRequestDiscussion,
+  resolveMergeRequestDiscussion,
+  approveMergeRequest,
+  unapproveMergeRequest,
   readPipelines,
   readPipeline,
   readJob,

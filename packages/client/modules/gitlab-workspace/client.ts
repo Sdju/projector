@@ -9,14 +9,21 @@ import type {
   PipelineDetail,
   PipelineJobDetail,
   PipelineList,
+  PullRequestApprovalResult,
   PullRequestChanges,
   PullRequestComparison,
   PullRequestDetail,
+  PullRequestDiscussion,
+  PullRequestDiscussionNote,
   PullRequestList,
   ReleaseDetail,
   ReleaseList,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import { createBrowseReader, WorkspaceRequestError } from "../workspace-api/index.ts";
+import {
+  createBrowseReader,
+  createBrowseWriter,
+  WorkspaceRequestError,
+} from "../workspace-api/index.ts";
 
 /** GitLab сообщает об ошибке тем же типом, что и остальные интеграции. */
 export { WorkspaceRequestError as GitlabRequestError };
@@ -28,6 +35,11 @@ export { WorkspaceRequestError as GitlabRequestError };
 export const readGitlab = createBrowseReader(
   "/api/integrations/gitlab/browse",
   "Не удалось прочитать GitLab",
+);
+
+export const writeGitlab = createBrowseWriter(
+  "/api/integrations/gitlab/browse",
+  "Не удалось выполнить действие в GitLab",
 );
 
 export const readRepository = (repository: string, ref = "", signal?: AbortSignal) =>
@@ -118,3 +130,93 @@ export const readReleases = (
 ) => readGitlab<ReleaseList>("releases", { repository, ...params }, signal);
 export const readRelease = (repository: string, tag: string, signal?: AbortSignal) =>
   readGitlab<ReleaseDetail>("release", { repository, tag }, signal);
+
+export const createMergeRequestComment = (
+  repository: string,
+  number: number,
+  body: string,
+  thread = false,
+  failure?: string,
+) =>
+  writeGitlab<PullRequestDiscussion>(
+    "merge-request-comment",
+    "POST",
+    {
+      repository,
+      number,
+      body,
+      thread,
+    },
+    undefined,
+    failure,
+  );
+
+export const replyMergeRequestDiscussion = (
+  repository: string,
+  number: number,
+  discussionId: string,
+  body: string,
+  failure?: string,
+) =>
+  writeGitlab<PullRequestDiscussionNote>(
+    "merge-request-reply",
+    "POST",
+    {
+      repository,
+      number,
+      discussionId,
+      body,
+    },
+    undefined,
+    failure,
+  );
+
+export const resolveMergeRequestDiscussion = (
+  repository: string,
+  number: number,
+  discussionId: string,
+  resolved: boolean,
+  failure?: string,
+) =>
+  writeGitlab<PullRequestDiscussion>(
+    "merge-request-resolve",
+    "PUT",
+    {
+      repository,
+      number,
+      discussionId,
+      resolved,
+    },
+    undefined,
+    failure,
+  );
+
+export const approveMergeRequest = (
+  repository: string,
+  number: number,
+  sha?: string,
+  failure?: string,
+) =>
+  writeGitlab<PullRequestApprovalResult>(
+    "merge-request-approve",
+    "POST",
+    {
+      repository,
+      number,
+      ...(sha ? { sha } : {}),
+    },
+    undefined,
+    failure,
+  );
+
+export const unapproveMergeRequest = (repository: string, number: number, failure?: string) =>
+  writeGitlab<PullRequestApprovalResult>(
+    "merge-request-unapprove",
+    "POST",
+    {
+      repository,
+      number,
+    },
+    undefined,
+    failure,
+  );

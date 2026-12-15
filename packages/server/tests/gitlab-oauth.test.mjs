@@ -91,7 +91,7 @@ test("Device Flow starts with the configured client, scopes and form encoding", 
     expect(init.headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
     const body = form(init);
     expect(body.get("client_id")).toBe(clientId);
-    expect(body.get("scope")).toBe("read_api read_repository read_user");
+    expect(body.get("scope")).toBe("api read_repository read_user");
     if (mode === "invalid") return Response.json({ error: "invalid_client" }, { status: 400 });
     return Response.json({
       device_code: "device-1",

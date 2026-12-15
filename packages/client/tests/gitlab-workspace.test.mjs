@@ -1,4 +1,6 @@
+import { nextTick, ref, shallowRef } from "vue";
 import { expect, test, vi } from "vite-plus/test";
+import { usePullActions } from "../modules/workspace/modules/viewers/lib/pull-actions.ts";
 import {
   createGitlabConnectionProfile,
   createGitlabEnabledLocalProfile,
@@ -13,11 +15,16 @@ import {
   readPipelines,
 } from "../modules/gitlab-workspace/client.ts";
 import {
+  approveWorkspacePull,
+  createWorkspacePullComment,
   moveWorkspaceEntry,
   mutateWorkspaceEntry,
   mutateWorkspaceGit,
   registerWorkspaceProfile,
+  replyWorkspacePullDiscussion,
+  resolveWorkspacePullDiscussion,
   saveWorkspaceFile,
+  unapproveWorkspacePull,
   workspaceAssetUrl,
   workspaceScopeAssetUrl,
   workspaceCapabilities,
@@ -446,5 +453,207 @@ test("the GitLab client targets browse actions and reports the HTTP status", asy
     );
   } finally {
     fetch.mockRestore();
+  }
+});
+
+test("GitLab workspace profile routes MR comments, replies, resolves and approvals", async () => {
+  const calls = [];
+  const profile = createGitlabWorkspaceProfile(
+    REPOSITORY,
+    "gitlab.com",
+    "group/sub/project",
+    {
+      fullName: "group/sub/project",
+      branch: "main",
+      commit: COMMIT,
+      empty: false,
+      private: false,
+      defaultBranch: "main",
+    },
+    "main",
+    () => {},
+    {
+      async readRepository() {
+        throw new Error("unused");
+      },
+      async readTree() {
+        throw new Error("unused");
+      },
+      async readFile() {
+        throw new Error("unused");
+      },
+      async createMergeRequestComment(repository, number, body, thread) {
+        calls.push(["comment", repository, number, body, thread]);
+        return {
+          id: "d1",
+          individualNote: !thread,
+          resolvable: thread,
+          resolved: false,
+          notes: [],
+        };
+      },
+      async replyMergeRequestDiscussion(repository, number, discussionId, body) {
+        calls.push(["reply", repository, number, discussionId, body]);
+        return {
+          id: 2,
+          author: { login: "me", avatarUrl: "" },
+          body,
+          reactions: [],
+          htmlUrl: "",
+          createdAt: "",
+        };
+      },
+      async resolveMergeRequestDiscussion(repository, number, discussionId, resolved) {
+        calls.push(["resolve", repository, number, discussionId, resolved]);
+        return { id: discussionId, individualNote: false, resolvable: true, resolved, notes: [] };
+      },
+      async approveMergeRequest(repository, number, sha) {
+        calls.push(["approve", repository, number, sha]);
+        return {
+          approvals: { approvedBy: [], required: 1, left: 0, userHasApproved: true },
+          reviews: [],
+        };
+      },
+      async unapproveMergeRequest(repository, number) {
+        calls.push(["unapprove", repository, number]);
+        return {
+          approvals: { approvedBy: [], required: 1, left: 1, userHasApproved: false },
+          reviews: [],
+        };
+      },
+    },
+  );
+  const projectId = "gitlab-mr-write-test";
+  const disconnect = registerWorkspaceProfile(projectId, profile);
+  try {
+    expect(workspaceCapabilities(projectId).pullsWrite).toBe(true);
+    await createWorkspacePullComment(projectId, 7, "Hi", true);
+    await replyWorkspacePullDiscussion(projectId, 7, "d1", "Done");
+    await resolveWorkspacePullDiscussion(projectId, 7, "d1", true);
+    await approveWorkspacePull(projectId, 7);
+    await unapproveWorkspacePull(projectId, 7);
+    expect(calls).toStrictEqual([
+      ["comment", REPOSITORY, 7, "Hi", true],
+      ["reply", REPOSITORY, 7, "d1", "Done"],
+      ["resolve", REPOSITORY, 7, "d1", true],
+      ["approve", REPOSITORY, 7, undefined],
+      ["unapprove", REPOSITORY, 7],
+    ]);
+  } finally {
+    disconnect();
+  }
+});
+
+test("usePullActions passes headSha, resets error on MR switch and ignores stale responses", async () => {
+  let resolveComment;
+  const approvedShas = [];
+  const profile = createGitlabWorkspaceProfile(
+    REPOSITORY,
+    "gitlab.com",
+    "group/sub/project",
+    {
+      fullName: "group/sub/project",
+      branch: "main",
+      commit: COMMIT,
+      empty: false,
+      private: false,
+      defaultBranch: "main",
+    },
+    "main",
+    () => {},
+    {
+      async readRepository() {
+        throw new Error("unused");
+      },
+      async readTree() {
+        throw new Error("unused");
+      },
+      async readFile() {
+        throw new Error("unused");
+      },
+      createMergeRequestComment() {
+        return new Promise((resolve) => {
+          resolveComment = resolve;
+        });
+      },
+      async approveMergeRequest(_repo, _num, sha) {
+        approvedShas.push(sha);
+        return {
+          approvals: { approvedBy: [], required: 1, left: 0, userHasApproved: true },
+          reviews: [],
+        };
+      },
+    },
+  );
+  const projectId = "gitlab-pull-actions-test";
+  const disconnect = registerWorkspaceProfile(projectId, profile);
+  try {
+    const mrNumber = ref(1);
+    const detail = shallowRef({
+      pull: {
+        number: 1,
+        title: "MR 1",
+        state: "open",
+        author: { login: "bob", avatarUrl: "" },
+        head: "feat",
+        base: "main",
+        body: "",
+        labels: [],
+        reactions: [],
+        htmlUrl: "",
+        createdAt: "",
+        updatedAt: "",
+      },
+      commits: 1,
+      additions: 1,
+      deletions: 0,
+      changedFiles: 1,
+      comments: [],
+      discussions: [],
+      canWrite: true,
+      reviews: [],
+      files: [],
+      diffRefs: { baseSha: "base1", startSha: "base1", headSha: "head-sha-1" },
+    });
+    const updates = [];
+    const actions = usePullActions(
+      () => projectId,
+      () => mrNumber.value,
+      detail,
+      (fn) => {
+        if (detail.value) {
+          detail.value = fn(detail.value);
+          updates.push(mrNumber.value);
+        }
+      },
+    );
+
+    await actions.runApprove(true);
+    expect(approvedShas).toStrictEqual(["head-sha-1"]);
+
+    const pending = actions.runCreateComment("Stale comment", false);
+    mrNumber.value = 2;
+    await nextTick();
+    resolveComment({
+      id: "99",
+      individualNote: true,
+      resolvable: false,
+      resolved: false,
+      notes: [
+        {
+          id: 99,
+          author: { login: "alice", avatarUrl: "" },
+          body: "Stale comment",
+          reactions: [],
+          htmlUrl: "",
+          createdAt: "",
+        },
+      ],
+    });
+    await pending;
+    expect(updates).toStrictEqual([1]);
+    expect(detail.value.discussions).toStrictEqual([]);
+  } finally {
+    disconnect();
   }
 });

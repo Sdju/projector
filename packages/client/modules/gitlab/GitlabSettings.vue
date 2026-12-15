@@ -116,7 +116,7 @@ commands.scope.registerCommand({
   id: "ide.gitlab.integration.connect",
   title: "Подключить GitLab",
   description:
-    "Подключает GitLab по Personal Access Token (scope read_api и read_repository), введённому в форме.",
+    "Подключает GitLab по Personal Access Token (scope api и read_repository; для чтения достаточно read_api), введённому в форме.",
   enabled: () => !busy.value && !!token.value.trim(),
   run: connectToken,
 });
@@ -219,8 +219,8 @@ commands.scope.registerCommand({
             >OAuth Application</a
           >
           на своём инстансе, включите Device Flow (GitLab 17.1+) и права
-          <code>read_api</code>, <code>read_repository</code>, <code>read_user</code>. Client secret
-          не нужен. Можно также подключиться токеном ниже.
+          <code>api</code>, <code>read_repository</code>, <code>read_user</code>. Client secret не
+          нужен. Можно также подключиться токеном ниже.
         </p>
         <UiButton type="submit" data-command="ide.gitlab.integration.save" :disabled="busy"
           >сохранить настройки</UiButton
@@ -256,7 +256,8 @@ commands.scope.registerCommand({
         @submit.prevent="commands.run('ide.gitlab.integration.connect')"
       >
         <p class="muted help">
-          Personal Access Token со scope <code>read_api</code> и <code>read_repository</code> (<code
+          Personal Access Token со scope <code>api</code> и <code>read_repository</code> (для только
+          чтения достаточно <code>read_api</code>) (<code
             >{{ url || "https://gitlab.com" }}/-/user_settings/personal_access_tokens</code
           >). Подключение токеном автоматически включит интеграцию.
         </p>
