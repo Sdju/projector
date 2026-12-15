@@ -171,11 +171,21 @@ test("shared channels preserve PTY, ACK, resize, reconnect, control isolation an
         super(url, { origin });
       }
     }
-    const workerSource = await readFile(
-      new URL("../../client/modules/realtime/realtime.worker.ts", import.meta.url),
-      "utf8",
-    );
+    const workerUrl = new URL("../../client/modules/realtime/realtime.worker.ts", import.meta.url);
+    let workerSource = await readFile(workerUrl, "utf8");
+    const workerImports = {};
+    for (const match of workerSource.matchAll(
+      /^import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["'];?\s*$/gm,
+    )) {
+      const imported = await import(new URL(match[2], workerUrl).href);
+      for (const specifier of match[1].split(",")) {
+        const [exported, local = exported] = specifier.trim().split(/\s+as\s+/);
+        workerImports[local] = imported[exported];
+      }
+      workerSource = workerSource.replace(match[0], "");
+    }
     runInNewContext(stripTypeScriptTypes(workerSource), {
+      ...workerImports,
       self: scope,
       WebSocket: BrowserSocket,
       URL,
