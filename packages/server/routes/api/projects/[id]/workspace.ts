@@ -262,8 +262,10 @@ export const routes: RouteDefinition[] = [
       const body = await readBody(req);
       if (typeof body.action !== "string")
         throw new HttpError(400, "Укажите действие синхронизации");
+      if (body.name !== undefined && typeof body.name !== "string")
+        throw new HttpError(400, "Некорректное имя ветки");
       res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await mutateProjectSync(project.path, body.action));
+      json(res, 200, await mutateProjectSync(project.path, body.action, body.name));
     },
   ),
   mutation(

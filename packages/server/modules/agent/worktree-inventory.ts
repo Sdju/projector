@@ -6,6 +6,7 @@ import { jobIds, loadJob } from "./jobs-store.ts";
 import { live, isFinished } from "./jobs-live.ts";
 import {
   BASE_REF,
+  removeWorktree,
   worktreeCwd,
   branchOf,
   folderOf,
@@ -97,7 +98,8 @@ export async function inventory(project: string, path: string) {
       return {
         path: fields[0]!.slice(9),
         branch: fields.find((f) => f.startsWith("branch refs/heads/"))?.slice(18) ?? "",
-        locked: fields.some((f) => /^(locked|prunable)/.test(f)),
+        locked: fields.some((f) => f.startsWith("locked")),
+        prunable: fields.some((f) => f.startsWith("prunable")),
       };
     });
 
@@ -194,6 +196,7 @@ export async function inventory(project: string, path: string) {
       restore: !!record && !issue && !tree && !busy && !!head,
       attach: !!record && !issue && !!tree && !busy && !linked.length,
       clean: free && ahead === 0,
+      remove: !!record && !issue && !busy && !linked.length && !pinned && !!tree,
       release: free && !!tree,
     });
   }
@@ -204,6 +207,8 @@ export async function inventory(project: string, path: string) {
       branch: tree.branch || "detached HEAD",
       path: tree.path,
       external: resolve(tree.path) === resolve(root) ? "Папка проекта" : "Внешнее дерево",
+      prunable: tree.prunable,
+      remove: resolve(tree.path) !== resolve(root) && !tree.locked,
     });
   }
   return rows;
@@ -216,7 +221,16 @@ export async function manageCopy(
   action: string,
   expected: string,
   target = "",
+  treePath = "",
 ) {
+  if (!id && action === "remove") {
+    const row = (await inventory(project, path)).find((item) => !item.id && item.path === treePath);
+    if (!row?.remove || row.external !== "Внешнее дерево")
+      throw new Error("Обновите список рабочих деревьев");
+    if (row.prunable) await git(path, ["worktree", "prune"]);
+    else await git(path, ["worktree", "remove", "--force", row.path]);
+    return;
+  }
   const row = (await inventory(project, path)).find((r) => r.id === id);
   if (!row || !id || !row.head || row.head !== expected)
     throw new Error("Обновите список рабочих деревьев");
@@ -249,6 +263,11 @@ export async function manageCopy(
     );
     await git(path, ["worktree", "remove", row.path]);
     pinCopy(project, id, true);
+    return;
+  }
+  if (action === "remove") {
+    if (!row.remove) throw new Error("Удаление недоступно. Обновите список");
+    await removeWorktree(project, id, path);
     return;
   }
   if (action !== "clean" || !row.clean) throw new Error("Очистка недоступна. Обновите список");

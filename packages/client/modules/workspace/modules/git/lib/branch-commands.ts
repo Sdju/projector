@@ -32,7 +32,7 @@ export interface BranchCommandContext {
   ) => void;
 }
 
-/** Команды `ide.git.branch.*`: список, переключение, создание, переименование и удаление веток. */
+/** Команды `ide.git.branch.*`: список, переключение, создание, отслеживание, переименование и удаление веток. */
 export function registerBranchCommands(ctx: BranchCommandContext) {
   const { branches, open, target, busy, ask } = ctx;
   const { state } = branches;
@@ -96,6 +96,28 @@ export function registerBranchCommands(ctx: BranchCommandContext) {
     },
     branchHelp,
     (value) => idle() && (!commandArgs(value).name || !!state.value.branches.length),
+  );
+  register(
+    "ide.git.branch.track",
+    "Создать локальную ветку без переключения",
+    "Создаёт локальную ветку с отслеживанием выбранной удалённой, не меняя текущую рабочую папку.",
+    async (value) => {
+      const branch = nameArg(value);
+      if (branch.kind !== "remote") throw new Error("Выберите удалённую ветку");
+      await apply("track", { name: branch.name }, false);
+    },
+    branchHelp,
+    (value) => {
+      const branch = state.value.branches.find(
+        (item) => item.name === (commandArgs(value).name ?? target.value),
+      );
+      const local = branch?.name.slice(branch.name.indexOf("/") + 1);
+      return (
+        idle() &&
+        branch?.kind === "remote" &&
+        !state.value.branches.some((item) => item.kind === "local" && item.name === local)
+      );
+    },
   );
   register(
     "ide.git.branch.create",

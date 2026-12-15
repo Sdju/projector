@@ -52,10 +52,14 @@ export function createGitWriters(profileOf: (projectId: string) => WorkspaceProf
         { action, ...input },
         "Не удалось выполнить действие с веткой",
       )) as GitBranches,
-    mutateWorkspaceSync: async (projectId: string, action: GitSyncAction): Promise<GitSync> =>
+    mutateWorkspaceSync: async (
+      projectId: string,
+      action: GitSyncAction,
+      name?: string,
+    ): Promise<GitSync> =>
       (await write(projectId)(
         "sync",
-        { action },
+        { action, ...(name ? { name } : {}) },
         "Не удалось синхронизировать репозиторий",
       )) as GitSync,
     commitWorkspaceGit: async (

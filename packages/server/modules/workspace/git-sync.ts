@@ -176,12 +176,19 @@ async function run(root: string, args: string[], remote: string, push = false) {
   }
 }
 
-async function currentBranch(root: string) {
+async function currentBranch(root: string, name?: string) {
   const branches = await projectBranches(root);
   if (!branches.available) throw new HttpError(404, "Здесь нет Git-репозитория");
-  const current = branches.branches.find((branch) => branch.current);
-  if (!current || branches.detached)
-    throw new HttpError(409, "Сначала переключитесь на ветку, а не на отдельный коммит");
+  const current = name
+    ? branches.branches.find((branch) => branch.name === name && branch.kind === "local")
+    : branches.branches.find((branch) => branch.current);
+  if (!current || (!name && branches.detached))
+    throw new HttpError(
+      409,
+      name
+        ? "Выберите локальную ветку"
+        : "Сначала переключитесь на ветку, а не на отдельный коммит",
+    );
   return { branches, current };
 }
 
@@ -227,20 +234,35 @@ async function serializeNetwork<T>(root: string, operation: () => Promise<T>): P
   }
 }
 
-export async function mutateProjectSync(root: string, action: string): Promise<GitSync> {
+export async function mutateProjectSync(
+  root: string,
+  action: string,
+  name?: string,
+): Promise<GitSync> {
   if (!["fetch", "pull", "push"].includes(action))
     throw new HttpError(400, "Неизвестное действие синхронизации");
   const operation = action as GitSyncAction;
-  const { branches, current } = await currentBranch(root);
+  const { branches, current } = await currentBranch(root, name);
   const remote = await remoteOf(root, branches, current, operation);
   if (operation === "pull") {
     if (!current.upstream || current.gone)
       throw new HttpError(409, "У ветки нет upstream. Отправьте ветку, чтобы создать его");
     return serializeNetwork(root, () =>
       serializeGitWrite(root, async () => {
-        const output = await run(root, ["pull", "--ff-only"], remote);
+        if (current.current) await run(root, ["pull", "--ff-only"], remote);
+        else {
+          const merge = (
+            await git(root, ["config", "--get", `branch.${current.name}.merge`]).catch(() => "")
+          ).trim();
+          if (!merge.startsWith("refs/heads/"))
+            throw new HttpError(409, "У ветки некорректный upstream");
+          await run(root, ["fetch", remote, `${merge}:refs/heads/${current.name}`], remote);
+        }
         const fresh = await projectBranches(root);
-        const upToDate = /already up[ -]to[ -]date|уже актуально/i.test(output);
+        const selected = fresh.branches.find(
+          (branch) => branch.kind === "local" && branch.name === current.name,
+        );
+        const upToDate = selected?.hash === current.hash;
         return {
           action: operation,
           branches: fresh,

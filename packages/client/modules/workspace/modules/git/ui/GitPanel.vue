@@ -96,6 +96,7 @@ const historyHeight = ref<number>();
 const stack = ref<HTMLElement>();
 const treesZone = ref<HTMLElement>();
 const treesOpen = ref(false);
+const treesAvailable = ref(false);
 const treesHeight = ref<number>();
 const treeLayout = useSessionSnapshot(
   () => "projector:git-worktrees:v1:" + props.projectId,
@@ -415,7 +416,7 @@ defineExpose({
         </template>
       </div>
       <GitSplitter
-        v-if="writable && treesOpen"
+        v-if="writable && treesOpen && treesAvailable"
         worktrees
         :target="treesZone"
         :stack="stack"
@@ -428,7 +429,7 @@ defineExpose({
         v-if="writable"
         ref="treesZone"
         class="trees-zone"
-        :class="{ expanded: treesOpen }"
+        :class="{ expanded: treesOpen, empty: !treesAvailable }"
         :style="{
           flex: treesOpen && treesHeight ? '0 1 ' + treesHeight + 'px' : '0 0 auto',
           maxHeight: treesOpen && !treesHeight ? '35%' : undefined,
@@ -439,6 +440,7 @@ defineExpose({
           :project-id="projectId"
           :commands="gitCommands"
           :revision="overview.gutterRevision.value"
+          @available="treesAvailable = $event"
         />
       </div>
       <GitSplitter
@@ -563,6 +565,9 @@ defineExpose({
 .history-zone {
   min-height: 26px;
   overflow: auto;
+}
+.trees-zone.empty {
+  display: none;
 }
 .git-stack .expanded {
   min-height: clamp(26px, 22%, 92px);

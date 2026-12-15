@@ -2,6 +2,7 @@ import type { Ref } from "vue";
 import { ref } from "vue";
 import type { GitSyncAction } from "@ai-projector/core/modules/workspace/index.ts";
 import {
+  commandArgs,
   useCommandRegistrar,
   type useCommandScope,
 } from "../../../../../common/utilities/commands.ts";
@@ -28,19 +29,38 @@ export function registerSyncCommands(ctx: SyncCommandContext) {
   const register = useCommandRegistrar(ctx.commands.scope);
   const syncing = ref<GitSyncAction | "">("");
   const current = () => state.value.branches.find((branch) => branch.current);
-  const ready = () => !busy.value && state.value.available && !state.value.detached;
-  const remote = () => ready() && !!state.value.remotes.length && !!current();
+  const selected = (value?: unknown) => {
+    const name = commandArgs(value).name;
+    return typeof name === "string"
+      ? state.value.branches.find((branch) => branch.name === name && branch.kind === "local")
+      : current();
+  };
+  const ready = () => !busy.value && state.value.available;
+  const remote = (value?: unknown) => {
+    const branch = selected(value);
+    return (
+      ready() &&
+      !!state.value.remotes.length &&
+      !!branch &&
+      (typeof commandArgs(value).name === "string" || !state.value.detached)
+    );
+  };
   const help = {
     action: "Действие синхронизации: fetch, pull или push",
+    name: "Локальная ветка; по умолчанию текущая",
   };
 
-  async function perform(action: GitSyncAction) {
+  async function perform(action: GitSyncAction, name?: string) {
     busy.value = true;
     syncing.value = action;
     try {
-      if (action === "pull") await ctx.prepare("checkout", []);
-      const result = await branches.sync(action);
-      if (action === "pull") await ctx.applied("checkout", []);
+      const branch = name
+        ? state.value.branches.find((item) => item.name === name && item.kind === "local")
+        : current();
+      if (!branch) throw new Error("Локальная ветка не найдена");
+      if (action === "pull" && branch.current) await ctx.prepare("checkout", []);
+      const result = await branches.sync(action, name);
+      if (action === "pull" && branch.current) await ctx.applied("checkout", []);
       await ctx.reload();
       ctx.notify?.(result.message);
       return result;
@@ -53,27 +73,36 @@ export function registerSyncCommands(ctx: SyncCommandContext) {
   register(
     "ide.git.sync.fetch",
     "Получить ссылки из удалённого репозитория",
-    "Выполняет fetch --prune для текущей ветки и обновляет список веток и историю.",
-    () => perform("fetch"),
+    "Выполняет fetch --prune для удалённого репозитория выбранной локальной ветки и обновляет список веток и историю.",
+    (value) => {
+      const name = commandArgs(value).name;
+      return perform("fetch", typeof name === "string" ? name : undefined);
+    },
     help,
     remote,
   );
   register(
     "ide.git.sync.pull",
     "Стянуть изменения (только fast-forward)",
-    "Забирает коммиты upstream. Если ветки разошлись, Git отказывается и ничего не сливает; открытые файлы сохраняются до операции.",
-    () => perform("pull"),
+    "Забирает коммиты upstream выбранной локальной ветки без слияния. Pull текущей ветки сохраняет открытые файлы; остальные ветки обновляются без переключения.",
+    (value) => {
+      const name = commandArgs(value).name;
+      return perform("pull", typeof name === "string" ? name : undefined);
+    },
     help,
-    () => {
-      const branch = current();
-      return remote() && !!branch?.upstream && !branch.gone;
+    (value) => {
+      const branch = selected(value);
+      return remote(value) && !!branch?.upstream && !branch.gone;
     },
   );
   register(
     "ide.git.sync.push",
     "Отправить коммиты в upstream",
-    "Отправляет текущую ветку. Без upstream публикует её в origin или первый доступный remote и назначает его upstream.",
-    () => perform("push"),
+    "Отправляет выбранную локальную ветку. Без upstream публикует её в origin или первый доступный remote и назначает его upstream.",
+    (value) => {
+      const name = commandArgs(value).name;
+      return perform("push", typeof name === "string" ? name : undefined);
+    },
     help,
     remote,
   );

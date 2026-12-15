@@ -128,7 +128,7 @@ export async function mutateProjectBranch(
   action: string,
   input: BranchInput,
 ): Promise<GitBranches> {
-  if (!["checkout", "create", "rename", "delete"].includes(action))
+  if (!["checkout", "create", "track", "rename", "delete"].includes(action))
     throw new HttpError(400, "Неизвестное действие с веткой");
   const base = await realpath(root);
   return serializeGitWrite(base, async () => {
@@ -164,6 +164,11 @@ export async function mutateProjectBranch(
           if (find(local, "local")) await run(base, ["switch", local]);
           else await run(base, ["switch", "--track", branch.name]);
         }
+      } else if (action === "track") {
+        if (branch.kind !== "remote") throw new HttpError(409, "Выберите удалённую ветку");
+        const local = branch.name.slice(branch.name.indexOf("/") + 1);
+        if (find(local, "local")) throw new HttpError(409, `Ветка ${local} уже существует`);
+        await run(base, ["branch", "--track", local, branch.name]);
       } else if (branch.kind !== "local") {
         throw new HttpError(409, "Ветки удалённого репозитория не изменяются");
       } else if (action === "rename") {

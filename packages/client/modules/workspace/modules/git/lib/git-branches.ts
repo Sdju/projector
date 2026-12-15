@@ -41,10 +41,10 @@ export function useGitBranches(projectId: () => string) {
     error.value = "";
   }
   /** Стягивает, отправляет или забирает ссылки; свежий список и итог приходят одним ответом. */
-  async function sync(action: GitSyncAction) {
+  async function sync(action: GitSyncAction, name?: string) {
     ++generation;
     loading.value = false;
-    const result = await mutateWorkspaceSync(projectId(), action);
+    const result = await mutateWorkspaceSync(projectId(), action, name);
     state.value = result.branches;
     error.value = "";
     return result;

@@ -3,6 +3,7 @@ export interface Tree {
   branch: string;
   path: string;
   external?: string;
+  prunable?: boolean;
   linked?: { kind: "chat" | "job"; id: string; title: string }[];
   adoptTarget?: string;
   restore?: boolean;
@@ -16,6 +17,7 @@ export interface Tree {
   pinned?: boolean;
   managed?: boolean;
   clean?: boolean;
+  remove?: boolean;
   release?: boolean;
   ahead?: number | null;
 }

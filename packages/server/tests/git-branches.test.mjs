@@ -168,6 +168,16 @@ test("remote branches track upstream state and check out as local tracking branc
     // The symbolic refs/remotes/origin/HEAD shortens to "origin" and must not be listed.
     expect(list.branches.some((branch) => branch.name === "origin")).toBe(false);
 
+    list = await mutateProjectBranch(base, "track", { name: "origin/topic" });
+    expect(list.current).toBe("main");
+    expect(list.branches.find((branch) => branch.name === "topic")).toMatchObject({
+      kind: "local",
+      current: false,
+      upstream: "origin/topic",
+    });
+    await expect(
+      mutateProjectBranch(base, "track", { name: "origin/topic" }),
+    ).rejects.toMatchObject({ status: 409 });
     list = await mutateProjectBranch(base, "checkout", { name: "origin/topic" });
     expect(list.current).toBe("topic");
     expect(list.branches.find((branch) => branch.name === "topic").upstream).toBe("origin/topic");

@@ -198,8 +198,11 @@ test("a locked copy survives discard and unmerged commits survive cleanup", asyn
   await writeFile(join(copy.cwd, "app/a.txt"), "unique");
   git(copy.cwd, "commit", "-qam", "unique");
   const row = (await inventory("locked", main)).find((r) => r.id === copy.id);
-  expect(row).toMatchObject({ ahead: 1, clean: false, release: true });
+  expect(row).toMatchObject({ ahead: 1, clean: false, release: true, remove: true });
   await expect(manageCopy("locked", main, copy.id, "clean", row.head)).rejects.toThrow();
+  await manageCopy("locked", main, copy.id, "remove", row.head);
+  expect((await inventory("locked", main)).find((item) => item.id === copy.id)).toBeUndefined();
+  expect(git(main, "branch", "--list", copy.branch)).toBe("");
 });
 
 test("merge keeps ignored local files and reports the retained folder", async () => {
@@ -255,4 +258,29 @@ test("legacy adoption requires the original marker, verified branch and explicit
   });
   git(copy.cwd, "checkout", "-qb", "renamed");
   await expect(worktreeCwd("legacy", copy.id, main)).rejects.toThrow("изменилась");
+});
+
+test("an external worktree folder can be removed without deleting its branch", async () => {
+  const main = await project("external-remove");
+  const folder = join(root, "external-copy");
+  git(main, "worktree", "add", "-q", "-b", "external-topic", folder);
+  await writeFile(join(folder, "local.txt"), "unsaved");
+  const row = (await inventory("external-remove", main)).find((item) => item.path === folder);
+  expect(row).toMatchObject({ external: "Внешнее дерево", remove: true });
+
+  await manageCopy("external-remove", main, "", "remove", "", "", folder);
+  expect(existsSync(folder)).toBe(false);
+  expect(git(main, "branch", "--list", "external-topic")).toBe("external-topic");
+  expect((await inventory("external-remove", main)).some((item) => item.path === folder)).toBe(
+    false,
+  );
+
+  git(main, "worktree", "add", "-q", folder);
+  await rm(folder, { recursive: true, force: true });
+  const stale = (await inventory("external-remove", main)).find((item) => item.path === folder);
+  expect(stale).toMatchObject({ prunable: true, remove: true });
+  await manageCopy("external-remove", main, "", "remove", "", "", folder);
+  expect((await inventory("external-remove", main)).some((item) => item.path === folder)).toBe(
+    false,
+  );
 });

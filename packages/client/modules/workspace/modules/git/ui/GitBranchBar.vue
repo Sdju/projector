@@ -182,6 +182,20 @@ const menuItems = computed<ContextMenuItem[]>(() => {
   return [
     item("ide.git.branch.checkout", args),
     item("ide.git.branch.create", { fromTarget: true }, { label: "Создать ветку отсюда…" }),
+    ...(branch?.kind === "remote"
+      ? [item("ide.git.branch.track", args, { label: "Создать локальную без переключения" })]
+      : []),
+    ...(branch?.kind === "local"
+      ? [
+          item("ide.git.sync.pull", args, {
+            label: "Подтянуть изменения",
+            separator: true,
+          }),
+          item("ide.git.sync.push", args, {
+            label: !branch.upstream || branch.gone ? "Опубликовать ветку" : "Отправить коммиты",
+          }),
+        ]
+      : []),
     ...(branch?.kind === "local" && !branch.current
       ? [
           item("ide.git.branch.rename", args, { separator: true }),

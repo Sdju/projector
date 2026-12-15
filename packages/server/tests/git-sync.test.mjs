@@ -147,3 +147,49 @@ test("sync without a remote or on a detached HEAD is rejected", async () => {
     await cleanup(base);
   }
 });
+
+test("pull and push update a selected local branch without checking it out", async () => {
+  const { base, run } = await repository();
+  const remote = await mkdtemp(join(tmpdir(), "projector-sync-remote-"));
+  const other = await mkdtemp(join(tmpdir(), "projector-sync-other-"));
+  try {
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+    await commit(base, run, "a.txt", "a\n", "one");
+    run("remote", "add", "origin", remote);
+    run("push", "-q", "-u", "origin", "main");
+    run("switch", "-q", "-c", "feature");
+    run("push", "-q", "-u", "origin", "feature");
+    run("switch", "-q", "main");
+
+    execFileSync("git", ["clone", "-q", "--branch", "feature", remote, join(other, "work")]);
+    const clone = (...args) =>
+      execFileSync("git", ["-C", join(other, "work"), ...args], { encoding: "utf8" });
+    clone("config", "user.name", "Other");
+    clone("config", "user.email", "other@example.test");
+    await writeFile(join(other, "work", "remote.txt"), "remote\n");
+    clone("add", ".");
+    clone("commit", "-qm", "remote feature work");
+    clone("push", "-q", "origin", "feature");
+
+    const pulled = await mutateProjectSync(base, "pull", "feature");
+    expect(pulled.branches.current).toBe("main");
+    expect(pulled.message).toBe("Изменения получены");
+    expect(pulled.branches.branches.find((branch) => branch.name === "feature").behind).toBe(0);
+    expect(run("log", "--format=%s", "-1").trim()).toBe("one");
+    expect(run("log", "--format=%s", "-1", "feature").trim()).toBe("remote feature work");
+
+    run("switch", "-q", "feature");
+    await commit(base, run, "local.txt", "local\n", "local feature work");
+    run("switch", "-q", "main");
+    const pushed = await mutateProjectSync(base, "push", "feature");
+    expect(pushed.branches.current).toBe("main");
+    expect(pushed.branches.branches.find((branch) => branch.name === "feature").ahead).toBe(0);
+    expect(
+      execFileSync("git", ["--git-dir", remote, "log", "--format=%s", "-1", "feature"], {
+        encoding: "utf8",
+      }).trim(),
+    ).toBe("local feature work");
+  } finally {
+    await cleanup(other, remote, base);
+  }
+});

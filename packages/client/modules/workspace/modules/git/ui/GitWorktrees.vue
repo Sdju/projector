@@ -26,6 +26,7 @@ const props = defineProps<{
   commands: ReturnType<typeof useCommandScope>;
 }>();
 const open = defineModel<boolean>("open", { required: true });
+const emit = defineEmits<{ available: [value: boolean] }>();
 const section = ref<HTMLElement>();
 const menu = ref<InstanceType<typeof ContextMenu>>();
 const selected = ref("");
@@ -35,6 +36,11 @@ const busy = ref(false),
 const rows = ref<Tree[]>([]),
   query = ref(""),
   error = ref("");
+watch(
+  () => rows.value.length,
+  (length) => emit("available", length > 1),
+  { immediate: true },
+);
 const needs = (r: Tree) =>
   !r.external && !r.busy && !r.pinned && (r.issue || !r.linked?.length || !r.path);
 const visible = computed(() =>
@@ -73,7 +79,13 @@ async function update(action = "list", items: Tree[] = []) {
   try {
     try {
       for (const item of items)
-        await request({ id: item.id, head: item.head, target: item.adoptTarget, action });
+        await request({
+          id: item.id,
+          head: item.head,
+          target: item.adoptTarget,
+          path: item.path,
+          action,
+        });
     } finally {
       rows.value = await request();
     }
@@ -166,22 +178,24 @@ register({
 register({
   id: "ide.git.worktrees.manage",
   title: "Управление рабочими деревьями",
-  description: "Закрепить, открепить, освободить папку или очистить проверенные ветки.",
+  description: "Закрепить, открепить, удалить, освободить папку или очистить проверенные ветки.",
   arguments: {
-    action: "adopt, restore, pin, unpin, release или clean",
-    ids: "Массив идентификаторов копий из обзора",
+    action: "adopt, restore, pin, unpin, remove, release или clean",
+    ids: "Массив идентификаторов копий или путей внешних деревьев из обзора",
   },
   run: async (args) => {
     const { action, ids } = commandArgs(args);
     if (
       typeof action !== "string" ||
-      !["adopt", "restore", "pin", "unpin", "release", "clean"].includes(action) ||
+      !["adopt", "restore", "pin", "unpin", "remove", "release", "clean"].includes(action) ||
       !Array.isArray(ids) ||
       !ids.length
     )
       throw new Error("Укажите действие и копии");
     const items = rows.value.filter(
-      (r) => (r.managed || (action === "adopt" && r.adoptTarget)) && ids.includes(r.id),
+      (r) =>
+        (action === "remove" ? r.remove : r.managed || (action === "adopt" && r.adoptTarget)) &&
+        ids.includes(keyOf(r)),
     );
     if (items.length !== ids.length) throw new Error("Обновите обзор");
     if (
@@ -191,6 +205,22 @@ register({
         message: "Целевая ветка для последующего слияния будет установлена вручную.",
         items: items.map((r) => `${r.branch} → ${r.adoptTarget}`),
         confirmLabel: "Подключить",
+      }))
+    )
+      return;
+    if (
+      action === "remove" &&
+      !items.every((r) => r.prunable) &&
+      !(await confirmDialog({
+        title: items.some((r) => !r.external)
+          ? "Удалить рабочее дерево и его ветку?"
+          : "Удалить рабочее дерево?",
+        message: items.some((r) => !r.external)
+          ? "Локальные файлы и невлитые коммиты будут удалены без возможности восстановления."
+          : "Папка и локальные файлы будут удалены. Ветка сохранится.",
+        items: items.map((r) => `${r.branch} — ${r.path}`),
+        confirmLabel: "Удалить",
+        tone: "danger",
       }))
     )
       return;
@@ -282,7 +312,7 @@ const items = computed(() => {
     list.push({
       ...item(
         "ide.git.worktrees.manage",
-        { action, ids: [row!.id] },
+        { action, ids: [keyOf(row!)] },
         { label: text, separator, danger },
       ),
       id: action,
@@ -293,7 +323,18 @@ const items = computed(() => {
     add(row.pinned ? "unpin" : "pin", row.pinned ? "Открепить" : "Закрепить", true);
   if (row.restore) add("restore", "Вернуть папку");
   if (row.release) add("release", "Оставить только ветку");
-  if (row.clean) add("clean", "Очистить", false, true);
+  if (row.remove)
+    add(
+      "remove",
+      row.prunable
+        ? "Удалить устаревшую запись"
+        : row.external
+          ? "Удалить рабочую папку"
+          : "Удалить ветку и папку",
+      !row.release,
+      true,
+    );
+  if (row.clean && !row.remove) add("clean", "Очистить", false, true);
   return list;
 });
 function context(event: MouseEvent | KeyboardEvent, row: Tree) {
@@ -304,6 +345,7 @@ function hint(row: Tree) {
   return [
     row.branch + (row.target ? " → " + row.target : ""),
     row.path,
+    row.prunable ? "Папка удалена, осталась устаревшая запись Git" : "",
     label(row),
     ...(row.linked ?? []).map((o) => o.title),
     row.dirty ? (row.ignored ? "Есть игнорируемые файлы" : "Есть локальные изменения") : "",
@@ -314,7 +356,7 @@ function hint(row: Tree) {
 }
 </script>
 <template>
-  <section ref="section" aria-label="Рабочие деревья">
+  <section v-if="rows.length > 1" ref="section" aria-label="Рабочие деревья">
     <GitSectionHeader
       title="Worktrees"
       command="ide.git.worktrees.toggle"
@@ -371,6 +413,7 @@ function hint(row: Tree) {
         :key="keyOf(r)"
         type="button"
         class="tree-row"
+        :class="{ stale: r.prunable }"
         :title="hint(r)"
         aria-haspopup="menu"
         @click="context($event, r)"
@@ -392,7 +435,8 @@ function hint(row: Tree) {
         />
         <span class="u-truncate">{{ r.branch }}</span>
         <span v-if="r.dirty" title="Локальные файлы">●</span>
-        <small v-if="!r.external" class="u-truncate" :class="{ attention: needs(r) }">{{
+        <small v-if="r.prunable" class="u-truncate">Нет папки</small>
+        <small v-else-if="!r.external" class="u-truncate" :class="{ attention: needs(r) }">{{
           label(r)
         }}</small>
         <small v-else-if="r.branch === 'detached HEAD'" class="u-truncate">{{
@@ -446,6 +490,13 @@ function hint(row: Tree) {
 .tree-row:hover,
 .tree-row:focus-visible {
   background: var(--hover);
+}
+.tree-row.stale {
+  opacity: 0.5;
+}
+.tree-row.stale:hover,
+.tree-row.stale:focus-visible {
+  opacity: 0.8;
 }
 .tree-row svg,
 small,

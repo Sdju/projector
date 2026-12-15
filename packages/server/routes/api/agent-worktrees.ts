@@ -47,6 +47,7 @@ export const routes: RouteDefinition[] = [
           asString(body.action),
           asString(body.head),
           asString(body.target),
+          asString(body.path),
         );
         json(res, 200, { ok: true });
       } finally {
