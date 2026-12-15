@@ -34,6 +34,11 @@ import { reconcileOnStartup } from "../modules/environments/index.ts";
 import { restoreRestartedProjects } from "../modules/restart/index.ts";
 import { reconcileStaleWorkflowRuns } from "../modules/workflows/index.ts";
 import { scheduleAppUpdateCheck } from "../modules/app-update/index.ts";
+import {
+  closeRoutineStore,
+  startBotRoutines,
+  stopBotRoutines,
+} from "../modules/agent-routines/index.ts";
 import { startUsageWatch, stopUsageWatch } from "../modules/usage-watch/index.ts";
 import {
   discoverPlugins,
@@ -172,6 +177,7 @@ export function bindRuntime(
         await recoverJobs(prepareAgent).catch((error) =>
           console.error("Фоновые агенты:", error instanceof Error ? error.message : error),
         );
+        startBotRoutines(prepareAgent);
       })
       .then(async () => {
         await reconcileStaleRuns().catch((error) =>
@@ -204,6 +210,8 @@ export function bindRuntime(
   else httpServer.once("listening", listening);
   return () => {
     httpServer.off("listening", listening);
+    stopBotRoutines();
+    closeRoutineStore();
     stopUsageWatch();
     stopHub();
     for (const dispose of transports) dispose?.();

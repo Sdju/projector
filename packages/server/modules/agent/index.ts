@@ -130,6 +130,12 @@ export {
 } from "./failure.ts";
 export { readAgentHistory, writeAgentHistory } from "./history.ts";
 export {
+  failInterruptedChatTurn,
+  runHeadlessChatTurn,
+  type HeadlessChatTurnInput,
+  type HeadlessChatTurnResult,
+} from "./chat-turn.ts";
+export {
   isHarnessOnly,
   lostBackgroundAgents,
   sanitizeHarnessTurns,

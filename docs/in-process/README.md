@@ -12,7 +12,7 @@
 
 ## Сейчас
 
-- [bots.md](bots.md) — следующие этапы постоянных ботов поверх реализованных Home Chat и памяти: scheduler/mailbox по референсам Orca/T3 Code, обязательства, connectors, безопасность и координация.
+- [bots.md](bots.md) — следующие этапы постоянных ботов поверх реализованных Home Chat, памяти и расписаний: обязательства/items, внешние connectors, делегирование и координация.
 - [canvas.md](canvas.md) — самостоятельные документы, представления, взаимодействие с агентами и workflow.
 - [review-workflow.md](review-workflow.md) — оставшийся цикл ревью: замечания в фоновое задание, stage по хунку, diff с базовой веткой, публикация PR/MR, частичное принятие задания и удалённые комментарии/approve.
 - [hub-browser-compatibility.md](hub-browser-compatibility.md) — fallback-режим прямого Hub (opaque-origin iframe) после появления локального relay в `0.16.0`, матрица практических проверок и диагностика.

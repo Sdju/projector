@@ -1,6 +1,6 @@
 # Боты Projector: первичное исследование и концепт
 
-Рабочий документ для проектирования следующих этапов. Собран 2026-12-15 по `.samples/orca`, `.samples/t3code` и открытым реализациям OpenDots/OpenDuet/OpenBot. Ручные боты, Home Chat и память уже реализованы и описаны в [agent-bots.md](../agent-bots.md); здесь остаются proactive runtime, обязательства, connectors и координация.
+Рабочий документ для проектирования следующих этапов. Собран 2026-12-15 по `.samples/orca`, `.samples/t3code` и открытым реализациям OpenDots/OpenDuet/OpenBot. Ручные боты, Home Chat, память, расписания и серверный запуск Home Chat уже реализованы и описаны в [agent-bots.md](../agent-bots.md); здесь остаются обязательства, connectors, координация и дальнейшее развитие пробуждений.
 
 ## Краткий вывод
 
@@ -127,12 +127,10 @@ OpenDuet тоже влит в [OpenBot](https://github.com/CopilotKit/OpenBot). 
 
 Ключевые отсутствующие части:
 
-1. Серверный запуск основного разговора по событию без открытой страницы.
-2. Persistent scheduler/triggers с идемпотентностью и политикой overlap.
-3. Mailbox/очередь пробуждений и маршрутизация ответа туда, откуда пришло событие.
-4. Обязательства/ожидания, которые переживают отдельный job.
-5. Connector contract: авторизация отправителя, дедупликация, thread binding, outbound delivery.
-6. Бюджеты и единый audit для автономных действий.
+1. Внешние trigger/connector контракты: авторизация отправителя, дедупликация, thread binding, outbound delivery и маршрутизация ответа туда, откуда пришло событие.
+2. Обязательства/ожидания, которые переживают отдельный job.
+3. Бюджеты и единый audit для автономных действий.
+4. Бот-оркестратор, делегирование jobs и координация нескольких ботов.
 
 Сейчас jobs не имеют планировщика и триггеров (`docs/agent-jobs.md`), а `ide` MCP требует открытую вкладку проекта (`docs/agent-features.md`). Поэтому бот не должен зависеть от browser bridge для фонового пробуждения.
 
@@ -140,7 +138,7 @@ OpenDuet тоже влит в [OpenBot](https://github.com/CopilotKit/OpenBot). 
 
 ### Bot
 
-Текущий контракт `AgentBot` описан в [agent-bots.md](../agent-bots.md). Следующим этапам понадобятся отдельные Routine, Event, Item и Run; `paused` можно добавить в запись бота при появлении автоматических запусков. Routines, connector bindings, memories, items и runs лучше хранить отдельными записями, а не раздувать `bots.json`.
+Текущий контракт `AgentBot` описан в [agent-bots.md](../agent-bots.md); routines и их запуски уже вынесены в отдельную SQLite `agent/routines.sqlite`. Следующим этапам понадобятся отдельные Event, Item и connector binding; `paused` можно добавить в запись бота при появлении общих автоматических запусков. Connector bindings, items и события лучше хранить отдельными записями, а не раздувать `bots.json`.
 
 Принципы:
 
@@ -157,7 +155,7 @@ OpenDuet тоже влит в [OpenBot](https://github.com/CopilotKit/OpenBot). 
 - **External conversation** — привязка connector + channel + thread к чату/задаче и маршруту ответа.
 - Не складывать весь контекст в Home Chat: в него попадают ссылки и краткие итоги, полный журнал остаётся в работе.
 
-Для серверных ходов Home Chat нужно вынести общий turn service из jobs/chat composition, а не делать HTTP-вызовы Projector к самому себе. Jobs уже показывают нужный способ `createRun` + `runAgent` + recovery: `packages/server/modules/agent/jobs.ts`.
+Серверные ходы Home Chat идут через общий `runHeadlessChatTurn` (`packages/server/modules/agent/chat-turn.ts`) поверх `createRun` + `runAgent` + recovery, без HTTP-вызовов Projector к самому себе. Остаётся распространить этот сервис на будущие события, waits и делегирование jobs.
 
 ### Память
 
@@ -245,22 +243,14 @@ Canvas используется для briefs, dashboards и документо�
 Предлагаемые FEOD-границы:
 
 - `packages/core/modules/agent-bot` — Bot, Routine, BotEvent, BotItem, connector-neutral контракты и нормализация;
-- `packages/server/modules/agent-bots` — store, snapshots, memory, mailbox, scheduler, dispatcher, recovery;
+- `packages/server/modules/agent-bots` — store, snapshots, memory;
+- `packages/server/modules/agent-routines` — routines store, очередь пробуждений, scheduler, dispatcher, recovery;
 - `packages/server/routes/api/agent-bots.ts` — CRUD, message/run/pause, routines, items, memory;
 - `packages/client/modules/agent-bots` — каталог, страница бота, настройки и команды;
 - connectors — отдельные адаптеры поверх общего event/outbox contract, без имён Slack/Telegram/GitHub в ядре;
 - `chats`/`jobs` получают необязательную связь `botId`, `origin` и маршрут результата, не копию состояния бота.
 
 Все UI-действия регистрируются как `ide.agent.bot.*` / `ide.agent.bots.*`. HMR не владеет timers/subscriptions: singleton lifecycle аналогично jobs, с явным recovery и отсутствием дублей.
-
-### Этап 1 — proactive MVP
-
-- Persistent routines и ручной `run now`.
-- Mailbox, dedupe key, overlap policy, retry/interrupted, pause.
-- Простой утренний brief и связь run с чатом/Canvas.
-- Лимиты concurrency/failures и записи Activity.
-
-Результат: бот сам публикует один полезный brief после restart без дублей.
 
 ### Этап 2 — настоящая работа
 
@@ -294,12 +284,11 @@ Canvas используется для briefs, dashboards и документо�
 ## Открытые решения
 
 1. Бот привязан к одному проекту по умолчанию или сразу multi-project? Рекомендация: один primary project, глобальный как отдельный явный режим.
-2. Routine всегда идёт в Home Chat или создаёт отдельный run/chat? Рекомендация: Home Chat для коротких briefs, новый job для изменений и длинной работы.
-3. Достаточно `interrupted + explicit retry` после crash или нужен автоматический resume? Для внешних побочных эффектов сначала только безопасный explicit retry.
-4. Нужны ли Items отдельной сущностью в первой реализации или сначала проекция jobs/routines? Рекомендация: проекция в MVP, отдельная запись при появлении waits и обещаний без активного job.
-5. Какой хранилище mailbox/scheduler: отдельная SQLite с WAL или расширение history? Решить по транзакциям и запросам; не смешивать без необходимости пользовательскую историю со служебной очередью.
-6. Как серверные боты используют команды IDE, которым сейчас нужна вкладка? Нужен server-safe subset; browser-only команды должны честно ждать/отклоняться, а не блокировать весь бот runtime.
-7. Какие действия разрешены unattended по умолчанию? Начать read-only + создание черновиков/изолированных jobs, внешние writes только с approve.
+2. Для длинной работы бота из routine нужен переход в отдельный job/chat вместо Home Chat — как связать routine с job и вернуть в Home Chat краткий итог?
+3. Достаточно `interrupted + explicit retry` после crash или нужен автоматический resume для будущих waits/jobs? Для внешних побочных эффектов сначала только безопасный explicit retry.
+4. Нужны ли Items отдельной сущностью или сначала проекция jobs/routines? Рекомендация: отдельная запись при появлении waits и обещаний без активного job.
+5. Как серверные боты используют команды IDE, которым сейчас нужна вкладка? Нужен server-safe subset; browser-only команды должны честно ждать/отклоняться, а не блокировать весь бот runtime.
+6. Какие действия разрешены unattended по умолчанию? Начать read-only + создание черновиков/изолированных jobs, внешние writes только с approve.
 
 ## Проверки будущей реализации
 

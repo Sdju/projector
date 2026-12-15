@@ -30,6 +30,8 @@ window.fetch=async (url,init={})=>{
   if(init.method==="DELETE") fixture.memory=fixture.memory.split("\\n").filter(line=>line.trim()!==JSON.parse(init.body).fact).join("\\n")
   return reply({text:fixture.memory})
  }
+ if(href.includes("/routines")&&!init.method) return reply({routines:[]})
+ if(href.includes("/activity")) return reply({activity:[]})
  if(href==="/api/agent/bots/bot-abcdef123456"&&init.method==="PUT") {
   fixture.bots[0].name=JSON.parse(init.body).name
   fixture.bots[0].role.displayName=fixture.bots[0].name

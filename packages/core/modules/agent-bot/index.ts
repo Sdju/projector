@@ -1,5 +1,23 @@
 import { normalizeRoleSnapshot, type AgentRoleSnapshot } from "../agent-role/index.ts";
 
+export {
+  ROUTINE_ID,
+  ROUTINE_LIMITS,
+  manualRunKey,
+  nextScheduledRunAt,
+  normalizeRoutineName,
+  normalizeRoutinePrompt,
+  normalizeRoutineSchedule,
+  parseTimeOfDay,
+  scheduledRunKey,
+  type BotRoutine,
+  type BotRoutineActivity,
+  type BotRoutineRun,
+  type RoutineLastStatus,
+  type RoutineRunStatus,
+  type RoutineSchedule,
+} from "./routine.ts";
+
 export const BOT_ID = /^bot-[a-f0-9]{12}$/;
 export const BOT_LIMITS = { name: 80, projectId: 256, memory: 6_000 } as const;
 

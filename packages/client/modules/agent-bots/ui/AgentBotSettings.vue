@@ -22,6 +22,7 @@ import {
   writeBotMemory,
 } from "../api/bots.ts";
 import { agentBotsCatalog, applyBots, loadBots } from "../model/bots.ts";
+import AgentBotRoutines from "./AgentBotRoutines.vue";
 
 const props = defineProps<{ botId?: string; onOpen?: (id?: string) => void }>();
 const router = useRouter();
@@ -271,6 +272,7 @@ onMounted(() => {
           </UiButton>
         </UiInline>
       </UiCard>
+      <AgentBotRoutines :bot="selected" />
       <UiCard as="section" appearance="frame" class="bot-card">
         <h3>Память</h3>
         <UiHint>

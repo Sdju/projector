@@ -2,7 +2,7 @@
 
 Бот — постоянный сотрудник поверх существующей chat-роли. У него есть название, основной проект, один постоянный **Home Chat** и собственная память. Бот не является новым агентом: Home Chat запускает Projector, Claude Code, Codex или другой backend, зафиксированный ролью.
 
-Первая версия ручная: расписаний, внешних триггеров, автоматических заданий и bot-to-bot сообщений пока нет.
+Бот умеет просыпаться по расписанию и выполнять промпт в Home Chat без открытой вкладки: расписания, ручной **Запустить сейчас**, очередь пробуждений и запись активности уже есть. Внешних триггеров (webhook, GitHub, Telegram), обязательств/items и bot-to-bot сообщений пока нет.
 
 ## Создание и Home Chat
 
@@ -11,6 +11,27 @@
 Кнопка **Чат** / **Открыть Home Chat** переходит в основной проект и открывает обычную вкладку агента с постоянным `homeChatId`. Повторное открытие продолжает тот же разговор, включая native session внешнего агента. Вкладку можно закрыть: история остаётся в общем `agent/history.sqlite`.
 
 В настройках можно переименовать бота. Удаление убирает запись бота и его память, но не удаляет сохранённые чаты, задания или рабочие деревья. Такой чат остаётся обычной ролевой историей без памяти удалённого бота.
+
+## Расписания и серверный Home Chat
+
+В карточке бота раздел **Расписания** создаёт, меняет, приостанавливает, возобновляет, запускает вручную и удаляет routines. Расписание хранит название, промпт и один из трёх видов:
+
+- `interval` — каждые `everyMs` миллисекунд, не чаще раза в минуту;
+- `fixed_time` — локальное время сервера `HH:MM` и необязательные дни недели (`0` — воскресенье, `6` — суббота); при пересчёте слота после перехода на летнее/зимнее время время суток берётся заново;
+- `once` — один запуск в будущий момент `runAt`.
+
+У каждого расписания видны `nextRunAt`, последний статус (`never`, `queued`, `running`, `succeeded`, `failed`, `missed`, `interrupted`, `skipped`) и `lastError`; ниже показана **Активность** — последние запуски с причиной, ошибкой и кратким результатом. Ошибка последнего запуска также остаётся в карточке до следующего успеха или возобновления.
+
+Промпт выполняется серверным ходом Home Chat без HTTP-запроса Projector к самому себе: общий `runHeadlessChatTurn` поверх `runAgent` создаёт обычный run record, запускает Projector или внешнего агента через штатный hosted-раннер и записывает вопрос и ответ в ту же историю чата. Пользовательское сообщение помечается как запуск по расписанию с названием routine; роль бота и его память применяются как в обычном Home Chat. Внешний агент продолжает свою native session, Projector получает историю разговора. Запросы разрешений и вопросов пользователю в headless-ходе не показываются: инструменты, требующие интерактивного подтверждения, отклоняются, а не ждут вечно. Результат также попадает в существующий центр работ как завершённый run Home Chat и в уведомления.
+
+Надёжность scheduler:
+
+- расписания, очередь и журнал запусков лежат отдельно в SQLite `$XDG_DATA_HOME/projector/agent/routines.sqlite` (WAL), а не в `bots.json` и не в истории пользователя;
+- слот запуска получает детерминированный `run_key` (`<routine>:schedule:<slot>` или `<routine>:manual:<requestId>`), поэтому повторный тик, рестарт или повтор Run now с тем же `requestId` не создают дубль;
+- у бота одновременно не больше одного выполняющегося запуска и одного ожидающего; при занятости новый слот фиксируется как `skipped` с причиной, а не копится в очереди; ручной Run now при уже ожидающем запуске возвращает `409`;
+- общий лимит одновременных запусков — 2, лимит старта — 20 запусков бота в час; тройка ошибок/прерываний подряд автоматически приостанавливает расписание и оставляет ошибку в UI до **Возобновить**;
+- при перезапуске сервера `running`-запуски помечаются `interrupted` (процесс агента останавливается, открытый ответ в Home Chat получает ошибку «прервано перезапуском», автоматического повтора нет), а сохранённые `queued`-запуски продолжают работу; слот, опоздавший больше чем на 10 минут, отмечается `missed` и не выполняется неожиданно;
+- приостановка запрещает новые автозапуски и пропускает ожидающий слот; уже идущий ход не отменяется. Удаление бота удаляет его расписания и журнал запусков, но сохраняет историю чата.
 
 ## Память
 
@@ -49,6 +70,8 @@
 }
 ```
 
+Расписания и запуски хранятся отдельно в `$XDG_DATA_HOME/projector/agent/routines.sqlite`: таблица `routines` (расписание, `next_run_at`, последний статус/ошибка, серия ошибок) и `routine_runs` (детерминированный `run_key`, триггер, слот, статус, ошибки, `agent_run_id`, id сообщений Home Chat).
+
 `role` — обычный `AgentRoleSnapshot` с необязательным `botId`. Благодаря этому существующие история, fork, replay и hosted run сохраняют принадлежность боту без отдельной колонки в базе чатов. Сервер доверяет `botId` из запроса только если такой бот существует и его основной проект совпадает с проектом хода; иначе ход идёт без памяти бота. Запись bots.json атомарная и под файловой блокировкой; повреждённый файл откладывается рядом, а не перезаписывается молча.
 
 ## API
@@ -60,6 +83,14 @@
 - `GET /api/agent/bots/:id/memory` — `{ text }`.
 - `PUT /api/agent/bots/:id/memory` — `{ text }`, заменяет память целиком.
 - `DELETE /api/agent/bots/:id/memory` — `{ fact }`, удаляет точную строку и возвращает новый `{ text }`.
+- `GET /api/agent/bots/:id/routines` — `{ routines }` с `nextRunAt`, последним статусом и ошибкой.
+- `POST /api/agent/bots/:id/routines` — `{ name, prompt, schedule, enabled? }`; ответ `201` с `{ routine, routines }`.
+- `PUT /api/agent/bots/:id/routines/:routineId` — меняет `name`, `prompt`, `schedule` и/или `enabled`, пересчитывает следующий слот.
+- `DELETE /api/agent/bots/:id/routines/:routineId` — удаляет расписание и его журнал запусков.
+- `POST /api/agent/bots/:id/routines/:routineId/pause` — приостанавливает автозапуски и пропускает ожидающий слот.
+- `POST /api/agent/bots/:id/routines/:routineId/resume` — возобновляет с ближайшего будущего слота и сбрасывает серию ошибок.
+- `POST /api/agent/bots/:id/routines/:routineId/run` — `{ requestId? }`, ставит явный запуск в очередь; `202` с `{ run, routines }`, при уже ожидающем запуске `409`.
+- `GET /api/agent/bots/:id/activity?limit=50` — `{ activity }`: последние запуски расписаний (`kind: "routine"`, статус, триггер, ошибка, `resultPreview`).
 
 Чтение доступно странице Projector/Hub по общей политике доступа; изменения требуют локальной страницы с допустимым `Origin`.
 
@@ -75,15 +106,24 @@
 - `ide.agent.bot.delete` `{ bot }` — удалить бота и память, сохранив чаты;
 - `ide.agent.bot.memory.read` `{ bot }`;
 - `ide.agent.bot.memory.write` `{ bot, text }` — заменить память по явной просьбе пользователя;
-- `ide.agent.bot.memory.forget` `{ bot, fact }`.
+- `ide.agent.bot.memory.forget` `{ bot, fact }`;
+- `ide.agent.bot.routines.list` `{ bot }` — расписания и их состояние;
+- `ide.agent.bot.routine.create` `{ bot, name, prompt, schedule }` — создать расписание;
+- `ide.agent.bot.routine.update` `{ bot, routine, name?, prompt?, schedule?, enabled? }`;
+- `ide.agent.bot.routine.delete` `{ bot, routine }`;
+- `ide.agent.bot.routine.pause` и `.resume` `{ bot, routine }`;
+- `ide.agent.bot.routine.run` `{ bot, routine, requestId? }` — запустить сейчас;
+- `ide.agent.bot.activity.list` `{ bot }` — последние запуски расписаний.
 
 Кнопки карточек в настройках используют тот же CRUD-контракт; дополнительный `ide.agent.bot.memory.save` сохраняет текущий текст редактора.
 
 ## Код
 
-- `packages/core/modules/agent-bot` — `AgentBot`, лимиты и нормализация.
+- `packages/core/modules/agent-bot` — `AgentBot`, контракт расписаний, лимиты, расчёт следующего слота и ключи запусков.
 - `packages/core/modules/agent-role` — `AgentRoleSnapshot.botId` и его проверка.
 - `packages/server/modules/agent-bots` — bots.json, память, forget и prompt-секция.
+- `packages/server/modules/agent-routines` — SQLite-хранилище расписаний и очереди, materialize слотов, overlap/лимиты, recovery, runner и периодический scheduler.
+- `packages/server/modules/agent/chat-turn.ts` — общий headless turn service поверх `runAgent`, сохраняющий ход в Home Chat и центр работ.
 - `packages/server/routes/api/agent-bots.ts` — REST API.
 - `packages/server/modules/agent-roles/runtime.ts` — память в контексте внешних агентов.
 - `packages/server/modules/agents/projector/projector-memory.ts` и `agent-tools.ts` — память Projector и `scope: "bot"`.
@@ -93,5 +133,6 @@
 
 ## Проверки
 
-- `vp test run packages/server/tests/agent-bots.test.mjs packages/client/tests/agent-bot-commands.cases.mjs packages/client/tests/agent-bots-browser.test.mjs`.
+- `vp test run packages/server/tests/agent-bots.test.mjs packages/server/tests/agent-routines.test.mjs packages/server/tests/agent-routines-api.test.mjs packages/client/tests/agent-bot-commands.cases.mjs packages/client/tests/agent-bot-routines-commands.cases.mjs packages/client/tests/agent-bots-browser.test.mjs packages/client/tests/agent-bot-routines-browser.test.mjs`.
 - Ручной сценарий: создать бота из роли, записать две заметки, забыть одну, открыть Home Chat, закрыть и открыть его снова, отправить сообщение и проверить продолжение разговора после перезагрузки страницы. Через Hub повторить открытие на устройстве.
+- Ручной сценарий proactive MVP: создать расписание с ближайшим временем или нажать **Запустить сейчас**, убедиться, что ответ появился в Home Chat и в центре работ, ошибка видна в карточке, повторный Run now не создаёт второй ожидающий запуск, а перезапуск сервера не повторяет уже начатый ход.

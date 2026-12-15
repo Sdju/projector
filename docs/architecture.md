@@ -81,7 +81,7 @@ Projector организован по FEOD во всех шести пакета
 
 - Возможности агентов (`widgets`, `shared`, `ide` MCP) — [agent-features.md](agent-features.md).
 - Навыки, системные навыки и команды-шаблоны — [agent-skills.md](agent-skills.md).
-- Служебные и chat-роли агентов — [agent-roles.md](agent-roles.md); постоянные боты, Home Chat и их память — [agent-bots.md](agent-bots.md); read-only субагент `task` — [agent-task.md](agent-task.md).
+- Служебные и chat-роли агентов — [agent-roles.md](agent-roles.md); постоянные боты, Home Chat, их память и расписания — [agent-bots.md](agent-bots.md); read-only субагент `task` — [agent-task.md](agent-task.md).
 - Пресеты старта — [agent-presets.md](agent-presets.md); переопределение запуска ACP — [agent-launch.md](agent-launch.md).
 - Виджеты ответа и проектные виджеты `.projector/widgets.json` — [agent-widgets.md](agent-widgets.md).
 - Локальные и проектные плагины — [plugins.md](plugins.md).

@@ -138,8 +138,14 @@ const { written, stamp, stampFull } = useTurnStamp(() => props.turn.at);
       />
     </div>
     <p v-else-if="turn.auto" class="user-message" :title="turn.auto">
-      Фоновое задание<template v-if="turn.autoTitle"> «{{ turn.autoTitle }}»</template>
-      завершилось. Проверь результат и скажи, что изменилось.
+      <template v-if="turn.auto.startsWith('routine:')">
+        Запуск по расписанию<template v-if="turn.autoTitle"> «{{ turn.autoTitle }}»</template>:
+        {{ turn.text }}
+      </template>
+      <template v-else>
+        Фоновое задание<template v-if="turn.autoTitle"> «{{ turn.autoTitle }}»</template>
+        завершилось. Проверь результат и скажи, что изменилось.
+      </template>
     </p>
     <p v-else class="user-message">
       <template v-if="turn.content?.length">
