@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UiHint from "../../../../../common/ui/UiHint.vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import { countRu } from "../../../../../common/utilities/plural.ts";
 import type {
   CommitComparison,
   GitCommitDetail,
@@ -8,7 +9,7 @@ import type {
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import { useFileIconTheme } from "../../../../file-icons/index.ts";
 import ChangedFileRow from "./ChangedFileRow.vue";
-import type { ChangedFileItem } from "../lib/changed-files.ts";
+import { CHANGED_FILES_PREVIEW, type ChangedFileItem } from "../lib/changed-files.ts";
 
 /** Файлы коммита с числом строк; текстовые раскрываются в код изменений. */
 const props = defineProps<{
@@ -26,6 +27,7 @@ const emit = defineEmits<{
 }>();
 const { resolver } = useFileIconTheme();
 const textFiles = computed(() => props.detail.files.filter((file) => !file.binary));
+const listOpen = ref(false);
 const files = computed<ChangedFileItem[]>(() =>
   props.detail.files.map((file) => {
     const name = file.path.split("/").at(-1)!;
@@ -47,6 +49,18 @@ const files = computed<ChangedFileItem[]>(() =>
         file.additions + file.deletions ? file.additions / (file.additions + file.deletions) : 0,
     };
   }),
+);
+const hiddenCount = computed(() => Math.max(0, files.value.length - CHANGED_FILES_PREVIEW));
+const visibleFiles = computed(() =>
+  listOpen.value || hiddenCount.value === 0
+    ? files.value
+    : files.value.slice(0, CHANGED_FILES_PREVIEW),
+);
+watch(
+  () => props.detail.hash,
+  () => {
+    listOpen.value = false;
+  },
 );
 </script>
 
@@ -80,7 +94,7 @@ const files = computed<ChangedFileItem[]>(() =>
     >
     <ul v-else class="files">
       <ChangedFileRow
-        v-for="file in files"
+        v-for="file in visibleFiles"
         :key="file.path"
         :file="file"
         :project-id="projectId"
@@ -94,6 +108,16 @@ const files = computed<ChangedFileItem[]>(() =>
         @open="emit('openDiff', file.path)"
         @resize="emit('resize', file.path, $event)"
       />
+      <li v-if="hiddenCount" class="more">
+        <UiButton
+          size="sm"
+          appearance="quiet"
+          :title="listOpen ? 'Свернуть список' : 'Показать все файлы'"
+          @click="listOpen = !listOpen"
+        >
+          {{ listOpen ? "Свернуть" : `Ещё ${countRu(hiddenCount, "файл", "файла", "файлов")}` }}
+        </UiButton>
+      </li>
     </ul>
   </div>
 </template>
@@ -123,6 +147,17 @@ h3 span {
 }
 .files li + li {
   border-top: 1px solid var(--line);
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 2px;
+}
+.more :deep(.btn) {
+  width: 100%;
+  min-height: var(--control-h-sm);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
 }
 .all {
   margin-left: auto;

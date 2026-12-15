@@ -3,7 +3,8 @@ import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiHeading from "../../../../../common/ui/UiHeading.vue";
 import UiHint from "../../../../../common/ui/UiHint.vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import { countRu } from "../../../../../common/utilities/plural.ts";
 import type {
   PullRequestComparison,
   PullRequestDiffRefs,
@@ -11,7 +12,7 @@ import type {
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { useFileIconTheme } from "../../../../file-icons/index.ts";
 import ChangedFileRow from "./ChangedFileRow.vue";
-import type { ChangedFileItem } from "../lib/changed-files.ts";
+import { CHANGED_FILES_PREVIEW, type ChangedFileItem } from "../lib/changed-files.ts";
 
 /** Изменённые файлы merge request: список, раскрываемый diff и вход в дерево панели. */
 const props = defineProps<{
@@ -80,6 +81,19 @@ const showTrees = computed(() => !!props.diffRefs);
 const totalFiles = computed(() =>
   props.changedFilesCapped ? `${props.changedFiles}+` : String(props.changedFiles),
 );
+const listOpen = ref(false);
+const hiddenCount = computed(() => Math.max(0, files.value.length - CHANGED_FILES_PREVIEW));
+const visibleFiles = computed(() =>
+  listOpen.value || hiddenCount.value === 0
+    ? files.value
+    : files.value.slice(0, CHANGED_FILES_PREVIEW),
+);
+watch(
+  () => props.files,
+  () => {
+    listOpen.value = false;
+  },
+);
 </script>
 
 <template>
@@ -92,17 +106,16 @@ const totalFiles = computed(() =>
         <b class="add">+{{ additions }}</b>
         <b class="del">−{{ deletions }}</b>
       </span>
-      <button
+      <UiButton
         v-if="showTrees"
-        type="button"
-        class="tree-button"
+        size="sm"
         data-command="ide.mergeRequest.files.open"
         title="Открыть дерево изменений в боковой панели"
         @click="emit('openTree')"
       >
         <ProjectorIcon name="list-tree" aria-hidden="true" />
         Дерево
-      </button>
+      </UiButton>
       <UiButton
         v-if="textFiles.length && diffRefs"
         size="sm"
@@ -117,7 +130,7 @@ const totalFiles = computed(() =>
     >
     <ul v-else class="file-list">
       <ChangedFileRow
-        v-for="file in files"
+        v-for="file in visibleFiles"
         :key="file.path"
         :file="file"
         :expanded="expanded.has(file.path)"
@@ -129,6 +142,16 @@ const totalFiles = computed(() =>
         @open="emit('open', file.path)"
         @resize="emit('resize', file.path, $event)"
       />
+      <li v-if="hiddenCount" class="more">
+        <UiButton
+          size="sm"
+          appearance="quiet"
+          :title="listOpen ? 'Свернуть список' : 'Показать все файлы'"
+          @click="listOpen = !listOpen"
+        >
+          {{ listOpen ? "Свернуть" : `Ещё ${countRu(hiddenCount, "файл", "файла", "файлов")}` }}
+        </UiButton>
+      </li>
     </ul>
     <UiHint
       v-if="filesTruncated || changedFilesCapped"
@@ -160,7 +183,7 @@ const totalFiles = computed(() =>
 }
 .head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
   margin-bottom: var(--sp-2);
@@ -173,21 +196,7 @@ const totalFiles = computed(() =>
   margin-left: auto;
   font: var(--fs-2xs) var(--mono);
 }
-.tree-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 2px var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-.tree-button:hover {
-  color: var(--text);
-  border-color: var(--line-strong);
-}
-.tree-button svg {
+.head :deep(.btn svg) {
   width: 13px;
   height: 13px;
 }
@@ -201,6 +210,17 @@ const totalFiles = computed(() =>
 }
 .file-list li + li {
   border-top: 1px solid var(--line);
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 2px;
+}
+.more :deep(.btn) {
+  width: 100%;
+  min-height: var(--control-h-sm);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
 }
 .add,
 .del {

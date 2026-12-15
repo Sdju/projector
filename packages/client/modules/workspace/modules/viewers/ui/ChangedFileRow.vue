@@ -88,11 +88,11 @@ const note = computed(() => {
         <span v-else-if="file.tooLarge" class="muted">большой</span>
         <span v-else-if="file.generated" class="muted">сгенерирован</span>
         <template v-else>
+          <span class="add">+{{ file.additions }}</span>
+          <span class="del">−{{ file.deletions }}</span>
           <span v-if="file.additions + file.deletions" class="bar" aria-hidden="true">
             <i :style="{ width: `${file.share * 100}%` }" />
           </span>
-          <span class="add">+{{ file.additions }}</span>
-          <span class="del">−{{ file.deletions }}</span>
         </template>
       </button>
       <UiButton
