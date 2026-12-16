@@ -125,14 +125,7 @@ const NAMES: Record<string, string> = {
 
 /** The dialect a provider of this kind speaks until the user picks another one. */
 export function defaultThinkingStyle(kind: ProviderKind): ThinkingStyle {
-  const fromDriver = providerKindDriver(kind)?.thinkingStyle;
-  if (fromDriver) return fromDriver;
-  if (kind === "qwencloud") return "qwen";
-  if (kind === "opencode-go") return "openai";
-  if (kind === "deepseek") return "deepseek";
-  if (kind === "openrouter") return "openrouter";
-  if (kind === "local") return "ollama";
-  return "none";
+  return providerKindDriver(kind)?.thinkingStyle ?? "none";
 }
 
 /** Levels to choose from, as options of a chat control; empty when the provider has no knob. */

@@ -10,6 +10,7 @@ const provider = {
   enabled: true,
   models: [],
   hasApiKey: true,
+  configured: true,
 };
 
 function stub(models, details) {

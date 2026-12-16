@@ -9,8 +9,13 @@ export { providerOf, providerSection } from "./model/nav.ts";
 export { providerIcon } from "./model/icon.ts";
 export { providerKindExtra, registerProviderKindExtra } from "./model/kind-extra.ts";
 export type { ProviderKindExtra } from "./model/kind-extra.ts";
-export { registerProviderPreset } from "./model/presets.ts";
-export type { ProviderPreset } from "./model/presets.ts";
+export {
+  DEFAULT_PROVIDER_KIND,
+  providerQuickOptions,
+  registerProviderPreset,
+  registerProviderQuickOption,
+} from "./model/presets.ts";
+export type { ProviderPreset, ProviderQuickOption } from "./model/presets.ts";
 export { fetchProviderBalance, fetchProviderBalances, fetchProviderUsage } from "./api/client.ts";
 export type {
   BuiltinProviderKind,

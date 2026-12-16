@@ -145,6 +145,7 @@ describe("onboarding", () => {
         url: "https://api.deepseek.com",
         enabled: true,
         hasApiKey: false,
+        configured: false,
       }),
     ).toBe(false);
     expect(
@@ -154,6 +155,7 @@ describe("onboarding", () => {
         url: "https://api.deepseek.com",
         enabled: true,
         hasApiKey: true,
+        configured: true,
       }),
     ).toBe(true);
     expect(
@@ -163,6 +165,7 @@ describe("onboarding", () => {
         url: "http://localhost:11434/v1",
         enabled: true,
         hasApiKey: false,
+        configured: true,
       }),
     ).toBe(true);
     expect(
@@ -173,6 +176,7 @@ describe("onboarding", () => {
         enabled: true,
         hasApiKey: false,
         account: "user@example.com",
+        configured: true,
       }),
     ).toBe(true);
     expect(
@@ -183,6 +187,7 @@ describe("onboarding", () => {
         enabled: false,
         hasApiKey: false,
         account: "user@example.com",
+        configured: false,
       }),
     ).toBe(false);
   });

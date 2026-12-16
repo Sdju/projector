@@ -1,6 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { qwenCloudEndpoint } from "@ai-projector/core/modules/providers/index.ts";
 import { inferProviderKind } from "./kinds.ts";
+import { providerKindDriver } from "./kind-registry.ts";
 
 export function normalizeOpenAiBaseUrl(rawUrl: string): string {
   const withProtocol = /^https?:\/\//i.test(rawUrl) ? rawUrl : `http://${rawUrl}`;
@@ -14,13 +14,11 @@ export function normalizeOpenAiBaseUrl(rawUrl: string): string {
   return url.toString().replace(/\/+$/, "");
 }
 
-/**
- * Chat base of a provider. QwenCloud has two bases under one origin: `/compatible-mode/v1` for
- * text and `/api/v1` for media, so an address copied from the media docs still reaches chat.
- */
+/** Chat base of a provider: a driver may map its saved URL to the protocol base it speaks. */
 export function providerBaseUrl(kind: string | undefined, rawUrl: string): string {
   const resolvedKind = kind ?? inferProviderKind(rawUrl);
-  if (resolvedKind === "qwencloud") return qwenCloudEndpoint(rawUrl).openAiBase;
+  const driver = providerKindDriver(resolvedKind);
+  if (driver?.resolveBaseUrl) return driver.resolveBaseUrl(rawUrl);
   return normalizeOpenAiBaseUrl(rawUrl);
 }
 
@@ -60,10 +58,10 @@ export function convertUsage(usage: RawUsage | null | undefined) {
   };
 }
 
-export function createQwenOpenAI(options: {
+export function createOpenAICompatibleClient(options: {
   openaiUrl: string;
   openaiApiKey?: string;
-  /** Provider kind picks the base path; QwenCloud keeps chat under `/compatible-mode/v1`. */
+  /** Provider kind picks the protocol base through its driver when it differs. */
   kind?: string;
   name?: string;
   headers?: Record<string, string>;

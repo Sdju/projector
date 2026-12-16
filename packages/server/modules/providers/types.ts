@@ -1,20 +1,9 @@
+import type { ProviderKind } from "@ai-projector/core/modules/providers/kinds/index.ts";
 import type { ThinkingStyle } from "./thinking.ts";
-
-/** Built-in presets of a provider. */
-export type BuiltinProviderKind =
-  | "custom"
-  | "local"
-  | "deepseek"
-  | "openrouter"
-  | "opencode-go"
-  | "qwencloud"
-  | "chatgpt";
-
-/**
- * Kind of a provider. Besides the built-in presets a trusted plugin may add its own kind and the
- * balance reader that goes with it; the string form keeps old configs readable and forward-compatible.
- */
-export type ProviderKind = BuiltinProviderKind | (string & {});
+export type {
+  BuiltinProviderKind,
+  ProviderKind,
+} from "@ai-projector/core/modules/providers/kinds/index.ts";
 
 /** A model of a provider that Projector offers: `id` goes upstream, `alias` is the name clients see. */
 /** What a million tokens of the model cost, in the currency of the provider's tariff. */
@@ -50,6 +39,8 @@ export interface OpenAIProviderPublic {
   enabled: boolean;
   models: ProviderModel[];
   hasApiKey: boolean;
+  /** Enabled, addressed and ready to use under the kind's credential rules. */
+  configured: boolean;
   /** Connected account label for OAuth-backed providers (e.g. email). */
   account?: string;
   /** Whether background/automatic requests are explicitly permitted for this provider. */

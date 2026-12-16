@@ -1,5 +1,8 @@
 import { afterEach, expect, test } from "vite-plus/test";
 import { providerModelCatalog } from "../modules/providers/index.ts";
+import { registerBuiltinProviders } from "../app/providers.ts";
+
+registerBuiltinProviders();
 
 const originalFetch = globalThis.fetch;
 

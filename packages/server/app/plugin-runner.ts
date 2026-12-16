@@ -10,7 +10,7 @@ import { registerAgentBackend, runHostedRunner } from "../modules/agent/index.ts
 import { loadCodeAgents } from "../modules/agents/plugin/index.ts";
 import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
-import { registerBuiltinProviderDrivers } from "./providers.ts";
+import { registerBuiltinProviders } from "./providers.ts";
 import { loadHostedPluginGuards } from "./hosted-guards.ts";
 
 /**
@@ -23,7 +23,7 @@ export async function loadPluginAnswer(
   agentId: string,
 ): Promise<AgentBackend> {
   const backends = await loadCodeAgents(entry, hash);
-  registerBuiltinProviderDrivers();
+  registerBuiltinProviders();
   for (const backend of backends) registerAgentBackend(backend);
   registerBuiltinWidgetDefinitions();
   registerBuiltinAgentFeatures();

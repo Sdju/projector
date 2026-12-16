@@ -3,12 +3,10 @@ import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  deepseekEntries,
-  openrouterEntries,
-  providerBalance,
-  providerBalances,
-} from "../modules/providers/balance.ts";
+import { providerBalance, providerBalances } from "../modules/providers/balance.ts";
+import { deepseekEntries } from "../modules/provider-kinds/deepseek/index.ts";
+import { openrouterEntries } from "../modules/provider-kinds/openrouter/index.ts";
+import { registerBuiltinProviders } from "../app/providers.ts";
 import { inferProviderKind } from "../modules/providers/kinds.ts";
 import {
   resolveOpenAIProvider,
@@ -25,6 +23,8 @@ import {
 } from "../../client/modules/provider/model/format-balance.ts";
 import { walletTotals } from "../../client/modules/analytics/model/rows.ts";
 import { closeAnalyticsStore } from "../modules/usage-analytics/store.ts";
+
+registerBuiltinProviders();
 
 const payload = {
   is_available: true,

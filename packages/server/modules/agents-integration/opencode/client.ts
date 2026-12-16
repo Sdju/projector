@@ -1,7 +1,7 @@
 import {
   OPENCODE_GO_USAGE_URL,
   OPENCODE_GO_USER_AGENT,
-} from "@ai-projector/core/modules/providers/index.ts";
+} from "@ai-projector/core/modules/providers/opencode-go/index.ts";
 import { readOpenCodeGoKey } from "./credentials.ts";
 
 export type GoUsageAudience = "cli" | "key";

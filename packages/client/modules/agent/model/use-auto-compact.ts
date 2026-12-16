@@ -1,5 +1,5 @@
 import { watch, type Ref } from "vue";
-import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
+import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/agent-compaction/index.ts";
 import type { AgentCapabilities, AgentTurn, QueuedMessage } from "../../agent-core/index.ts";
 
 /**

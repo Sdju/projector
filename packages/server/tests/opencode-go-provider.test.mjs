@@ -4,14 +4,14 @@ import {
   OPENCODE_GO_PROVIDER_KIND,
   OPENCODE_GO_USAGE_URL,
   OPENCODE_GO_USER_AGENT,
-} from "@ai-projector/core/modules/providers/index.ts";
+} from "@ai-projector/core/modules/providers/opencode-go/index.ts";
 import { remainingPercentOf } from "../modules/agent-routers/quota.ts";
 import { fetchGoUsage } from "../modules/agents-integration/opencode/client.ts";
 import {
   goProviderWindows,
   readOpenCodeGoProviderUsage,
-} from "../modules/provider-opencode-go/index.ts";
-import { registerBuiltinProviderDrivers } from "../app/providers.ts";
+} from "../modules/provider-kinds/opencode-go/index.ts";
+import { registerBuiltinProviders } from "../app/providers.ts";
 import { normalizeStoredProvider } from "../modules/providers/provider-normalize.ts";
 import {
   chatProviderOptions,
@@ -21,7 +21,7 @@ import {
   providerKindDriver,
 } from "../modules/providers/index.ts";
 
-registerBuiltinProviderDrivers();
+registerBuiltinProviders();
 
 const payload = {
   usage: {

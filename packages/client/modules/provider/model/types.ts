@@ -5,19 +5,14 @@ export type {
   ProviderModelKind,
   ProviderModelModality,
   ProviderModelPrice,
-} from "@ai-projector/core/modules/providers/index.ts";
-
-export type BuiltinProviderKind =
-  | "custom"
-  | "local"
-  | "deepseek"
-  | "openrouter"
-  | "opencode-go"
-  | "qwencloud"
-  | "chatgpt";
+} from "@ai-projector/core/modules/providers/catalog/index.ts";
+import type { ProviderKind } from "@ai-projector/core/modules/providers/kinds/index.ts";
+export type {
+  BuiltinProviderKind,
+  ProviderKind,
+} from "@ai-projector/core/modules/providers/kinds/index.ts";
 
 /** Built-in presets plus kinds contributed by trusted balance plugins. */
-export type ProviderKind = BuiltinProviderKind | (string & {});
 
 /** How the provider is asked to think; the server turns the chosen level into its own request fields. */
 export type ThinkingStyle =
@@ -61,6 +56,8 @@ export interface OpenAIProviderPublic {
   enabled: boolean;
   models: ProviderModel[];
   hasApiKey: boolean;
+  /** Enabled, addressed and ready to use under the kind's credential rules. */
+  configured: boolean;
   account?: string;
   backgroundAllowed?: boolean;
   hasBalanceApiKey?: boolean;

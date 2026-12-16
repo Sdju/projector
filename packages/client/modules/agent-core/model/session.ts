@@ -1,4 +1,4 @@
-import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
+import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/agent-compaction/index.ts";
 import { newId } from "../../../common/utilities/new-id.ts";
 import { computed, reactive } from "vue";
 import { useProjects } from "../../project/index.ts";

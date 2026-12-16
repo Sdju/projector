@@ -1,6 +1,6 @@
 import { handleHubRelay } from "../modules/hub/index.ts";
 import { isHubRequest, isLocalRequest, withRequestOrigin } from "../modules/access/index.ts";
-import { registerBuiltinProviderDrivers } from "./providers.ts";
+import { registerBuiltinProviders } from "./providers.ts";
 import { routes as hubRoutes } from "../routes/api/hub.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError } from "../modules/http/index.ts";
@@ -84,7 +84,6 @@ import { routes as analyticsRoutes } from "../routes/api/analytics.ts";
 import { routes as mediaRoutes } from "../routes/api/media.ts";
 import "./media-adapters.ts";
 import "./decision-adapters.ts";
-import "./provider-usage.ts";
 import { routes as openAiRoutes } from "../routes/api/openai.ts";
 import { routes as browserRoutes } from "../routes/api/browser.ts";
 import { routes as workflowsRoutes } from "../routes/api/workflows.ts";
@@ -171,7 +170,7 @@ const dispatch = createRouteDispatcher([
   ...projectActionsRoutes,
 ]);
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
-  registerBuiltinProviderDrivers();
+  registerBuiltinProviders();
   // Plugin agents are discovered asynchronously; the first request sees the whole catalog.
   await ensureAgentsReady();
   let url: URL;

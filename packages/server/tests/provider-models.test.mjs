@@ -5,10 +5,13 @@ import {
   QWENCLOUD_URL_EXAMPLE,
   qwenCloudEndpoint,
   qwenCloudEndpointOrNull,
-} from "@ai-projector/core/modules/providers/index.ts";
+} from "@ai-projector/core/modules/providers/qwencloud/index.ts";
 import { fetchRemoteModels, pickModel, sanitizeModels } from "../modules/providers/models.ts";
 import { providerBaseUrl } from "../modules/providers/openai-client.ts";
 import { seededConfig } from "../modules/providers/provider-seeds.ts";
+import { registerBuiltinProviders } from "../app/providers.ts";
+
+registerBuiltinProviders();
 
 test("registered models get unique aliases and migrate the single legacy model", () => {
   expect(sanitizeModels([{ id: "a" }, { id: "b", alias: "a" }, { id: "c", alias: "x" }])).toEqual([

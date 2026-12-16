@@ -3,7 +3,7 @@ import {
   parseQwenCloudUsage,
   readQwenCloudUsage,
   resetQwenCloudUsageCache,
-} from "../modules/provider-qwencloud/index.ts";
+} from "../modules/provider-kinds/qwencloud/index.ts";
 
 const usage = {
   period: { from: "2026-11-01", to: "2026-11-30" },

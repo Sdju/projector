@@ -4,7 +4,7 @@ import type { ProviderKind } from "./types.ts";
 import { providerKindDriver } from "./kind-registry.ts";
 import { preloadProviderModelCatalog, providerModelCatalog } from "./model-catalog.ts";
 import { fetchRemoteModels } from "./models.ts";
-import type { ProviderModelCatalog } from "@ai-projector/core/modules/providers/index.ts";
+import type { ProviderModelCatalog } from "@ai-projector/core/modules/providers/catalog/index.ts";
 
 export interface ProviderModelList {
   models: string[];

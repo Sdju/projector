@@ -1,6 +1,6 @@
 import { generateText } from "ai";
 import { driverForModel, providerKindDriver, type ProjectorChatModel } from "./kind-registry.ts";
-import { createQwenOpenAI } from "./openai-client.ts";
+import { createOpenAICompatibleClient } from "./openai-client.ts";
 import type { ThinkingBody } from "./thinking.ts";
 import type { ProviderKind, ResolvedOpenAIProvider } from "./types.ts";
 
@@ -17,7 +17,7 @@ export function createChatModel(
 ): ProjectorChatModel {
   const driver = providerKindDriver(provider.kind);
   if (driver) return driver.createModel(provider, model, { background });
-  return createQwenOpenAI({
+  return createOpenAICompatibleClient({
     openaiUrl: provider.url,
     openaiApiKey: provider.apiKey,
     kind: provider.kind,

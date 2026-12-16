@@ -1,19 +1,15 @@
-import { loadStoredProviders } from "./provider-file.ts";
 import { createHash } from "node:crypto";
 import { HttpError } from "../http/index.ts";
-import { normalizeOpenAiBaseUrl } from "./openai-client.ts";
+import { loadStoredProviders } from "./provider-file.ts";
+import { providerKindDriver } from "./kind-registry.ts";
 import { envFallbackFromProcess, resolveOpenAIProvider } from "./provider-store.ts";
 import {
   balanceResolver,
-  registerBalanceResolver,
   type ProviderBalanceContext,
   type ProviderBalanceReading,
-  type ProviderBalanceResolver,
 } from "./balance-registry.ts";
 import type { ProviderBalance, ProviderBalanceEntry, ResolvedOpenAIProvider } from "./types.ts";
 
-const READY_TTL_MS = 60000;
-const FAILED_TTL_MS = 15000;
 const READ_TIMEOUT_MS = 10000;
 
 interface CacheEntry {
@@ -36,23 +32,6 @@ const amount = (value: unknown): string | null => {
   return /^\d+(?:\.\d+)?$/.test(text) && Number.isFinite(Number(text)) ? text : null;
 };
 
-/** DeepSeek `GET /user/balance`: amounts are decimal strings, one entry per currency. */
-export function deepseekEntries(payload: unknown): ProviderBalanceEntry[] | null {
-  const infos = record(payload)?.balance_infos;
-  if (!Array.isArray(infos)) return null;
-  const entries: ProviderBalanceEntry[] = [];
-  for (const item of infos) {
-    const info = record(item);
-    const total = amount(info?.total_balance);
-    const granted = amount(info?.granted_balance);
-    const toppedUp = amount(info?.topped_up_balance);
-    if (typeof info?.currency !== "string" || !info.currency || !total || !granted || !toppedUp)
-      return null;
-    entries.push({ currency: info.currency, total, granted, toppedUp });
-  }
-  return entries;
-}
-
 function unavailable(message: string): ProviderBalanceReading {
   return { status: "unavailable", entries: [], available: null, message };
 }
@@ -64,123 +43,6 @@ function unsupported(message: string): ProviderBalanceReading {
 function providerUnavailable(message: string): ProviderBalance {
   return { ...unavailable(message), checkedAt: Date.now() };
 }
-
-async function readDeepseek(context: ProviderBalanceContext): Promise<ProviderBalanceReading> {
-  if (!context.apiKey) return unavailable("Нет ключа API");
-  // The balance lives next to the chat API, so the key only goes where it already goes.
-  const endpoint = `${new URL(normalizeOpenAiBaseUrl(context.url)).origin}/user/balance`;
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      headers: { Authorization: `Bearer ${context.apiKey}`, Accept: "application/json" },
-      signal: context.signal,
-      redirect: "error",
-    });
-  } catch {
-    return unavailable("Не удалось получить баланс DeepSeek");
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    if (response.status === 401) return unavailable("DeepSeek отклонил ключ API");
-    return unavailable(`DeepSeek: ошибка HTTP ${response.status}`);
-  }
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return unavailable("Некорректный ответ DeepSeek");
-  }
-  const entries = deepseekEntries(payload);
-  if (!entries) return unavailable("Некорректный ответ DeepSeek");
-  const flag = record(payload)?.is_available;
-  return {
-    status: "ready",
-    entries,
-    available: typeof flag === "boolean" ? flag : null,
-    message: null,
-  };
-}
-
-const deepseekResolver: ProviderBalanceResolver = {
-  kind: "deepseek",
-  title: "DeepSeek",
-  url: "https://api.deepseek.com",
-  model: "deepseek-chat",
-  read: readDeepseek,
-};
-registerBalanceResolver(deepseekResolver);
-
-function openrouterAmount(value: unknown): string | null {
-  const text =
-    typeof value === "number" && Number.isFinite(value)
-      ? String(value)
-      : typeof value === "string"
-        ? value.trim()
-        : "";
-  return /^\d+(?:\.\d+)?$/.test(text) && Number.isFinite(Number(text)) ? text : null;
-}
-
-function subtractDecimal(left: string, right: string): string | null {
-  const [leftInteger, leftFraction = ""] = left.split(".");
-  const [rightInteger, rightFraction = ""] = right.split(".");
-  const scale = Math.max(leftFraction.length, rightFraction.length);
-  const leftWhole = BigInt(`${leftInteger}${leftFraction.padEnd(scale, "0")}`);
-  const rightWhole = BigInt(`${rightInteger}${rightFraction.padEnd(scale, "0")}`);
-  const difference = leftWhole - rightWhole;
-  if (difference < 0) return null;
-  const text = difference.toString().padStart(scale + 1, "0");
-  return scale ? `${text.slice(0, -scale)}.${text.slice(-scale)}` : text;
-}
-
-/** OpenRouter `GET /api/v1/credits`: the wallet is purchased credits minus usage. */
-export function openrouterEntries(payload: unknown): ProviderBalanceEntry[] | null {
-  const data = record(record(payload)?.data);
-  const credits = openrouterAmount(data?.total_credits);
-  const usage = openrouterAmount(data?.total_usage);
-  if (!credits || !usage) return null;
-  const total = subtractDecimal(credits, usage);
-  if (total === null) return null;
-  return [{ currency: "USD", total, granted: "0", toppedUp: credits }];
-}
-
-async function readOpenRouter(context: ProviderBalanceContext): Promise<ProviderBalanceReading> {
-  if (!context.apiKey) return unavailable("Нет ключа API");
-  const endpoint = `${new URL(normalizeOpenAiBaseUrl(context.url)).origin}/api/v1/credits`;
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      headers: { Authorization: `Bearer ${context.apiKey}`, Accept: "application/json" },
-      signal: context.signal,
-      redirect: "error",
-    });
-  } catch {
-    return unavailable("Не удалось получить баланс OpenRouter");
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    if (response.status === 401 || response.status === 403)
-      return unavailable("OpenRouter отклонил ключ: для баланса нужен management key");
-    return unavailable(`OpenRouter: ошибка HTTP ${response.status}`);
-  }
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return unavailable("Некорректный ответ OpenRouter");
-  }
-  const entries = openrouterEntries(payload);
-  if (!entries) return unavailable("Некорректный ответ OpenRouter");
-  return { status: "ready", entries, available: null, message: null };
-}
-
-const openrouterResolver: ProviderBalanceResolver = {
-  kind: "openrouter",
-  title: "OpenRouter",
-  url: "https://openrouter.ai/api/v1",
-  model: "openrouter/auto",
-  read: readOpenRouter,
-};
-registerBalanceResolver(openrouterResolver);
 
 /** A plugin reader may return only part of the shape; everything unsafe is dropped here. */
 function normalizeReading(value: unknown): ProviderBalanceReading {
@@ -217,9 +79,8 @@ async function load(provider: ResolvedOpenAIProvider): Promise<ProviderBalance> 
   const resolver = balanceResolver(provider.kind);
   if (!resolver) {
     const message =
-      provider.kind === "local"
-        ? "Локальному провайдеру баланс не нужен"
-        : "Для этого провайдера баланс недоступен";
+      providerKindDriver(provider.kind)?.unsupportedBalanceMessage ??
+      "Для этого провайдера баланс недоступен";
     return { ...unsupported(message), checkedAt: Date.now() };
   }
   const context: ProviderBalanceContext = {
@@ -263,7 +124,7 @@ export async function providerBalance(providerId?: string): Promise<ProviderBala
   if (!cache.has(key) && cache.size >= 32) cache.delete(cache.keys().next().value as string);
   cache.set(key, entry);
   if (entry.pending) return entry.pending;
-  const ttl = entry.value?.status === "ready" ? READY_TTL_MS : FAILED_TTL_MS;
+  const ttl = entry.value?.status === "ready" ? 60000 : 15000;
   if (entry.value && Date.now() < entry.value.checkedAt + ttl) return entry.value;
   entry.pending = load(provider)
     .then((value) => (entry.value = decorate(value)))

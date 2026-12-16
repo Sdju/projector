@@ -26,7 +26,7 @@ import {
 import { ensureAgentsReady, registerBuiltinAgents } from "./agents.ts";
 import { parseProjectPluginId } from "@ai-projector/core/modules/plugins/index.ts";
 import { discoverProjectPlugins } from "../modules/project-plugins/index.ts";
-import { registerBuiltinProviderDrivers } from "./providers.ts";
+import { registerBuiltinProviders } from "./providers.ts";
 import { registerBuiltinWidgetDefinitions } from "./widgets.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
 import { ensureIdeMcpToken, bindIdeCommandEvents } from "../modules/ide/index.ts";
@@ -85,7 +85,7 @@ export function bindRuntime(
   // The daemon owns its log file: keep it bounded while dev warnings write megabytes.
   startServerLogRotation();
   // Регистрация при вызове, а не при импорте: импорт конфига Vite не должен трогать агентов.
-  registerBuiltinProviderDrivers();
+  registerBuiltinProviders();
   registerBuiltinAgents();
   registerBuiltinWidgetDefinitions();
   registerBuiltinAgentFeatures();

@@ -7,7 +7,7 @@ import { taskRunnerFor } from "./projector-task.ts";
 import { createSideTools, SIDE_LIMITS, sideAbort, sideSystem } from "./projector-side.ts";
 import { projectorSystem } from "./projector-system.ts";
 import { featureEnabled } from "../../agent-features/index.ts";
-import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/providers/index.ts";
+import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/agent-compaction/index.ts";
 import { getRequestOrigin } from "../../access/index.ts";
 import { assertProviderBackgroundAllowed, createChatModel } from "../../providers/index.ts";
 import { contextOf, costOf, taskSpendRecorder, tokensOf } from "./projector-usage.ts";

@@ -19,6 +19,25 @@ const adapters = [
     allowedIn: ["packages/core/modules/os/modules/darwin/**"],
     message: "macOS-specific operations must live in the os darwin adapter",
   },
+  {
+    name: "provider-kind-domains",
+    literals: [
+      "maas\\.qwencloudapi\\.com",
+      "dashscope",
+      "api\\.deepseek\\.com",
+      "opencode\\.ai/inference/go",
+      "chatgpt\\.com/settings/usage",
+    ],
+    allowedIn: [
+      "packages/core/modules/providers/qwencloud/**",
+      "packages/core/modules/providers/opencode-go/**",
+      "packages/core/modules/providers/chatgpt/**",
+      "packages/core/modules/providers/deepseek/**",
+      "packages/server/modules/provider-kinds/**",
+      "packages/client/modules/provider-kinds/**",
+    ],
+    message: "Provider-specific domains and URLs belong to their provider-kinds adapter",
+  },
 ];
 
 const realtimeTransport = [
@@ -128,20 +147,20 @@ export default {
   roots: {
     "packages/client": {
       dependencies: ["packages/core", "packages/plugin-api"],
-      transitModules: ["agents-integration", "agent-widgets"],
+      transitModules: ["agents-integration", "agent-widgets", "provider-kinds"],
       extra: { confine: [...nodeOnly, ...adapters, ...realtimeTransport] },
     },
     "packages/hub": { layers: backendLayers, dependencies: ["packages/core"] },
     "packages/server": {
       layers: backendLayers,
       dependencies: ["packages/core", "packages/workflow-api"],
-      transitModules: ["agents-integration", "agents"],
+      transitModules: ["agents-integration", "agents", "provider-kinds"],
     },
     "packages/native": { dependencies: ["packages/core"] },
     "packages/core": {
       layers: libraryLayers,
       dependencies: ["packages/workflow-api"],
-      transitModules: ["agents-integration", "agent-widgets"],
+      transitModules: ["agents-integration", "agent-widgets", "providers"],
       extra: { confine: [...nodeOnly, ...adapters] },
     },
     "packages/cli": { layers: cliLayers, dependencies: ["packages/core"] },

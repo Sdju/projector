@@ -1,5 +1,8 @@
 import { expect, test } from "vite-plus/test";
 import { balanceResolver, registerBalanceResolver } from "../modules/providers/index.ts";
+import { registerBuiltinProviders } from "../app/providers.ts";
+
+registerBuiltinProviders();
 
 const reading = { status: "unsupported", entries: [], available: null, message: null };
 

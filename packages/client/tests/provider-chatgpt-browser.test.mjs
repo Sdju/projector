@@ -5,7 +5,7 @@ import { chromium, createChromium } from "../../../tests/fixtures/chromium-drive
 const html = `<!doctype html><link rel="icon" href="data:,"><div id="app"></div><div id="controls"></div>
 <script type="module">
 import { createApp, h, ref } from 'vue';
-import { ChatGptDetails } from '/packages/client/modules/provider-chatgpt/index.ts';
+import { ChatGptDetails } from '/packages/client/modules/provider-kinds/chatgpt/index.ts';
 import { useProviders } from '/packages/client/modules/provider/index.ts';
 import AgentControls from '/packages/client/modules/agent/modules/composer/ui/AgentControls.vue';
 import { createCommandService } from '/packages/core/modules/ide/index.ts';
@@ -49,7 +49,7 @@ window.fetch = async (path, options) => {
   }
   return Response.json({
     activeProviderId: 'fixture',
-    providers: [{ id: 'fixture', kind: 'chatgpt', hasApiKey: true }],
+    providers: [{ id: 'fixture', kind: 'chatgpt', hasApiKey: true, configured: true }],
   });
 };
 await store.load();

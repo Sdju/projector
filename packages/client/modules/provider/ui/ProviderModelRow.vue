@@ -12,7 +12,7 @@ import {
   providerModelCapabilityTitle,
   providerModelKindOf,
   providerModelKindTitle,
-} from "@ai-projector/core/modules/providers/index.ts";
+} from "@ai-projector/core/modules/providers/catalog/index.ts";
 import type { ModelPrice } from "../model/types.ts";
 import {
   type ModelRow,

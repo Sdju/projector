@@ -1,5 +1,6 @@
 import { HttpError } from "../http/index.ts";
 import { inferProviderKind } from "./kinds.ts";
+import { providerKindDriver } from "./kind-registry.ts";
 import { providerBaseUrl } from "./openai-client.ts";
 import type { ModelPrice, ProviderModel, ResolvedOpenAIProvider } from "./types.ts";
 
@@ -98,6 +99,7 @@ export async function fetchRemoteModels(
   extraHeaders: Record<string, string> = {},
 ): Promise<string[]> {
   if (!url.trim()) throw new HttpError(400, "Укажите адрес провайдера");
+  const resolvedKind = kind ?? inferProviderKind(url);
   let response: Response;
   try {
     response = await fetch(`${providerBaseUrl(kind, url)}/models`, {
@@ -112,12 +114,11 @@ export async function fetchRemoteModels(
     throw new HttpError(502, `Провайдер не отвечает: ${(error as Error).message}`);
   }
   if (!response.ok) {
-    const hint =
-      (kind ?? inferProviderKind(url)) === "qwencloud" &&
-      (response.status === 401 || response.status === 403)
-        ? " — проверьте, что ключ создан в регионе адреса провайдера"
-        : "";
-    throw new HttpError(502, `Провайдер не отдал список моделей (HTTP ${response.status})${hint}`);
+    const hint = providerKindDriver(resolvedKind)?.authErrorHint?.(response.status);
+    throw new HttpError(
+      502,
+      `Провайдер не отдал список моделей (HTTP ${response.status})${hint ? ` — ${hint}` : ""}`,
+    );
   }
   let body: unknown;
   try {

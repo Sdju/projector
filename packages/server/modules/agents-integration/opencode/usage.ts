@@ -1,4 +1,4 @@
-import { parseOpenCodeGoUsage } from "@ai-projector/core/modules/providers/index.ts";
+import { parseOpenCodeGoUsage } from "@ai-projector/core/modules/providers/opencode-go/index.ts";
 import { createUsageCache } from "../_/usage-cache.ts";
 import type { OpenCodeUsage } from "@ai-projector/core/modules/agents-integration/opencode/index.ts";
 import { readGoUsage } from "./client.ts";

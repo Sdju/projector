@@ -179,9 +179,8 @@ export async function forward(req: IncomingMessage, res: ServerResponse, endpoin
     const sanitized = sanitizeErrorBody(await readErrorBody(upstream.body));
     res.setHeader("Cache-Control", "no-store");
     if (sanitized) {
-      // A QwenCloud key is bound to the region of its endpoint; the plain 401 reads like a bad key.
-      if (provider.kind === "qwencloud" && (upstream.status === 401 || upstream.status === 403))
-        sanitized.message = `${sanitized.message} Проверьте, что ключ QwenCloud создан в регионе адреса провайдера.`;
+      const hint = driver?.authErrorHint?.(upstream.status);
+      if (hint) sanitized.message = `${sanitized.message} ${hint}`;
       res.statusCode = upstream.status;
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.end(JSON.stringify({ error: sanitized }));

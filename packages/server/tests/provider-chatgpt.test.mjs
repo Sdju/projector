@@ -9,9 +9,12 @@ import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { dataDir, writeNetworkMode } from "@ai-projector/core/modules/app-paths/index.ts";
 import { APICallError, StreamProviderError, jsonSchema, tool } from "ai";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
-import { CHATGPT_BASE_URL, CHATGPT_USAGE_URL } from "@ai-projector/core/modules/providers/index.ts";
+import {
+  CHATGPT_BASE_URL,
+  CHATGPT_USAGE_URL,
+} from "@ai-projector/core/modules/providers/chatgpt/index.ts";
 import { withRequestOrigin } from "../modules/access/index.ts";
-import { registerBuiltinProviderDrivers } from "../app/providers.ts";
+import { registerBuiltinProviders } from "../app/providers.ts";
 import {
   CHATGPT_DYNAMIC_CLIENT_ID,
   CHATGPT_ISSUER,
@@ -19,27 +22,25 @@ import {
   CHATGPT_PLAN_LIMIT_CODE,
   CHATGPT_REVOKE_URL,
   CHATGPT_TOKEN_URL,
+  beginChatgptLogin,
+  cancelChatgptLogin,
   chatgptAccessToken,
   chatgptFallbackModels,
   chatgptModel,
   chatgptModelContext,
   fetchChatgptModels,
   readChatgptCredential,
+  logoutChatgpt,
+  pollChatgptLogin,
   readChatgptRegistration,
   saveChatgptCredential,
   setChatgptBackgroundAllowed,
   setChatgptPersonalAccess,
   useChatgptVault,
-} from "../modules/provider-chatgpt/index.ts";
+} from "../modules/provider-kinds/chatgpt/index.ts";
 import { failureFromError } from "../modules/agent/index.ts";
 import { isRetryable } from "../modules/agents/projector/projector-retry.ts";
-import { authorizeURL, applyLogin, pkce } from "../modules/provider-chatgpt-login/oauth.ts";
-import {
-  beginChatgptLogin,
-  cancelChatgptLogin,
-  logoutChatgpt,
-  pollChatgptLogin,
-} from "../modules/provider-chatgpt-login/index.ts";
+import { authorizeURL, applyLogin, pkce } from "../modules/provider-kinds/chatgpt/oauth.ts";
 import { createVault } from "../modules/secrets/index.ts";
 import { publicProviders } from "../modules/providers/provider-normalize.ts";
 import {
@@ -52,7 +53,7 @@ import {
   saveProviders,
 } from "../modules/providers/index.ts";
 
-registerBuiltinProviderDrivers();
+registerBuiltinProviders();
 
 function fakeKeyring() {
   const items = new Map();
@@ -484,7 +485,8 @@ describe("ChatGPT tokens", () => {
   test("a hosted process and the server share the credential lock", async () => {
     fakeKeyring();
     await saveChatgptCredential("p1", credential());
-    const lock = new URL("../modules/provider-chatgpt/credential-lock.ts", import.meta.url).href;
+    const lock = new URL("../modules/provider-kinds/chatgpt/credential-lock.ts", import.meta.url)
+      .href;
     const child = spawn(
       process.execPath,
       [

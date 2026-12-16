@@ -1,17 +1,15 @@
 import { isLocalRequest } from "../../../modules/access/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 import {
-  chatgptPersonalAccess,
-  setChatgptBackgroundAllowed,
-  setChatgptPersonalAccess,
-} from "../../../modules/provider-chatgpt/index.ts";
-import { sanitizeProviderId } from "../../../modules/providers/index.ts";
-import {
   beginChatgptLogin,
   cancelChatgptLogin,
+  chatgptPersonalAccess,
   logoutChatgpt,
   pollChatgptLogin,
-} from "../../../modules/provider-chatgpt-login/index.ts";
+  setChatgptBackgroundAllowed,
+  setChatgptPersonalAccess,
+} from "../../../modules/provider-kinds/chatgpt/index.ts";
+import { sanitizeProviderId } from "../../../modules/providers/index.ts";
 import {
   asString,
   json,

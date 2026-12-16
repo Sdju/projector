@@ -53,17 +53,28 @@ export function balanceResolver(kind: string): ProviderBalanceResolver | undefin
   return resolvers.get(kind);
 }
 
+function kindInfoOf(resolver: ProviderBalanceResolver): ProviderKindInfo {
+  return {
+    kind: resolver.kind,
+    title: resolver.title ?? resolver.kind,
+    ...(resolver.description ? { description: resolver.description } : {}),
+    ...(resolver.url ? { url: resolver.url } : {}),
+    ...(resolver.model ? { model: resolver.model } : {}),
+    ...(resolver.plugin ? { plugin: resolver.plugin } : {}),
+  };
+}
+
+/** All registered balance readers, built-in and plugin, with the plugin package marked. */
+export function balanceKinds(): ProviderKindInfo[] {
+  return [...resolvers.values()]
+    .map(kindInfoOf)
+    .sort((left, right) => left.title.localeCompare(right.title));
+}
+
 /** Kinds contributed by plugins, for the provider settings; built-ins keep their client presets. */
 export function pluginBalanceKinds(): ProviderKindInfo[] {
   return [...resolvers.values()]
     .filter((resolver) => resolver.plugin)
-    .map((resolver) => ({
-      kind: resolver.kind,
-      title: resolver.title ?? resolver.kind,
-      ...(resolver.description ? { description: resolver.description } : {}),
-      ...(resolver.url ? { url: resolver.url } : {}),
-      ...(resolver.model ? { model: resolver.model } : {}),
-      ...(resolver.plugin ? { plugin: resolver.plugin } : {}),
-    }))
+    .map(kindInfoOf)
     .sort((left, right) => left.title.localeCompare(right.title));
 }

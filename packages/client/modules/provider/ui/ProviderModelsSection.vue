@@ -11,7 +11,7 @@ import UiStack from "../../../common/ui/UiStack.vue";
 import {
   providerModelCapabilityTitle,
   providerModelKindOf,
-} from "@ai-projector/core/modules/providers/index.ts";
+} from "@ai-projector/core/modules/providers/catalog/index.ts";
 import type { ModelPrice, OpenAIProviderPublic, ProviderModelCapability } from "../model/types.ts";
 import ProviderModelRow from "./ProviderModelRow.vue";
 import { useProviders } from "../model/store.ts";

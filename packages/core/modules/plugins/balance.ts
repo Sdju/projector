@@ -1,3 +1,4 @@
+import { BUILTIN_PROVIDER_KINDS, isProviderKind } from "../providers/kinds/index.ts";
 import { assertAllowedKeys, assertRecord, assertText } from "./agent.ts";
 
 /**
@@ -22,16 +23,7 @@ export interface PluginBalanceContribution {
  */
 export type PluginUsageContribution = PluginBalanceContribution;
 
-const providerKindPattern = /^[a-z][a-z0-9._-]{0,63}$/;
-const builtinProviderKinds = new Set([
-  "custom",
-  "local",
-  "deepseek",
-  "openrouter",
-  "opencode-go",
-  "qwencloud",
-  "chatgpt",
-]);
+const builtinProviderKinds = new Set<string>(BUILTIN_PROVIDER_KINDS);
 
 function validateProviderKindContribution(
   value: unknown,
@@ -40,8 +32,7 @@ function validateProviderKindContribution(
 ): PluginBalanceContribution {
   assertRecord(value, label);
   assertAllowedKeys(value, ["kind", "title", "description", "url", "model"], label);
-  if (typeof value.kind !== "string" || !providerKindPattern.test(value.kind))
-    throw new Error(`Некорректный вид: ${label}`);
+  if (!isProviderKind(value.kind)) throw new Error(`Некорректный вид: ${label}`);
   if (builtinProviderKinds.has(value.kind))
     throw new Error(`Вид зарезервирован Projector: ${value.kind}`);
   if (seen.has(value.kind)) throw new Error(`Повторяющийся вид: ${value.kind}`);

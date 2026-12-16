@@ -3,7 +3,7 @@ import {
   providerModelKindOf,
   providerModelKindTitle,
   providerModelShape,
-} from "../modules/providers/index.ts";
+} from "../modules/providers/catalog/index.ts";
 
 test("the shape says what goes in and what comes out", () => {
   expect(providerModelShape(["text"], ["text"])).toBe("текст → текст");

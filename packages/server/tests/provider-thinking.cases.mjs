@@ -6,6 +6,9 @@ import {
   thinkingLevel,
   thinkingOptions,
 } from "../modules/providers/thinking.ts";
+import { registerBuiltinProviders } from "../app/providers.ts";
+
+registerBuiltinProviders();
 
 describe("thinking adapter", () => {
   it("speaks the dialect of each provider", () => {

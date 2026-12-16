@@ -4,8 +4,9 @@ import type {
   ProviderModelInfo,
   ProviderModelKind,
   ProviderModelModality,
-} from "@ai-projector/core/modules/providers/index.ts";
-import { CHECKED_AT, baseId, localEntry, localSource, mediaEntry } from "./model-catalog-data.ts";
+} from "@ai-projector/core/modules/providers/catalog/index.ts";
+import { CHECKED_AT, baseId, mediaEntry } from "./model-catalog-data.ts";
+import { providerKindDriver } from "./kind-registry.ts";
 import type { ProviderKind } from "./types.ts";
 
 const OPENROUTER_MODELS = "https://openrouter.ai/api/v1/models";
@@ -176,7 +177,7 @@ export function preloadProviderModelCatalog(): Promise<ProviderModelCatalog> {
 /**
  * The catalog for the models a provider just listed. Prices and context come from the provider's
  * own rate card when Projector knows it; OpenRouter fills descriptions, modalities and abilities
- * for the same model id, and its prices are used only for an OpenRouter provider.
+ * for the same model id, and its prices are used only for a kind that opts into them.
  */
 export async function providerModelCatalog(input: {
   ids: readonly string[];
@@ -184,11 +185,13 @@ export async function providerModelCatalog(input: {
   shared?: Promise<ProviderModelCatalog> | undefined;
 }): Promise<ProviderModelCatalog> {
   const openrouter = await (input.shared ?? openRouterCatalog());
+  const driver = providerKindDriver(input.kind);
+  const useOpenRouterPrices = driver?.useOpenRouterPrices === true;
   const catalog: ProviderModelCatalog = {};
   for (const id of input.ids) {
-    const local = mediaEntry(id) ?? localEntry(input.kind, id);
-    const shared = input.kind === "openrouter" ? openrouter[id] : openRouterMatch(openrouter, id);
-    const source = local?.source ?? localSource(input.kind) ?? shared?.source;
+    const local = mediaEntry(id) ?? driver?.modelCatalogEntry?.(id);
+    const shared = useOpenRouterPrices ? openrouter[id] : openRouterMatch(openrouter, id);
+    const source = local?.source ?? driver?.catalogSource ?? shared?.source;
     const known = Boolean(local || shared);
     const kind = known
       ? (local?.kind ??
@@ -222,7 +225,7 @@ export async function providerModelCatalog(input: {
         ];
         return capabilities.length ? { capabilities } : {};
       })(),
-      ...(input.kind === "openrouter" && shared?.price
+      ...(useOpenRouterPrices && shared?.price
         ? { price: shared.price }
         : local?.price
           ? { price: local.price }
@@ -230,7 +233,7 @@ export async function providerModelCatalog(input: {
       ...(local?.priceNote ? { priceNote: local.priceNote } : {}),
       ...(local?.currency ? { currency: local.currency } : {}),
       ...(source ? { source } : {}),
-      ...(local || (input.kind === "openrouter" && shared)
+      ...(local || (useOpenRouterPrices && shared)
         ? { checkedAt: local ? CHECKED_AT : (shared?.checkedAt ?? CHECKED_AT) }
         : {}),
       ...(local?.deprecated ? { deprecated: true } : {}),

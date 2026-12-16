@@ -107,6 +107,7 @@ describe("onboarding client model", () => {
         url: "https://openrouter.ai/api/v1",
         enabled: true,
         hasApiKey: true,
+        configured: true,
       }),
     ).toBe(true);
     expect(
@@ -116,6 +117,7 @@ describe("onboarding client model", () => {
         url: "",
         enabled: true,
         hasApiKey: true,
+        configured: false,
       }),
     ).toBe(false);
     expect(
@@ -125,6 +127,7 @@ describe("onboarding client model", () => {
         url: "http://localhost:11434/v1",
         enabled: true,
         hasApiKey: false,
+        configured: true,
       }),
     ).toBe(true);
   });

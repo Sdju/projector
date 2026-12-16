@@ -11,40 +11,14 @@ import UiInline from "../../common/ui/UiInline.vue";
 import UiMessage from "../../common/ui/UiMessage.vue";
 import UiStack from "../../common/ui/UiStack.vue";
 import {
+  DEFAULT_PROVIDER_KIND,
   providerKindExtra,
+  providerQuickOptions,
   useProviders,
-  type OpenAIProviderPublic,
-  type ProviderKind,
 } from "../provider/index.ts";
 import { isProviderConfigured } from "./model.ts";
 
-interface QuickProviderOption {
-  id: string;
-  label: string;
-  kind: ProviderKind;
-  patch?: Partial<OpenAIProviderPublic>;
-}
-
-const QUICK_OPTIONS: readonly QuickProviderOption[] = [
-  {
-    id: "openai",
-    label: "OpenAI API",
-    kind: "custom",
-    patch: {
-      name: "OpenAI",
-      url: "https://api.openai.com/v1",
-      thinkingStyle: "openai",
-      models: [{ id: "gpt-4.1", alias: "gpt-4.1" }],
-    },
-  },
-  { id: "deepseek", label: "DeepSeek", kind: "deepseek" },
-  { id: "openrouter", label: "OpenRouter", kind: "openrouter" },
-  { id: "opencode-go", label: "OpenCode Go", kind: "opencode-go" },
-  { id: "chatgpt", label: "ChatGPT (подписка)", kind: "chatgpt" },
-  { id: "qwencloud", label: "Qwen Cloud", kind: "qwencloud" },
-  { id: "local", label: "Локальный (Ollama / LM Studio)", kind: "local" },
-  { id: "custom", label: "Другой OpenAI API", kind: "custom" },
-];
+const quickOptions = providerQuickOptions();
 
 const emit = defineEmits<{ saved: [] }>();
 
@@ -67,7 +41,7 @@ const localMessage = ref("");
 
 const configured = computed(() => providers.value.filter(isProviderConfigured));
 const editing = computed(() => providers.value.find((item) => item.id === editingId.value) ?? null);
-const preset = computed(() => presetFor(editing.value?.kind ?? "custom"));
+const preset = computed(() => presetFor(editing.value?.kind ?? DEFAULT_PROVIDER_KIND));
 const extra = computed(() => providerKindExtra(editing.value?.kind));
 
 const primaryModel = computed({
@@ -83,12 +57,10 @@ const primaryModel = computed({
   },
 });
 
-function pickQuick(option: QuickProviderOption): void {
+function pickQuick(option: (typeof quickOptions)[number]): void {
   localMessage.value = "";
   const existing = providers.value.find((item) =>
-    option.id === "openai"
-      ? item.url.includes("api.openai.com")
-      : item.kind === option.kind && !isProviderConfigured(item),
+    option.match ? option.match(item) : item.kind === option.kind && !isProviderConfigured(item),
   );
   if (existing) {
     if (option.patch) patchProvider(existing.id, option.patch);
@@ -144,7 +116,7 @@ async function saveEditing(): Promise<void> {
 
     <UiInline :gap="2" justify="normal" wrap>
       <UiButton
-        v-for="option in QUICK_OPTIONS"
+        v-for="option in quickOptions"
         :key="option.id"
         size="sm"
         shape="chip"

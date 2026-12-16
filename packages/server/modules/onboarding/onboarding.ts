@@ -46,12 +46,9 @@ export interface CompleteOnboardingInput {
   skip?: boolean;
 }
 
-/** A provider counts as configured when it is enabled, has an endpoint, and has credentials (or is local). */
+/** A provider counts as configured when it is enabled, has an endpoint and satisfies its kind's credential rules. */
 export function isProviderConfigured(provider: OpenAIProviderPublic): boolean {
-  if (!provider.enabled || !provider.url.trim()) return false;
-  if (provider.kind === "local") return true;
-  if (provider.kind === "chatgpt") return provider.hasApiKey || Boolean(provider.account);
-  return provider.hasApiKey;
+  return provider.configured;
 }
 
 function isAgentInstalled(backend: AgentBackendSummary): boolean {

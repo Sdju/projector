@@ -3,7 +3,13 @@ import type {
   AgentFailureAction,
   AgentFailureClass,
 } from "@ai-projector/core/modules/agent-failure/index.ts";
-import type { ProviderModelCatalog } from "@ai-projector/core/modules/providers/index.ts";
+import type {
+  ProviderModelCapability,
+  ProviderModelCatalog,
+  ProviderModelKind,
+  ProviderModelModality,
+  ProviderModelPrice,
+} from "@ai-projector/core/modules/providers/catalog/index.ts";
 import type { ThinkingBody, ThinkingStyle } from "./thinking.ts";
 import type {
   OpenAIProviderPublic,
@@ -37,6 +43,21 @@ export interface ProviderFailureMatch {
   action?: AgentFailureAction;
 }
 
+/** Static tariff/catalog facts a driver knows for one model id of its kind. */
+export interface ProviderModelCatalogEntry {
+  kind?: ProviderModelKind;
+  contextTokens?: number;
+  maxOutputTokens?: number;
+  price?: ProviderModelPrice;
+  priceNote?: string;
+  currency?: string;
+  capabilities?: ProviderModelCapability[];
+  input?: ProviderModelModality[];
+  output?: ProviderModelModality[];
+  source?: string;
+  deprecated?: boolean;
+}
+
 /**
  * Extension point for a provider kind that differs from standard API-key OpenAI-compatible servers.
  * Built-in drivers are registered at server composition, keeping shared modules free of kind-specific logic.
@@ -45,10 +66,26 @@ export interface ProviderKindDriver {
   kind: string;
   /** `oauth`: credentials are managed by the driver instead of stored API keys. */
   auth?: "key" | "oauth";
+  /** `false`: the provider works without an API key or OAuth connection (e.g. local server). */
+  requiresKey?: boolean;
   /** Fixed base URL enforced whenever a provider of this kind is normalized or saved. */
   fixedUrl?: string;
   /** Default thinking dialect for this kind. */
   thinkingStyle?: ThinkingStyle;
+  /** Recognizes an address of this kind when inferring a kind for legacy providers. */
+  matchUrl?(url: string): boolean;
+  /** Maps the saved provider URL to the OpenAI-compatible base used for requests. */
+  resolveBaseUrl?(rawUrl: string): string;
+  /** Hint appended to an upstream 401/403 error (e.g. region-bound keys). */
+  authErrorHint?(status: number): string | undefined;
+  /** Message shown when the kind has no balance reader. */
+  unsupportedBalanceMessage?: string;
+  /** Static catalog facts of one model id of this kind. */
+  modelCatalogEntry?(id: string): ProviderModelCatalogEntry | undefined;
+  /** Official page the kind's static tariff facts came from. */
+  catalogSource?: string;
+  /** The shared OpenRouter catalog supplies prices for this kind instead of a local tariff. */
+  useOpenRouterPrices?: boolean;
   /** Extra upstream HTTP headers for chat models, model listing and the OpenAI gateway. */
   headers?: Record<string, string>;
   /** `false`: excluded from the OpenAI-compatible `/api/openai/v1` gateway. */
@@ -97,6 +134,11 @@ export function registerProviderKindDriver(driver: ProviderKindDriver): () => vo
 
 export function providerKindDriver(kind: ProviderKind | undefined): ProviderKindDriver | undefined {
   return kind ? drivers.get(kind) : undefined;
+}
+
+/** All registered drivers in registration order, used for URL-based kind inference. */
+export function providerKindDrivers(): ProviderKindDriver[] {
+  return [...drivers.values()];
 }
 
 export function driverForModel(model: ProjectorChatModel): ProviderKindDriver | undefined {

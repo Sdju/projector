@@ -1,8 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import {
-  CHATGPT_BASE_URL,
-  OPENCODE_GO_BASE_URL,
-} from "@ai-projector/core/modules/providers/index.ts";
+import { CHATGPT_BASE_URL } from "@ai-projector/core/modules/providers/chatgpt/index.ts";
+import { OPENCODE_GO_BASE_URL } from "@ai-projector/core/modules/providers/opencode-go/index.ts";
 import { providerPreset } from "../modules/provider/model/presets.ts";
 import { providerKindExtra, registerProviderKindExtra } from "../modules/provider/index.ts";
 import { registerBuiltinProviderExtras } from "../app/providers.ts";

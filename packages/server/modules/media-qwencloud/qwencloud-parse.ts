@@ -1,4 +1,4 @@
-import { qwenCloudEndpoint } from "@ai-projector/core/modules/providers/index.ts";
+import { qwenCloudEndpoint } from "@ai-projector/core/modules/providers/qwencloud/index.ts";
 import type { MediaCallUsage } from "@ai-projector/core/modules/media/index.ts";
 import type { MediaArtifactSource } from "../media/index.ts";
 

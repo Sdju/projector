@@ -30,10 +30,16 @@ export function toPublic(
   meta?: ProviderPublicMeta,
 ): OpenAIProviderPublic {
   const fromEnv = provider.id === ENV_PROVIDER_ID && envKey.trim() !== "";
-  const oauth = providerKindDriver(provider.kind)?.auth === "oauth";
+  const driver = providerKindDriver(provider.kind);
+  const oauth = driver?.auth === "oauth";
   const keyed = oauth
     ? false
     : provider.vault === "keyring" || Boolean(provider.apiKey.trim()) || fromEnv;
+  const hasApiKey = meta?.hasApiKey ?? keyed;
+  const configured =
+    provider.enabled &&
+    provider.url.trim() !== "" &&
+    (driver?.requiresKey === false || hasApiKey || Boolean(meta?.account));
   return {
     id: provider.id,
     name: provider.name,
@@ -43,7 +49,8 @@ export function toPublic(
     url: provider.url,
     enabled: provider.enabled,
     models: provider.models,
-    hasApiKey: meta?.hasApiKey ?? keyed,
+    hasApiKey,
+    configured,
     ...(meta?.account ? { account: meta.account } : {}),
     ...(meta?.backgroundAllowed ? { backgroundAllowed: true } : {}),
     ...(provider.balanceVault === "keyring" || provider.balanceApiKey?.trim()

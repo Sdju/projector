@@ -14,7 +14,7 @@ import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import { providerKindExtra } from "../model/kind-extra.ts";
 import { useProviders } from "../model/store.ts";
-import { THINKING_STYLES } from "../model/presets.ts";
+import { DEFAULT_PROVIDER_KIND, THINKING_STYLES } from "../model/presets.ts";
 import { combineBalances, formatBalance } from "../model/format-balance.ts";
 import type { OpenAIProviderPublic, ProviderKind, ThinkingStyle } from "../model/types.ts";
 import ProviderAccountStats from "./ProviderAccountStats.vue";
@@ -33,13 +33,11 @@ const {
   error,
   saving,
   keyDrafts,
-  balanceKeyDrafts,
   save,
   setActive,
   addProvider,
   removeProvider,
   setKeyDraft,
-  setBalanceKeyDraft,
   patchProvider,
   balances,
   usage,
@@ -61,7 +59,7 @@ const modelCount = computed(() =>
   providers.value.reduce((sum, item) => sum + (item.enabled ? item.models.length : 0), 0),
 );
 
-const preset = computed(() => presetFor(selected.value?.kind ?? "custom"));
+const preset = computed(() => presetFor(selected.value?.kind ?? ""));
 const extra = computed(() => providerKindExtra(selected.value?.kind));
 // A provider saved with a plugin kind stays editable after the plugin is disabled.
 const shownKinds = computed(() => {
@@ -92,7 +90,7 @@ function needsConnectionSetup(provider: OpenAIProviderPublic | undefined): boole
   if (!provider.url.trim()) return true;
   const info = presetFor(provider.kind);
   if (info.auth === "oauth") return !provider.hasApiKey;
-  if (provider.kind === "local") return false;
+  if (info.requiresKey === false) return false;
   return !provider.hasApiKey && provider.models.length === 0;
 }
 
@@ -157,7 +155,7 @@ commands.scope.registerCommand({
   arguments: { kind: "вид провайдера из списка доступных" },
   run: (value) => {
     const raw = commandArgs(value).kind;
-    const kind = typeof raw === "string" ? raw : "custom";
+    const kind = typeof raw === "string" ? raw : DEFAULT_PROVIDER_KIND;
     if (!kindOptions.value.some((item) => item.kind === kind))
       throw new Error("Неизвестный тип провайдера");
     return add(kind);
@@ -214,7 +212,7 @@ commands.scope.registerCommand({
   id: "ide.providers.balance.refresh",
   title: "Обновить баланс провайдера",
   description:
-    "Запрашивает баланс выбранного провайдера: DeepSeek, OpenRouter и виды, для которых включённый плагин зарегистрировал читатель.",
+    "Запрашивает баланс выбранного провайдера, если для его вида зарегистрирован читатель.",
   enabled: () => hasBalance.value,
   run: async () => {
     if (selected.value) await loadBalance(selected.value.id);
@@ -234,11 +232,6 @@ commands.scope.registerCommand({
 function keyDraft(): string {
   if (!selected.value) return "";
   return keyDrafts.value[selected.value.id] ?? "";
-}
-
-function balanceKeyDraft(): string {
-  if (!selected.value) return "";
-  return balanceKeyDrafts.value[selected.value.id] ?? "";
 }
 </script>
 
@@ -315,7 +308,7 @@ function balanceKeyDraft(): string {
             @click="commands.run('ide.providers.add', { kind: info.kind })"
           >
             <ProjectorIcon name="plus" class="small-icon" aria-hidden="true" />
-            {{ info.kind === "custom" ? "Другой API" : info.title.split(" ")[0] }}
+            {{ presetFor(info.kind).buttonLabel ?? info.title.split(" ")[0] }}
           </UiButton>
         </UiInline>
         <UiHint>
@@ -483,23 +476,6 @@ function balanceKeyDraft(): string {
                   selected.hasApiKey ? 'сохранён — введите новый' : preset.keyPlaceholder
                 "
                 @input="setKeyDraft(selected.id, ($event.target as HTMLInputElement).value)"
-              />
-            </UiField>
-            <UiField
-              v-if="selected.kind === 'openrouter'"
-              v-slot="{ control }"
-              label="management key"
-            >
-              <UiControl
-                v-bind="control"
-                aria-label="OpenRouter management key"
-                :value="balanceKeyDraft()"
-                type="password"
-                autocomplete="off"
-                :placeholder="
-                  selected.hasBalanceApiKey ? 'сохранён — введите новый' : 'для просмотра баланса'
-                "
-                @input="setBalanceKeyDraft(selected.id, ($event.target as HTMLInputElement).value)"
               />
             </UiField>
           </UiFormGrid>

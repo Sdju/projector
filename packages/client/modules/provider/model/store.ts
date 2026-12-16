@@ -9,7 +9,7 @@ import {
   saveProviders,
   setActiveProvider,
 } from "../api/client.ts";
-import { BUILTIN_PROVIDER_KINDS, providerPreset } from "./presets.ts";
+import { BUILTIN_PROVIDER_KINDS, DEFAULT_PROVIDER_KIND, providerPreset } from "./presets.ts";
 import type {
   ModelPrice,
   OpenAIProviderPublic,
@@ -71,7 +71,9 @@ export function useProviders() {
         ...(preset.model ? { model: preset.model } : {}),
       });
     }
-    for (const item of state.balanceKinds) byKind.set(item.kind, item);
+    for (const item of state.balanceKinds) {
+      if (!byKind.has(item.kind)) byKind.set(item.kind, item);
+    }
     for (const item of state.usageKinds) {
       if (!byKind.has(item.kind)) byKind.set(item.kind, item);
     }
@@ -81,8 +83,6 @@ export function useProviders() {
     kindOptions.value.find((item) => item.kind === kind);
   const presetFor = (kind: string) => providerPreset(kind, kindInfoOf(kind));
   const hasBalance = (kind: string): boolean =>
-    kind === "deepseek" ||
-    kind === "openrouter" ||
     state.balanceKinds.some((item) => item.kind === kind);
   const hasUsage = (kind: string): boolean => state.usageKinds.some((item) => item.kind === kind);
 
@@ -187,18 +187,21 @@ export function useProviders() {
     }
   }
 
-  function addProvider(kind: ProviderKind = "custom"): string {
+  function addProvider(kind: ProviderKind = DEFAULT_PROVIDER_KIND): string {
     const id = `p${newId().slice(0, 8)}`;
     const preset = presetFor(kind);
     state.providers.push({
       id,
       kind,
       thinkingStyle: preset.thinking,
-      name: kind === "custom" ? `Провайдер ${state.providers.length + 1}` : preset.name,
+      name: preset.numberedName
+        ? `${preset.numberedName} ${state.providers.length + 1}`
+        : preset.name,
       url: preset.url,
       enabled: true,
       models: preset.model ? [{ id: preset.model, alias: preset.model }] : [],
       hasApiKey: false,
+      configured: false,
     });
     if (!state.activeProviderId) state.activeProviderId = id;
     return id;

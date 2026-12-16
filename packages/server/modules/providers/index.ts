@@ -9,6 +9,7 @@ export { assertKeyStore, useProviderVault } from "./provider-store.ts";
 export {
   classifyProviderError,
   providerKindDriver,
+  providerKindDrivers,
   registerProviderKindDriver,
 } from "./kind-registry.ts";
 export type {
@@ -16,6 +17,7 @@ export type {
   ProviderControlMeta,
   ProviderFailureMatch,
   ProviderKindDriver,
+  ProviderModelCatalogEntry,
   ProviderPublicMeta,
 } from "./kind-registry.ts";
 
@@ -23,6 +25,7 @@ export { listProviderModels, type ProviderModelList } from "./model-list.ts";
 export { preloadProviderModelCatalog, providerModelCatalog } from "./model-catalog.ts";
 export { pickModel } from "./models.ts";
 export {
+  balanceKinds,
   balanceResolver,
   pluginBalanceKinds,
   registerBalanceResolver,
@@ -48,12 +51,13 @@ export type {
 } from "./usage-registry.ts";
 export { inferProviderKind, isBuiltinProviderKind, isProviderKind } from "./kinds.ts";
 
-export type { AgentHistoryTool, AgentHistoryTurn, ProviderModel } from "./types.ts";
+export type { AgentHistoryTool, AgentHistoryTurn, ModelPrice, ProviderModel } from "./types.ts";
 export type {
   BuiltinProviderKind,
   OpenAIProviderPublic,
   OpenAIProviderWrite,
   ProviderBalance,
+  ProviderBalanceEntry,
   ProviderKind,
   ProviderKindInfo,
   ResolvedOpenAIProvider,
@@ -69,7 +73,11 @@ export {
   thinkingOptions,
 } from "./thinking.ts";
 export type { ThinkingStyle } from "./thinking.ts";
-export { createQwenOpenAI, normalizeOpenAiBaseUrl, providerBaseUrl } from "./openai-client.ts";
+export {
+  createOpenAICompatibleClient,
+  normalizeOpenAiBaseUrl,
+  providerBaseUrl,
+} from "./openai-client.ts";
 export {
   assertProviderBackgroundAllowed,
   chatProviderOptions,

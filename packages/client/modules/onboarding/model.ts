@@ -19,12 +19,9 @@ export type OnboardingChatTarget =
   | { kind: "external"; backend: string; program: string }
   | { kind: "projector" };
 
-/** Mirrors the server readiness check so the UI updates live right after saving a provider. */
+/** The server computes readiness from the provider kind's credential rules. */
 export function isProviderConfigured(provider: OpenAIProviderPublic): boolean {
-  if (!provider.enabled || !provider.url.trim()) return false;
-  if (provider.kind === "local") return true;
-  if (provider.kind === "chatgpt") return provider.hasApiKey || Boolean(provider.account);
-  return provider.hasApiKey;
+  return provider.configured;
 }
 
 /**
