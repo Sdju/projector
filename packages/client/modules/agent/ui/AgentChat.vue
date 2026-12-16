@@ -1,24 +1,19 @@
 <script setup lang="ts">
 import UiPanel from "../../../common/ui/UiPanel.vue";
 import ImageModal from "../../../common/ui/ImageModal.vue";
-import { computed, onBeforeUnmount, provide, ref, shallowRef } from "vue";
-import { provideWidgetChat, widgetReplyKey } from "../../widget-runtime/index.ts";
-import { workspaceRequest } from "../../workspace-api/index.ts";
-import { activateChat, provideChatContext, registerChat } from "../../agent-core/index.ts";
+import { computed, ref } from "vue";
+import { activateChat } from "../../agent-core/index.ts";
 import { chatDropHandlers } from "../lib/chat-drop.ts";
-import { downloadChat as saveChatMarkdown } from "../lib/export.ts";
-import { createChatController } from "../model/chat-controller.ts";
+import { useAgentChatViewBindings, type AgentChatComposerElement } from "../model/chat-bindings.ts";
 import { useChatViewport } from "../model/chat-viewport.ts";
 import { useChatZenFocus } from "../model/chat-zen.ts";
-import { useChatInputActions } from "../model/use-chat-input-actions.ts";
-import { useChatQuotaResume } from "../model/use-quota-resume.ts";
 import { useAgentChatSession } from "../model/chat-session.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { AgentBackendId } from "../../agent-core/index.ts";
 import { useChatFeatures } from "../model/chat-features.ts";
 import { useChatComposer } from "../model/chat-composer.ts";
 import { useChatInteractions } from "../model/chat-interactions.ts";
-import type { ChatComposerHandle, ChatControlsHandle } from "../modules/composer/index.ts";
+import type { ChatControlsHandle } from "../modules/composer/index.ts";
 import { AgentComposer, AgentControls } from "../modules/composer/index.ts";
 import AgentWelcome from "./AgentWelcome.vue";
 import AgentChatHistory from "./AgentChatHistory.vue";
@@ -33,14 +28,6 @@ import { AgentTaskView } from "../../agent-turns/index.ts";
 interface ElementHandle {
   element?: HTMLElement;
 }
-interface ChatComposerElement extends ChatComposerHandle {
-  focus(): void;
-  acceptsDrag(data: DataTransfer | null): boolean;
-  dropData(data: DataTransfer): boolean;
-  beginDrag(): void;
-  endDrag(): void;
-}
-
 const props = withDefaults(
   defineProps<{
     projectId: string;
@@ -60,8 +47,6 @@ const {
   agentName,
   unavailable,
   agentUnavailable,
-  api,
-  agent,
   chatKey,
   turns,
   loading,
@@ -83,17 +68,13 @@ const {
   sessionsError,
   recentLoading,
   recentError,
-  loadSessions,
-  loadRecent,
   changeSession,
   resumeSession,
   removeSession,
-  send,
   queue,
   sendQueuedNow,
   injectQueued,
   removeQueued,
-  clear,
   showVersion,
   canRewindFiles,
   isolate,
@@ -101,7 +82,6 @@ const {
   setFeatureOverrides,
   judgeOverride,
   setJudgeOverride,
-  release,
   cancelEdit,
   editing,
   stop,
@@ -119,7 +99,6 @@ const {
   latestContext,
   side,
   slashCommands,
-  fork,
   forkMessage,
   recentChats,
   openRecentChat,
@@ -134,15 +113,10 @@ const {
 const history = ref<ElementHandle>();
 const log = computed(() => history.value?.element);
 const controlsMenu = ref<ChatControlsHandle>();
-const composer = ref<ChatComposerElement>();
+const composer = ref<AgentChatComposerElement>();
 const chatDrop = chatDropHandlers(() => composer.value);
 const panel = ref<ElementHandle>();
 const root = computed(() => panel.value?.element);
-const activeSession = computed(
-  () => turns.value.findLast((turn) => turn.role === "assistant")?.session?.id,
-);
-const editableSessions = computed(() => !plain.value || !!capabilities.value.editSessions);
-const deletableSessions = computed(() => !plain.value || !!capabilities.value.deleteSessions);
 
 const {
   navigation,
@@ -172,15 +146,15 @@ const zenMode = useChatZenFocus({
   root,
   focusComposer: () => composer.value?.focus(),
 });
-// The project folder: edited files and dropped paths are shown relative to it.
-const projectRoot = ref("");
-void workspaceRequest(props.projectId, "root")
-  .then((data) => (projectRoot.value = data.root))
-  .catch(() => {});
-
 const contextShare = computed(() =>
   latestContext.value ? latestContext.value.used / Math.max(1, latestContext.value.size) : 0,
 );
+const interactions = useChatInteractions({
+  session,
+  contextShare,
+  toBottom,
+  focusComposer: () => composer.value?.focus(),
+});
 const {
   copy,
   copyInfo,
@@ -197,7 +171,6 @@ const {
   rewindWorking,
   askRewind,
   previewRewind,
-  rewindTo,
   confirmRewind,
   closeRewind,
   precedingUser,
@@ -206,12 +179,7 @@ const {
   retryMessage,
   autoCompactEnabled,
   compact,
-} = useChatInteractions({
-  session,
-  contextShare,
-  toBottom,
-  focusComposer: () => composer.value?.focus(),
-});
+} = interactions;
 const {
   mcp,
   loadMcp,
@@ -233,59 +201,34 @@ const {
   bannerError,
 } = useChatComposer({ props, session, toBottom });
 
-async function openHistory() {
-  await Promise.all([agentUnavailable.value ? undefined : loadSessions(), loadRecent()]);
-}
-/** Шапка задачи, вместо которой чат показывает свои инструменты: отдельной полосы над ней нет. */
-const taskHead = shallowRef<HTMLElement>();
-const setTaskHead = (el: unknown) => (taskHead.value = (el as HTMLElement | null) ?? undefined);
-
-const controller = createChatController({
-  projectId: props.projectId,
-  backend: backend,
-  label: agentName.value,
-  chat: agent,
-  visible: () => !!root.value && root.value.getClientRects().length > 0,
-  composer: () => composer.value,
-  controls: () => controlsMenu.value,
-  pendingForm: () => composerForm.value,
-  fork,
-  compact,
-  rewindTo,
-  lens,
-  side,
-});
-onBeforeUnmount(registerChat(controller));
-
-// Components in the answers write back into this chat; a busy agent queues the message.
-provide(widgetReplyKey, (text) => {
-  void toBottom();
-  void send(text);
-});
-provideWidgetChat({
-  chatId: chatKey,
-  agentId: backend,
-  projectId: props.projectId,
-});
-provideChatContext(props.projectId, api);
-const { submit, continueTurn, suggest, newChat } = useChatInputActions({
-  draft,
-  draftParts,
-  send,
-  side,
-  clear,
+const {
+  activeSession,
+  editableSessions,
+  deletableSessions,
+  projectRoot,
+  openHistory,
+  taskHead,
+  setTaskHead,
+  controller,
+  submit,
+  continueTurn,
+  suggest,
+  newChat,
+  quotaResume,
+  downloadChat,
+} = useAgentChatViewBindings({
+  props,
+  session,
+  features,
+  interactions,
+  composer,
+  controls: controlsMenu,
+  root,
   toBottom,
-  resetAway: () => (away.value = false),
-  focus: () => composer.value?.focus(),
-  closeForm: closePresetForm,
+  away,
+  closePresetForm,
+  composerForm,
 });
-const quotaResume = useChatQuotaResume(chatKey, turns, busy, continueTurn, (message) => {
-  error.value = message;
-});
-onBeforeUnmount(() => release());
-function downloadChat() {
-  saveChatMarkdown(turns.value, agentName.value, backend);
-}
 </script>
 
 <template>

@@ -4,11 +4,10 @@ import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../common/ui/UiButton.vue";
 import UiControl from "../../common/ui/UiControl.vue";
 import UiEmpty from "../../common/ui/UiEmpty.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiLabel from "../../common/ui/UiLabel.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
 import UiMessage from "../../common/ui/UiMessage.vue";
 import type { PluginCatalog, PluginInfo, PluginSearchResult } from "./client.ts";
+import PluginMarketplaceSection from "./PluginMarketplaceSection.vue";
+import PluginInstallSection from "./PluginInstallSection.vue";
 import {
   pluginNeedsTrust,
   pluginRowCaption,
@@ -45,17 +44,8 @@ const emit = defineEmits<{
   "update:marketplaceQuery": [value: string];
 }>();
 const searchId = useId();
-const pathId = useId();
-const sourceId = useId();
-const marketplaceId = useId();
 const kindFilters = computed(() => visiblePluginKindFilters(props.catalog.plugins, props.kind));
 const modeFilters = computed(() => visibleThemeModeFilters(props.catalog.plugins, props.kind));
-
-function installed(plugin: PluginSearchResult) {
-  return props.catalog.plugins.some(
-    (item) => item.id === plugin.name && item.version === plugin.version,
-  );
-}
 
 function canToggle(plugin: PluginInfo) {
   return plugin.status === "enabled" || plugin.status === "disabled";
@@ -68,85 +58,16 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
 
 <template>
   <div class="catalog">
-    <UiSettingsGroup
-      icon="puzzle"
-      title="Каталог плагинов"
-      hint="Официальные из Sdju/projector/plugins и @ai-projector; пользовательские — npm keyword projector-plugin."
-    >
-      <form class="marketplace-search" @submit.prevent="commands.run('ide.plugins.search')">
-        <UiControl
-          :id="marketplaceId"
-          :model-value="marketplaceQuery"
-          type="search"
-          grow
-          placeholder="Найти в каталоге npm"
-          aria-label="Поиск в каталоге npm"
-          :disabled="marketplaceBusy"
-          @update:model-value="emit('update:marketplaceQuery', String($event))"
-        />
-        <UiButton type="submit" :disabled="marketplaceBusy">Найти</UiButton>
-      </form>
-      <UiMessage v-if="marketplaceError" tone="danger" role="status">
-        {{ marketplaceError }}
-      </UiMessage>
-      <UiLoader v-else-if="marketplaceBusy && !marketplaceResults.length" :padding="2">
-        Загрузка каталога плагинов…
-      </UiLoader>
-      <UiEmpty v-else-if="!marketplaceBusy && !marketplaceResults.length">
-        Пакеты не найдены. Для публикации пользовательского плагина добавьте keyword
-        projector-plugin.
-      </UiEmpty>
-      <ul
-        v-if="marketplaceResults.length"
-        class="plugin-list marketplace-list"
-        aria-label="Плагины npm"
-      >
-        <li v-for="plugin in marketplaceResults" :key="plugin.name">
-          <article class="plugin-row">
-            <button
-              type="button"
-              class="marketplace-copy"
-              :disabled="marketplaceBusy"
-              @click="commands.run('ide.plugins.preview', { source: plugin.source })"
-            >
-              <strong>
-                {{ plugin.name }}
-                <span class="publisher" :class="{ official: plugin.official }">
-                  {{ plugin.official ? "Официальный" : "Пользовательский" }}
-                </span>
-              </strong>
-              <span>{{ plugin.description || "Без описания" }}</span>
-            </button>
-            <code>v{{ plugin.version }}</code>
-            <UiButton
-              size="sm"
-              :appearance="installed(plugin) ? undefined : 'solid'"
-              :disabled="busy || installed(plugin)"
-              :title="
-                plugin.build && !installed(plugin)
-                  ? 'Установить зависимости, выполнить projector.build и включить результат с доверием'
-                  : undefined
-              "
-              @click="
-                commands.run(
-                  plugin.build ? 'ide.plugins.install.source.build' : 'ide.plugins.install.source',
-                  { source: plugin.source },
-                )
-              "
-            >
-              {{
-                installed(plugin)
-                  ? "Установлен"
-                  : plugin.build
-                    ? "Собрать и установить"
-                    : "Установить"
-              }}
-            </UiButton>
-          </article>
-        </li>
-      </ul>
-    </UiSettingsGroup>
-
+    <PluginMarketplaceSection
+      :catalog="catalog"
+      :query="marketplaceQuery"
+      :results="marketplaceResults"
+      :searching="marketplaceBusy"
+      :error="marketplaceError"
+      :busy="busy"
+      :commands="commands"
+      @update:query="emit('update:marketplaceQuery', $event)"
+    />
     <UiSettingsGroup
       icon="puzzle"
       title="Установленные"
@@ -250,84 +171,14 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
       </ul>
     </UiSettingsGroup>
 
-    <UiSettingsGroup
-      icon="folder-open"
-      title="Установка"
-      hint="Готовый пакет из npm, GitHub или локальной папки. Скрипты установки и сборки не запускаются."
-    >
-      <form
-        class="install-form source-form"
-        @submit.prevent="commands.run('ide.plugins.install.source')"
-      >
-        <UiLabel :for="sourceId" size="sm">npm-пакет или Git-репозиторий</UiLabel>
-        <UiInline align="stretch" wrap>
-          <UiControl
-            :id="sourceId"
-            :model-value="installSource"
-            grow
-            mono
-            placeholder="plugin@1.2.3 или github:owner/repo#v1.2.3"
-            :disabled="busy"
-            @update:model-value="emit('update:installSource', String($event))"
-          />
-          <UiButton type="submit" appearance="solid" :disabled="busy || !installSource.trim()">
-            Установить из источника
-          </UiButton>
-          <UiButton
-            type="button"
-            :disabled="busy || !installSource.trim()"
-            title="Установить зависимости, выполнить projector.build и включить результат с доверием"
-            @click="commands.run('ide.plugins.install.source.build')"
-          >
-            Собрать и включить
-          </UiButton>
-        </UiInline>
-        <p class="rebuild-hint">
-          Для Git также доступны HTTPS/SSH URL с <code>#branch</code>, тегом или полным commit SHA.
-          Поддиректория указывается как <code>#main:plugins/theme</code>; без неё используется
-          корень с готовым <code>package.json</code>.
-        </p>
-      </form>
-      <div class="dropzone">
-        <span class="drop-icon"><ProjectorIcon name="folder-open" aria-hidden="true" /></span>
-        <div>
-          <strong>Локальный плагин</strong>
-          <p>Без архива и установки зависимостей хоста. Код агента и браузера ждёт доверия.</p>
-        </div>
-        <UiButton
-          appearance="solid"
-          :disabled="busy"
-          @click="commands.run('ide.plugins.folder.open')"
-          >Установить из папки</UiButton
-        >
-      </div>
-      <form class="install-form" @submit.prevent="commands.run('ide.plugins.install')">
-        <UiLabel :for="pathId" size="sm">Или укажите путь к локальной папке</UiLabel>
-        <UiInline align="stretch" wrap>
-          <UiControl
-            :id="pathId"
-            :model-value="installPath"
-            grow
-            mono
-            placeholder="/path/to/theme-plugin"
-            :disabled="busy"
-            @update:model-value="emit('update:installPath', String($event))"
-          />
-          <UiButton type="submit" :disabled="busy || !installPath.trim()">Установить</UiButton>
-          <UiButton
-            type="button"
-            :disabled="busy || !installPath.trim()"
-            @click="commands.run('ide.plugins.rebuild', { path: installPath.trim() })"
-            >Собрать и подключить</UiButton
-          >
-        </UiInline>
-      </form>
-      <p class="rebuild-hint">
-        «Собрать и подключить» выполнит <code>projector.build</code> в папке и сразу включит
-        результат с доверием.
-      </p>
-    </UiSettingsGroup>
-
+    <PluginInstallSection
+      :busy="busy"
+      :install-source="installSource"
+      :install-path="installPath"
+      :commands="commands"
+      @update:install-source="emit('update:installSource', $event)"
+      @update:install-path="emit('update:installPath', $event)"
+    />
     <UiMessage v-if="error || status" role="status" :tone="error ? 'danger' : undefined">
       {{ error || status }}
     </UiMessage>
@@ -339,41 +190,6 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
 .catalog {
   display: grid;
   gap: var(--sp-4);
-}
-.marketplace-search {
-  display: flex;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-3);
-}
-.marketplace-list {
-  margin-top: var(--sp-3);
-}
-.marketplace-copy {
-  display: grid;
-  color: var(--text);
-  text-align: left;
-  gap: var(--sp-1);
-  flex: 1;
-  min-width: 0;
-}
-.marketplace-copy > strong,
-.marketplace-copy > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.marketplace-copy > span {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-.publisher {
-  margin-left: var(--sp-2);
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  font-weight: 400;
-}
-.publisher.official {
-  color: var(--accent);
 }
 .filters {
   display: flex;
@@ -517,62 +333,6 @@ function setEnabled(plugin: PluginInfo, enabled: boolean) {
 .switch:has(input:focus-visible) > span {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-.dropzone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-md);
-  background: var(--bg);
-}
-.drop-icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-md);
-  background: var(--bg-3);
-  color: var(--text-2);
-}
-.drop-icon svg {
-  width: 16px;
-  height: 16px;
-}
-.dropzone strong {
-  display: block;
-  font-size: var(--fs-xs);
-}
-.dropzone p {
-  margin: var(--sp-1) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  line-height: var(--lh);
-}
-.dropzone > div {
-  flex: 1;
-  min-width: 180px;
-}
-.install-form {
-  display: grid;
-  gap: var(--sp-2);
-  margin-top: var(--sp-3);
-}
-.install-form input {
-  min-width: 220px;
-}
-.source-form {
-  margin: 0 0 var(--sp-3);
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
-}
-.rebuild-hint {
-  margin: var(--sp-2) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  line-height: var(--lh);
 }
 .directory {
   margin: 0;
