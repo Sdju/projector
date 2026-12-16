@@ -2,7 +2,7 @@
 
 Единый серверный API для изображений, синтеза речи, распознавания и видео. Провайдер подключается адаптером, поэтому маршруты, задачи и артефакты одинаковы для QwenCloud, OpenAI-совместимых серверов, OpenRouter и будущих плагинов.
 
-Код: контракты — `packages/core/modules/media`, реестр и сервис — `packages/server/modules/media`, встроенные адаптеры — `packages/server/modules/media-qwencloud`, `packages/server/modules/media-openai` и `packages/server/modules/media-openrouter`, маршруты — `packages/server/routes/api/media.ts`.
+Код: контракты — `packages/core/modules/media`, реестр и сервис — `packages/server/modules/media`, встроенные адаптеры — `packages/server/modules/media-adapters/{qwencloud,openai,openrouter}`, маршруты — `packages/server/routes/api/media.ts`.
 
 ## Маршруты
 

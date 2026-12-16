@@ -19,9 +19,9 @@ import {
   parseQwenText,
   parseQwenUsage,
   qwenApiBase,
-} from "../modules/media-qwencloud/index.ts";
-import { qwencloudAdapter, qwencloudModels } from "../modules/media-qwencloud/index.ts";
-import { openAiMediaAdapter } from "../modules/media-openai/index.ts";
+} from "../modules/media-adapters/qwencloud/index.ts";
+import { qwencloudAdapter, qwencloudModels } from "../modules/media-adapters/qwencloud/index.ts";
+import { openAiMediaAdapter } from "../modules/media-adapters/openai/index.ts";
 
 registerBuiltinMediaAdapters();
 

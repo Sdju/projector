@@ -19,8 +19,8 @@ import type {
   DecisionAdapterResult,
   DecisionCatalogContext,
   DecisionProviderContext,
-} from "../decisions/index.ts";
-import { HttpError } from "../http/index.ts";
+} from "../../decisions/index.ts";
+import { HttpError } from "../../http/index.ts";
 
 const CATALOG_TTL_MS = 60 * 60 * 1000;
 const DEFAULT_OPENROUTER_DECISION_MODEL = "typesafe/jev-latest";

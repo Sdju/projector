@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { registerBuiltinMediaAdapters } from "../app/media-adapters.ts";
 import { transcribeMedia } from "../modules/media/index.ts";
-import { openRouterMediaAdapter } from "../modules/media-openrouter/index.ts";
+import { openRouterMediaAdapter } from "../modules/media-adapters/openrouter/index.ts";
 import { saveProviders, useProviderVault } from "../modules/providers/index.ts";
 import { createVault } from "../modules/secrets/index.ts";
 

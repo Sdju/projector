@@ -1,5 +1,5 @@
 import type { MediaInputSource, MediaRequest } from "@ai-projector/core/modules/media/index.ts";
-import { HttpError } from "../http/index.ts";
+import { HttpError } from "../../http/index.ts";
 import {
   parseQwenAudio,
   parseQwenImages,
@@ -10,7 +10,7 @@ import {
   qwenErrorText,
 } from "./qwencloud-parse.ts";
 import { qwencloudModels } from "./qwencloud-models.ts";
-import type { MediaAdapter, MediaProviderContext, MediaSubmission } from "../media/index.ts";
+import type { MediaAdapter, MediaProviderContext, MediaSubmission } from "../../media/index.ts";
 
 const MULTIMODAL = "/services/aigc/multimodal-generation/generation";
 const IMAGE_ASYNC = "/services/aigc/image-generation/generation";

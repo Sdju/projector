@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { openAiMediaAdapter } from "../modules/media-openai/index.ts";
-import { qwencloudAdapter } from "../modules/media-qwencloud/index.ts";
+import { openAiMediaAdapter } from "../modules/media-adapters/openai/index.ts";
+import { qwencloudAdapter } from "../modules/media-adapters/qwencloud/index.ts";
 
 const UNITS = new Set([
   "image",

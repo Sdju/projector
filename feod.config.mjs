@@ -227,7 +227,14 @@ export default {
     "packages/server": {
       layers: backendLayers,
       dependencies: ["packages/core", "packages/workflow-api"],
-      transitModules: ["agents-integration", "agents", "provider-kinds", "git-host-kinds"],
+      transitModules: [
+        "agents-integration",
+        "agents",
+        "provider-kinds",
+        "git-host-kinds",
+        "media-adapters",
+        "decision-adapters",
+      ],
       extra: { confine: [...gitHostBoundaries] },
     },
     "packages/native": {

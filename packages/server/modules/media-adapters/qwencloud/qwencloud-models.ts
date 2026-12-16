@@ -3,7 +3,7 @@ import type {
   MediaModelDetails,
   MediaModelOptions,
 } from "@ai-projector/core/modules/media/index.ts";
-import type { MediaAdapterModel } from "../media/index.ts";
+import type { MediaAdapterModel } from "../../media/index.ts";
 
 const IMAGE_SIZES = ["1024*1024", "1280*720", "720*1280", "2048*2048"];
 const VIDEO_RESOLUTIONS = ["480P", "720P", "1080P"];

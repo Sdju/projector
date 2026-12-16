@@ -1,5 +1,5 @@
 import type { MediaCallUsage, MediaRequest } from "@ai-projector/core/modules/media/index.ts";
-import { HttpError } from "../http/index.ts";
+import { HttpError } from "../../http/index.ts";
 import {
   readAudioResponseBytes,
   readAudioSource,
@@ -8,7 +8,7 @@ import {
   type MediaArtifactSource,
   type MediaProviderContext,
   type MediaSubmission,
-} from "../media/index.ts";
+} from "../../media/index.ts";
 
 function openAiBase(url: string): string {
   let parsed: URL;

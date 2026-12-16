@@ -3,14 +3,14 @@ import type {
   MediaCallUsage,
   MediaRequest,
 } from "@ai-projector/core/modules/media/index.ts";
-import { HttpError } from "../http/index.ts";
+import { HttpError } from "../../http/index.ts";
 import {
   readAudioSource,
   type MediaAdapter,
   type MediaAdapterModel,
   type MediaProviderContext,
   type MediaSubmission,
-} from "../media/index.ts";
+} from "../../media/index.ts";
 
 /** How long a fetched speech-to-text catalog is reused; the list changes rarely. */
 const CATALOG_TTL_MS = 60 * 60 * 1000;

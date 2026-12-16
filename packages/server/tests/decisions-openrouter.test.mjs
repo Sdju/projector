@@ -9,7 +9,7 @@ import {
   listDecisionModels,
   registerDecisionAdapter,
 } from "../modules/decisions/index.ts";
-import { openRouterDecisionsUrl } from "../modules/decisions-openrouter/index.ts";
+import { openRouterDecisionsUrl } from "../modules/decision-adapters/openrouter/index.ts";
 import { saveProviders, useProviderVault } from "../modules/providers/index.ts";
 import { createVault } from "../modules/secrets/index.ts";
 import { closeSpendStore } from "../modules/spend/index.ts";
