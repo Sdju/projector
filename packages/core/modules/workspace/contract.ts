@@ -57,7 +57,7 @@ export interface GitChange {
   /** Строки staged-стороны (`git diff --cached --numstat`). */
   indexAdditions?: number;
   indexDeletions?: number;
-  /** Строки рабочей копии (`git diff --numstat`). */
+  /** Строки рабочей копии (`git diff --numstat`; для неотслеживаемых — число строк файла). */
   worktreeAdditions?: number;
   worktreeDeletions?: number;
 }

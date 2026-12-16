@@ -576,12 +576,28 @@ test("projectGit reports staged and worktree line counts", async () => {
     git("commit", "-qm", "initial");
     await writeFile(join(root, "tracked.txt"), "a\nb\n");
     await writeFile(join(root, "staged.txt"), "new\n");
+    await writeFile(join(root, "fresh.txt"), "one\ntwo\nthree");
+    await writeFile(join(root, "empty.txt"), "");
+    await writeFile(join(root, "binary.bin"), Buffer.from([0x00, 0x01, 0x02]));
     git("add", "staged.txt");
     const overview = await projectGit(root);
     const tracked = overview.changes.find((entry) => entry.path === "tracked.txt");
     const staged = overview.changes.find((entry) => entry.path === "staged.txt");
+    const fresh = overview.changes.find((entry) => entry.path === "fresh.txt");
+    const empty = overview.changes.find((entry) => entry.path === "empty.txt");
+    const binary = overview.changes.find((entry) => entry.path === "binary.bin");
     expect(tracked).toMatchObject({ worktreeAdditions: 1, worktreeDeletions: 0 });
     expect(staged).toMatchObject({ indexAdditions: 1, indexDeletions: 0 });
+    expect(fresh).toMatchObject({
+      index: "?",
+      worktree: "?",
+      worktreeAdditions: 3,
+      worktreeDeletions: 0,
+    });
+    expect(empty).toMatchObject({ worktreeAdditions: 0, worktreeDeletions: 0 });
+    expect(binary).toMatchObject({ index: "?", worktree: "?" });
+    expect(binary).not.toHaveProperty("worktreeAdditions");
+    expect(binary).not.toHaveProperty("worktreeDeletions");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

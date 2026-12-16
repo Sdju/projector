@@ -1,6 +1,6 @@
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { environmentForPath, runEnvironmentCommand } from "../environments/index.ts";
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { HttpError } from "../http/index.ts";
 import { gitHostAdapter } from "../git-hosts/index.ts";
 import { MAX_BYTES, decode, location, pathExcluded, validatePath } from "./paths.ts";
@@ -132,18 +132,32 @@ export async function projectGit(
   ]);
   await Promise.all(
     changes.map(async (change) => {
-      change.executable = await location(root, change.path)
-        .then((full) =>
-          lstat(full).then(
-            (info) => info.isFile() && os.tools.isExecutableFile(change.path, info.mode),
-          ),
-        )
-        .catch(() => false);
+      try {
+        const full = await location(root, change.path);
+        const info = await lstat(full);
+        change.executable = info.isFile() && os.tools.isExecutableFile(change.path, info.mode);
+        if (change.index === "?" && info.isFile())
+          Object.assign(change, await untrackedLineCount(full, info.size));
+      } catch {
+        change.executable = false;
+      }
     }),
   );
   applyLineCounts(changes, indexStats, "index");
   applyLineCounts(changes, worktreeStats, "worktree");
   return { available: true, branch, changes };
+}
+
+/** `git diff --numstat` skips untracked files; count their lines like a new-file patch. */
+async function untrackedLineCount(full: string, size: number) {
+  if (size > MAX_TEXT_BYTES) return {};
+  const buffer = await readFile(full);
+  if (buffer.includes(0)) return {};
+  const text = buffer.toString("utf8");
+  return {
+    worktreeAdditions: text ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0,
+    worktreeDeletions: 0,
+  };
 }
 
 async function lineCounts(root: string, cached: boolean) {
