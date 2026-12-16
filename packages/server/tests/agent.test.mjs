@@ -1033,7 +1033,8 @@ const codexSession = {
 };
 
 test("ACP controls: model, effort, mode first; config options win over the legacy lists", async () => {
-  const { controlsFromSession } = await import("../modules/agents/acp/acp-controls.ts");
+  const { controlsFromSession, selectControls } =
+    await import("../modules/agents/acp/acp-controls.ts");
   const controls = controlsFromSession(codexSession);
   expect(controls.map((control) => [control.id, control.category])).toStrictEqual([
     ["model", "model"],
@@ -1062,6 +1063,15 @@ test("ACP controls: model, effort, mode first; config options win over the legac
     ["mode", "mode", "agent"],
   ]);
   expect(controlsFromSession(undefined)).toStrictEqual([]);
+  // Defaults mark a known option current for the picker, skipping unavailable choices.
+  const selected = selectControls(controls, { mode: "read-only", fast: "missing" });
+  expect(selected.find((control) => control.id === "fast")?.current).toBe("false");
+  expect(
+    selectControls(controls, { fast: "true" }).find((control) => control.id === "fast"),
+  ).toMatchObject({
+    current: "true",
+    boolean: true,
+  });
 });
 
 test("ACP selection is applied in order, re-reads dependent options and skips refusals", async () => {

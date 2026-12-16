@@ -156,6 +156,19 @@ export function resolveSessionControls(
   return normalize ? sorted(normalize(base, result)) : base;
 }
 
+/** Marks `selection` as the current option of matching controls, without dropping unknown choices. */
+export function selectControls(
+  controls: AgentControl[],
+  selection: AgentSelection,
+): AgentControl[] {
+  return controls.map((control) => {
+    const chosen = selection[control.id];
+    return chosen && control.options.some((option) => option.value === chosen)
+      ? { ...control, current: chosen }
+      : control;
+  });
+}
+
 /** The id of the model the controls select, as the agent names it. */
 export function modelIdOf(controls: AgentControl[]): string {
   return controls.find((control) => control.category === "model")?.current ?? "";

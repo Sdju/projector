@@ -206,8 +206,9 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
     const offered = resolveSessionControls(session.result, program.normalizeControls);
     let runModel = modelIdOf(offered);
     if (offered.length) {
-      const chosen =
-        program.normalizeSelection?.(options.selection ?? {}, offered) ?? options.selection ?? {};
+      const defaults = program.defaultSelection?.(offered) ?? {};
+      const base = { ...defaults, ...options.selection };
+      const chosen = program.normalizeSelection?.(base, offered) ?? base;
       const applied = await applySelection(
         connection,
         sessionId,

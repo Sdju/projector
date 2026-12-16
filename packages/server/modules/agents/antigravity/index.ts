@@ -1,6 +1,6 @@
 import { USAGE_PERIOD_SECONDS } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { createAcpBackend, type AcpProgram } from "../acp/index.ts";
-import type { AgentBackend } from "../../agent/index.ts";
+import type { AgentBackend, AgentControl, AgentSelection } from "../../agent/index.ts";
 import { antigravityShellCommand, createAntigravityDialect } from "./dialect.ts";
 import { handleAntigravityPermission } from "./permission.ts";
 import {
@@ -22,6 +22,18 @@ import { antigravityUsageLog, readAntigravityUsageFile } from "./usage-log.ts";
 import { antigravityRateModel } from "./usage-proto.ts";
 
 /**
+ * Antigravity opens ACP sessions in `default`, where every shell command requests permission and
+ * offers only one-shot allow/deny. Prefer `auto`: safe commands and edits run, irreversible ones
+ * still ask. An explicit user choice (including `default`) wins.
+ */
+function antigravityDefaultSelection(controls: AgentControl[]): AgentSelection {
+  const mode = controls.find((control) => control.category === "mode");
+  if (!mode || mode.current !== "default") return {};
+  if (!mode.options.some((option) => option.value === "auto")) return {};
+  return { [mode.id]: "auto" };
+}
+
+/**
  * Google Antigravity CLI through its official ACP mode (`agy acp`). Runs the unmodified `agy`
  * harness over stdio while keeping `AGENTS.md` and `.gemini/skills` natively owned by `agy`.
  */
@@ -34,6 +46,7 @@ export const antigravityProgram: AcpProgram = {
   dialect: createAntigravityDialect,
   shellCommand: antigravityShellCommand,
   permissionRequest: handleAntigravityPermission,
+  defaultSelection: antigravityDefaultSelection,
   // Ambient API keys switch `agy` off Google OAuth so subscription models return 401.
   scrubEnv: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
   // Keep `/logout` out of chat menus so a turn cannot sign out the host CLI session.
@@ -93,6 +106,7 @@ export const antigravityBackend: AgentBackend = {
 };
 
 export {
+  antigravityDefaultSelection,
   antigravityRateModel,
   antigravityShellCommand,
   antigravitySkillFile,

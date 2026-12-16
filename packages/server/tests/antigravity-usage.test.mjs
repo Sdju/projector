@@ -10,6 +10,7 @@ import { availableCommands } from "../modules/agents/acp/acp-events.ts";
 import { decidePermission } from "../modules/agents/acp/acp-permission.ts";
 import {
   antigravityBackend,
+  antigravityDefaultSelection,
   antigravityProgram,
   antigravityRateModel,
   antigravityShellCommand,
@@ -90,6 +91,33 @@ test("Antigravity backend uses official agy ACP with CLI login hint and keeps na
       true,
     ),
   ).toBe("Fix the bug");
+});
+
+test("Antigravity defaults to auto mode unless the user chose a mode explicitly", () => {
+  const mode = (current, options) => ({
+    id: "mode",
+    category: "mode",
+    name: "Mode",
+    current,
+    options: options ?? [
+      { value: "default", name: "Default" },
+      { value: "auto", name: "Auto" },
+      { value: "accept-edits", name: "Accept edits" },
+      { value: "plan", name: "Plan" },
+    ],
+    via: "config",
+  });
+  // `default` asks for every command with one-shot allow/deny; Projector starts in `auto`.
+  expect(antigravityDefaultSelection([mode("default")])).toStrictEqual({ mode: "auto" });
+  expect(antigravityProgram.defaultSelection?.([mode("default")])).toStrictEqual({ mode: "auto" });
+  // A session already in another mode, or an agent without an `auto` option, keeps its choice.
+  expect(antigravityDefaultSelection([mode("auto")])).toStrictEqual({});
+  expect(antigravityDefaultSelection([mode("plan")])).toStrictEqual({});
+  expect(antigravityDefaultSelection([mode("accept-edits")])).toStrictEqual({});
+  expect(
+    antigravityDefaultSelection([mode("default", [{ value: "default", name: "Default" }])]),
+  ).toStrictEqual({});
+  expect(antigravityDefaultSelection([])).toStrictEqual({});
 });
 
 test("ACP openSession prefers session/resume without injecting _meta and surfaces authHint without hanging", async () => {

@@ -72,6 +72,12 @@ export interface AcpProgram {
    */
   clientCapabilities?: Record<string, unknown>;
   /**
+   * Projector's default choices for controls the user has not picked yet (e.g. Antigravity's
+   * `auto` mode instead of `default`, which asks for every command). Applied when a turn starts
+   * and shown in the picker until the user saves a choice of their own.
+   */
+  defaultSelection?: (controls: AgentControl[]) => AgentSelection;
+  /**
    * Rewrites stored choices before they are applied: an older combined value may become several
    * knobs once the agent offers them separately. The program owns the rewrite; the shared client
    * only calls it.

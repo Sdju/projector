@@ -77,7 +77,7 @@
 - Claude Code, Codex, OpenCode, Cursor, Kimi Code, Antigravity (GUI/TUI в `agentModes`). GUI требует проект и **отказывает в Docker/Dev Container**.
 - **Claude Code**: плагин `plugins/claude-code` (Agent SDK), режимы `default`/`acceptEdits`/`auto`/`bypassPermissions`.
 - **ACP** (`codex-acp`, `opencode acp`, `agent acp`, `kimi acp`, `agy acp`): свежий процесс на ход; OpenCode предпочитает `opencode2` → `opencode`.
-- **Antigravity**: официальный `agy acp`, **вычищает `GEMINI_API_KEY`/`GOOGLE_API_KEY`** (если нет override в `launch.json`), скрывает `/logout`; вход через `agy`/`agy acp --login`.
+- **Antigravity**: официальный `agy acp`, **вычищает `GEMINI_API_KEY`/`GOOGLE_API_KEY`** (если нет override в `launch.json`), скрывает `/logout`; вход через `agy`/`agy acp --login`. Новая сессия по умолчанию выбирает режим `auto` (правки и безопасные команды без подтверждения, опасные — с подтверждением), а не `default`, где подтверждение нужно на каждую команду; явный выбор режима в параметрах агента сохраняется.
 - **`nativePromptOnly`**: для тонких бэкендов без инъекции промптов — зависимые возможности помечаются `readonly` и `disabled`.
 - **История**: нативные сессии дедуплицируются; пустые сессии и ветки субагентов скрыты (`_meta` / `session_v2.parent_id`).
 - **Kimi (фоновые субагенты)**: ход активен, пока работают дети; разрешения идут в тот же чат, итог читается из локальной записи задачи Kimi; новые сообщения ждут в очереди; занятая другим клиентом сессия репортится; «Стоп» прерывает фон.
