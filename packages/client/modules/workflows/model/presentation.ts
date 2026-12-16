@@ -179,6 +179,15 @@ export function stepStatusTone(status: WorkflowStepStatus): string {
   return "neutral";
 }
 
+export type WorkflowBadgeTone = "neutral" | "success" | "info" | "warning" | "danger";
+
+/** Общие бейджи знают только пять тонов: активный статус показываем как info. */
+export function workflowBadgeTone(tone: string): WorkflowBadgeTone {
+  if (tone === "active") return "info";
+  if (tone === "success" || tone === "warning" || tone === "danger") return tone;
+  return "neutral";
+}
+
 export function formatWorkflowDuration(startedAt?: number, endedAt?: number): string {
   if (!startedAt) return "—";
   const ms = Math.max(0, (endedAt ?? Date.now()) - startedAt);

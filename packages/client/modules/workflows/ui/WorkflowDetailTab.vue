@@ -1,27 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiStat from "../../../common/ui/UiStat.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
 import { Field } from "../../agent-widgets/field/index.ts";
 import { forkWorkflowScript, saveWorkflowDefaults, startWorkflowRun } from "../api/client.ts";
-import {
-  formatWorkflowDuration,
-  formatWorkflowTime,
-  runStatusTone,
-  sourceLabel,
-} from "../model/presentation.ts";
-import {
-  relativeProjectPath,
-  statusDotTone,
-  statusLabel,
-  useWorkflowsStore,
-} from "../model/store.ts";
+import { sourceLabel } from "../model/presentation.ts";
+import { relativeProjectPath, useWorkflowsStore } from "../model/store.ts";
 import WorkflowInputEditor from "./WorkflowInputEditor.vue";
+import WorkflowDetailHeader from "./WorkflowDetailHeader.vue";
+import WorkflowDetailHistory from "./WorkflowDetailHistory.vue";
 
 const props = defineProps<{
   projectId?: string;
@@ -218,62 +208,15 @@ async function handleFork(target: "project" | "user"): Promise<void> {
     </div>
 
     <template v-if="workflow">
-      <header class="wf-head">
-        <div class="wf-head-main">
-          <div class="wf-workflow-icon"><ProjectorIcon name="workflow" /></div>
-          <div class="wf-head-copy">
-            <div class="wf-head-row">
-              <UiBadge tone="info">{{ sourceLabel(workflow.source) }}</UiBadge>
-              <UiBadge v-if="workflow.trusted" tone="neutral">Доверенный</UiBadge>
-              <UiBadge v-else tone="warning">Требует доверия</UiBadge>
-              <UiBadge v-for="slot in boundSlots" :key="slot" tone="info" mono>{{ slot }}</UiBadge>
-            </div>
-            <h2>{{ workflow.title }}</h2>
-            <code class="wf-sub">{{ workflow.id }}</code>
-          </div>
-        </div>
-
-        <div class="wf-actions">
-          <UiButton
-            v-if="relativeProjectPath(workflow.filePath)"
-            size="sm"
-            @click="emit('openFile', relativeProjectPath(workflow.filePath)!)"
-          >
-            <ProjectorIcon name="file-code" />Открыть код
-          </UiButton>
-          <UiButton
-            v-if="workflow.forkable && projectId"
-            size="sm"
-            :busy="busy"
-            @click="handleFork('project')"
-          >
-            <ProjectorIcon name="git-fork" />Форк в проект
-          </UiButton>
-          <UiButton v-if="workflow.forkable" size="sm" :busy="busy" @click="handleFork('user')">
-            Форк глобально
-          </UiButton>
-          <UiButton size="sm" appearance="quiet" @click="emit('openSlots')">
-            <ProjectorIcon name="puzzle" />Слоты IDE
-          </UiButton>
-        </div>
-      </header>
-
-      <p v-if="workflow.description" class="wf-desc">{{ workflow.description }}</p>
-
-      <div v-if="workflow.error" class="wf-notice is-danger" role="alert">
-        <ProjectorIcon name="circle-alert" />
-        <div>
-          <strong>Workflow не может быть запущен</strong>
-          <p>{{ workflow.error }}</p>
-        </div>
-      </div>
-      <div v-else-if="!workflow.trusted" class="wf-notice is-warning">
-        <ProjectorIcon name="shield-question" />
-        <div>
-          <strong>Запуск заблокирован настройками доверия</strong>
-          <p>Проверьте код скрипта и разрешите workflows проекта в обзорной вкладке.</p>
-        </div>
-      </div>
+      <WorkflowDetailHeader
+        :workflow="workflow"
+        :project-id="projectId"
+        :bound-slots="boundSlots"
+        :busy="busy"
+        @open-file="emit('openFile', $event)"
+        @open-slots="emit('openSlots')"
+        @fork="handleFork"
+      />
 
       <section class="wf-card wf-launch-card">
         <form
@@ -347,53 +290,10 @@ async function handleFork(target: "project" | "user"): Promise<void> {
         <UiStat label="Слоты IDE" :value="boundSlots.length" />
       </section>
 
-      <section class="wf-card wf-history-card">
-        <div class="wf-section-head">
-          <div>
-            <h3>История запусков</h3>
-            <p>Последние выполнения со статусами и длительностью</p>
-          </div>
-          <UiBadge>{{ workflowRuns.length }}</UiBadge>
-        </div>
-        <div v-if="workflowRuns.length" class="wf-run-list">
-          <button
-            v-for="run in workflowRuns"
-            :key="run.id"
-            type="button"
-            class="wf-run-row"
-            @click="emit('openRun', run.id, run.workflowTitle)"
-          >
-            <span class="wf-run-status-icon" :class="`is-${runStatusTone(run.status)}`">
-              <UiStatusDot :tone="statusDotTone(run.status)" />
-            </span>
-            <span class="wf-run-main">
-              <span class="wf-run-title-line">
-                <strong>#{{ run.id.slice(0, 6) }}</strong>
-                <span :class="`is-${runStatusTone(run.status)}`">{{
-                  statusLabel(run.status)
-                }}</span>
-              </span>
-              <span class="wf-run-meta">{{ formatWorkflowTime(run.createdAt) }}</span>
-            </span>
-            <span class="wf-run-facts">
-              <span><ProjectorIcon name="list-checks" />{{ run.stepCount }} нод</span>
-              <span
-                ><ProjectorIcon name="timer" />{{
-                  formatWorkflowDuration(run.startedAt, run.endedAt)
-                }}</span
-              >
-            </span>
-            <ProjectorIcon name="chevron-right" class="wf-run-arrow" />
-          </button>
-        </div>
-        <div v-else class="wf-empty-history">
-          <ProjectorIcon name="history" />
-          <div>
-            <strong>Запусков пока не было</strong>
-            <p>Настройте вход выше и запустите первый workflow.</p>
-          </div>
-        </div>
-      </section>
+      <WorkflowDetailHistory
+        :runs="workflowRuns"
+        @open-run="(id, title) => emit('openRun', id, title)"
+      />
     </template>
 
     <div v-else class="wf-empty">
@@ -412,78 +312,6 @@ async function handleFork(target: "project" | "user"): Promise<void> {
   height: 100%;
   overflow: auto;
   color: var(--text-2);
-}
-
-.wf-head,
-.wf-head-main,
-.wf-head-row,
-.wf-actions,
-.wf-section-head,
-.wf-launch-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-
-.wf-head,
-.wf-section-head {
-  justify-content: space-between;
-}
-
-.wf-head {
-  align-items: flex-start;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background: linear-gradient(120deg, var(--bg-2), var(--bg));
-}
-
-.wf-head-main {
-  align-items: flex-start;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-
-.wf-workflow-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  border: 1px solid var(--line-strong);
-  background: var(--active);
-  color: var(--accent);
-  width: 42px;
-  height: 42px;
-  border-radius: var(--r-lg);
-}
-
-.wf-workflow-icon svg {
-  width: 21px;
-  height: 21px;
-}
-
-.wf-head h2 {
-  margin: var(--sp-2) 0 0;
-  color: var(--text);
-  font-size: var(--fs-lg);
-  line-height: 1.25;
-}
-
-.wf-sub {
-  display: inline-block;
-  margin-top: var(--sp-1);
-  color: var(--muted);
-  font: var(--fs-xs) var(--mono);
-  overflow-wrap: anywhere;
-}
-
-.wf-desc {
-  margin: 0;
-  padding: 0 var(--sp-1);
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  line-height: var(--lh);
 }
 
 .wf-overview {
@@ -513,15 +341,6 @@ async function handleFork(target: "project" | "user"): Promise<void> {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-md);
-}
-
-.wf-section-head p,
-.wf-empty-history p,
-.wf-notice p {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  line-height: var(--lh);
 }
 
 .wf-launch-form,
@@ -562,130 +381,6 @@ async function handleFork(target: "project" | "user"): Promise<void> {
 
 .wf-custom-wide {
   grid-column: 1 / -1;
-}
-
-.wf-run-list {
-  display: grid;
-  gap: var(--sp-2);
-}
-
-.wf-run-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  width: 100%;
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg);
-  color: var(--text-2);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--t-fast),
-    background var(--t-fast);
-}
-
-.wf-run-row:hover,
-.wf-run-row:focus-visible {
-  border-color: var(--line-strong);
-  background: var(--bg-3);
-}
-
-.wf-run-status-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: var(--r-full);
-  background: var(--active);
-}
-
-.wf-run-main {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.wf-run-title-line {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.wf-run-title-line strong {
-  color: var(--text);
-  font: var(--fs-xs) var(--mono);
-}
-
-.wf-run-title-line > span,
-.wf-run-meta {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-
-.wf-run-title-line > span.is-success {
-  color: var(--run);
-}
-
-.wf-run-title-line > span.is-active {
-  color: var(--info);
-}
-
-.wf-run-title-line > span.is-warning {
-  color: var(--warn);
-}
-
-.wf-run-title-line > span.is-danger {
-  color: var(--err);
-}
-
-.wf-run-facts {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  margin-left: auto;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-
-.wf-run-facts > span {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-
-.wf-run-facts svg,
-.wf-run-arrow {
-  width: 14px;
-  height: 14px;
-}
-
-.wf-run-arrow {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-
-.wf-empty-history {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-3);
-  padding: var(--sp-5);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-md);
-  color: var(--muted);
-}
-
-.wf-empty-history > svg {
-  width: 24px;
-  height: 24px;
-}
-
-.wf-empty-history strong {
-  color: var(--text-2);
-  font-size: var(--fs-sm);
 }
 
 .wf-notice {
@@ -740,15 +435,6 @@ async function handleFork(target: "project" | "user"): Promise<void> {
 @media (max-width: 600px) {
   .wf-detail {
     padding: var(--sp-3);
-  }
-
-  .wf-head,
-  .wf-card {
-    padding: var(--sp-3);
-  }
-
-  .wf-run-facts {
-    display: none;
   }
 }
 </style>

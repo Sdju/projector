@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type {
-  WorkflowDescriptor,
-  WorkflowSource,
-} from "@ai-projector/core/modules/workflows/index.ts";
+import type { WorkflowDescriptor } from "@ai-projector/core/modules/workflows/index.ts";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
 import { UiSidebarHeader } from "../../sidebar/index.ts";
@@ -26,6 +22,12 @@ import {
   useWorkflowsStore,
 } from "../model/store.ts";
 import {
+  activeWorkflowRuns,
+  groupedWorkflows as groupWorkflowsBySource,
+  recentWorkflowRuns,
+  visibleWorkflowPresets as filterWorkflowPresets,
+} from "../model/aside.ts";
+import {
   loadStartPresets,
   preparePresetCanvas,
   presetBindsCanvas,
@@ -34,6 +36,8 @@ import {
   WorkflowPresetFormDialog,
 } from "../../agent-presets/index.ts";
 import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
+import WorkflowPresetsSection from "./WorkflowPresetsSection.vue";
+import WorkflowCatalogSection from "./WorkflowCatalogSection.vue";
 
 const props = defineProps<{
   projectId?: string;
@@ -87,55 +91,13 @@ watch(
   { immediate: true },
 );
 
-const visibleWorkflowPresets = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  if (!q) return workflowPresets.value;
-  return workflowPresets.value.filter(
-    (preset) =>
-      preset.title.toLowerCase().includes(q) ||
-      (preset.description ?? "").toLowerCase().includes(q) ||
-      (preset.workflowId ?? "").toLowerCase().includes(q),
-  );
-});
-
-const activeRuns = computed(() =>
-  runs.value.filter(
-    (run) => run.status === "running" || run.status === "needs-user" || run.status === "queued",
-  ),
+const visibleWorkflowPresets = computed(() =>
+  filterWorkflowPresets(workflowPresets.value, query.value),
 );
-
-const recentRuns = computed(() =>
-  runs.value
-    .filter(
-      (run) => run.status !== "running" && run.status !== "needs-user" && run.status !== "queued",
-    )
-    .slice(0, 8),
-);
-
-const filteredWorkflows = computed(() => {
-  const list = catalog.value?.workflows ?? [];
-  const q = query.value.trim().toLowerCase();
-  if (!q) return list;
-  return list.filter(
-    (item) =>
-      item.title.toLowerCase().includes(q) ||
-      item.id.toLowerCase().includes(q) ||
-      (item.description ?? "").toLowerCase().includes(q) ||
-      (item.slot ?? "").toLowerCase().includes(q),
-  );
-});
-
-const SOURCE_ORDER: { key: WorkflowSource; label: string }[] = [
-  { key: "project", label: "Проект (.projector/workflows)" },
-  { key: "user", label: "Пользователь" },
-  { key: "builtin", label: "Встроенные" },
-];
-
+const activeRuns = computed(() => activeWorkflowRuns(runs.value));
+const recentRuns = computed(() => recentWorkflowRuns(runs.value));
 const groupedWorkflows = computed(() =>
-  SOURCE_ORDER.map((group) => ({
-    ...group,
-    items: filteredWorkflows.value.filter((item) => item.source === group.key),
-  })).filter((group) => group.items.length > 0),
+  groupWorkflowsBySource(catalog.value?.workflows ?? [], query.value),
 );
 
 function boundSlotFor(workflowId: string): string | undefined {
@@ -302,53 +264,14 @@ defineExpose({
     </div>
 
     <UiScrollArea class="wf-aside-scroll">
-      <UiSidebarSection
+      <WorkflowPresetsSection
         v-if="visibleWorkflowPresets.length"
-        title="Пресеты"
-        :count="visibleWorkflowPresets.length"
+        :presets="visibleWorkflowPresets"
+        :busy-id="busyId"
         :open="isSectionOpen('presets')"
         @toggle="toggleSection('presets')"
-      >
-        <div
-          v-for="preset in visibleWorkflowPresets"
-          :key="`${preset.source}-${preset.id}`"
-          class="wf-aside-row is-clickable"
-          @click="pickPreset(preset)"
-        >
-          <ProjectorIcon name="waypoints" :size="14" class="wf-aside-icon" />
-          <div class="wf-aside-row-main">
-            <div class="wf-aside-row-title">
-              <span class="wf-aside-row-title-text">{{ preset.title }}</span>
-              <UiBadge v-if="presetBindsCanvas(preset)" tone="info">Canvas</UiBadge>
-              <UiBadge v-else-if="preset.form" tone="info">форма</UiBadge>
-            </div>
-            <div class="wf-aside-row-sub">
-              {{ preset.description || preset.workflowId }}
-            </div>
-          </div>
-          <div class="wf-aside-row-actions" @click.stop>
-            <UiButton
-              shape="icon"
-              size="sm"
-              :disabled="busyId === preset.id"
-              :busy="busyId === preset.id"
-              :title="
-                presetBindsCanvas(preset)
-                  ? 'Открыть форму на Canvas'
-                  : preset.form
-                    ? 'Заполнить форму и запустить'
-                    : 'Запустить'
-              "
-              @click="pickPreset(preset)"
-            >
-              <ProjectorIcon
-                :name="presetBindsCanvas(preset) || preset.form ? 'list-checks' : 'play'"
-                :size="13"
-              />
-            </UiButton>
-          </div>
-        </div>
-      </UiSidebarSection>
+        @pick="pickPreset"
+      />
 
       <UiSidebarSection
         v-if="activeRuns.length"
@@ -378,67 +301,18 @@ defineExpose({
         </div>
       </UiSidebarSection>
 
-      <UiSidebarSection
-        v-for="(group, index) in groupedWorkflows"
-        :key="group.key"
-        :title="group.label"
-        :count="group.items.length"
-        :bordered="index > 0 || activeRuns.length > 0 || visibleWorkflowPresets.length > 0"
-        :open="isSectionOpen(`group:${group.key}`)"
-        @toggle="toggleSection(`group:${group.key}`)"
-      >
-        <div
-          v-for="wf in group.items"
-          :key="wf.id"
-          class="wf-aside-row is-clickable"
-          @click="emit('openWorkflow', wf.id, wf.title)"
-        >
-          <ProjectorIcon name="waypoints" :size="14" class="wf-aside-icon" />
-          <div class="wf-aside-row-main">
-            <div class="wf-aside-row-title">
-              <span class="wf-aside-row-title-text">{{ wf.title }}</span>
-              <UiBadge v-if="boundSlotFor(wf.id)" tone="info" mono>
-                {{ boundSlotFor(wf.id) }}
-              </UiBadge>
-            </div>
-            <div class="wf-aside-row-sub">
-              {{ wf.error ? wf.error : wf.id }}
-            </div>
-          </div>
-          <div class="wf-aside-row-actions" @click.stop>
-            <UiButton
-              v-if="relativeProjectPath(wf.filePath) || (wf.forkable && projectId)"
-              shape="icon"
-              size="sm"
-              :title="relativeProjectPath(wf.filePath) ? 'Открыть код' : 'Форкнуть в проект'"
-              @click="openOrForkCode(wf)"
-            >
-              <ProjectorIcon name="code" :size="13" />
-            </UiButton>
-            <UiButton
-              v-if="wf.launchForm || wf.inputSchema !== undefined"
-              shape="icon"
-              size="sm"
-              title="Параметры запуска"
-              :aria-label="`Параметры запуска: ${wf.title}`"
-              @click="emit('openWorkflow', wf.id, wf.title)"
-            >
-              <ProjectorIcon name="settings" :size="13" />
-            </UiButton>
-            <UiButton
-              v-else
-              shape="icon"
-              size="sm"
-              :disabled="!wf.trusted || Boolean(wf.error) || busyId === wf.id"
-              :busy="busyId === wf.id"
-              title="Запустить"
-              @click="quickRun(wf)"
-            >
-              <ProjectorIcon name="play" :size="13" />
-            </UiButton>
-          </div>
-        </div>
-      </UiSidebarSection>
+      <WorkflowCatalogSection
+        :groups="groupedWorkflows"
+        :busy-id="busyId"
+        :project-id="projectId"
+        :has-leading-sections="activeRuns.length > 0 || visibleWorkflowPresets.length > 0"
+        :is-section-open="isSectionOpen"
+        :bound-slot-for="boundSlotFor"
+        @toggle="toggleSection"
+        @open-workflow="(id, title) => emit('openWorkflow', id, title)"
+        @open-or-fork-code="openOrForkCode"
+        @quick-run="quickRun"
+      />
 
       <UiSidebarSection
         v-if="recentRuns.length"
