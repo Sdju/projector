@@ -37,7 +37,7 @@ packages/core/modules/os/
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dataHome`, `desktopPaths`, `homeDirectory`, `shell` | Пользовательские каталоги и командную оболочку                                                                                                                          |
 | `processes`                                          | Список процессов, потомков, identity для защиты от повторного использования PID, cwd, сигнал и ожидание завершения                                                      |
-| `tools`                                              | Перенос без перезаписи, изолированный Python helper и поиск ripgrep                                                                                                     |
+| `tools`                                              | Запуск процессов (`execFile`, `exec`, `execFileSync`, `spawnProcess`), перенос без перезаписи, изолированный Python helper и поиск ripgrep                              |
 | `windows`                                            | Открытие браузера/app-окна, поиск, активацию, скрытие и закрытие палитры                                                                                                |
 | `catalog`                                            | Ленивую загрузку GIO-каталога и иконок внутри native-процесса с GI loader                                                                                               |
 | `secrets`                                            | Системное хранилище секретов: `available`, `get`, `set`, `delete` (ключ — `service` и `account`); `available` не бросает ошибок, разблокировка может показать диалог ОС |
@@ -46,6 +46,22 @@ packages/core/modules/os/
 | `installDesktop`                                     | Установку из текущего checkout, с учётом XDG и пробелов в пути                                                                                                          |
 
 `moveNoReplace` не перезаписывает существующую запись. GNU mv при совпадении может успешно завершиться, оставив источник на месте: вызывающий код проверяет результат переноса и сообщает о конфликте. Проверки допустимости путей и ошибки HTTP остаются в workspace, а не в OS-адаптере.
+
+## Запуск дочерних процессов
+
+CLI и сервер запускают дочерние процессы только через `os.tools`:
+
+```ts
+const { stdout } = await os.tools.execFile("git", ["status", "--short"], { cwd });
+await os.tools.exec("npm run build", { cwd });
+os.tools.execFileSync(process.execPath, [script], { cwd });
+const child = os.tools.spawnProcess({ command, args, stdio: "ignore", detached: true });
+```
+
+- **Windows:** фоновые процессы получают `windowsHide: true` автоматически, поэтому из безконсольного сервера (daemon, меню Пуск) не появляется окно консоли. Видимое окно включается только явным `visible: true` для foreground-процесса (например, `--server`). Команды ищутся по `PATH`/`PATHEXT`; `.cmd`/`.bat` автоматически запускаются через `cmd.exe` с экранированием каждого аргумента, а `shell` и `exec` используют системную оболочку.
+- **Linux и macOS:** те же вызовы работают без платформенных веток; `visible` игнорируется.
+- **Ошибки:** отклонённый `execFile`/`exec` сохраняет `code`, `stdout` и `stderr` как у Node `child_process`.
+- **Граница:** прямой импорт `node:child_process` разрешён только адаптерам `packages/core/modules/os/**` и `packages/core/modules/os-posix/**`; правило `os-process-launch` в `feod.config.mjs` ловит обход в коде сервера, CLI и доменных модулей.
 
 ## Загрузка и ограничения
 

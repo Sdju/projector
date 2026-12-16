@@ -1,7 +1,6 @@
-import { execFile } from "node:child_process";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import {
   activeExcludePatterns,
   defaultFilesExclude,
@@ -12,7 +11,6 @@ import { isForbiddenPath } from "./projector-guard.ts";
 
 /** Search of the agent `search` tool for a machine without ripgrep. */
 
-const exec = promisify(execFile);
 const FALLBACK_FILES = 20_000;
 const FALLBACK_FILE_BYTES = 1024 * 1024;
 const MAX_LINES = 200;
@@ -48,7 +46,6 @@ const normalize = (path: string) => path.replaceAll("\\", "/").replace(/^\.\//, 
 
 async function listedByGit(root: string, signal?: AbortSignal) {
   const options = {
-    windowsHide: true,
     maxBuffer: 16 * 1024 * 1024,
     timeout: TIME_MS,
     signal,
@@ -56,7 +53,7 @@ async function listedByGit(root: string, signal?: AbortSignal) {
   };
   try {
     const [all, deleted] = await Promise.all([
-      exec(
+      os.tools.execFile(
         "git",
         [
           "--literal-pathspecs",
@@ -70,11 +67,13 @@ async function listedByGit(root: string, signal?: AbortSignal) {
         ],
         options,
       ),
-      exec(
-        "git",
-        ["--literal-pathspecs", "-C", root, "ls-files", "-z", "--deleted"],
-        options,
-      ).catch(() => ({ stdout: "" })),
+      os.tools
+        .execFile(
+          "git",
+          ["--literal-pathspecs", "-C", root, "ls-files", "-z", "--deleted"],
+          options,
+        )
+        .catch(() => ({ stdout: "" })),
     ]);
     const removed = new Set(deleted.stdout.split("\0").filter(Boolean));
     const files = all.stdout.split("\0").filter(Boolean);

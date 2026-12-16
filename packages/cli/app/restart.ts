@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 
@@ -19,13 +18,11 @@ export async function restartAfterExit(
 
 function launchProjector(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      [fileURLToPath(new URL("./launch.ts", import.meta.url)), "--tray"],
-      {
-        stdio: "inherit",
-      },
-    );
+    const child = os.tools.spawnProcess({
+      command: process.execPath,
+      args: [fileURLToPath(new URL("./launch.ts", import.meta.url)), "--tray"],
+      stdio: "inherit",
+    });
     child.once("error", reject);
     child.once("exit", (code) =>
       code === 0 ? resolve() : reject(new Error(`Запуск Projector завершился (${code})`)),

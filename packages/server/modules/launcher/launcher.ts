@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { promisify } from "node:util";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { expandPath, loadProjects, sameLocalPath, type Project } from "../projects/index.ts";
 import { getSnapshot, startProject, stopProject } from "../processes/index.ts";
@@ -36,14 +34,9 @@ export {
   type InterfaceMode,
 } from "@ai-projector/core/modules/launcher/index.ts";
 
-const execute = promisify(execFile);
-
 /** Desktop queries are background work; their Node console must never appear over the UI. */
 function runDesktop(args: string[], options: { timeout?: number; maxBuffer?: number } = {}) {
-  return execute(process.execPath, [...desktopArgs(), ...args], {
-    ...options,
-    windowsHide: true,
-  });
+  return os.tools.execFile(process.execPath, [...desktopArgs(), ...args], options);
 }
 import { preferences, toggleFavorite, updatePreferences } from "../preferences/index.ts";
 export { preferences, interfaceMode, saveInterface, saveRightPanel } from "../preferences/index.ts";

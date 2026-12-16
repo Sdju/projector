@@ -1,4 +1,40 @@
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import type { ChildProcessWithoutNullStreams, StdioOptions } from "node:child_process";
+
+/** Options shared by the cross-platform process helpers in `os.tools`. */
+export interface ProcessRunOptions {
+  cwd?: string;
+  env?: Record<string, string | undefined>;
+  timeout?: number;
+  maxBuffer?: number;
+  signal?: AbortSignal;
+  /** Run through the platform shell. On Windows `.cmd`/`.bat` shims are routed automatically. */
+  shell?: boolean;
+  /**
+   * Keep a console window visible on Windows (foreground CLI processes only).
+   * Background processes are hidden by default; other platforms ignore this flag.
+   */
+  visible?: boolean;
+}
+
+export interface ExecFileOptions extends ProcessRunOptions {
+  /** `"buffer"` keeps stdout/stderr as Buffers instead of UTF-8 strings. */
+  encoding?: BufferEncoding | "buffer";
+}
+
+export interface ExecOptions extends ProcessRunOptions {
+  encoding?: BufferEncoding;
+}
+
+export interface ExecFileSyncOptions extends ProcessRunOptions {
+  encoding?: BufferEncoding;
+  stdio?: StdioOptions;
+  input?: string | Uint8Array;
+}
+
+export interface ExecFileResult<T = string> {
+  stdout: T;
+  stderr: T;
+}
 
 /** A plain child process: the caller owns the command, its arguments and its stdio. */
 export interface SpawnProcessSpec {
@@ -6,8 +42,11 @@ export interface SpawnProcessSpec {
   args: string[];
   cwd?: string;
   env?: Record<string, string | undefined>;
-  stdio?: ("pipe" | "ignore" | "inherit")[];
+  stdio?: StdioOptions;
   shell?: boolean;
+  detached?: boolean;
+  /** Keep a console window visible on Windows; background processes are hidden by default. */
+  visible?: boolean;
 }
 
 /** A long-lived ACP server process a coding agent runs over stdio. */

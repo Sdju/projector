@@ -23,11 +23,11 @@ export {
   commandExists,
   commandPath,
   ptyCommand,
-  spawnProcess,
   isExecutableFile,
   restrictToOwner,
   restrictToOwnerSync,
 } from "./tools.ts";
+export { exec, execFile, execFileSync, spawnProcess } from "./process.ts";
 export { dockerStartPlan } from "./docker.ts";
 export {
   configHome,

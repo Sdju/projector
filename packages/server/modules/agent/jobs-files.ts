@@ -1,7 +1,4 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
+import { os } from "@ai-projector/core/modules/os/index.ts";
 
 /** What a folder looked like to git when a job started, to tell later what the job changed. */
 export interface GitSnapshot {
@@ -11,7 +8,7 @@ export interface GitSnapshot {
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  return (await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 })).stdout;
+  return (await os.tools.execFile("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 })).stdout;
 }
 
 async function status(cwd: string): Promise<Map<string, string>> {

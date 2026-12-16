@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lstat, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import type { SecretDestination } from "../../../agent/index.ts";
 import {
   assertKeyStore,
@@ -98,12 +98,11 @@ export async function writeEnvSecret(target: EnvFileTarget, value: string): Prom
 
 /** Whether git ignores the file (the secret would not be committed); `undefined` outside a repository. */
 export function gitIgnores(cwd: string, path: string): Promise<boolean | undefined> {
-  return new Promise((done) => {
-    execFile("git", ["check-ignore", "-q", "--", path], { cwd }, (error) => {
-      if (!error) return done(true);
-      done((error as { code?: unknown }).code === 1 ? false : undefined);
-    });
-  });
+  return os.tools.execFile("git", ["check-ignore", "-q", "--", path], { cwd }).then(
+    () => true,
+    (error: unknown): boolean | undefined =>
+      (error as { code?: unknown }).code === 1 ? false : undefined,
+  );
 }
 
 /** An AI provider whose key goes to the keyring; `replaces` when a key is already there. */

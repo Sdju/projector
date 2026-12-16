@@ -1,7 +1,6 @@
-import { execFile } from "node:child_process";
 import { access, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, relative, resolve, sep } from "node:path";
-import { promisify } from "node:util";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import type {
   WorkflowFsApi,
   WorkflowGitApi,
@@ -11,7 +10,6 @@ import type {
   WorkflowShellResult,
 } from "@ai-projector/core/modules/workflows/index.ts";
 
-export const execFileAsync = promisify(execFile);
 export const MAX_BUFFER = 8 * 1024 * 1024;
 const MAX_STEP_PREVIEW_CHARS = 8_000;
 const MAX_STEP_PREVIEW_DEPTH = 8;
@@ -137,7 +135,7 @@ async function resolveSafePath(root: string, relativePath: string): Promise<stri
 export function createGitApi(cwd: string | undefined, signal: AbortSignal): WorkflowGitApi {
   const runGit = async (args: string[], options?: { timeoutMs?: number }): Promise<string> => {
     if (!cwd) throw new Error("Git API требует открытый проект (projectId / cwd).");
-    const { stdout } = await execFileAsync("git", args, {
+    const { stdout } = await os.tools.execFile("git", args, {
       cwd,
       maxBuffer: MAX_BUFFER,
       timeout: options?.timeoutMs ?? 30_000,
@@ -246,7 +244,7 @@ export async function runShellCommand(
   options?: WorkflowShellOptions,
 ): Promise<WorkflowShellResult> {
   try {
-    const { stdout, stderr } = await execFileAsync(command, args, {
+    const { stdout, stderr } = await os.tools.execFile(command, args, {
       cwd: options?.cwd ?? defaultCwd,
       maxBuffer: MAX_BUFFER,
       timeout: options?.timeoutMs ?? DEFAULT_SHELL_TIMEOUT_MS,

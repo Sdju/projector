@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { APP_CLASS, chromeProfileDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { preferences } from "../preferences/index.ts";
@@ -16,11 +15,17 @@ export const hidePalette = () => os.windows.hidePalette(PALETTE_CLASS);
 function desktopCommand(url: string, action: "show" | "toggle" | "tray" | "quit"): Promise<void> {
   os.requireSupported("desktop shell");
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...nativeArgs(), "native", url, action], {
+    const child = os.tools.spawnProcess({
+      command: process.execPath,
+      args: [...nativeArgs(), "native", url, action],
       // Та же группа, что и сервер: Ctrl+C в `vp dev` доходит до резидента и снимает трей.
-      windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    if (!child.stdout || !child.stderr) {
+      child.kill();
+      reject(new Error("Не удалось запустить системное окно"));
+      return;
+    }
     let output = "";
     let errors = "";
     const timeout = setTimeout(() => {

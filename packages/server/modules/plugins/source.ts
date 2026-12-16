@@ -1,16 +1,12 @@
 import { createHash } from "node:crypto";
-import { execFile } from "node:child_process";
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { promisify } from "node:util";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 
-const execute = promisify(execFile);
 const maxArchiveBytes = 20 * 1024 * 1024;
 const maxPackageBytes = 50 * 1024 * 1024;
 const maxPackageFiles = 5_000;
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const npmShellOption = process.platform === "win32" ? { shell: true } : {};
 
 export type PluginInstallOrigin =
   | { kind: "npm"; spec: string; integrity?: string }
@@ -127,17 +123,14 @@ async function downloadNpm(spec: string, root: string): Promise<PluginInstallOri
   const content = join(root, "content");
   await mkdir(archiveDir);
   await mkdir(content);
-  // cmd would consume the caret in semver ranges and interpret comparison operators.
-  const npmSpec = process.platform === "win32" ? `"${spec}"` : spec;
-  await execute(
-    npmCommand,
-    ["pack", "--ignore-scripts", "--json", "--pack-destination", ".", "--", npmSpec],
+  // The Windows adapter quotes each argv element, including carets in semver ranges.
+  await os.tools.execFile(
+    "npm",
+    ["pack", "--ignore-scripts", "--json", "--pack-destination", ".", "--", spec],
     {
       cwd: archiveDir,
       timeout: 120_000,
       maxBuffer: 4 * 1024 * 1024,
-      windowsHide: true,
-      ...npmShellOption,
     },
   );
   const archives = (await readdir(archiveDir)).filter((name) => name.endsWith(".tgz"));
@@ -145,16 +138,14 @@ async function downloadNpm(spec: string, root: string): Promise<PluginInstallOri
   const archive = join(archiveDir, archives[0]);
   if ((await stat(archive)).size > maxArchiveBytes)
     throw new Error("Архив плагина превышает 20 МБ");
-  const { stdout: listing } = await execute("tar", ["-tvzf", archive], {
+  const { stdout: listing } = await os.tools.execFile("tar", ["-tvzf", archive], {
     timeout: 30_000,
     maxBuffer: 4 * 1024 * 1024,
-    windowsHide: true,
   });
   checkTarListing(listing);
-  const { stdout: names } = await execute("tar", ["-tzf", archive], {
+  const { stdout: names } = await os.tools.execFile("tar", ["-tzf", archive], {
     timeout: 30_000,
     maxBuffer: 4 * 1024 * 1024,
-    windowsHide: true,
   });
   for (const entry of names.split("\n").filter(Boolean)) {
     const normalized = entry.replace(/^\.\//, "");
@@ -166,10 +157,10 @@ async function downloadNpm(spec: string, root: string): Promise<PluginInstallOri
     )
       throw new Error("Архив плагина содержит небезопасный путь");
   }
-  await execute(
+  await os.tools.execFile(
     "tar",
     ["-xzf", archive, "--no-same-owner", "--no-same-permissions", "-C", content],
-    { timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true },
+    { timeout: 60_000, maxBuffer: 1024 * 1024 },
   );
   await checkPackageTree(content);
   const integrity = `sha512-${createHash("sha512")
@@ -179,7 +170,7 @@ async function downloadNpm(spec: string, root: string): Promise<PluginInstallOri
 }
 
 async function runGit(args: string[], cwd?: string): Promise<string> {
-  const { stdout } = await execute(
+  const { stdout } = await os.tools.execFile(
     "git",
     [
       "-c",
@@ -196,7 +187,6 @@ async function runGit(args: string[], cwd?: string): Promise<string> {
       cwd,
       timeout: 120_000,
       maxBuffer: 4 * 1024 * 1024,
-      windowsHide: true,
       env: {
         ...process.env,
         GIT_ALLOW_PROTOCOL: "https:ssh",

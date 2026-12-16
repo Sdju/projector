@@ -1,5 +1,3 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,7 +27,7 @@ export async function cloneOverHttps(
     const askpass = join(helper, script.filename);
     await writeFile(askpass, script.contents, { mode: 0o700 });
     // Resolved per call, so a `child_process` replacement installed after import still applies.
-    await promisify(execFile)(
+    await os.tools.execFile(
       "git",
       [
         "-c",

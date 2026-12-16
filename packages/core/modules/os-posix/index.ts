@@ -1,4 +1,5 @@
 export * from "./tools.ts";
+export * from "./process.ts";
 export { gitAskpass, publishDirectory, removeAgentHostAddress } from "./git.ts";
 export {
   agentEnv,
@@ -17,4 +18,9 @@ export type {
   AskpassSpec,
   AskpassScript,
   SpawnProcessSpec,
+  ProcessRunOptions,
+  ExecFileOptions,
+  ExecOptions,
+  ExecFileSyncOptions,
+  ExecFileResult,
 } from "./contract.ts";

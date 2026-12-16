@@ -5,18 +5,33 @@ import type { Project } from "@ai-projector/core/modules/project/index.ts";
 import { os, bashShellLaunch, type ShellLaunch } from "@ai-projector/core/modules/os/index.ts";
 import { trustedDevcontainer } from "./state.ts";
 
-const SCRIPT = `
-const { spawnSync } = require("node:child_process");
+const OS_ENTRY = new URL("../../../core/modules/os/index.ts", import.meta.url).href;
+
+const SCRIPT = (osEntry: string) => `
 const [cli, workspace, config, ...command] = process.argv.slice(1);
 const options = ["--workspace-folder", workspace, "--config", config];
-const up = spawnSync(process.execPath, [cli, "up", ...options], { stdio: ["inherit", "ignore", "inherit"] });
-if (up.error || up.status !== 0) {
-  console.error(up.error?.message || "devcontainer up завершился с ошибкой");
-  process.exit(up.status || 1);
-}
-const result = spawnSync(process.execPath, [cli, "exec", ...options, ...command], { stdio: "inherit" });
-if (result.error) console.error(result.error.message);
-process.exit(result.status ?? 1);
+let spawnProcess;
+const run = (args, stdio = "inherit") =>
+  new Promise((resolve, reject) => {
+    const child = spawnProcess({ command: process.execPath, args, stdio });
+    child.once("error", reject);
+    child.once("exit", (code) => resolve(code));
+  });
+(async () => {
+  try {
+    ({ os: { tools: { spawnProcess } } } = await import(${JSON.stringify(osEntry)}));
+    const up = await run([cli, "up", ...options], ["inherit", "ignore", "inherit"]);
+    if (up !== 0) {
+      console.error("devcontainer up завершился с ошибкой");
+      process.exit(up || 1);
+    }
+    const result = await run([cli, "exec", ...options, ...command]);
+    process.exit(result ?? 1);
+  } catch (error) {
+    console.error(error?.message || "devcontainer не запустился");
+    process.exit(1);
+  }
+})();
 `;
 
 /**
@@ -41,7 +56,7 @@ export function devcontainerLaunch(project: Project, shell: ShellLaunch) {
     ...os.tools.ptyCommand(process.execPath, [
       "--input-type=commonjs",
       "-e",
-      SCRIPT,
+      SCRIPT(OS_ENTRY),
       cli,
       realpathSync(project.path),
       config.file,

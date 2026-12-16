@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
 import { closeSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dataDir, openLog, serverLogPath } from "@ai-projector/core/modules/app-paths/index.ts";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import { isServerMode } from "@ai-projector/core/modules/server-mode/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 import { isLocalRequest } from "../../../modules/access/index.ts";
@@ -27,11 +27,16 @@ export const routes: RouteDefinition[] = [
       mkdirSync(dataDir(), { recursive: true });
       const log = openLog(serverLogPath(), { rotate: false });
       try {
-        const child = spawn(
-          process.execPath,
-          [fileURLToPath(new URL("../../../../cli/app/launch.ts", import.meta.url)), "mode", mode],
-          { detached: true, stdio: ["ignore", log, log], windowsHide: true },
-        );
+        const child = os.tools.spawnProcess({
+          command: process.execPath,
+          args: [
+            fileURLToPath(new URL("../../../../cli/app/launch.ts", import.meta.url)),
+            "mode",
+            mode,
+          ],
+          detached: true,
+          stdio: ["ignore", log, log],
+        });
         child.once("exit", (code) => {
           // Успешное переключение останавливает этот процесс; флаг нужен только при отказе.
           host.projectorModeSwitch = false;

@@ -1,7 +1,7 @@
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import type { AgentProcess } from "@ai-projector/core/modules/os/index.ts";
 
 /** A spawned agent process; `terminate` is supplied by the OS adapter to stop the whole tree. */
-type AcpProcess = ChildProcessWithoutNullStreams & { terminate?(): Promise<void> };
+type AcpProcess = AgentProcess;
 
 interface RpcMessage {
   jsonrpc?: string;

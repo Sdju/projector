@@ -98,7 +98,6 @@ function runCli(args: string[], signal?: AbortSignal): Promise<string> {
         args,
         env: process.env,
         stdio: ["ignore", "pipe", "pipe"],
-        shell: os.platform === "win32" && os.tools.commandExists("qwencloud"),
       });
     } catch (error) {
       reject(error);

@@ -106,7 +106,6 @@ function run(provider: AgentUsageProvider, checkedAt: number): Promise<AgentUsag
         command: provider.command,
         args: provider.args ?? [],
         stdio: ["ignore", "pipe", "pipe"],
-        shell: false,
       });
     } catch (reason) {
       clearTimeout(timer);

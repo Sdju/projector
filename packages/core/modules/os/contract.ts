@@ -48,6 +48,11 @@ export type {
   AskpassSpec,
   AskpassScript,
   SpawnProcessSpec,
+  ProcessRunOptions,
+  ExecFileOptions,
+  ExecOptions,
+  ExecFileSyncOptions,
+  ExecFileResult,
 } from "../os-posix/index.ts";
 
 /**

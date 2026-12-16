@@ -9,6 +9,40 @@ import { pathToFileURL } from "node:url";
 import { os, createOs, UnsupportedPlatformError } from "../modules/os/index.ts";
 
 // This file runs without GI loaders/display: importing os must not load GTK or D-Bus.
+test("central process helpers capture output and preserve failures", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "projector-os-process-run-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const output = await os.tools.execFile(
+    process.execPath,
+    ["-e", "console.log(JSON.stringify(process.argv.slice(1)))", "a b", "x^y"],
+    { cwd: directory },
+  );
+  expect(JSON.parse(output.stdout)).toStrictEqual(["a b", "x^y"]);
+  const shell = await os.tools.exec("echo shell-ok", { cwd: directory });
+  expect(shell.stdout.trim()).toBe("shell-ok");
+  expect(
+    os.tools.execFileSync(process.execPath, ["-e", "process.stdout.write('sync-ok')"], {
+      cwd: directory,
+    }),
+  ).toBe("sync-ok");
+  const child = os.tools.spawnProcess({
+    command: process.execPath,
+    args: ["-e", "process.stdout.write('spawned')"],
+    cwd: directory,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  if (!child.stdout) throw new Error("stdout pipe expected");
+  let spawned = "";
+  child.stdout.on("data", (chunk) => (spawned += chunk));
+  await once(child, "close");
+  expect(spawned).toBe("spawned");
+  const failed = await os.tools
+    .execFile(process.execPath, ["-e", "console.error('bad'); process.exit(3)"], { cwd: directory })
+    .catch((error) => error);
+  expect(failed.code).toBe(3);
+  expect(failed.stderr).toContain("bad");
+});
+
 test("OS selection is automatic; unsupported systems never fall through to Linux operations", async () => {
   expect(os.platform).toBe(process.platform);
   const windows = createOs("win32");

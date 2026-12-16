@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ServerResponse } from "node:http";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import { isExcludedPath } from "@ai-projector/core/modules/workspace/index.ts";
 import { HttpError, contentDisposition } from "../http/index.ts";
 import { excludePatterns } from "./files-exclude.ts";
@@ -160,8 +160,9 @@ function streamGitCommand(
   length?: number,
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    const child = spawn("git", ["--literal-pathspecs", "-C", root, ...args], {
-      windowsHide: true,
+    const child = os.tools.spawnProcess({
+      command: "git",
+      args: ["--literal-pathspecs", "-C", root, ...args],
       stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env,
@@ -169,6 +170,11 @@ function streamGitCommand(
         GIT_TERMINAL_PROMPT: "0",
       },
     });
+    if (!child.stdout || !child.stderr) {
+      child.kill();
+      reject(new Error("Не удалось запустить git"));
+      return;
+    }
     setDownloadHeaders(res, filename, contentType, length);
     res.on("close", () => {
       if (!child.killed) child.kill();

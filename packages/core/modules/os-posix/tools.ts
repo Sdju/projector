@@ -12,6 +12,7 @@ export function spawnProcess(spec: SpawnProcessSpec) {
     env: spec.env as NodeJS.ProcessEnv | undefined,
     stdio: spec.stdio,
     shell: spec.shell === true,
+    detached: spec.detached,
   });
 }
 export function commandPath(

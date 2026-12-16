@@ -1,7 +1,7 @@
-import { spawn, spawnSync, type SpawnOptions } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { os } from "@ai-projector/core/modules/os/index.ts";
+import type { SpawnProcessSpec } from "@ai-projector/core/modules/os/index.ts";
 import { serverCommand, type ServerMode } from "@ai-projector/core/modules/server-mode/index.ts";
 import { openLog, serverLogPath } from "@ai-projector/core/modules/app-paths/index.ts";
 import type { CliOptions } from "../arguments/index.ts";
@@ -62,19 +62,22 @@ export function createServerProcesses({
   }
 
   /** Spawn `vp` whether it is a .cmd shim, a Unix binary, or the vite-plus JS CLI. */
-  function spawnVp(vp: string, vpArgs: string[], spawnOptions: SpawnOptions) {
-    const win = process.platform === "win32";
-    const hide = spawnOptions.windowsHide ?? win;
+  function spawnVp(
+    vp: string,
+    vpArgs: string[],
+    spawnOptions: Omit<SpawnProcessSpec, "command" | "args">,
+  ) {
     if (/[\\/]vite-plus[\\/]bin[\\/]vp$/i.test(vp)) {
-      return spawn(process.execPath, [vp, ...vpArgs], {
+      return os.tools.spawnProcess({
+        command: process.execPath,
+        args: [vp, ...vpArgs],
         ...spawnOptions,
-        windowsHide: hide,
       });
     }
-    return spawn(vp, vpArgs, {
+    return os.tools.spawnProcess({
+      command: vp,
+      args: vpArgs,
       ...spawnOptions,
-      shell: win && /\.(cmd|bat)$/i.test(vp),
-      windowsHide: hide,
     });
   }
 
@@ -84,7 +87,6 @@ export function createServerProcesses({
         cwd: root,
         stdio: "inherit",
         env: childEnv(),
-        windowsHide: false,
       });
       child.once("error", reject);
       child.once("exit", (code) =>
@@ -151,7 +153,7 @@ export function createServerProcesses({
       cwd: root,
       stdio: "inherit",
       env: childEnv(),
-      windowsHide: false,
+      visible: true,
     });
     child.once("error", (error) => {
       console.error(error instanceof Error ? error.message : error);
@@ -180,7 +182,6 @@ export function createServerProcesses({
       detached: true,
       stdio: ["ignore", logFd, logFd],
       env,
-      windowsHide: true,
     });
     // Without a listener, spawn ENOENT becomes an uncaught exception and aborts the CLI
     // after the Start Menu already hid the console — looks like a silent crash.
@@ -244,14 +245,17 @@ export function createServerProcesses({
     if (vitePlusCliPresent()) return;
     const repair = join(root, "scripts", "ensure-vite-plus-core.mjs");
     if (existsSync(repair)) {
-      const result = spawnSync(process.execPath, [repair], {
-        cwd: root,
-        encoding: "utf8",
-        windowsHide: true,
-        timeout: 120000,
-      });
-      if (result.stdout) console.error(result.stdout.trim());
-      if (result.stderr) console.error(result.stderr.trim());
+      try {
+        const stdout = os.tools.execFileSync(process.execPath, [repair], {
+          cwd: root,
+          timeout: 120000,
+        });
+        if (stdout) console.error(stdout.trim());
+      } catch (error) {
+        const details = error as { stdout?: string; stderr?: string };
+        if (details.stdout) console.error(String(details.stdout).trim());
+        if (details.stderr) console.error(String(details.stderr).trim());
+      }
       if (vitePlusCliPresent()) return;
     }
     throw new Error(

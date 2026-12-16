@@ -20,6 +20,13 @@ const adapters = [
     message: "macOS-specific operations must live in the os darwin adapter",
   },
   {
+    name: "os-process-launch",
+    imports: ["node:child_process"],
+    allowedIn: ["packages/core/modules/os/**", "packages/core/modules/os-posix/**"],
+    message:
+      "Launch processes through os.tools (execFile, exec, execFileSync, spawnProcess): the OS adapter applies platform rules such as hidden Windows consoles and .cmd shims",
+  },
+  {
     name: "provider-kind-domains",
     literals: [
       "maas\\.qwencloudapi\\.com",

@@ -1,15 +1,13 @@
-import { execFile } from "node:child_process";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import { randomBytes } from "node:crypto";
 import { mkdir, stat, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { promisify } from "node:util";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 
 import { registerCopy, forgetCopy, copyRecords } from "./worktree-registry.ts";
 import { secretPath } from "./jobs-diff.ts";
 
 export const BASE_REF = "refs/worktree/projector-base";
-const run = promisify(execFile);
 const WORKTREE_ID = /^[0-9a-f]{8}$/;
 const IDENTITY = {
   GIT_AUTHOR_NAME: "Projector",
@@ -31,8 +29,13 @@ export interface WorktreeStatus extends AgentWorktree {
 }
 
 export const rawGit = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
-  (await run("git", args, { cwd, env: { ...process.env, ...env }, maxBuffer: 16 * 1024 * 1024 }))
-    .stdout;
+  (
+    await os.tools.execFile("git", args, {
+      cwd,
+      env: { ...process.env, ...env },
+      maxBuffer: 16 * 1024 * 1024,
+    })
+  ).stdout;
 
 export const git = async (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
   (await rawGit(cwd, args, env)).trim();

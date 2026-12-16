@@ -11,6 +11,10 @@ import type {
   AskpassSpec,
   AgentProcessSpec,
   DesktopAction,
+  ExecFileOptions,
+  ExecFileResult,
+  ExecFileSyncOptions,
+  ExecOptions,
   ResidentOptions,
   SecretKey,
   ShellLaunch,
@@ -44,6 +48,24 @@ export function createOs(platform: NodeJS.Platform = process.platform) {
     if (!implementation) throw new UnsupportedPlatformError(platform, operation);
     return implementation;
   };
+  function execFile(
+    command: string,
+    args: readonly string[],
+    options: ExecFileOptions & { encoding: "buffer" },
+  ): Promise<ExecFileResult<Buffer>>;
+  function execFile(
+    command: string,
+    args: readonly string[],
+    options?: ExecFileOptions,
+  ): Promise<ExecFileResult<string>>;
+  function execFile(
+    command: string,
+    args: readonly string[],
+    options: ExecFileOptions = {},
+  ): Promise<ExecFileResult<unknown>> {
+    return backend("execFile").execFile(command, args, options as never);
+  }
+
   const adapter = {
     platform,
     supported,
@@ -137,6 +159,10 @@ export function createOs(platform: NodeJS.Platform = process.platform) {
       spawnAgentHost: (spec: AgentHostSpec) => backend("spawnAgentHost").spawnAgentHost(spec),
       killAgentTree: (pid: number) => backend("killAgentTree").killAgentTree(pid),
       spawnProcess: (spec: SpawnProcessSpec) => backend("spawnProcess").spawnProcess(spec),
+      exec: (command: string, options?: ExecOptions) => backend("exec").exec(command, options),
+      execFile,
+      execFileSync: (command: string, args: readonly string[], options?: ExecFileSyncOptions) =>
+        backend("execFileSync").execFileSync(command, args, options),
       dockerStartPlan: () => backend("dockerStartPlan").dockerStartPlan(),
       runDockerSync: (args: string[]) => backend("runDockerSync").runDockerSync(args),
       runDocker: (

@@ -1,9 +1,6 @@
-import { exec, execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
-import { promisify } from "node:util";
-
-const execute = promisify(execFile);
+import { os } from "@ai-projector/core/modules/os/index.ts";
 
 const BUILD_TIMEOUT_MS = 120_000;
 const OUTPUT_LIMIT = 4_000;
@@ -26,16 +23,13 @@ function buildEnv(source: string): NodeJS.ProcessEnv {
 }
 
 export async function installPluginBuildDependencies(source: string): Promise<void> {
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  await execute(
-    npm,
+  await os.tools.execFile(
+    "npm",
     ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false"],
     {
       cwd: source,
       timeout: BUILD_TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
-      windowsHide: true,
-      ...(process.platform === "win32" ? { shell: true } : {}),
       env: { ...process.env, CI: "1", NO_COLOR: "1" },
     },
   );
@@ -48,24 +42,20 @@ export async function buildPluginSource(source: string): Promise<void> {
   const command = pkg.projector?.build;
   if (typeof command !== "string" || !command.trim())
     throw new Error("В манифесте нет projector.build");
-  await new Promise<void>((resolve, reject) => {
-    exec(
-      command,
-      {
-        cwd: source,
-        timeout: BUILD_TIMEOUT_MS,
-        maxBuffer: 16 * 1024 * 1024,
-        windowsHide: true,
-        env: buildEnv(source),
-      },
-      (error, stdout, stderr) => {
-        if (!error) {
-          resolve();
-          return;
-        }
-        const output = tail(`${stdout}${stderr}`);
-        reject(new Error(output ? `Сборка плагина не удалась: ${output}` : error.message));
-      },
+  try {
+    await os.tools.exec(command, {
+      cwd: source,
+      timeout: BUILD_TIMEOUT_MS,
+      maxBuffer: 16 * 1024 * 1024,
+      env: buildEnv(source),
+    });
+  } catch (error) {
+    const details = error as { stdout?: string; stderr?: string; message?: string };
+    const output = tail(`${details.stdout ?? ""}${details.stderr ?? ""}`);
+    throw new Error(
+      output
+        ? `Сборка плагина не удалась: ${output}`
+        : (details.message ?? "Сборка плагина не удалась"),
     );
-  });
+  }
 }

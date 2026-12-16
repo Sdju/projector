@@ -1,8 +1,6 @@
-import { execFile } from "node:child_process";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import { stat } from "node:fs/promises";
-import { promisify } from "node:util";
 
-const run = promisify(execFile);
 const MAX_BUFFER = 16 * 1024 * 1024;
 /** The patch the agent reads: enough for a review, small enough for a model answer. */
 export const PATCH_LIMIT = 60_000;
@@ -18,17 +16,21 @@ export const secretPath = (path: string) =>
     );
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  return (await run("git", args, { cwd, maxBuffer: MAX_BUFFER })).stdout;
+  return (await os.tools.execFile("git", args, { cwd, maxBuffer: MAX_BUFFER })).stdout;
 }
 
 /** `git diff --no-index` exits with 1 when files differ: its stdout is still the patch. */
 async function noIndex(cwd: string, path: string): Promise<string> {
   try {
     return (
-      await run("git", ["--no-pager", "diff", "--no-index", "--", "/dev/null", path], {
-        cwd,
-        maxBuffer: MAX_BUFFER,
-      })
+      await os.tools.execFile(
+        "git",
+        ["--no-pager", "diff", "--no-index", "--", "/dev/null", path],
+        {
+          cwd,
+          maxBuffer: MAX_BUFFER,
+        },
+      )
     ).stdout;
   } catch (error) {
     const stdout = (error as { stdout?: unknown }).stdout;

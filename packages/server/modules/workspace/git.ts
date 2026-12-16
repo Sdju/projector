@@ -11,7 +11,7 @@ import {
 } from "@ai-projector/core/modules/gitlab/index.ts";
 import { integrationConfig } from "../integration-store/index.ts";
 import { gitlabBaseUrl } from "../gitlab/index.ts";
-import { MAX_BYTES, decode, exec, location, pathExcluded, validatePath } from "./paths.ts";
+import { MAX_BYTES, decode, location, pathExcluded, validatePath } from "./paths.ts";
 import { isExcludedPath } from "@ai-projector/core/modules/workspace/index.ts";
 import { excludePatterns } from "./files-exclude.ts";
 import { parseNumstat, type Numstat } from "./git-numstat.ts";
@@ -57,8 +57,7 @@ export async function git(
       )
     ).stdout;
   return (
-    await exec("git", ["--literal-pathspecs", "-C", root, ...args], {
-      windowsHide: true,
+    await os.tools.execFile("git", ["--literal-pathspecs", "-C", root, ...args], {
       maxBuffer,
       timeout,
       env: {
@@ -75,14 +74,13 @@ export async function gitBytes(root: string, args: string[], maxBuffer = 8 * MAX
   const project = await environmentForPath(root);
   if (project) throw new HttpError(501, "Изображения из контейнера пока недоступны");
   return (
-    await exec("git", ["--literal-pathspecs", "-C", root, ...args], {
-      windowsHide: true,
+    await os.tools.execFile("git", ["--literal-pathspecs", "-C", root, ...args], {
       maxBuffer,
       timeout: 10000,
       encoding: "buffer",
       env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
     })
-  ).stdout as Buffer;
+  ).stdout;
 }
 /** `owner/repository` when the project's `origin` points at GitHub, otherwise null. */
 export async function projectGithubRepository(root: string): Promise<string | null> {

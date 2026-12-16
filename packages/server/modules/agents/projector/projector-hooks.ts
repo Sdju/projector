@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ToolSet } from "ai";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import { writeFileAtomic } from "../../atomic-files/index.ts";
 import { guardProjectHooks, type GuardOptions } from "./projector-guard.ts";
 
@@ -149,12 +149,19 @@ function runHook(
   cwd: string | undefined,
 ): Promise<Outcome> {
   return new Promise((resolve) => {
-    const child = spawn(hook.command, {
+    const child = os.tools.spawnProcess({
+      command: hook.command,
+      args: [],
       shell: true,
       cwd: cwd || undefined,
       env: { ...process.env, PROJECTOR_HOOK_EVENT: hook.event, PROJECTOR_PROJECT_DIR: cwd ?? "" },
       stdio: ["pipe", "pipe", "pipe"],
     });
+    if (!child.stdin || !child.stdout || !child.stderr) {
+      child.kill();
+      resolve({ code: null, output: "Не удалось запустить хук" });
+      return;
+    }
     let output = "";
     const take = (chunk: Buffer) => {
       if (output.length < OUTPUT_CHARS) output += chunk.toString();

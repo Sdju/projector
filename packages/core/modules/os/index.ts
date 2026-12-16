@@ -14,4 +14,9 @@ export type {
   AgentHostSpec,
   AgentProcessSpec,
   SpawnProcessSpec,
+  ProcessRunOptions,
+  ExecFileOptions,
+  ExecOptions,
+  ExecFileSyncOptions,
+  ExecFileResult,
 } from "./contract.ts";

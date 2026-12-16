@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { closeSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { os } from "@ai-projector/core/modules/os/index.ts";
@@ -93,19 +92,17 @@ async function prepareRestart(url: string): Promise<void> {
   const log = openLog(serverLogPath(), { rotate: false });
   const child = (() => {
     try {
-      return spawn(
-        process.execPath,
-        [
+      return os.tools.spawnProcess({
+        command: process.execPath,
+        args: [
           fileURLToPath(new URL("../../../cli/app/restart.ts", import.meta.url)),
           String(process.pid),
           String(nativePid ?? ""),
         ],
-        {
-          detached: true,
-          stdio: ["ignore", log, log, "ipc"],
-          env: buildRestartEnv(),
-        },
-      );
+        detached: true,
+        stdio: ["ignore", log, log, "ipc"],
+        env: buildRestartEnv(),
+      });
     } finally {
       closeSync(log);
     }

@@ -1,11 +1,9 @@
-import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import type { PluginManifest } from "@ai-projector/core/modules/plugins/index.ts";
 
-const run = promisify(execFile);
 const stampName = ".projector-deps.json";
 
 function desiredStamp(manifest: PluginManifest) {
@@ -73,8 +71,8 @@ export async function ensurePluginDependencies(
       await writeStamp(pluginPath, desired);
       return;
     }
-    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-    await run(
+    const npm = "npm";
+    await os.tools.execFile(
       npm,
       [
         "install",
@@ -88,8 +86,6 @@ export async function ensurePluginDependencies(
       {
         cwd: pluginPath,
         timeout: 120_000,
-        windowsHide: true,
-        ...(process.platform === "win32" ? { shell: true } : {}),
       },
     );
     if (!resolves(pluginPath, deps)) throw new Error("зависимости не резолвятся после установки");

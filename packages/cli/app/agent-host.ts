@@ -8,7 +8,7 @@
 //              the host itself ({"exit":...}, {"error":...}); a restarted server replays it;
 // One server at a time connects to the socket: it gets the whole trace, then `! {"live":true}`,
 // then new agent lines as they arrive; lines it writes go to the agent's stdin.
-import { spawn } from "node:child_process";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
@@ -116,14 +116,20 @@ function lines(onLine: (line: string) => void): (chunk: string) => void {
   };
 }
 
-const child = spawn(spec.command, spec.args ?? [], {
+const child = os.tools.spawnProcess({
+  command: spec.command,
+  args: spec.args ?? [],
   cwd: spec.cwd,
   env: process.env,
   stdio: ["pipe", "pipe", "pipe"],
-  windowsHide: true,
   shell: spec.shell === true,
 });
-child.stdin.on("error", () => {});
+if (!child.stdin || !child.stdout || !child.stderr) {
+  child.kill();
+  throw new Error("Не удалось запустить процесс агента");
+}
+const agentInput = child.stdin;
+agentInput.on("error", () => {});
 child.stdout.setEncoding("utf8");
 child.stdout.on(
   "data",
@@ -178,7 +184,7 @@ const server = net.createServer((socket) => {
     lines((line) => {
       record(">", line);
       observe(line, true);
-      if (child.stdin.writable) child.stdin.write(`${line}\n`);
+      if (agentInput.writable) agentInput.write(`${line}\n`);
     }),
   );
   socket.on("close", () => {

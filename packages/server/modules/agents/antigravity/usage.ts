@@ -43,7 +43,6 @@ async function runAgy(args: string[], label: string, timeoutMs: number): Promise
       args,
       env,
       stdio: ["ignore", "pipe", "pipe"],
-      shell: os.platform === "win32" && !command.includes("/") && !command.includes("\\"),
     });
     if (!child.stdout || !child.stderr) {
       child.kill();

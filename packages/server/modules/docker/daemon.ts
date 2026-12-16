@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import type { DockerDaemonState } from "@ai-projector/core/modules/docker/index.ts";
 import { HttpError } from "../http/index.ts";
@@ -35,7 +34,12 @@ function reachable(context: string): Promise<boolean> {
 
 function launch(command: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: "ignore", detached: true, windowsHide: true });
+    const child = os.tools.spawnProcess({
+      command,
+      args,
+      stdio: "ignore",
+      detached: true,
+    });
     child.once("error", reject);
     // systemctl/pkexec report the outcome by exit code; GUI launchers return at once or never.
     const waits = /systemctl$|pkexec$|colima$/.test(command);

@@ -9,7 +9,6 @@ export function codexRequest(method: string, params: unknown, timeoutMs = 15000)
       args: ["app-server", "--stdio"],
       env: process.env,
       stdio: ["pipe", "pipe", "ignore"],
-      shell: os.platform === "win32" && os.tools.commandExists("codex"),
     });
     if (!child.stdin || !child.stdout) {
       child.kill();

@@ -185,6 +185,40 @@ test.skipIf(!windows)(
   },
 );
 
+test.skipIf(!windows)(
+  "process helpers route .cmd shims through cmd.exe and quote argv",
+  async () => {
+    const directory = await scratch();
+    await writeFile(join(directory, "tool.cmd"), "@echo off\r\necho %~1^|%~2\r\n");
+    const result = await os.tools.execFile("tool", ["a b", "x y"], {
+      cwd: tmpdir(),
+      env: { Path: directory },
+    });
+    expect(result.stdout.trim()).toBe("a b|x y");
+    expect(os.tools.execFileSync(".\\tool.cmd", ["one", "two"], { cwd: directory }).trim()).toBe(
+      "one|two",
+    );
+  },
+);
+
+test.skipIf(!windows)(
+  "process helpers preserve arguments forwarded by a Windows shim",
+  async () => {
+    const cwd = await scratch();
+    await writeFile(
+      join(cwd, "forward args.cmd"),
+      '@echo off\r\n"' + process.execPath + '" print.cjs %*\r\n',
+    );
+    await writeFile(join(cwd, "print.cjs"), "console.log(JSON.stringify(process.argv.slice(2)))");
+    const args = ["", "%REVIEW_VALUE%", "!REVIEW_VALUE!", 'a"b', "x^y", "a&b", "a b\\", 'a\\"b'];
+    const { stdout } = await os.tools.execFile(".\\forward args.cmd", args, {
+      cwd,
+      env: { ...process.env, REVIEW_VALUE: "expanded" },
+    });
+    expect(JSON.parse(stdout)).toStrictEqual(args);
+  },
+);
+
 test.skipIf(!windows)("a Git Bash process reports the directory it changed into", async () => {
   const directory = await scratch();
   await mkdir(join(directory, "nested"));
