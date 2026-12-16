@@ -54,14 +54,19 @@ onBeforeUnmount(() => clearTimeout(timer));
   background: var(--theme-raised-background, var(--bg-3));
   color: var(--text-2);
   cursor: pointer;
-  opacity: 0.72;
+  opacity: 0;
   transition:
     opacity 120ms ease,
     color 120ms ease;
 }
+:global(.md-code:hover) .md-code-copy,
+:global(.md-code:focus-within) .md-code-copy,
+.md-code-copy:focus-visible,
+.md-code-copy.copied {
+  opacity: 1;
+}
 .md-code-copy:hover,
 .md-code-copy:focus-visible {
-  opacity: 1;
   color: var(--text);
 }
 .md-code-copy:focus-visible {
@@ -70,7 +75,16 @@ onBeforeUnmount(() => clearTimeout(timer));
 }
 .md-code-copy.copied {
   color: var(--run);
-  opacity: 1;
+}
+@media (hover: none) {
+  .md-code-copy {
+    opacity: 0.72;
+  }
+  .md-code-copy:hover,
+  .md-code-copy:focus-visible,
+  .md-code-copy.copied {
+    opacity: 1;
+  }
 }
 .icon {
   width: 14px;

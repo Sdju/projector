@@ -75,6 +75,7 @@ test.concurrent(
         title: first.getAttribute("title"),
         source: pre.querySelector("code").textContent,
         paddingRight: parseFloat(getComputedStyle(pre).paddingRight),
+        opacity: getComputedStyle(first).opacity,
       };
     })()`);
     expect(before.count).toBe(2);
@@ -83,6 +84,18 @@ test.concurrent(
     expect(before.title).toBe("Копировать код");
     expect(before.source).toBe("const answer = 42;\n");
     expect(before.paddingRight).toBeGreaterThanOrEqual(40);
+    expect(Number(before.opacity)).toBe(0);
+
+    const hoverPoint = await browser.evaluate(`(() => {
+      const r = document.querySelector(".md-code").getBoundingClientRect();
+      return { x: r.x + 12, y: r.y + 12 };
+    })()`);
+    await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...hoverPoint });
+    expect(
+      Number(
+        await browser.evaluate('getComputedStyle(document.querySelector(".md-code-copy")).opacity'),
+      ),
+    ).toBe(1);
 
     await browser.evaluate('document.querySelector(".md-code-copy").click()');
     await wait("window.fixture.copied.length === 1");
