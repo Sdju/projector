@@ -235,7 +235,7 @@ export default {
         "media-adapters",
         "decision-adapters",
       ],
-      extra: { confine: [...gitHostBoundaries] },
+      extra: { confine: [...adapters, ...gitHostBoundaries] },
     },
     "packages/native": {
       dependencies: ["packages/core"],
