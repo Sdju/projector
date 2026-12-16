@@ -36,6 +36,7 @@ export interface SavedTurn {
   failure?: string;
   failureInfo?: AgentFailure;
   stopped?: boolean;
+  run?: string;
   tasks?: unknown[];
   parts?: unknown[];
   auto?: string;

@@ -233,7 +233,11 @@ export async function tickRoutines(now = Date.now()): Promise<void> {
     materializeDueRoutines(now);
     const queuedList = queuedRoutineRuns();
     const liveChats = queuedList.length
-      ? new Set((await listLiveRuns().catch(() => [])).map((run) => run.chat).filter(Boolean))
+      ? new Set(
+          (await listLiveRuns().catch(() => []))
+            .map((run) => run.chat.split(":").at(-1))
+            .filter((id): id is string => !!id),
+        )
       : new Set<string>();
     for (const queued of queuedList) {
       if (countRunningRuns() >= ROUTINE_LIMITS.totalConcurrency) break;

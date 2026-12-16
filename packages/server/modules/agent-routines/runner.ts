@@ -22,6 +22,10 @@ import { readRoutineRun, runningRoutineRuns, updateRoutineRun } from "./runs.ts"
 
 type PrepareAgent = (backend: string) => Promise<void>;
 
+export function botRoutineChatKey(bot: AgentBot, backend = bot.agent): string {
+  return `${backend}:${bot.projectId}:${bot.homeChatId}`;
+}
+
 export function markSkippedOrMissed(
   routine: BotRoutine,
   run: BotRoutineRun,
@@ -116,6 +120,7 @@ export async function executeRun(
   prepare?: PrepareAgent,
 ): Promise<void> {
   const routine = readRoutineRecord(initialRoutine.id) ?? initialRoutine;
+  let chatId = botRoutineChatKey(bot);
   try {
     const project = (await loadProjects()).find((item) => item.id === bot.projectId);
     if (!project) throw new Error("Проект бота не найден");
@@ -127,6 +132,7 @@ export async function executeRun(
       projectId: bot.projectId,
     });
     const backend = routed?.backend || bot.agent;
+    chatId = botRoutineChatKey(bot, backend);
     if (routed) {
       role.selection = { ...role.selection, ...routed.selection };
       delete role.routerId;
@@ -134,7 +140,7 @@ export async function executeRun(
     if (prepare) await prepare(backend);
     const selection: AgentSelection = role.selection;
     const result = await runHeadlessChatTurn({
-      chat: bot.homeChatId,
+      chat: chatId,
       backend,
       projectId: bot.projectId,
       cwd: project.path,
@@ -146,7 +152,7 @@ export async function executeRun(
       auto: { id: `routine:${routine.id}`, title: routine.name },
       onTurnIds: async (ids) => {
         updateRoutineRun(run.id, {
-          ...(run.chatId !== bot.homeChatId ? { chatId: bot.homeChatId } : {}),
+          chatId,
           agentRunId: ids.runId,
           userTurnId: ids.userTurnId,
           assistantTurnId: ids.assistantTurnId,
@@ -190,9 +196,7 @@ export async function executeRun(
     await applyFailure(routine, run, "failed", message, endedAt);
     const latest = readRoutineRun(run.id) ?? run;
     if (latest.assistantTurnId) {
-      await failInterruptedChatTurn(bot.homeChatId, latest.assistantTurnId, message).catch(
-        () => {},
-      );
+      await failInterruptedChatTurn(chatId, latest.assistantTurnId, message).catch(() => {});
     }
   }
 }

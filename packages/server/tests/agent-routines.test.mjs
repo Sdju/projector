@@ -63,6 +63,7 @@ const snapshot = () => ({
 });
 
 const newBot = (name) => createBot(name, "fake-routine", "p1", snapshot());
+const chatKey = (bot) => `fake-routine:p1:${bot.homeChatId}`;
 const interval = { type: "interval", everyMs: 60_000 };
 
 async function until(check, timeoutMs = 5000) {
@@ -130,7 +131,7 @@ test("Run now executes a routine in Home Chat, saves role and session, and appea
     lastError: null,
     consecutiveFailures: 0,
   });
-  const history = await readAgentHistory(bot.homeChatId);
+  const history = await readAgentHistory(chatKey(bot));
   expect(history).toHaveLength(2);
   expect(history[0]).toMatchObject({
     role: "user",
@@ -139,9 +140,10 @@ test("Run now executes a routine in Home Chat, saves role and session, and appea
     autoTitle: "Утренний brief",
   });
   expect(history[1]).toMatchObject({ role: "assistant", text: "Brief ready" });
+  expect(history[1].run).toBeUndefined();
   expect(history[1].session).toEqual({ backend: "fake-routine", id: "sess-bot" });
-  expect(readChatRole(bot.homeChatId)?.botId).toBe(bot.id);
-  const recent = (await listRecentRuns()).find((entry) => entry.chat === bot.homeChatId);
+  expect(readChatRole(chatKey(bot))?.botId).toBe(bot.id);
+  const recent = (await listRecentRuns()).find((entry) => entry.chat === chatKey(bot));
   expect(recent).toMatchObject({
     status: "done",
     resultPreview: "Brief ready",
@@ -160,7 +162,7 @@ test("Run now executes a routine in Home Chat, saves role and session, and appea
   await routines.runBotRoutineNow(bot.id, routine.id);
   await routines.waitForRoutineRuns();
   expect(calls.at(-1)).toMatchObject({ sessionId: "sess-bot", history: [] });
-  expect(await readAgentHistory(bot.homeChatId)).toHaveLength(4);
+  expect(await readAgentHistory(chatKey(bot))).toHaveLength(4);
 
   // Replaying the same manual request id returns the old run and does not start another answer.
   const count = calls.length;
@@ -249,7 +251,7 @@ test("a deterministic slot key survives a repeated insert and a queued run execu
     trigger: "schedule",
     scheduledFor: runAt,
     status: "queued",
-    chatId: bot.homeChatId,
+    chatId: chatKey(bot),
   });
   const duplicate = routines.insertRoutineRun({
     routineId: routine.id,
@@ -258,7 +260,7 @@ test("a deterministic slot key survives a repeated insert and a queued run execu
     trigger: "schedule",
     scheduledFor: runAt,
     status: "queued",
-    chatId: bot.homeChatId,
+    chatId: chatKey(bot),
   });
   expect(first.inserted).toBe(true);
   expect(duplicate.inserted).toBe(false);
@@ -329,7 +331,7 @@ test("a late fixed slot is recorded as missed instead of running unexpectedly", 
     routineId: routine.id,
     scheduledFor: runAt,
   });
-  expect(await readAgentHistory(bot.homeChatId)).toEqual([]);
+  expect(await readAgentHistory(chatKey(bot))).toEqual([]);
   await cleanup(bot);
 });
 
@@ -374,7 +376,7 @@ test("the hourly start limit skips a run without calling the agent", async () =>
       runKey: `${routine.id}:seed:${index}`,
       trigger: "schedule",
       status: "succeeded",
-      chatId: bot.homeChatId,
+      chatId: chatKey(bot),
       now: now - 10_000,
     });
     routines.updateRoutineRun(run.id, { startedAt: now - 1000 });
@@ -402,7 +404,7 @@ test("recovery marks a running occurrence interrupted and repairs its open Home 
     runKey: `${routine.id}:broken`,
     trigger: "schedule",
     status: "running",
-    chatId: bot.homeChatId,
+    chatId: chatKey(bot),
   });
   routines.updateRoutineRun(run.id, {
     startedAt: Date.now() - 5000,
@@ -416,7 +418,7 @@ test("recovery marks a running occurrence interrupted and repairs its open Home 
   });
   const { writeAgentHistory } = await import("../modules/agent/index.ts");
   await writeAgentHistory(
-    bot.homeChatId,
+    chatKey(bot),
     [
       { id: "user-open", role: "user", text: "was running", tools: [] },
       { id: "assistant-open", role: "assistant", text: "", tools: [] },
@@ -433,7 +435,7 @@ test("recovery marks a running occurrence interrupted and repairs its open Home 
   const [after] = await routines.listBotRoutines(bot.id);
   expect(after).toMatchObject({ lastStatus: "interrupted" });
   expect(after.lastError).toContain("перезапуском сервера");
-  const history = await readAgentHistory(bot.homeChatId);
+  const history = await readAgentHistory(chatKey(bot));
   expect(history[1]).toMatchObject({
     id: "assistant-open",
     failure: expect.stringContaining("перезапуском сервера"),
@@ -455,7 +457,7 @@ test("deleting a bot's routines removes them and their run journal", async () =>
     runKey: `${routine.id}:orphan`,
     trigger: "manual",
     status: "queued",
-    chatId: bot.homeChatId,
+    chatId: chatKey(bot),
   });
   routines.deleteBotRoutines(bot.id);
   expect(routines.listRoutineRecords(bot.id)).toEqual([]);
@@ -474,6 +476,8 @@ test("periodic scheduler ticks do not interrupt an active routine run", async ()
   try {
     const queued = await routines.runBotRoutineNow(bot.id, routine.id, "slow-1");
     await until(() => releases.length === 1);
+    const open = await readAgentHistory(chatKey(bot));
+    expect(open.at(-1).run).toBe(routines.readRoutineRun(queued.id).agentRunId);
     await new Promise((resolve) => setTimeout(resolve, 90));
     expect(routines.readRoutineRun(queued.id)).toMatchObject({ status: "running" });
     releases.shift()();
@@ -503,7 +507,7 @@ test("queued routine waits while Home Chat already has a live run", async () => 
     history: [],
     cwd: work,
     projectId: "p1",
-    chat: bot.homeChatId,
+    chat: chatKey(bot),
     approvals: false,
     startedAt: Date.now(),
   });

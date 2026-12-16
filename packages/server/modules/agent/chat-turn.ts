@@ -110,6 +110,7 @@ export async function runHeadlessChatTurn(
         text: "",
         at: startedAt,
         tools: [],
+        run: runId,
       };
       await writeAgentHistory(
         chat,
@@ -232,8 +233,9 @@ export async function runHeadlessChatTurn(
     const next = saved.map((turn): SavedTurn => {
       if (turn.id !== assistantTurnId) return turn;
       changed = true;
+      const { run: _run, ...rest } = turn;
       return {
-        ...turn,
+        ...rest,
         text: answer,
         tools: finalTools,
         ...(session ? { session: { backend, id: session } } : {}),
