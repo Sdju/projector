@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { openTerminalSocket, type TerminalSocket } from "../lib/socket.ts";
 import UiPanel from "../../../common/ui/UiPanel.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Terminal, type IDisposable } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -10,14 +9,19 @@ import "@xterm/xterm/css/xterm.css";
 import { openExternalLink } from "../../../common/utilities/open-external-link.ts";
 import { lanPassword } from "../../../common/utilities/lan-auth.ts";
 import { deferTerminalText } from "../lib/keyboard.ts";
-import { readTerminalClipboard, type TerminalClipboardFailure } from "../lib/clipboard.ts";
 import { bindTerminalInput } from "../lib/input.ts";
 import { bindTerminalTouchScroll, terminalScroller } from "../lib/touch-scroll.ts";
-import { bindTerminalLinks, type TerminalLink } from "../lib/links.ts";
+import { bindTerminalLinks } from "../lib/links.ts";
 import { droppedTerminalPaths, isTerminalFileDrag, terminalTextForPaths } from "../lib/drop.ts";
 import { useTerminalSelection } from "../lib/selection.ts";
 import { useTerminalSearch } from "../lib/search.ts";
 import TerminalSearchBar from "./TerminalSearchBar.vue";
+import TerminalNotices from "./TerminalNotices.vue";
+import { registerTerminalCommands } from "../lib/commands.ts";
+import { useTerminalClipboard } from "../model/terminal-clipboard.ts";
+import { createTerminalLinkOpener } from "../model/terminal-link.ts";
+import { terminalStatusText, type TerminalConnectionState } from "../model/terminal-status.ts";
+import { terminalTheme } from "../lib/theme.ts";
 import { terminalRequest } from "../lib/api.ts";
 import type {
   TerminalClientMessage,
@@ -25,17 +29,6 @@ import type {
   TerminalSession,
 } from "@ai-projector/core/modules/terminal/index.ts";
 import { appearanceFonts, appearanceScheme, loadAppearanceFonts } from "../../appearance/index.ts";
-
-function terminalTheme() {
-  const styles = getComputedStyle(document.documentElement);
-  const token = (name: string) => styles.getPropertyValue(name).trim();
-  return {
-    background: token("--bg-2"),
-    foreground: token("--text-2"),
-    cursor: token("--text-2"),
-    selectionBackground: token("--line-strong"),
-  };
-}
 
 /**
  * Экран одной сессии: xterm, WebSocket и ввод. Компонент монтируется, пока вкладка видна,
@@ -52,37 +45,14 @@ const emit = defineEmits<{
 const container = ref<HTMLElement>();
 const error = ref("");
 const draggingFiles = ref(false);
-const connection = ref<"offline" | "connecting" | "connected">("offline");
+const connection = ref<TerminalConnectionState>("offline");
 const sessionId = props.session.id;
 const portCommands = useCommandScope(`environment-ports:${sessionId}`, () => ({
   projectId: props.projectId,
   surface: "environment-ports",
 }));
-portCommands.scope.registerCommand({
-  id: "ide.environment.port.open",
-  title: "Открыть порт окружения",
-  description: "Открывает TCP-порт контейнера, опубликованный только на loopback хоста, как HTTP.",
-  arguments: { port: "TCP-порт внутри контейнера" },
-  enabled: () => props.session.status === "running",
-  run: (value) => {
-    const { port } = commandArgs(value);
-    const address = props.session.ports?.find((item) => item.container === port);
-    if (!address) throw new Error("Порт не опубликован");
-    openExternalLink(address.url);
-  },
-});
-const statusText = computed(() => {
-  if (props.session.status === "exited") {
-    const failed = !props.session.stopRequested && props.session.exitCode !== 0;
-    return `${failed ? "ошибка" : "завершён"} · код ${props.session.exitCode ?? "—"}`;
-  }
-  if (props.session.stopRequested) return "завершаю…";
-  return connection.value === "connected"
-    ? ""
-    : connection.value === "connecting"
-      ? "подключение…"
-      : "нет соединения";
-});
+const statusText = computed(() => terminalStatusText(props.session, connection.value));
+
 let terminal: Terminal | undefined;
 let links: IDisposable | undefined;
 let selectionListener: IDisposable | undefined;
@@ -95,7 +65,6 @@ let retryDelay = 500;
 let destroyed = false;
 let ready = false;
 let generation = 0;
-let linkGeneration = 0;
 let resizeFrame = 0;
 let rendering = Promise.resolve();
 const {
@@ -112,83 +81,21 @@ const {
 });
 
 const search = useTerminalSearch(() => terminal);
-portCommands.scope.registerCommand({
-  id: "ide.terminal.find",
-  title: "Найти текст в буфере терминала",
-  description:
-    "Ищет текст по скроллбеку и экрану открытого терминала без записи в PTY и возвращает список совпадений с номерами строк и столбцов.",
-  arguments: {
-    query: "Искомая строка (пустая строка закрывает поиск)",
-    caseSensitive: "Учитывать регистр (по умолчанию false)",
-    limit: "Максимум совпадений (по умолчанию 500)",
-  },
-  run: (value) => {
-    const args = commandArgs(value);
-    const query = typeof args.query === "string" ? args.query : "";
-    const caseSensitive = typeof args.caseSensitive === "boolean" ? args.caseSensitive : undefined;
-    const limit = typeof args.limit === "number" ? args.limit : undefined;
-    if (!query) {
-      search.closeSearch();
-      return { query: "", total: 0, activeIndex: -1, matches: [] };
-    }
-    search.open.value = true;
-    return search.runSearch(query, { caseSensitive, limit });
-  },
-});
+registerTerminalCommands(portCommands.scope, () => props.session, search);
 
 const running = () => ready && props.session.status === "running" && !props.session.stopRequested;
-const clipboardFailure = ref<TerminalClipboardFailure>();
-const clipboardBusy = ref(false);
-const clipboardErrorText = computed(() => {
-  if (clipboardFailure.value === "denied")
-    return "Доступ к буферу обмена запрещён. Разрешите «Буфер обмена» в настройках сайта, затем повторите вставку. Также работает Shift+Insert.";
-  if (clipboardFailure.value === "unsupported")
-    return "Браузер не поддерживает чтение буфера обмена. Вставьте текст через меню браузера или Shift+Insert.";
-  return "Браузер не разрешил чтение буфера обмена. Нажмите «Разрешить вставку» и подтвердите доступ. Если диалог не появился, разрешите «Буфер обмена» в настройках сайта. Также работает Shift+Insert.";
+const { clipboardFailure, clipboardBusy, clipboardErrorText, pasteFromClipboard } =
+  useTerminalClipboard({ terminal: () => terminal, running: () => running() });
+
+const openTerminalLink = createTerminalLinkOpener({
+  projectId: props.projectId,
+  sessionId,
+  session: () => props.session,
+  destroyed: () => destroyed,
+  onOpen: (file, link) => emit("open", file.path, link.line, link.column, file.external),
+  onError: (message) => (error.value = message),
+  clearError: () => (error.value = ""),
 });
-
-async function pasteFromClipboard(): Promise<void> {
-  if (clipboardBusy.value) return;
-  clipboardBusy.value = true;
-  try {
-    const result = await readTerminalClipboard(navigator.clipboard, navigator.permissions);
-    if (result.status === "success") {
-      clipboardFailure.value = undefined;
-      if (running()) {
-        terminal?.paste(result.text);
-        terminal?.focus();
-      }
-      return;
-    }
-    clipboardFailure.value = result.status;
-  } finally {
-    clipboardBusy.value = false;
-  }
-}
-
-async function openTerminalLink(link: TerminalLink) {
-  if (link.web) {
-    openExternalLink(link.path);
-    return;
-  }
-  if (props.session.docker) {
-    error.value = "Пути Docker-терминала не сопоставлены с файлами хоста";
-    return;
-  }
-  const current = ++linkGeneration;
-  error.value = "";
-  try {
-    const file = await terminalRequest<{ path: string; external: boolean }>(
-      props.projectId,
-      `/${encodeURIComponent(sessionId)}?${new URLSearchParams({ link: link.path })}`,
-    );
-    if (!destroyed && current === linkGeneration)
-      emit("open", file.path, link.line, link.column, file.external);
-  } catch (err) {
-    if (!destroyed && current === linkGeneration)
-      error.value = err instanceof Error ? err.message : "Не удалось открыть файл из терминала";
-  }
-}
 
 function send(message: TerminalClientMessage): void {
   if (ready && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -274,6 +181,10 @@ function disconnect(): void {
     previous.close();
   }
   connection.value = "offline";
+}
+
+function openPort(port: number) {
+  portCommands.run("ide.environment.port.open", { port });
 }
 
 function focusTerminal() {
@@ -471,29 +382,16 @@ onBeforeUnmount(() => {
 
 <template>
   <UiPanel class="terminal-view" tabindex="-1">
-    <div v-if="session.ports?.length && session.status === 'running'" class="environment-ports">
-      <button
-        v-for="port in session.ports"
-        :key="port.container"
-        :title="port.url"
-        @click="portCommands.run('ide.environment.port.open', { port: port.container })"
-      >
-        {{ port.container }} ↗
-      </button>
-    </div>
-    <p v-if="statusText" class="status" role="status">{{ statusText }}</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <div v-if="clipboardFailure" class="error clipboard-error" role="alert">
-      <span>{{ clipboardErrorText }}</span>
-      <UiButton
-        v-if="clipboardFailure !== 'unsupported'"
-        size="sm"
-        :busy="clipboardBusy"
-        @click="pasteFromClipboard"
-      >
-        {{ clipboardFailure === "denied" ? "Повторить вставку" : "Разрешить вставку" }}
-      </UiButton>
-    </div>
+    <TerminalNotices
+      :session="session"
+      :status-text="statusText"
+      :error="error"
+      :clipboard-failure="clipboardFailure"
+      :clipboard-busy="clipboardBusy"
+      :clipboard-error-text="clipboardErrorText"
+      @open-port="openPort"
+      @retry-paste="pasteFromClipboard"
+    />
     <div
       class="screen-wrap"
       data-terminal-drop
@@ -540,37 +438,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.environment-ports {
-  display: flex;
-  gap: var(--sp-3);
-  padding: var(--sp-2);
-  font: var(--fs-xs) var(--mono);
-  color: var(--muted);
-}
 .terminal-view {
   background: var(--bg-2);
 }
 /* xterm.css paints the scroll viewport black; the canvas theme does not cover it on light schemes. */
 .terminal-view :deep(.xterm-viewport) {
   background-color: var(--bg-2);
-}
-.status {
-  margin: 0;
-  padding: 4px 12px;
-  font-size: var(--fs-2xs);
-  color: var(--faint);
-}
-.error {
-  margin: 0;
-  padding: 10px 12px;
-  color: var(--err);
-  font-size: var(--fs-xs);
-}
-.clipboard-error {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
 }
 .screen-wrap {
   position: relative;

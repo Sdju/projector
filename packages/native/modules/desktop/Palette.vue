@@ -30,14 +30,20 @@ import {
 import {
   createLauncherClient,
   createLauncherModel,
-  launchScopeTitles,
-  launchSectionTitles,
-  parseLaunchQuery,
   resolveLauncherAction,
   type LaunchAction,
   type LaunchItem,
 } from "@ai-projector/core/modules/launcher/index.ts";
 import ProjectIcon from "./ProjectIcon.vue";
+import {
+  paletteFailureText,
+  paletteInfoText,
+  paletteItemTitle,
+  paletteRowHint,
+  paletteScopeTitle,
+  paletteSectionTitle,
+  paletteStatusText,
+} from "./palette-format.ts";
 
 const props = defineProps<{ baseUrl: string; applicationIcon: (id: string) => object | null }>();
 GLib.setPrgname("projector-launcher");
@@ -49,36 +55,16 @@ const unsubscribe = model.subscribe((value) => {
   state.value = value;
 });
 const query = computed({ get: () => state.value.query, set: (value) => model.setQuery(value) });
-const status = computed(() => {
-  const value = state.value;
-  if (value.error) return value.error;
-  if (value.busy) return "Запускаю…";
-  if (value.focus) return value.detailLoading ? "Загрузка…" : "";
-  if (value.loading) return "Поиск…";
-  return value.warning || (value.items.length ? "" : "Ничего не найдено");
-});
+const status = computed(() => paletteStatusText(state.value));
+
 const focus = computed(() => state.value.focus);
 const detailActions = computed(() => state.value.detail?.actions ?? []);
-const failure = computed(() => state.value.detail?.failure);
 const detailIndex = ref(0);
 const iconRevision = ref(0);
-const scope = computed(() => parseLaunchQuery(state.value.query).scope);
-const scopeTitle = computed(() => (scope.value === "all" ? "" : launchScopeTitles[scope.value]));
-const infoText = computed(() => {
-  const value = state.value.detail?.info;
-  if (!value) return "";
-  const marks = { idle: "○", starting: "●", running: "●", stopping: "◐", error: "✖" } as const;
-  const parts = [value.stateLabel, value.command, value.url].filter(Boolean);
-  return [value.path, `${marks[value.state]} ${parts.join(" · ")}`, value.docker]
-    .filter(Boolean)
-    .join("\n");
-});
-const failureText = computed(() => {
-  const value = failure.value;
-  if (!value) return "";
-  const code = value.exitCode === null ? "" : ` (код ${value.exitCode})`;
-  return `«${value.command}» завершилась с ошибкой${code}\n\n${value.output || "Вывод терминала пуст."}`;
-});
+const scopeTitle = computed(() => paletteScopeTitle(state.value.query));
+const infoText = computed(() => paletteInfoText(state.value.detail?.info));
+const failureText = computed(() => paletteFailureText(state.value.detail?.failure));
+
 const windowRef = ref<WidgetHandle<WindowWidget>>();
 const entryRef = ref<WidgetHandle<EntryWidget>>();
 const listRef = ref<WidgetHandle<ListBoxWidget>>();
@@ -137,22 +123,11 @@ function appIcon(item: LaunchItem) {
   }
   return icons.get(item.id);
 }
-function itemTitle(item: LaunchItem) {
-  const marks = { running: "●", starting: "●", stopping: "◐", error: "✖" } as const;
-  const name = item.status ? `${marks[item.status.state]} ${item.name}` : item.name;
-  return item.favorite ? `★ ${name}` : name;
-}
-function sectionTitle(item: LaunchItem, index: number) {
-  return item.section && item.section !== state.value.items[index - 1]?.section
-    ? launchSectionTitles[item.section]
-    : "";
-}
-function rowHint(item: LaunchItem) {
-  const [first, second] = item.actions ?? [];
-  return second
-    ? `${item.description} · Enter: ${first.title} · Ctrl+Enter: ${second.title}`
-    : item.description;
-}
+const itemTitle = paletteItemTitle;
+const sectionTitle = (item: LaunchItem, index: number) =>
+  paletteSectionTitle(item, index, state.value.items);
+const rowHint = paletteRowHint;
+
 async function show() {
   clearTimeout(blurTimer);
   suppressBlurUntil = Date.now() + 2000;

@@ -1,23 +1,15 @@
 <script setup lang="ts">
 import { HubNavigation } from "../modules/hub/index.ts";
-import { deviceUrl } from "../common/utilities/device-url.ts";
 import UiPopupSurface from "../common/ui/UiPopupSurface.vue";
-import UiActionRow from "../common/ui/UiActionRow.vue";
 import UiControl, { type UiControlHandle } from "../common/ui/UiControl.vue";
 import UiInline from "../common/ui/UiInline.vue";
 import UiSpinner from "../common/ui/UiSpinner.vue";
-import UiStatusDot from "../common/ui/UiStatusDot.vue";
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import {
-  isLauncherWindow,
-  LaunchDetailPanel,
-  launcherStatusTone,
-} from "../modules/launcher/index.ts";
+import { isLauncherWindow, LauncherResults, LaunchDetailPanel } from "../modules/launcher/index.ts";
 import {
   createLauncherClient,
   launchScopeTitles,
-  launchSectionTitles,
   parseLaunchQuery,
   resolveLauncherAction,
 } from "@ai-projector/core/modules/launcher/index.ts";
@@ -232,72 +224,15 @@ onUnmounted(() => {
           ×
         </button>
       </UiInline>
-      <div
-        v-show="!focus"
-        id="launch-results"
-        class="results"
-        role="listbox"
-        aria-label="Результаты"
-        :aria-busy="loading"
-      >
-        <template v-for="(item, index) in items" :key="item.id">
-          <div
-            v-if="item.section && item.section !== items[index - 1]?.section"
-            class="section-title"
-            role="presentation"
-          >
-            {{ launchSectionTitles[item.section] }}
-          </div>
-          <div class="result-wrap">
-            <UiActionRow
-              interaction="selection"
-              padding="var(--sp-3)"
-              :id="`launch-option-${index}`"
-              role="option"
-              :aria-selected="index === selected"
-              class="result"
-              :class="{ selected: index === selected }"
-              :disabled="busy || loading"
-              tabindex="-1"
-              @mousemove="selected = index"
-              @click="launch(item)"
-            >
-              <img v-if="item.icon" :src="deviceUrl(item.icon)" alt="" width="36" height="36" />
-              <span class="result-copy"
-                ><span class="name"
-                  ><span v-if="item.favorite" class="star" title="В избранном" aria-hidden="true"
-                    >★</span
-                  ><UiStatusDot
-                    v-if="item.status"
-                    class="status-dot"
-                    :size="8"
-                    inline
-                    shrink
-                    :tone="launcherStatusTone(item.status.state)"
-                    :title="item.status.label"
-                    aria-hidden="true"
-                  />{{ item.name }}</span
-                ><span class="description u-truncate">{{ item.description }}</span></span
-              >
-              <span v-if="index === selected" class="enter" aria-hidden="true"
-                >↵ {{ item.actions?.[0]?.title
-                }}<template v-if="item.actions?.[1]">
-                  · Ctrl+↵ {{ item.actions[1].title }}</template
-                ></span
-              >
-            </UiActionRow>
-            <button
-              class="result-actions"
-              type="button"
-              :aria-label="`Действия: ${item.name}`"
-              :disabled="busy || loading"
-              @click="enter(item)"
-            >
-              <span aria-hidden="true">⋯</span>
-            </button>
-          </div>
-        </template>
-      </div>
+      <LauncherResults
+        v-model:selected="selected"
+        :items="items"
+        :loading="loading"
+        :busy="busy"
+        :focus="!!focus"
+        @launch="launch"
+        @enter="enter"
+      />
       <LaunchDetailPanel
         v-if="focus"
         v-model:index="detailIndex"

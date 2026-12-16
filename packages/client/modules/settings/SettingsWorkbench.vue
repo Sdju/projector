@@ -10,19 +10,17 @@ import UiSidebarSearch from "../../common/ui/UiSidebarSearch.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { useIslandMenu } from "../../common/utilities/island-menu.ts";
 import UiButton from "../../common/ui/UiButton.vue";
-import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
+import { useCommandScope } from "../../common/utilities/commands.ts";
 import { useTabReadout, type TabReadout } from "../../common/utilities/tab-readout.ts";
 import { useTabSidebar } from "../../common/utilities/tab-sidebar.ts";
 import type { SettingsReadoutState, SettingsSection } from "./sections.ts";
-import {
-  filterSettingsSections,
-  listSettingsSections,
-  settingsPageItems,
-  settingsPageOf,
-} from "./query.ts";
+import { filterSettingsSections, settingsPageItems, settingsPageOf } from "./query.ts";
+import { registerSettingsCommands } from "./model/commands.ts";
+import { buildSettingsHeading } from "./model/heading.ts";
 import SettingsNavigationMenu from "./SettingsNavigationMenu.vue";
 import SettingsSidebar from "./SettingsSidebar.vue";
 import SettingsPagesIndex from "./SettingsPagesIndex.vue";
+import SettingsSectionHeading from "./SettingsSectionHeading.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -78,20 +76,8 @@ const active = computed(
     ) ?? filtered.value[0],
 );
 const page = computed(() => settingsPageOf(active.value, props.selected));
-const heading = computed(() => {
-  const section = active.value;
-  const item = section?.items?.find((entry) => entry.id === props.selected);
-  if (!section) return;
-  return {
-    title: item?.title ?? section.title,
-    description: item ? item.description : section.description,
-    trail: item ? [section.group, section.title] : [section.group],
-    icon: item ? item.icon : section.icon,
-    badge: item?.badgeComponent
-      ? { component: item.badgeComponent, props: { ...item.badgeProps, size: 22 } }
-      : undefined,
-  };
-});
+const heading = computed(() => buildSettingsHeading(active.value, props.selected));
+
 // Владелец вкладки решает, что попадёт в снапшот; сам workbench отдаёт текущий раздел и поиск.
 useTabReadout(() =>
   props.read?.({
@@ -118,50 +104,14 @@ const commands = useCommandScope(props.scope, () => ({
   section: props.selected || active.value?.id || "",
   query: query.value,
 }));
-commands.scope.registerCommand({
-  id: "ide.settings.sections.list",
-  palette: false,
-  title: "Список разделов настроек",
-  description:
-    "Возвращает id, название, группу, описание и ключевые слова разделов и вложенных страниц с собственной формой.",
-  run: () => listSettingsSections(props.sections),
-});
-commands.scope.registerCommand({
-  id: "ide.settings.section.open",
-  palette: false,
-  title: "Открыть раздел настроек",
-  description:
-    "Открывает раздел настроек по id. Сохраняет незавершённые формы других разделов в текущей странице.",
-  arguments: { id: "string: идентификатор раздела настроек" },
-  run: (value) => {
-    const { id } = commandArgs(value);
-    const known = props.sections.some(
-      (section) => section.id === id || section.items?.some((item) => item.id === id),
-    );
-    if (typeof id !== "string" || !known) throw new Error("Неизвестный раздел настроек");
-    query.value = "";
-    emit("select", id);
-    menu.close();
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.settings.navigation.toggle",
-  title: "Выбрать раздел настроек",
-  description: "Открывает или закрывает список разделов настроек на узком экране.",
-  run: () => menu.toggle(),
-});
-commands.scope.registerCommand({
-  id: "ide.settings.search",
-  title: "Поиск настроек",
-  description: "Фильтрует разделы по названию, описанию и параметрам; без query фокусирует поиск.",
-  arguments: { query: "string: поисковый запрос, пустая строка сбрасывает фильтр" },
-  run: (value) => {
-    const args = commandArgs(value);
-    if (args.query !== undefined && typeof args.query !== "string")
-      throw new Error("query должен быть строкой");
-    if (typeof args.query === "string") query.value = args.query;
-    else (sidebarSearch.value ?? search.value)?.focus();
-  },
+registerSettingsCommands({
+  commands,
+  sections: () => props.sections,
+  query,
+  select: (id) => emit("select", id),
+  focusSearch: () => (sidebarSearch.value ?? search.value)?.focus(),
+  closeMenu: () => menu.close(),
+  toggleMenu: () => menu.toggle(),
 });
 function selectSection(id: string) {
   commands.run("ide.settings.section.open", { id });
@@ -270,27 +220,7 @@ function filter(event: Event) {
       />
       <div ref="content" class="content">
         <div class="page">
-          <header v-if="heading" class="section-heading">
-            <span v-if="heading.badge || heading.icon" class="heading-icon">
-              <component
-                :is="heading.badge.component"
-                v-if="heading.badge"
-                v-bind="heading.badge.props"
-              />
-              <ProjectorIcon v-else-if="heading.icon" :name="heading.icon" aria-hidden="true" />
-            </span>
-            <div class="heading-text">
-              <p class="heading-trail">
-                <template v-for="(part, index) in heading.trail" :key="index">
-                  <ProjectorIcon v-if="index" name="chevron-right" aria-hidden="true" />{{ part }}
-                </template>
-              </p>
-              <h2>{{ heading.title }}</h2>
-              <p v-if="heading.description" class="heading-description">
-                {{ heading.description }}
-              </p>
-            </div>
-          </header>
+          <SettingsSectionHeading v-if="heading" :heading="heading" />
           <template v-for="section in sections" :key="section.id">
             <UiControlScope
               v-if="section.component && visited.has(section.id)"
@@ -473,60 +403,6 @@ svg {
   max-width: calc(980px + var(--page-pad) * 2);
   margin-inline: auto;
   padding: var(--page-pad);
-}
-.section-heading {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-3);
-  padding-bottom: var(--sp-2);
-}
-.heading-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--theme-inset-background, var(--bg-2));
-  color: var(--text-2);
-}
-.heading-icon svg {
-  width: 20px;
-  height: 20px;
-  color: inherit;
-}
-.heading-text {
-  min-width: 0;
-}
-.heading-trail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  margin: 0 0 2px;
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.heading-trail svg {
-  width: 11px;
-  height: 11px;
-  color: inherit;
-}
-.section-heading h2 {
-  margin: 0 0 var(--sp-1);
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  line-height: 1.25;
-}
-.heading-description {
-  margin: 0;
-  max-width: 72ch;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  line-height: var(--lh);
 }
 .section-body {
   --ui-choice-space: var(--sp-2);

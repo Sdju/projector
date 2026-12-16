@@ -4,9 +4,6 @@ import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiFormGrid from "../../../common/ui/UiFormGrid.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import UiStack from "../../../common/ui/UiStack.vue";
@@ -14,11 +11,14 @@ import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import { providerKindExtra } from "../model/kind-extra.ts";
 import { useProviders } from "../model/store.ts";
-import { DEFAULT_PROVIDER_KIND, THINKING_STYLES } from "../model/presets.ts";
+import { DEFAULT_PROVIDER_KIND } from "../model/presets.ts";
 import { combineBalances, formatBalance } from "../model/format-balance.ts";
-import type { OpenAIProviderPublic, ProviderKind, ThinkingStyle } from "../model/types.ts";
+import { registerProviderCommands } from "../model/commands.ts";
+import type { OpenAIProviderPublic, ProviderKind } from "../model/types.ts";
 import ProviderAccountStats from "./ProviderAccountStats.vue";
 import ProviderModelsSection from "./ProviderModelsSection.vue";
+import ProviderOverview from "./ProviderOverview.vue";
+import ProviderConnectionTab from "./ProviderConnectionTab.vue";
 
 /** The provider whose page the navigation opened. Without one, the section is the overview. */
 const props = defineProps<{ providerId?: string }>();
@@ -147,86 +147,19 @@ const commands = useCommandScope("provider-settings", () => ({
   surface: "settings",
   provider: props.providerId ?? null,
 }));
-commands.scope.registerCommand({
-  id: "ide.providers.add",
-  title: "Добавить провайдера",
-  description:
-    "Добавляет провайдера из пресета выбранного вида: встроенного или объявленного включённым плагином. Подставляет имя, адрес и модель; ключ вводится в форме, затем «сохранить».",
-  arguments: { kind: "вид провайдера из списка доступных" },
-  run: (value) => {
-    const raw = commandArgs(value).kind;
-    const kind = typeof raw === "string" ? raw : DEFAULT_PROVIDER_KIND;
-    if (!kindOptions.value.some((item) => item.kind === kind))
-      throw new Error("Неизвестный тип провайдера");
-    return add(kind);
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.providers.tab.select",
-  title: "Переключить вкладку настроек провайдера",
-  description: "Открывает нужную вкладку карточки провайдера: models, connection или account.",
-  arguments: { tab: "models | connection | account" },
-  enabled: () => Boolean(selected.value),
-  run: (value) => {
-    const tab = commandArgs(value).tab;
-    if (tab === "models" || tab === "connection" || tab === "account") selectTab(tab);
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.providers.models.refresh",
-  title: "Загрузить список моделей провайдера",
-  description:
-    "Запрашивает у выбранного провайдера список моделей (GET /models по схеме OpenAI) и показывает их в карточке вместе с паспортом: окно контекста, тариф, возможности и описание. Модели регистрируются командой ide.providers.models.register.",
-  enabled: () => Boolean(selected.value?.url),
-  run: async () => {
-    if (selected.value) await fetchModels(selected.value.id);
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.providers.models.register",
-  title: "Зарегистрировать модель провайдера",
-  description:
-    "Добавляет модель выбранного провайдера: model — id у провайдера, alias — имя, под которым её увидят агент и шлюз (по умолчанию тот же id). Если модель есть в паспорте провайдера, окно контекста и цена за 1 млн токенов заполняются сразу. Затем «сохранить».",
-  arguments: { model: "id модели у провайдера", alias: "имя (необязательно)" },
-  enabled: () => Boolean(selected.value),
-  run: (value) => {
-    const { model, alias } = commandArgs(value);
-    if (!selected.value || typeof model !== "string" || !model.trim())
-      throw new Error("Укажите model");
-    registerModel(selected.value.id, model, typeof alias === "string" ? alias : "");
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.providers.enabled.set",
-  title: "Включить или выключить провайдера",
-  description:
-    "Включённый провайдер предлагает свои зарегистрированные модели агенту и шлюзу; включённых может быть сколько угодно. enabled: true | false. Затем «сохранить».",
-  arguments: { enabled: "true | false" },
-  enabled: () => Boolean(selected.value),
-  run: (value) => {
-    if (selected.value)
-      patchProvider(selected.value.id, { enabled: String(commandArgs(value).enabled) !== "false" });
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.providers.balance.refresh",
-  title: "Обновить баланс провайдера",
-  description:
-    "Запрашивает баланс выбранного провайдера, если для его вида зарегистрирован читатель.",
-  enabled: () => hasBalance.value,
-  run: async () => {
-    if (selected.value) await loadBalance(selected.value.id);
-  },
-});
-commands.scope.registerCommand({
-  id: "ide.providers.usage.refresh",
-  title: "Проверить расход провайдера",
-  description:
-    "Запрашивает расход и квоты выбранного провайдера, если для его вида зарегистрирован читатель. Это не остаток кошелька: читатель возвращает только то, что отдаёт провайдер.",
-  enabled: () => hasUsage.value && !providerUsageBusy.value,
-  run: async () => {
-    if (selected.value) await loadUsage(selected.value.id);
-  },
+registerProviderCommands(commands.scope, commandArgs, DEFAULT_PROVIDER_KIND, {
+  selected: () => selected.value,
+  kindOptions: () => kindOptions.value,
+  hasBalance: () => hasBalance.value,
+  hasUsage: () => hasUsage.value,
+  providerUsageBusy: () => providerUsageBusy.value,
+  selectTab,
+  add,
+  fetchModels,
+  registerModel,
+  patchProvider: (id, patch) => patchProvider(id, patch),
+  loadBalance,
+  loadUsage,
 });
 
 function keyDraft(): string {
@@ -240,83 +173,21 @@ function keyDraft(): string {
     <UiMessage v-if="error" tone="danger" size="xs" flush role="alert">{{ error }}</UiMessage>
 
     <!-- Обзор всех провайдеров -->
-    <template v-if="!selected">
-      <div class="overview-stats">
-        <div class="stat-tile">
-          <span class="kicker">провайдеры</span>
-          <strong>{{ enabledCount }} / {{ providers.length }}</strong>
-          <span class="stat-sub">включено</span>
-        </div>
-        <div class="stat-tile">
-          <span class="kicker">модели</span>
-          <strong>{{ modelCount }}</strong>
-          <span class="stat-sub">доступно агенту</span>
-        </div>
-        <div v-if="walletRows.length" class="stat-tile">
-          <span class="kicker">все кошельки</span>
-          <strong>{{ formatBalance(combined) }}</strong>
-          <span class="stat-sub">{{ walletRows.length }} с балансом</span>
-        </div>
-      </div>
-
-      <UiStack v-if="providers.length" :gap="2">
-        <span class="kicker">подключённые провайдеры</span>
-        <div class="provider-list">
-          <button
-            v-for="item in providers"
-            :key="item.id"
-            type="button"
-            class="provider-card"
-            :class="{ off: !item.enabled }"
-            @click="emit('open', item.id)"
-          >
-            <UiStatusDot
-              :tone="
-                !item.enabled
-                  ? 'muted'
-                  : !item.url.trim() || item.models.length === 0
-                    ? 'warning'
-                    : 'success'
-              "
-            />
-            <div class="provider-card-main">
-              <span class="provider-card-name">{{ item.name.trim() || "без названия" }}</span>
-              <span class="provider-card-meta">
-                {{ providerKindLabel(item.kind) }} · моделей: {{ item.models.length }}
-              </span>
-            </div>
-            <UiInline :gap="2" class="provider-card-right">
-              <UiBadge v-if="item.id === activeProviderId" tone="info">по умолчанию</UiBadge>
-              <span v-if="providerBalanceText(item.id)" class="provider-card-balance">
-                {{ providerBalanceText(item.id) }}
-              </span>
-              <ProjectorIcon name="chevron-right" class="chevron-icon" aria-hidden="true" />
-            </UiInline>
-          </button>
-        </div>
-      </UiStack>
-      <UiHint v-else>Провайдеров нет: добавьте первого с помощью кнопок ниже.</UiHint>
-
-      <UiStack :gap="2">
-        <span class="kicker">добавить провайдера</span>
-        <UiInline wrap :gap="2">
-          <UiButton
-            v-for="info in kindOptions"
-            :key="info.kind"
-            size="sm"
-            :title="info.title"
-            @click="commands.run('ide.providers.add', { kind: info.kind })"
-          >
-            <ProjectorIcon name="plus" class="small-icon" aria-hidden="true" />
-            {{ presetFor(info.kind).buttonLabel ?? info.title.split(" ")[0] }}
-          </UiButton>
-        </UiInline>
-        <UiHint>
-          Включённых провайдеров может быть сколько угодно — агент выбирает любую их
-          зарегистрированную модель.
-        </UiHint>
-      </UiStack>
-    </template>
+    <ProviderOverview
+      v-if="!selected"
+      :providers="providers"
+      :active-provider-id="activeProviderId ?? undefined"
+      :enabled-count="enabledCount"
+      :model-count="modelCount"
+      :wallet-rows="walletRows"
+      :combined="combined"
+      :kind-options="kindOptions"
+      :preset-for="presetFor"
+      :provider-kind-label="providerKindLabel"
+      :provider-balance-text="providerBalanceText"
+      @open="emit('open', $event)"
+      @add="commands.run('ide.providers.add', { kind: $event })"
+    />
 
     <!-- Карточка выбранного провайдера -->
     <UiStack v-else class="provider-detail" :gap="3">
@@ -422,118 +293,18 @@ function keyDraft(): string {
       />
 
       <!-- Вкладка 2: Подключение и параметры -->
-      <UiStack v-else-if="activeTab === 'connection'" :gap="4" class="connection-tab">
-        <UiStack :gap="3" class="settings-card">
-          <span class="kicker">основное и доступ</span>
-          <UiFormGrid layout="wide-end">
-            <UiField v-slot="{ control }" label="имя">
-              <UiControl
-                v-bind="control"
-                aria-label="Имя провайдера"
-                :value="selected.name"
-                @input="
-                  patchProvider(selected.id, { name: ($event.target as HTMLInputElement).value })
-                "
-              />
-            </UiField>
-            <UiField v-slot="{ control }" label="тип">
-              <UiControl
-                as="select"
-                v-bind="control"
-                aria-label="Тип провайдера"
-                :value="selected.kind"
-                @change="changeKind(($event.target as HTMLSelectElement).value as ProviderKind)"
-              >
-                <option v-for="info in shownKinds" :key="info.kind" :value="info.kind">
-                  {{ info.title }}
-                </option>
-              </UiControl>
-            </UiField>
-          </UiFormGrid>
-
-          <UiFormGrid layout="wide-end">
-            <UiField v-slot="{ control }" label="url">
-              <UiControl
-                v-bind="control"
-                aria-label="URL API"
-                :value="selected.url"
-                spellcheck="false"
-                :disabled="preset.urlEditable === false"
-                :placeholder="preset.urlPlaceholder || preset.url || 'https://…'"
-                @input="
-                  patchProvider(selected.id, { url: ($event.target as HTMLInputElement).value })
-                "
-              />
-            </UiField>
-            <UiField v-if="preset.auth !== 'oauth'" v-slot="{ control }" label="api key">
-              <UiControl
-                v-bind="control"
-                aria-label="API key"
-                :value="keyDraft()"
-                type="password"
-                autocomplete="off"
-                :placeholder="
-                  selected.hasApiKey ? 'сохранён — введите новый' : preset.keyPlaceholder
-                "
-                @input="setKeyDraft(selected.id, ($event.target as HTMLInputElement).value)"
-              />
-            </UiField>
-          </UiFormGrid>
-
-          <UiHint v-if="preset.hint">{{ preset.hint }}</UiHint>
-          <component :is="extra.component" v-if="extra" :provider="selected" />
-        </UiStack>
-
-        <UiStack :gap="3" class="settings-card">
-          <span class="kicker">поведение запросов</span>
-          <UiFormGrid layout="wide-end">
-            <UiField v-slot="{ control }" label="размышление">
-              <UiControl
-                as="select"
-                v-bind="control"
-                aria-label="Способ включать размышление модели"
-                :value="selected.thinkingStyle"
-                @change="
-                  patchProvider(selected.id, {
-                    thinkingStyle: ($event.target as HTMLSelectElement).value as ThinkingStyle,
-                  })
-                "
-              >
-                <option v-for="item in THINKING_STYLES" :key="item.value" :value="item.value">
-                  {{ item.label }}
-                </option>
-              </UiControl>
-            </UiField>
-
-            <UiField v-slot="{ control }" label="запасная модель">
-              <UiControl
-                as="select"
-                v-bind="control"
-                aria-label="Запасная модель при сбоях провайдера"
-                :value="selected.fallbackModel ?? ''"
-                @change="
-                  patchProvider(selected.id, {
-                    fallbackModel: ($event.target as HTMLSelectElement).value,
-                  })
-                "
-              >
-                <option value="">Нет</option>
-                <option v-for="model in selected.models" :key="model.id" :value="model.alias">
-                  {{ model.alias }}
-                </option>
-              </UiControl>
-            </UiField>
-          </UiFormGrid>
-        </UiStack>
-
-        <UiInline justify="between" wrap :gap="2" class="danger-zone">
-          <div>
-            <div class="danger-title">Удалить провайдера</div>
-            <UiHint>Удалит провайдера и список его зарегистрированных моделей из настроек.</UiHint>
-          </div>
-          <UiButton tone="danger" size="sm" @click="remove(selected.id)">Удалить</UiButton>
-        </UiInline>
-      </UiStack>
+      <ProviderConnectionTab
+        v-else-if="activeTab === 'connection'"
+        :selected="selected"
+        :shown-kinds="shownKinds"
+        :preset="preset"
+        :extra="extra"
+        :key-draft="keyDraft"
+        :set-key-draft="setKeyDraft"
+        :patch-provider="patchProvider"
+        :change-kind="changeKind"
+        :remove="remove"
+      />
 
       <!-- Вкладка 3: Баланс и квоты -->
       <ProviderAccountStats
@@ -552,114 +323,6 @@ function keyDraft(): string {
 </template>
 
 <style scoped>
-.kicker {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.small-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-.chevron-icon {
-  width: 15px;
-  height: 15px;
-  color: var(--muted);
-}
-
-/* Overview */
-.overview-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: var(--sp-2);
-}
-
-.stat-tile {
-  display: grid;
-  gap: 2px;
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
-}
-
-.stat-tile strong {
-  font-size: var(--fs-md);
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-sub {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-
-.provider-list {
-  display: grid;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  overflow: hidden;
-  background: color-mix(in srgb, var(--bg-2) 35%, transparent);
-}
-
-.provider-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-3);
-  width: 100%;
-  padding: var(--sp-2) var(--sp-3);
-  border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--t-fast);
-}
-
-.provider-card:last-child {
-  border-bottom: 0;
-}
-
-.provider-card:hover {
-  background: var(--hover);
-}
-
-.provider-card.off {
-  opacity: 0.65;
-}
-
-.provider-card-main {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.provider-card-name {
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.provider-card-meta {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-
-.provider-card-balance {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-}
-
 /* Detail header */
 .provider-header {
   display: flex;
@@ -764,26 +427,5 @@ function keyDraft(): string {
   height: 6px;
   border-radius: var(--r-full);
   background: var(--warn);
-}
-
-/* Connection tab */
-.settings-card {
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--bg-2) 45%, transparent);
-}
-
-.danger-zone {
-  padding: var(--sp-3);
-  border: 1px solid color-mix(in srgb, var(--err) 30%, var(--line));
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--err) 5%, transparent);
-}
-
-.danger-title {
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  color: var(--text);
 }
 </style>

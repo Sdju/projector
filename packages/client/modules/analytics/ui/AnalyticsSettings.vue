@@ -14,7 +14,8 @@ import { formatCost, formatMoney, formatPercent, formatRange } from "../model/fo
 import { usageTokenSeries } from "../model/rows.ts";
 import DayUsageCard from "./DayUsageCard.vue";
 import LimitCard from "./LimitCard.vue";
-import ProviderBalanceCard from "./ProviderBalanceCard.vue";
+import AnalyticsFinanceSection from "./AnalyticsFinanceSection.vue";
+import AnalyticsSourcesSection from "./AnalyticsSourcesSection.vue";
 import UsageBarChart from "./UsageBarChart.vue";
 import UsageBreakdown from "./UsageBreakdown.vue";
 import UsageDonut from "./UsageDonut.vue";
@@ -373,60 +374,12 @@ const stats = computed(() => {
           <UiEmpty v-else density="compact" align="start">Нет данных за период</UiEmpty>
         </UiCard>
       </div>
-      <div v-show="section === 'finance'" class="section-content">
-        <UiCard v-if="providerRows.length" appearance="frame" class="wide" as="section">
-          <header class="card-head">
-            <h4>Кошельки</h4>
-            <span>общий остаток и каждый провайдер отдельно</span>
-          </header>
-          <div class="wallet-totals">
-            <div v-for="total in providerTotals" :key="total.currency" class="wallet-total">
-              <span class="wallet-caption">все кошельки · {{ total.currency }}</span>
-              <strong>{{
-                total.total === null ? "—" : formatMoney(total.total, total.currency)
-              }}</strong>
-              <span class="wallet-note"
-                >потрачено {{ formatMoney(total.spent, total.currency) }} ·
-                {{ countRu(total.wallets, "кошелёк", "кошелька", "кошельков")
-                }}<template v-if="total.unknown"> · {{ total.unknown }} без баланса</template></span
-              >
-            </div>
-          </div>
-          <div class="providers">
-            <ProviderBalanceCard
-              v-for="entry in providerRows"
-              :key="`${entry.provider}:${entry.currency}`"
-              :entry="entry"
-            />
-          </div>
-        </UiCard>
-      </div>
-      <div v-show="section === 'sources'" class="section-content">
-        <UiCard v-if="sourceRows.length" appearance="frame" as="section">
-          <header class="card-head">
-            <h4>Источники журналов</h4>
-            <span>нативные логи агентов</span>
-          </header>
-          <div class="sources">
-            <div
-              v-for="source in sourceRows"
-              :key="source.agent"
-              class="source"
-              :class="`source-${source.status}`"
-            >
-              <UiInline :gap="2" justify="between" wrap>
-                <strong>{{ source.label }}</strong>
-                <span class="source-status">{{ source.statusLabel }}</span>
-              </UiInline>
-              <span class="source-note">{{ source.note }}</span>
-            </div>
-          </div>
-          <p class="task-note">
-            Codex, OpenCode, Kimi и Cursor читаются из своих журналов, поэтому в расход попадают и
-            запуски в терминале. Ошибка чтения показана отдельно и не превращается в ноль токенов.
-          </p>
-        </UiCard>
-      </div>
+      <AnalyticsFinanceSection
+        v-show="section === 'finance'"
+        :provider-rows="providerRows"
+        :provider-totals="providerTotals"
+      />
+      <AnalyticsSourcesSection v-show="section === 'sources'" :source-rows="sourceRows" />
 
       <UiMessage v-if="!priced && section === 'finance'" tone="muted" size="xs" variant="note">
         Стоимость Projector по токенам не считается: у моделей не задана цена. Её можно указать в
@@ -499,63 +452,6 @@ const stats = computed(() => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: var(--sp-2);
-}
-.wallet-totals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
-  padding-bottom: var(--sp-2);
-  border-bottom: 1px solid var(--line);
-}
-.wallet-total {
-  display: grid;
-  gap: 2px;
-}
-.wallet-total strong {
-  color: var(--text);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-.wallet-caption,
-.wallet-note {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-.providers {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--sp-4);
-}
-.sources {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--sp-2);
-}
-.source {
-  display: grid;
-  gap: 2px;
-  padding: var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-}
-.source strong {
-  color: var(--text);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.source-status,
-.source-note {
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  line-height: 1.35;
-}
-.source-error {
-  border-color: var(--err);
-}
-.source-unavailable {
-  opacity: 0.75;
 }
 .task-total {
   color: var(--text-2);

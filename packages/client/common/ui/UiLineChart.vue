@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { niceMax, useChartLayout } from "../utilities/chart-layout.ts";
+import { useLineChartZoom } from "../utilities/line-chart-zoom.ts";
 
 /**
  * Shared line chart. The widget uses the interactive brush/minimap/tooltip mode; analytics uses
@@ -61,28 +62,36 @@ const { width, pad, innerWidth, innerHeight, max, ticks, labelIndexes, y } = use
   right: props.interactive ? 18 : 12,
 });
 
-const lo = ref(0);
-const hi = ref(Math.max(1, n.value - 1));
-const span = computed(() => Math.max(1e-6, hi.value - lo.value));
-const hoverIndex = ref<number | null>(null);
-const resetView = () => {
-  lo.value = 0;
-  hi.value = Math.max(1, n.value - 1);
-};
-watch(
-  () => props.labels?.length,
-  () => {
-    resetView();
-    hoverIndex.value = null;
-  },
-);
-
-const xFull = (index: number) =>
-  pad.value.l + (n.value <= 1 ? innerWidth.value / 2 : (index / (n.value - 1)) * innerWidth.value);
-const x = (index: number) => {
-  if (!props.interactive || n.value <= 1) return xFull(index);
-  return pad.value.l + ((index - lo.value) / span.value) * innerWidth.value;
-};
+const {
+  xFull,
+  lo,
+  hi,
+  hoverIndex,
+  resetView,
+  x,
+  showMinimap,
+  isBrushing,
+  brushStart,
+  brushEnd,
+  miniH,
+  onMove,
+  onLeave,
+  onDown,
+  onUp,
+  onCancel,
+  onWheel,
+  onMiniDown,
+  onMiniMove,
+  onMiniUp,
+} = useLineChartZoom({
+  interactive: () => props.interactive,
+  count: () => n.value,
+  width: () => width.value,
+  padLeft: () => pad.value.l,
+  innerWidth: () => innerWidth.value,
+  labelsLength: () => props.labels?.length ?? 0,
+  svgEl,
+});
 
 const drawable = computed(() => (showEmpty.value ? [] : (props.series ?? [])));
 const lines = computed(() =>
@@ -120,154 +129,6 @@ const xLabelIndexes = computed(() => {
   return start === end ? [start] : [start, end];
 });
 
-const showMinimap = ref(false);
-const isBrushing = ref(false);
-const brushStart = ref(0);
-const brushEnd = ref(0);
-const miniDragging = ref(false);
-const miniDragStart = ref<{ x: number; lo: number; hi: number } | null>(null);
-
-function viewBoxX(
-  event: { clientX: number },
-  element: SVGSVGElement | null = svgEl.value ?? null,
-): number {
-  const rect = element?.getBoundingClientRect();
-  if (!rect || rect.width === 0) return 0;
-  return (event.clientX - rect.left) * (width.value / rect.width);
-}
-
-function indexFromX(vbX: number): number {
-  const ratio = (vbX - pad.value.l) / (innerWidth.value || 1);
-  const idx = lo.value + ratio * span.value;
-  return Math.min(n.value - 1, Math.max(0, Math.round(idx)));
-}
-
-function fullIndexFromX(vbX: number): number {
-  const ratio = (vbX - pad.value.l) / (innerWidth.value || 1);
-  return Math.min(n.value - 1, Math.max(0, Math.round(ratio * (n.value - 1))));
-}
-
-function onMove(event: PointerEvent) {
-  if (!props.interactive) return;
-  const vbX = viewBoxX(event);
-  if (isBrushing.value) {
-    brushEnd.value = vbX;
-    return;
-  }
-  hoverIndex.value = indexFromX(vbX);
-}
-
-function onLeave() {
-  if (!isBrushing.value) hoverIndex.value = null;
-}
-
-function onDown(event: PointerEvent) {
-  if (!props.interactive || n.value <= 1) return;
-  const vbX = viewBoxX(event);
-  isBrushing.value = true;
-  brushStart.value = vbX;
-  brushEnd.value = vbX;
-  (event.currentTarget as Element)?.setPointerCapture?.(event.pointerId);
-}
-
-function onUp() {
-  if (!isBrushing.value) return;
-  const a = Math.min(brushStart.value, brushEnd.value);
-  const b = Math.max(brushStart.value, brushEnd.value);
-  if (b - a > 8) {
-    const idxA = indexFromX(a);
-    const idxB = indexFromX(b);
-    const newLo = Math.min(idxA, idxB);
-    const newHi = Math.max(idxA, idxB);
-    if (newHi - newLo >= 1) {
-      lo.value = newLo;
-      hi.value = newHi;
-    }
-  }
-  isBrushing.value = false;
-}
-
-function onCancel() {
-  isBrushing.value = false;
-  hoverIndex.value = null;
-}
-
-function onWheel(event: WheelEvent) {
-  if (!props.interactive || n.value <= 1) return;
-  event.preventDefault();
-  const vbX = viewBoxX(event);
-  const center = indexFromX(vbX);
-  const curSpan = span.value;
-  const factor = event.deltaY > 0 ? 1.25 : 0.8;
-  const newSpan = Math.min(n.value - 1, Math.max(1, curSpan * factor));
-  const ratio = (center - lo.value) / curSpan;
-  let newLo = center - ratio * newSpan;
-  let newHi = newLo + newSpan;
-  if (newLo < 0) {
-    newLo = 0;
-    newHi = newSpan;
-  }
-  if (newHi > n.value - 1) {
-    newHi = n.value - 1;
-    newLo = newHi - newSpan;
-  }
-  lo.value = Math.max(0, newLo);
-  hi.value = Math.min(n.value - 1, Math.max(lo.value + 1e-6, newHi));
-}
-
-function onMiniDown(event: PointerEvent) {
-  if (!props.interactive || n.value <= 1) return;
-  const svg = event.currentTarget as SVGSVGElement;
-  const vbX = viewBoxX(event, svg);
-  const rectLeft = xFull(lo.value);
-  const rectRight = xFull(hi.value);
-  if (vbX >= rectLeft && vbX <= rectRight) {
-    miniDragging.value = true;
-    miniDragStart.value = { x: vbX, lo: lo.value, hi: hi.value };
-    svg.setPointerCapture?.(event.pointerId);
-  } else {
-    const center = fullIndexFromX(vbX);
-    const s = hi.value - lo.value;
-    let newLo = center - s / 2;
-    let newHi = center + s / 2;
-    if (newLo < 0) {
-      newLo = 0;
-      newHi = s;
-    }
-    if (newHi > n.value - 1) {
-      newHi = n.value - 1;
-      newLo = newHi - s;
-    }
-    lo.value = Math.max(0, newLo);
-    hi.value = Math.min(n.value - 1, Math.max(lo.value + 1e-6, newHi));
-  }
-}
-
-function onMiniMove(event: PointerEvent) {
-  if (!miniDragging.value || !miniDragStart.value) return;
-  const vbX = viewBoxX(event, event.currentTarget as SVGSVGElement);
-  const deltaIdx = ((vbX - miniDragStart.value.x) / (innerWidth.value || 1)) * (n.value - 1);
-  const s = miniDragStart.value.hi - miniDragStart.value.lo;
-  let newLo = miniDragStart.value.lo + deltaIdx;
-  let newHi = newLo + s;
-  if (newLo < 0) {
-    newLo = 0;
-    newHi = s;
-  }
-  if (newHi > n.value - 1) {
-    newHi = n.value - 1;
-    newLo = newHi - s;
-  }
-  lo.value = Math.max(0, newLo);
-  hi.value = Math.min(n.value - 1, Math.max(lo.value + 1e-6, newHi));
-}
-
-function onMiniUp() {
-  miniDragging.value = false;
-  miniDragStart.value = null;
-}
-
-const miniH = 44;
 const miniRect = computed(() => {
   const left = xFull(lo.value);
   const right = xFull(hi.value);

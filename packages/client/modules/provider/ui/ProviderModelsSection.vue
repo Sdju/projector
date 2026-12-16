@@ -1,37 +1,32 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
 import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
 import UiStack from "../../../common/ui/UiStack.vue";
-import {
-  providerModelCapabilityTitle,
-  providerModelKindOf,
-} from "@ai-projector/core/modules/providers/catalog/index.ts";
+import { providerModelKindOf } from "@ai-projector/core/modules/providers/catalog/index.ts";
 import type { ModelPrice, OpenAIProviderPublic, ProviderModelCapability } from "../model/types.ts";
 import ProviderModelRow from "./ProviderModelRow.vue";
+import ProviderModelsControls from "./ProviderModelsControls.vue";
+import ProviderModelsFilters from "./ProviderModelsFilters.vue";
 import { useProviders } from "../model/store.ts";
 import {
   type ModelRow,
   type ModelSortKey,
-  capabilityIcon,
   compareModelRows,
   isFreeModel,
   matchesModelFilter,
   modelFacts,
 } from "../model/model-facts.ts";
-
-const PAGE_SIZE = 60;
-const QUICK_CAPABILITIES: ProviderModelCapability[] = ["reasoning", "tools", "vision", "json"];
+import {
+  MODEL_PAGE_SIZE as PAGE_SIZE,
+  MODEL_QUICK_CAPABILITIES as QUICK_CAPABILITIES,
+  type ProviderModelsScope as ViewScope,
+} from "../model/models-view.ts";
 
 const props = defineProps<{ selected: OpenAIProviderPublic }>();
 const emit = defineEmits<{ refresh: [] }>();
 
-type ViewScope = "registered" | "catalog" | "all";
 const scope = ref<ViewScope>("registered");
 const query = ref("");
 const chatOnly = ref(false);
@@ -223,183 +218,40 @@ function addManual(): void {
 <template>
   <UiStack class="models-section" :gap="3">
     <!-- Верхняя панель: области просмотра и основные действия -->
-    <UiInline wrap justify="between" :gap="2">
-      <div v-if="hasRemote" class="scope-tabs" role="tablist" aria-label="Показать модели">
-        <button
-          type="button"
-          role="tab"
-          class="scope-tab"
-          :class="{ active: scope === 'registered' }"
-          :aria-selected="scope === 'registered'"
-          @click="scope = 'registered'"
-        >
-          Подключённые
-          <span class="tab-count">{{ registeredRows.length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="scope-tab"
-          :class="{ active: scope === 'catalog' }"
-          :aria-selected="scope === 'catalog'"
-          @click="scope = 'catalog'"
-        >
-          Каталог
-          <span class="tab-count">{{ catalogOnlyRows.length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="scope-tab"
-          :class="{ active: scope === 'all' }"
-          :aria-selected="scope === 'all'"
-          @click="scope = 'all'"
-        >
-          Все
-          <span class="tab-count">{{ allRows.length }}</span>
-        </button>
-      </div>
-      <span v-else class="section-count">
-        Подключено моделей: <strong>{{ registeredRows.length }}</strong>
-      </span>
-
-      <UiInline wrap :gap="2">
-        <UiButton
-          appearance="outline"
-          tone="muted"
-          size="sm"
-          :active="manualOpen"
-          @click="manualOpen = !manualOpen"
-        >
-          <ProjectorIcon name="plus" class="btn-icon" aria-hidden="true" />
-          По ID
-        </UiButton>
-        <UiButton
-          appearance="outline"
-          size="sm"
-          :busy="fetching"
-          :disabled="!selected.url"
-          @click="emit('refresh')"
-        >
-          <ProjectorIcon name="refresh-cw" class="btn-icon" aria-hidden="true" />
-          {{ hasRemote ? "Обновить каталог" : "Загрузить каталог" }}
-        </UiButton>
-      </UiInline>
-    </UiInline>
-
-    <!-- Быстрое ручное добавление по ID -->
-    <UiInline v-if="manualOpen || (!allRows.length && !fetching)" :gap="2" class="manual-bar">
-      <UiControl
-        v-model="manual"
-        grow
-        mono
-        aria-label="Id модели"
-        placeholder="Введите ID модели вручную (например, anthropic/claude-sonnet-4.5)"
-        spellcheck="false"
-        @keydown.enter.prevent="addManual"
-      />
-      <UiButton appearance="solid" size="sm" :disabled="!manual.trim()" @click="addManual">
-        Добавить
-      </UiButton>
-    </UiInline>
-
-    <!-- Предупреждения -->
-    <UiMessage v-if="modelsError[selected.id]" tone="danger" size="xs" flush role="alert">
-      {{ modelsError[selected.id] }}
-    </UiMessage>
-    <UiMessage v-if="duplicates" tone="danger" size="xs" flush>
-      Имена моделей должны различаться: повторное имя при сохранении отбросится.
-    </UiMessage>
-    <UiMessage v-if="nonChatRegistered.length" tone="warning" size="xs" flush>
-      В чате не работают: {{ nonChatRegistered.map((row) => row.alias).join(", ") }}. Это модели
-      изображений, речи, видео или эмбеддингов — им место во вкладке «Медиа».
-    </UiMessage>
+    <ProviderModelsControls
+      v-model:scope="scope"
+      v-model:manual-open="manualOpen"
+      v-model:manual="manual"
+      :has-remote="hasRemote"
+      :registered-count="registeredRows.length"
+      :catalog-count="catalogOnlyRows.length"
+      :all-count="allRows.length"
+      :fetching="fetching"
+      :url="selected.url"
+      :show-manual="manualOpen || (!allRows.length && !fetching)"
+      :models-error="modelsError[selected.id]"
+      :duplicates="duplicates"
+      :non-chat-aliases="nonChatRegistered.map((row) => row.alias)"
+      @refresh="emit('refresh')"
+      @add-manual="addManual"
+    />
 
     <!-- Поиск, сортировка и фильтры -->
-    <UiStack v-if="showToolbar" :gap="2" class="toolbar">
-      <div class="search-sort-row">
-        <div class="search-wrap">
-          <ProjectorIcon name="search" class="search-icon" aria-hidden="true" />
-          <UiControl
-            v-model="query"
-            class="search-input"
-            aria-label="Поиск моделей"
-            placeholder="Поиск по ID, имени или описанию…"
-            spellcheck="false"
-          />
-          <button
-            v-if="query"
-            type="button"
-            class="search-clear"
-            aria-label="Очистить поиск"
-            @click="query = ''"
-          >
-            <ProjectorIcon name="x" />
-          </button>
-        </div>
-
-        <UiControl
-          as="select"
-          class="sort-select"
-          aria-label="Сортировка моделей"
-          :value="sort"
-          @change="sort = ($event.target as HTMLSelectElement).value as ModelSortKey"
-        >
-          <option value="default">По умолчанию</option>
-          <option value="name">По имени (A–Z)</option>
-          <option value="price-asc">Сначала дешевле</option>
-          <option value="context-desc">Больше контекста</option>
-        </UiControl>
-      </div>
-
-      <UiInline
-        v-if="hasNonChat || availableCapabilities.length || hasFree || hasActiveFilters"
-        wrap
-        :gap="1"
-        class="filter-pills"
-      >
-        <button
-          v-if="hasNonChat"
-          type="button"
-          class="filter-pill"
-          :class="{ active: chatOnly }"
-          :aria-pressed="chatOnly"
-          @click="chatOnly = !chatOnly"
-        >
-          <ProjectorIcon name="message-square" class="pill-icon" aria-hidden="true" />
-          Только чат
-        </button>
-
-        <button
-          v-for="cap in availableCapabilities"
-          :key="cap"
-          type="button"
-          class="filter-pill"
-          :class="{ active: selectedCaps.includes(cap) }"
-          :aria-pressed="selectedCaps.includes(cap)"
-          @click="toggleCapability(cap)"
-        >
-          <ProjectorIcon :name="capabilityIcon(cap)" class="pill-icon" aria-hidden="true" />
-          {{ providerModelCapabilityTitle(cap) }}
-        </button>
-
-        <button
-          v-if="hasFree"
-          type="button"
-          class="filter-pill"
-          :class="{ active: freeOnly }"
-          :aria-pressed="freeOnly"
-          @click="freeOnly = !freeOnly"
-        >
-          <ProjectorIcon name="sparkles" class="pill-icon" aria-hidden="true" />
-          Бесплатные
-        </button>
-
-        <button v-if="hasActiveFilters" type="button" class="reset-link" @click="resetFilters">
-          сбросить
-        </button>
-      </UiInline>
-    </UiStack>
+    <ProviderModelsFilters
+      v-if="showToolbar"
+      v-model:query="query"
+      v-model:sort="sort"
+      v-model:chat-only="chatOnly"
+      v-model:free-only="freeOnly"
+      v-model:selected-caps="selectedCaps"
+      :show-toolbar="showToolbar"
+      :has-non-chat="hasNonChat"
+      :available-capabilities="availableCapabilities"
+      :has-free="hasFree"
+      :has-active-filters="hasActiveFilters"
+      @toggle-capability="toggleCapability"
+      @reset-filters="resetFilters"
+    />
 
     <!-- Список моделей -->
     <div v-if="visibleRows.length" class="list-frame">
@@ -446,191 +298,6 @@ function addManual(): void {
 <style scoped>
 .models-section {
   container-type: inline-size;
-}
-
-.section-count {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-.section-count strong {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.scope-tabs {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--bg-2);
-  gap: 2px;
-}
-
-.scope-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: calc(var(--r-sm) - 2px);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-  transition:
-    background var(--t-fast),
-    color var(--t-fast);
-}
-
-.scope-tab:hover {
-  color: var(--text);
-}
-
-.scope-tab.active {
-  background: var(--active);
-  color: var(--text);
-  font-weight: 500;
-}
-
-.tab-count {
-  padding: 0 5px;
-  border-radius: var(--r-full);
-  background: color-mix(in srgb, var(--line) 65%, transparent);
-  font-family: var(--mono);
-  font-size: var(--fs-2xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.btn-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.manual-bar {
-  padding: var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--bg-2) 60%, transparent);
-}
-
-.search-sort-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--sp-2);
-  align-items: center;
-}
-
-.search-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.search-icon {
-  position: absolute;
-  left: 9px;
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-  pointer-events: none;
-}
-
-.search-input {
-  width: 100%;
-  padding-left: 28px;
-  padding-right: 26px;
-}
-
-.search-clear {
-  position: absolute;
-  right: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.search-clear:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-
-.search-clear :deep(.projector-icon) {
-  width: 13px;
-  height: 13px;
-}
-
-.sort-select {
-  width: auto;
-  min-width: 10.5rem;
-}
-
-@container (max-width: 28rem) {
-  .search-sort-row {
-    grid-template-columns: 1fr;
-  }
-  .sort-select {
-    width: 100%;
-  }
-}
-
-.filter-pills {
-  align-items: center;
-}
-
-.filter-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-full);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  cursor: pointer;
-  transition:
-    border-color var(--t-fast),
-    background var(--t-fast),
-    color var(--t-fast);
-}
-
-.filter-pill:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.filter-pill.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--text);
-}
-
-.pill-icon {
-  width: 12px;
-  height: 12px;
-}
-
-.reset-link {
-  padding: 2px 6px;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: var(--fs-2xs);
-  cursor: pointer;
-}
-
-.reset-link:hover {
-  text-decoration: underline;
 }
 
 .list-frame {
