@@ -99,7 +99,7 @@ export function createToolSpecs(context: ToolSpecContext): ToolSpec[] {
     defineSpec({
       name: "list_secret_destinations",
       description:
-        "Куда можно записать секрет через request_secret: провайдеры ИИ (id, название, адрес, модель, есть ли ключ) и интеграции github/gitlab (включены, подключены). Значения секретов не возвращаются.",
+        "Куда можно записать секрет через request_secret: провайдеры ИИ (id, название, адрес, модель, есть ли ключ) и интеграции Git-хостингов и веб-поиска (включены, подключены). Значения секретов не возвращаются.",
       shape: {},
       run: async () => listSecretDestinations(),
     }),

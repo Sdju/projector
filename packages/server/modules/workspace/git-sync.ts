@@ -9,8 +9,7 @@ import type {
   GitSyncAction,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { environmentForPath, runEnvironmentCommand } from "../environments/index.ts";
-import { integrationConfig } from "../integration-store/index.ts";
-import { gitlabAccessToken, gitlabBaseUrl } from "../gitlab/index.ts";
+import { gitHostAdapters } from "../git-hosts/index.ts";
 import { HttpError } from "../http/index.ts";
 import { git, serializeGitWrite } from "./git.ts";
 import { projectBranches } from "./git-branches.ts";
@@ -33,7 +32,7 @@ function httpsHost(remote: string): string | null {
   }
 }
 
-/** Credentials of a matching integration; a self-hosted GitLab token never follows a gitlab.com link. */
+/** Credentials contributed by the adapter that owns the remote's host. */
 async function credentialsFor(
   root: string,
   remote: string,
@@ -44,31 +43,11 @@ async function credentialsFor(
   ).trim();
   const host = httpsHost(url);
   if (!host) return undefined;
-  if (host === "github.com") {
-    const config = await integrationConfig("github");
-    const token = config.enabled ? config.credentials.token || "" : "";
-    return token
-      ? { username: "x-access-token", tokenEnv: "PROJECTOR_GITHUB_TOKEN", token }
-      : undefined;
+  for (const adapter of gitHostAdapters()) {
+    const auth = await adapter.syncCredentials(host);
+    if (auth) return auth;
   }
-  const config = await integrationConfig("gitlab");
-  if (!config.enabled || !config.credentials.token) return undefined;
-  let base: string;
-  let configured: string;
-  try {
-    base = gitlabBaseUrl(config.settings.url);
-    configured = new URL(base).hostname.toLowerCase();
-  } catch {
-    base = "https://gitlab.com";
-    configured = "gitlab.com";
-  }
-  if (host !== configured) return undefined;
-  // A gitlab.com alias must not receive a token meant for a private instance.
-  if (host === "gitlab.com" && configured !== "gitlab.com") return undefined;
-  const token = await gitlabAccessToken(base, config.credentials).catch(
-    () => config.credentials.token || "",
-  );
-  return token ? { username: "oauth2", tokenEnv: "PROJECTOR_GITLAB_TOKEN", token } : undefined;
+  return undefined;
 }
 
 function assertToken(token: string) {

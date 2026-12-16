@@ -10,11 +10,11 @@ import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
 import {
   useProjects,
   projectRoute,
-  parseProjectRef,
   isAbsoluteLocalPath,
   projectIconUrl,
   type ProjectLocation,
 } from "../../project/index.ts";
+import { clientGitHostForPath } from "../../git-hosts/index.ts";
 import PathBar from "./PathBar.vue";
 
 const props = defineProps<{ project: ProjectLocation }>();
@@ -49,7 +49,7 @@ commands.scope.registerCommand({
   description:
     "Открывает папку проекта либо поиск, список проектов или настройки из мобильной шапки.",
   arguments: {
-    path: "Абсолютный путь к папке проекта или gh:/owner/repository",
+    path: "Абсолютный путь к папке проекта, gh:/owner/repository или gl:/<instance>/<group>/<project>",
     page: "search или settings",
   },
   run: async (value) => {
@@ -66,8 +66,7 @@ commands.scope.registerCommand({
       settings: "/settings",
     };
     const target =
-      typeof path === "string" &&
-      (isAbsoluteLocalPath(path) || parseProjectRef(path).kind === "github")
+      typeof path === "string" && (isAbsoluteLocalPath(path) || Boolean(clientGitHostForPath(path)))
         ? projectRoute(path)
         : typeof page === "string"
           ? pages[page]

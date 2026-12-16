@@ -47,6 +47,72 @@ const adapters = [
   },
 ];
 
+/** Host-specific Git integration code stays in its own adapter modules. */
+const gitHostBoundaries = [
+  {
+    name: "git-host-modules",
+    targets: [
+      "packages/core/modules/github/**",
+      "packages/core/modules/gitlab/**",
+      "packages/server/modules/github/**",
+      "packages/server/modules/gitlab/**",
+      "packages/client/modules/github/**",
+      "packages/client/modules/gitlab/**",
+      "packages/client/modules/github-workspace/**",
+      "packages/client/modules/gitlab-workspace/**",
+    ],
+    allowedIn: [
+      "packages/core/modules/github/**",
+      "packages/core/modules/gitlab/**",
+      "packages/core/modules/project/**",
+      "packages/core/modules/launcher/**",
+      "packages/server/modules/github/**",
+      "packages/server/modules/gitlab/**",
+      "packages/server/modules/git-host-kinds/**",
+      "packages/server/modules/git-hosts/**",
+      "packages/server/app/**",
+      "packages/client/modules/github/**",
+      "packages/client/modules/gitlab/**",
+      "packages/client/modules/git-host-kinds/**",
+      "packages/client/modules/git-hosts/**",
+      "packages/client/modules/github-workspace/**",
+      "packages/client/modules/gitlab-workspace/**",
+      "packages/client/modules/project/index.ts",
+      "packages/client/modules/project/project-route.ts",
+      "packages/client/modules/app-settings/sections.ts",
+      "packages/client/pages/projects/[...projectPath].vue",
+      "packages/client/app/**",
+      "packages/client/pages/gh/**",
+      "packages/client/pages/gl/**",
+      "packages/native/app/**",
+      "packages/native/modules/**",
+    ],
+    message: "Git-host code belongs to its adapter; generic modules use the git-hosts registry",
+  },
+  {
+    name: "git-host-literals",
+    literals: ["\\bgithub\\.com\\b", "\\bgitlab\\.com\\b", "\\bapi\\.github\\.com\\b"],
+    allowedIn: [
+      "packages/core/modules/github/**",
+      "packages/core/modules/gitlab/**",
+      "packages/core/modules/project/ref.ts",
+      "packages/core/modules/launcher/query.ts",
+      "packages/core/modules/app-update/**",
+      "packages/server/modules/github/**",
+      "packages/server/modules/gitlab/**",
+      "packages/server/modules/git-host-kinds/**",
+      "packages/server/modules/plugins/**",
+      "packages/client/modules/github/**",
+      "packages/client/modules/gitlab/**",
+      "packages/client/modules/git-host-kinds/**",
+      "packages/client/modules/gitlab-workspace/**",
+      "packages/client/modules/project/project-route.ts",
+      "packages/client/app/layouts/AppShell.vue",
+    ],
+    message: "Git-host domains belong to their adapter; common code must not name a specific host",
+  },
+];
+
 const realtimeTransport = [
   {
     name: "realtime-events-transport",
@@ -154,21 +220,25 @@ export default {
   roots: {
     "packages/client": {
       dependencies: ["packages/core", "packages/plugin-api"],
-      transitModules: ["agents-integration", "agent-widgets", "provider-kinds"],
-      extra: { confine: [...nodeOnly, ...adapters, ...realtimeTransport] },
+      transitModules: ["agents-integration", "agent-widgets", "provider-kinds", "git-host-kinds"],
+      extra: { confine: [...nodeOnly, ...adapters, ...realtimeTransport, ...gitHostBoundaries] },
     },
     "packages/hub": { layers: backendLayers, dependencies: ["packages/core"] },
     "packages/server": {
       layers: backendLayers,
       dependencies: ["packages/core", "packages/workflow-api"],
-      transitModules: ["agents-integration", "agents", "provider-kinds"],
+      transitModules: ["agents-integration", "agents", "provider-kinds", "git-host-kinds"],
+      extra: { confine: [...gitHostBoundaries] },
     },
-    "packages/native": { dependencies: ["packages/core"] },
+    "packages/native": {
+      dependencies: ["packages/core"],
+      extra: { confine: [...adapters, ...gitHostBoundaries] },
+    },
     "packages/core": {
       layers: libraryLayers,
       dependencies: ["packages/workflow-api"],
       transitModules: ["agents-integration", "agent-widgets", "providers"],
-      extra: { confine: [...nodeOnly, ...adapters] },
+      extra: { confine: [...nodeOnly, ...adapters, ...gitHostBoundaries] },
     },
     "packages/cli": { layers: cliLayers, dependencies: ["packages/core"] },
     "packages/plugin-api": { dependencies: [] },

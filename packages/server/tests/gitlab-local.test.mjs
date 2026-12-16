@@ -10,7 +10,7 @@ process.env.PROJECTOR_SECRET_STORE = "file";
 
 const root = await mkdtemp(join(tmpdir(), "projector-gitlab-local-"));
 process.env.XDG_DATA_HOME = join(root, "data");
-const { projectGitlabRepository } = await import("../modules/workspace/index.ts");
+const { projectHostedRepository } = await import("../modules/workspace/index.ts");
 const { updateIntegration } = await import("../modules/integration-store/index.ts");
 const { searchGitlabProjects } = await import("../modules/gitlab/index.ts");
 const { launchItem, searchLauncher } = await import("../modules/launcher/index.ts");
@@ -38,40 +38,40 @@ function gitRepository() {
   });
 }
 
-test("projectGitlabRepository accepts the configured instance and strips its install prefix", async () => {
+test("projectHostedRepository('gitlab') accepts the configured instance and strips its install prefix", async () => {
   const { base, remote } = await gitRepository();
-  expect(await projectGitlabRepository(base)).toBe(null);
+  expect(await projectHostedRepository(base, "gitlab")).toBe(null);
 
   remote("add", "origin", "https://gitlab.com/group/sub/project.git");
-  expect(await projectGitlabRepository(base)).toStrictEqual({
+  expect(await projectHostedRepository(base, "gitlab")).toStrictEqual({
     instance: "gitlab.com",
     path: "group/sub/project",
   });
 
   await configure("https://git.example.com/gitlab", "glpat-never-return");
   remote("set-url", "origin", "https://git.example.com/gitlab/team/sub/app.git");
-  expect(await projectGitlabRepository(base)).toStrictEqual({
+  expect(await projectHostedRepository(base, "gitlab")).toStrictEqual({
     instance: "git.example.com",
     path: "team/sub/app",
   });
 
   remote("set-url", "origin", "git@git.example.com:team/sub/app.git");
-  const ssh = await projectGitlabRepository(base);
+  const ssh = await projectHostedRepository(base, "gitlab");
   expect(ssh).toStrictEqual({ instance: "git.example.com", path: "team/sub/app" });
   expect(JSON.stringify(ssh)).not.toContain("glpat-never-return");
 
   // SSH carries no web port: the host still identifies an instance configured with one.
   await configure("https://git.example.com:8443/gitlab", "glpat-never-return");
-  expect(await projectGitlabRepository(base)).toStrictEqual({
+  expect(await projectHostedRepository(base, "gitlab")).toStrictEqual({
     instance: "git.example.com:8443",
     path: "team/sub/app",
   });
 
   // Another host is rejected even when its remote looks like a valid GitLab project.
   remote("set-url", "origin", "https://github.com/owner/repository.git");
-  expect(await projectGitlabRepository(base)).toBe(null);
+  expect(await projectHostedRepository(base, "gitlab")).toBe(null);
   remote("set-url", "origin", "https://evil.example.com/team/sub/app.git");
-  expect(await projectGitlabRepository(base)).toBe(null);
+  expect(await projectHostedRepository(base, "gitlab")).toBe(null);
 });
 
 test("GET /api/projects/:id/gitlab returns the local origin without a token", async () => {

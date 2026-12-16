@@ -12,7 +12,7 @@ import type {
 import { parseLaunchQuery } from "@ai-projector/core/modules/launcher/index.ts";
 import { browse } from "./browse.ts";
 import { projectItem, workspaceRoute } from "./project-entries.ts";
-import { searchGithub, searchGitlab } from "./hosted-search.ts";
+import { searchHosted } from "./hosted-search.ts";
 import {
   createProjectIn,
   creationItems,
@@ -25,9 +25,7 @@ import {
 } from "./folders.ts";
 import { parsePotentialId, potentialItems } from "./potential.ts";
 import { appUrl, projectAppUrl } from "@ai-projector/core/modules/app-paths/index.ts";
-import { importGitlabProject, gitlabCloneTarget } from "../gitlab/index.ts";
-import { githubProjectRoute } from "@ai-projector/core/modules/github/index.ts";
-import { gitlabProjectRoute } from "@ai-projector/core/modules/gitlab/index.ts";
+import { gitHostAdapter, gitHostAdapterForItem } from "../git-hosts/index.ts";
 export {
   shortcuts,
   type LaunchItem,
@@ -127,8 +125,8 @@ export async function searchLauncher(
 ): Promise<{ items: LaunchItem[]; warning?: string }> {
   const parsed = parseLaunchQuery(query);
   if (parsed.scope === "new") return creationItems(parsed.text, (await preferences()).directories);
-  if (parsed.scope === "github") return searchGithub(parsed.text);
-  if (parsed.scope === "gitlab") return searchGitlab(parsed.text);
+  const hosted = gitHostAdapter(parsed.scope);
+  if (hosted) return searchHosted(hosted, parsed.text);
   let warning: string | undefined;
   const [apps, projects, prefs] = await Promise.all([
     applications().catch(() => {
@@ -272,19 +270,21 @@ export async function launchItem(
     result.favorite = await toggleFavorite(id);
     return result;
   }
-  if (id.startsWith("gl:")) {
-    const repository = id.slice(3);
-    if (action === "import") {
-      const { project } = await importGitlabProject({ repository });
+  const hosted = gitHostAdapterForItem(id);
+  if (hosted) {
+    const repository = id.slice(hosted.itemPrefix.length);
+    if (action === "import" && hosted.launcherImport) {
+      const { project } = await hosted.importProject({ repository });
       result.route = workspaceRoute(project.path);
     } else if (!action || action === "open") {
-      const target = await gitlabCloneTarget(repository);
-      result.route = gitlabProjectRoute(target.instance, target.path);
-    } else throw new Error("Для проекта GitLab доступны открытие и клонирование");
-    if (!inline) await openRoute(result.route);
-  } else if (id.startsWith("gh:")) {
-    if (action && action !== "open") throw new Error("Для репозитория доступно только открытие");
-    result.route = githubProjectRoute(id.slice(3));
+      result.route = await hosted.openRoute(repository);
+    } else {
+      throw new Error(
+        hosted.launcherImport
+          ? `Для ${hosted.title} доступны открытие и клонирование`
+          : `Для ${hosted.title} доступно только открытие`,
+      );
+    }
     if (!inline) await openRoute(result.route);
   } else if (id.startsWith("app:")) {
     if (action && action !== "launch") throw new Error("Для приложения доступен только запуск");

@@ -1,5 +1,6 @@
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
 import { parseProjectRef } from "@ai-projector/core/modules/project/index.ts";
+import { clientGitHostForRef } from "../../git-hosts/index.ts";
 import type { Project, ProjectDraft, ProjectCommand, ProjectLocation } from "../model/types.ts";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -84,11 +85,7 @@ export function projectIconUrl(project: ProjectLocation): string {
 }
 
 /** Project logo read from the repository at `ref`; falls back to a letter icon server-side. */
-export function hostedProjectIconUrl(
-  host: "github" | "gitlab",
-  repository: string,
-  ref = "",
-): string {
+export function hostedProjectIconUrl(host: string, repository: string, ref = ""): string {
   // Bumped when icon resolution changes so browsers do not keep an old fallback letter.
   const query = new URLSearchParams({ repository, version: "2" });
   if (ref) query.set("ref", ref);
@@ -113,13 +110,10 @@ export function inspectCommands(path: string): Promise<{ commands: ProjectComman
 export async function fetchPathSuggestions(path: string, complete: boolean, signal?: AbortSignal) {
   const ref = parseProjectRef(path);
   if (ref.kind === "local") return fetchDirectories(path, complete, signal);
-  if (ref.kind === "gitlab")
-    return request<import("@ai-projector/core/modules/directories/index.ts").DirectoryListing>(
-      `/api/integrations/gitlab/browse/directories?${new URLSearchParams({ path, complete: String(complete) })}`,
-      { signal },
-    );
+  const host = clientGitHostForRef(ref);
+  if (!host) throw new Error("Неизвестный Git-хостинг");
   return request<import("@ai-projector/core/modules/directories/index.ts").DirectoryListing>(
-    `/api/integrations/github/browse/directories?${new URLSearchParams({ path, complete: String(complete) })}`,
+    host.suggestionsUrl(path, complete),
     { signal },
   );
 }

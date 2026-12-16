@@ -20,10 +20,8 @@ import {
 } from "../../../../modules/devcontainer/index.ts";
 import { openBrowser, openWindow } from "../../../../modules/window/index.ts";
 import { closeProjectTerminals } from "../../../../modules/terminal/index.ts";
-import {
-  projectGithubRepository,
-  projectGitlabRepository,
-} from "../../../../modules/workspace/index.ts";
+import { projectHostedRepository } from "../../../../modules/workspace/index.ts";
+import { gitHostAdapters } from "../../../../modules/git-hosts/index.ts";
 import {
   json,
   readBody,
@@ -168,30 +166,20 @@ export const routes: RouteDefinition[] = [
       json(context.res, 200, { ok: true, url: target });
     },
   },
-  {
+  ...gitHostAdapters().map((host): RouteDefinition => ({
     method: "GET",
-    path: "/api/projects/:id/github",
+    path: `/api/projects/:id/${host.id}`,
     handler: async (context) => {
       const project = await requireProject(context);
       if (!project) return;
       context.res.setHeader("Cache-Control", "no-store");
       json(context.res, 200, {
-        repository: project.environment ? null : await projectGithubRepository(project.path),
+        repository: project.environment
+          ? null
+          : await projectHostedRepository(project.path, host.id),
       });
     },
-  },
-  {
-    method: "GET",
-    path: "/api/projects/:id/gitlab",
-    handler: async (context) => {
-      const project = await requireProject(context);
-      if (!project) return;
-      context.res.setHeader("Cache-Control", "no-store");
-      json(context.res, 200, {
-        repository: project.environment ? null : await projectGitlabRepository(project.path),
-      });
-    },
-  },
+  })),
   {
     method: "GET",
     path: "/api/projects/:id/devcontainer",

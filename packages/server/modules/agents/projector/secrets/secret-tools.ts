@@ -39,14 +39,11 @@ export function createSecretToolSpecs(context: SecretToolContext): ToolSpec[] {
           url: str(input.url),
           model: str(input.model),
         });
-      case "integration":
-        if (
-          input.integration !== "github" &&
-          input.integration !== "gitlab" &&
-          input.integration !== "web_search"
-        )
-          throw new Error("Для kind integration укажите github, gitlab или web_search");
-        return resolveIntegrationTarget(input.integration);
+      case "integration": {
+        const integration = typeof input.integration === "string" ? input.integration : "";
+        if (!integration) throw new Error("Для kind integration укажите integration");
+        return resolveIntegrationTarget(integration);
+      }
       default:
         throw new Error("kind: env, ai_provider или integration");
     }
@@ -56,7 +53,7 @@ export function createSecretToolSpecs(context: SecretToolContext): ToolSpec[] {
     defineSpec({
       name: "request_secret",
       description:
-        "Запросить у пользователя секрет и записать его напрямую в место назначения. Пользователь вводит значение в закрытом поле; тебе возвращается только факт записи, сам секрет нет. kind=env — переменная .env проекта (key, file). kind=ai_provider — ключ провайдера: providerId существующего или name, url, model нового; адрес не должен быть придуман. kind=integration — токен github или gitlab, либо ключ веб-поиска web_search. Места и провайдеры узнай через list_secret_destinations. Значение не угадывай и не придумывай.",
+        "Запросить у пользователя секрет и записать его напрямую в место назначения. Пользователь вводит значение в закрытом поле; тебе возвращается только факт записи, сам секрет нет. kind=env — переменная .env проекта (key, file). kind=ai_provider — ключ провайдера: providerId существующего или name, url, model нового; адрес не должен быть придуман. kind=integration — токен сервиса из list_secret_destinations (например, Git-хостинг или веб-поиск). Места и провайдеры узнай через list_secret_destinations. Значение не угадывай и не придумывай.",
       shape: {
         kind: z.enum(["env", "ai_provider", "integration"]).describe("Куда записать"),
         label: z.string().max(200).optional().describe("Что за секрет, в словах пользователя"),
@@ -72,9 +69,10 @@ export function createSecretToolSpecs(context: SecretToolContext): ToolSpec[] {
           .describe("ai_provider: адрес API нового провайдера, http или https"),
         model: z.string().max(200).optional().describe("ai_provider: модель по умолчанию"),
         integration: z
-          .enum(["github", "gitlab", "web_search"])
+          .string()
+          .max(80)
           .optional()
-          .describe("integration: какой токен; web_search — ключ Brave Search для web_search"),
+          .describe("integration: id интеграции из list_secret_destinations"),
       },
       run: async (input) => {
         const target = await resolve(input);

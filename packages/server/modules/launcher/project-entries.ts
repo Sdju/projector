@@ -10,14 +10,17 @@ import type {
   LaunchInfo,
   LaunchItem,
 } from "@ai-projector/core/modules/launcher/index.ts";
-import { githubProjectRoute } from "@ai-projector/core/modules/github/index.ts";
+import { gitHostAdapter } from "../git-hosts/index.ts";
 import { parseProjectRef, pathToUrlSegments } from "@ai-projector/core/modules/project/index.ts";
 import type { Project } from "@ai-projector/core/modules/project/index.ts";
 
 /** Mirrors the client `projectRoute`: the workspace URL of a project path. */
 export function workspaceRoute(path: string): string {
   const ref = parseProjectRef(path);
-  if (ref.kind === "github") return githubProjectRoute(ref.repository);
+  if (ref.kind !== "local") {
+    const host = gitHostAdapter(ref.kind);
+    if (host) return host.routeForRef(ref);
+  }
   const segments = pathToUrlSegments(path).map((segment) =>
     encodeURIComponent(segment).replaceAll("%3A", ":"),
   );

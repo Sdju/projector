@@ -37,7 +37,8 @@ export interface LaunchItem {
   name: string;
   description: string;
   keywords: string;
-  kind: "application" | "project" | "directory" | "github" | "gitlab";
+  /** `application`, `project`, `directory` or the id of a hosted Git adapter. */
+  kind: string;
   icon?: string;
   /** Browser route that opens the project; project-like results become links in the UI. */
   route?: string;

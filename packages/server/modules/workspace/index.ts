@@ -30,8 +30,7 @@ export { searchProject, searchProjectGit } from "./search.ts";
 export { findProjectPaths } from "./find-paths.ts";
 export {
   projectGit,
-  projectGithubRepository,
-  projectGitlabRepository,
+  projectHostedRepository,
   projectComparison,
   projectGutter,
   initializeProjectGit,

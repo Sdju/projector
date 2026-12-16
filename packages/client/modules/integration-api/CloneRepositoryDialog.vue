@@ -13,11 +13,12 @@ import { DEFAULT_ENVIRONMENT_IMAGE } from "@ai-projector/core/modules/environmen
 import { computed, nextTick, onBeforeUnmount, ref, useId } from "vue";
 import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
 import { pickFolder, useProjects, type Project } from "../project/index.ts";
+import { clientGitHost } from "../git-hosts/index.ts";
 import { fetchIntegrations, integrationRequest } from "./client.ts";
 
-type CloneSource = "github" | "gitlab";
 const props = defineProps<{
-  source: CloneSource;
+  /** Hosted Git adapter id (`github`, `gitlab`). */
+  source: string;
   /** Canonical host/repository identifier shown in the dialog and sent to the API. */
   repository: string;
   /** Name under the destination folder: repository name or GitLab `<group>/<project>`. */
@@ -27,47 +28,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ cloned: [project: Project] }>();
 
-const TEXT: Record<
-  CloneSource,
-  {
-    dialog: string;
-    dialogCommand: string;
-    dialogDescription: string;
-    cloneDescription: string;
-    abortDescription: string;
-    directoryDescription: string;
-    fallback: string;
-  }
-> = {
-  github: {
-    dialog: "Клонировать репозиторий",
-    dialogCommand: "Клонировать репозиторий GitHub",
-    dialogDescription:
-      "Открывает выбор папки для клонирования текущего репозитория и перехода в локальный проект.",
-    cloneDescription:
-      "Клонирует текущий репозиторий в папку/имя репозитория, добавляет в каталог и открывает /projects. Существующие папки не перезаписывает.",
-    abortDescription:
-      "Отменяет идущее клонирование: останавливает загрузку образа и git clone, удаляет временную папку. Проект не добавляется.",
-    directoryDescription: "Открывает системный выбор папки для локальной копии репозитория.",
-    fallback: "Не удалось клонировать репозиторий",
-  },
-  gitlab: {
-    dialog: "Клонировать проект",
-    dialogCommand: "Клонировать проект GitLab",
-    dialogDescription:
-      "Открывает выбор папки для клонирования текущего проекта GitLab и перехода в локальный проект.",
-    cloneDescription:
-      "Клонирует текущий проект GitLab в папку/<group>/<project>, добавляет в каталог и открывает /projects. Существующие папки не перезаписывает.",
-    abortDescription:
-      "Отменяет идущее клонирование: останавливает загрузку образа и git clone, удаляет временную папку. Проект не добавляется.",
-    directoryDescription: "Открывает системный выбор папки для локальной копии проекта GitLab.",
-    fallback: "Не удалось клонировать проект",
-  },
-};
-
-const text = TEXT[props.source];
-const apiBase = `/${props.source}/clone-jobs`;
-const commandPrefix = `ide.${props.source}.repository.clone`;
+const host = clientGitHost(props.source);
+if (!host) throw new Error(`Неизвестный Git-хостинг: ${props.source}`);
+const text = host.clone;
+const apiBase = `/${host.id}/clone-jobs`;
+const commandPrefix = host.cloneCommandPrefix;
 const id = useId();
 const dialog = ref<InstanceType<typeof UiDialog>>();
 const input = ref<UiControlHandle>();
@@ -118,12 +83,12 @@ onBeforeUnmount(() => {
   if (jobId) void integrationRequest(`${apiBase}/${jobId}`, "DELETE").catch(() => {});
 });
 const projects = useProjects();
-const commands = useCommandScope(`${props.source}-clone:${props.projectId}`, () => ({
-  surface: `${props.source}-clone`,
+const commands = useCommandScope(`${host.cloneScopePrefix}:${props.projectId}`, () => ({
+  surface: host.cloneScopePrefix,
   projectId: props.projectId,
 }));
 commands.scope.registerCommand({
-  id: `${commandPrefix}.dialog`,
+  id: host.cloneDialogCommand,
   title: text.dialogCommand,
   description: text.dialogDescription,
   enabled: () => !busy.value,

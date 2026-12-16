@@ -1,4 +1,3 @@
-import { githubProjectRoute } from "@ai-projector/core/modules/github/index.ts";
 import {
   GITLAB_DEFAULT_INSTANCE,
   GITLAB_PREFIX,
@@ -11,6 +10,7 @@ import {
   pathFromUrlSegments,
   pathToUrlSegments,
 } from "@ai-projector/core/modules/project/index.ts";
+import { clientGitHostForRef } from "../git-hosts/index.ts";
 /** Route params are already decoded by Vue Router. */
 export function projectPathFromParams(value: string | string[] | undefined): string {
   const parts = Array.isArray(value) ? value : (value ?? "").split("/");
@@ -33,8 +33,8 @@ export function gitlabProjectFromParams(value: string | string[] | undefined): {
 
 export function projectRoute(path: string): string {
   const ref = parseProjectRef(path);
-  if (ref.kind === "github") return githubProjectRoute(ref.repository);
-  if (ref.kind === "gitlab") return gitlabProjectRoute(ref.instance, ref.path);
+  const host = clientGitHostForRef(ref);
+  if (host) return host.route(ref);
   const segments = pathToUrlSegments(path).map((segment) =>
     encodeURIComponent(segment).replaceAll("%3A", ":"),
   );

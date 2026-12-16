@@ -3,6 +3,7 @@ import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiControl, { type UiControlHandle } from "../../../common/ui/UiControl.vue";
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { fetchDirectories, parseProjectRef, projectRefSegments } from "../../project/index.ts";
+import { clientGitHostForPath, clientGitHostForRef } from "../../git-hosts/index.ts";
 import { useCommandScope, commandArgs } from "../../../common/utilities/commands.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import PathDropdown from "./PathDropdown.vue";
@@ -22,10 +23,10 @@ const { entries, selected, loading, error, truncated, invalidate, load, schedule
   useDirectoryListing();
 let disposed = false;
 const project = computed(() => parseProjectRef(props.path));
-const remoteInput = computed(() => parseProjectRef(value.value).kind !== "local");
-const remoteProject = computed(() => project.value.kind !== "local");
-const remoteKind = computed(() => parseProjectRef(value.value).kind);
-const projectKind = computed(() => project.value.kind);
+const projectHost = computed(() => clientGitHostForRef(project.value));
+const inputHost = computed(() => clientGitHostForPath(value.value));
+const remoteInput = computed(() => Boolean(inputHost.value));
+const remoteProject = computed(() => Boolean(projectHost.value));
 const open = computed(() => editing.value || menuPath.value !== null);
 const commands = useCommandScope(`path-bar:${listId}`, () => ({
   surface: "path-bar",
@@ -35,8 +36,8 @@ commands.scope.registerCommand({
   id: "ide.project.path.suggestions",
   title: "Выбрать соседний проект",
   description:
-    "Показывает папки локального пути или репозитории владельца GitHub. Повторный вызов закрывает список.",
-  arguments: { path: "Путь сегмента, например gh:/owner" },
+    "Показывает папки локального пути или соседние элементы выбранного Git-хостинга. Повторный вызов закрывает список.",
+  arguments: { path: "Путь сегмента, например gh:/owner или gl:/<instance>" },
   enabled: () => !busy.value,
   run: (args) => {
     const { path } = commandArgs(args);
@@ -47,23 +48,28 @@ commands.scope.registerCommand({
 // Диалог клонирования живёт на уровне страницы репозитория, поэтому команда стабильна.
 const { api, reportError } = useIdeCommands();
 function openClone() {
-  const project = parseProjectRef(props.path);
-  const command =
-    project.kind === "gitlab"
-      ? "ide.gitlab.repository.clone.dialog"
-      : "ide.github.repository.clone.dialog";
-  const scope =
-    project.kind === "gitlab" ? `gitlab-clone:${props.path}` : `github-clone:${props.path}`;
-  void api.executeCommand(command, undefined, { scope }).catch(reportError);
+  const host = projectHost.value;
+  if (!host) return;
+  void api
+    .executeCommand(host.cloneDialogCommand, undefined, {
+      scope: `${host.cloneScopePrefix}:${props.path}`,
+    })
+    .catch(reportError);
 }
-const githubOwnerPath = computed(() => {
-  const project = parseProjectRef(props.path);
-  return project.kind === "github" ? `gh:/${project.repository.split("/")[0]}` : "";
-});
-const listingRemote = computed(() => {
-  const kind = parseProjectRef(menuPath.value ?? value.value).kind;
-  return kind === "github" || kind === "gitlab";
-});
+function segmentTitle(path: string, name: string) {
+  const host = projectHost.value;
+  return host ? host.pathBar.segmentTitle(project.value, path, name) : `Папки в ${path}`;
+}
+function canSuggest(path: string) {
+  const host = clientGitHostForPath(path);
+  return !host || host.pathBar.canSuggest(path);
+}
+function listingTitle() {
+  if (editing.value) return inputHost.value?.pathBar.editTitle ?? "Перейти в папку";
+  const host = projectHost.value;
+  return host ? host.pathBar.listingTitle(project.value) : (menuPath.value ?? "");
+}
+const listingRemote = computed(() => Boolean(clientGitHostForPath(menuPath.value ?? value.value)));
 const segments = computed(() => projectRefSegments(parseProjectRef(props.path)));
 const candidate = computed(() => entries.value[selected.value < 0 ? 0 : selected.value]);
 const completion = computed(() => {
@@ -108,12 +114,9 @@ async function toggle(path: string) {
   }
   editing.value = false;
   menuPath.value = path;
-  const project = parseProjectRef(path);
-  const listingPath =
-    project.kind === "github"
-      ? `gh:/${project.repository.split("/")[0] || githubOwnerPath.value.slice(4)}`
-      : path;
-  await load(listingPath, false);
+  const ref = parseProjectRef(path);
+  const host = clientGitHostForRef(ref);
+  await load(host ? host.pathBar.suggestionPath(ref, project.value) : path, false);
 }
 function syncCaret() {
   scroll.value = input.value?.scrollLeft ?? 0;
@@ -247,15 +250,9 @@ onBeforeUnmount(() => {
           <ProjectorIcon name="download" aria-hidden="true" />
         </button>
         <button
-          v-else-if="segment.path !== 'gl:/'"
+          v-else-if="canSuggest(segment.path)"
           class="segment-arrow"
-          :aria-label="
-            projectKind === 'github'
-              ? `Репозитории ${githubOwnerPath.slice(4)} (${segment.name})`
-              : projectKind === 'gitlab'
-                ? `Проект GitLab ${segment.path}`
-                : `Папки в ${segment.path}`
-          "
+          :aria-label="segmentTitle(segment.path, segment.name)"
           :aria-expanded="menuPath === segment.path"
           aria-haspopup="listbox"
           :aria-controls="listId"
@@ -277,13 +274,7 @@ onBeforeUnmount(() => {
         ref="inputControl"
         v-model="value"
         role="combobox"
-        :aria-label="
-          remoteKind === 'gitlab'
-            ? 'Проект GitLab'
-            : remoteInput
-              ? 'Репозиторий GitHub'
-              : 'Путь к папке'
-        "
+        :aria-label="inputHost?.pathBar.inputLabel ?? 'Путь к папке'"
         aria-autocomplete="both"
         :aria-expanded="open"
         :aria-controls="listId"
@@ -303,19 +294,7 @@ onBeforeUnmount(() => {
     <PathDropdown
       v-if="open"
       :id="listId"
-      :heading="
-        editing
-          ? remoteInput
-            ? remoteKind === 'gitlab'
-              ? 'Открыть проект GitLab'
-              : 'Открыть репозиторий'
-            : 'Перейти в папку'
-          : projectKind === 'github'
-            ? `Репозитории ${githubOwnerPath.slice(4)}`
-            : projectKind === 'gitlab'
-              ? 'Проект GitLab'
-              : (menuPath ?? '')
-      "
+      :heading="listingTitle()"
       :editing="editing"
       :remote="listingRemote"
       :entries="entries"

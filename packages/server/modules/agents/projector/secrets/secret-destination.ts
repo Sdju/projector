@@ -11,8 +11,7 @@ import {
 } from "../../../providers/index.ts";
 import type { OpenAIProviderWrite } from "../../../providers/index.ts";
 import { integrationConfig } from "../../../integration-store/index.ts";
-import { connectGithub } from "../../../github/index.ts";
-import { connectGitlab } from "../../../gitlab/index.ts";
+import { gitHostAdapters } from "../../../git-hosts/index.ts";
 import { storeSearchKey } from "../projector-web-search.ts";
 
 /** Where the user's secret is written; the agent names it, never sees what ends up there. */
@@ -118,7 +117,7 @@ export interface ProviderTarget {
 /** A service account token, stored by the integration's own connect step (it checks the token). */
 export interface IntegrationTarget {
   kind: "integration";
-  integration: "github" | "gitlab" | "web_search";
+  integration: string;
   label: string;
   replaces: boolean;
 }
@@ -218,32 +217,71 @@ export async function storeProviderKey(target: ProviderTarget, value: string): P
   await saveProviders({ activeProviderId: state.activeProviderId, providers }, fallback);
 }
 
-/** Only the integrations that accept a token from the user. */
-const TOKEN_INTEGRATIONS = {
-  github: "GitHub",
-  gitlab: "GitLab",
-  web_search: "веб-поиска",
-} as const;
-const SECRET_INTEGRATION_ID = {
-  github: "github",
-  gitlab: "gitlab",
-  web_search: "web-search",
-} as const;
+interface TokenIntegration {
+  id: string;
+  label: string;
+  /** A switch must be on before the token is asked for; the search key has no such switch. */
+  required: boolean;
+  enabled(): Promise<boolean>;
+  connected(): Promise<boolean>;
+  connect(token: string): Promise<unknown>;
+}
+
+const WEB_SEARCH = "web_search";
+const WEB_SEARCH_CONFIG = "web-search";
+
+function webSearchIntegration(): TokenIntegration {
+  return {
+    id: WEB_SEARCH,
+    label: "веб-поиска",
+    required: false,
+    enabled: async () => (await integrationConfig(WEB_SEARCH_CONFIG)).enabled,
+    connected: async () => Boolean((await integrationConfig(WEB_SEARCH_CONFIG)).credentials.token),
+    connect: storeSearchKey,
+  };
+}
+
+/** Every token integration: hosted Git adapters register their own label and connect step. */
+export function tokenIntegrations(): TokenIntegration[] {
+  return [
+    ...gitHostAdapters().flatMap((host) =>
+      host.secret
+        ? [
+            {
+              id: host.id,
+              label: host.secret.label,
+              required: true,
+              enabled: () => host.secret!.enabled(),
+              connected: () => host.secret!.connected(),
+              connect: (token: string) => host.secret!.connect(token),
+            },
+          ]
+        : [],
+    ),
+    webSearchIntegration(),
+  ];
+}
+
+function tokenIntegration(id: string): TokenIntegration | undefined {
+  return tokenIntegrations().find((item) => item.id === id);
+}
 
 /** The integration must be enabled; a token already connected is reported as `replaces`. */
-export async function resolveIntegrationTarget(
-  integration: "github" | "gitlab" | "web_search",
-): Promise<IntegrationTarget> {
-  const label = TOKEN_INTEGRATIONS[integration];
-  const config = await integrationConfig(SECRET_INTEGRATION_ID[integration]);
-  // The search key can be the first thing set up, so that integration needs no switch.
-  if (integration !== "web_search" && !config.enabled)
-    throw new Error(`Включите интеграцию ${label} в настройках`);
+export async function resolveIntegrationTarget(integration: string): Promise<IntegrationTarget> {
+  const source = tokenIntegration(integration);
+  if (!source)
+    throw new Error(
+      `Неизвестная интеграция ${integration}. Доступны: ${tokenIntegrations()
+        .map((item) => item.id)
+        .join(", ")}`,
+    );
+  if (source.required && !(await source.enabled()))
+    throw new Error(`Включите интеграцию ${source.label} в настройках`);
   return {
     kind: "integration",
     integration,
-    label,
-    replaces: Boolean(config.credentials.token),
+    label: source.label,
+    replaces: await source.connected(),
   };
 }
 
@@ -252,9 +290,9 @@ export async function storeIntegrationToken(
   target: IntegrationTarget,
   value: string,
 ): Promise<void> {
-  if (target.integration === "github") await connectGithub({ token: value });
-  else if (target.integration === "gitlab") await connectGitlab({ token: value });
-  else await storeSearchKey(value);
+  const source = tokenIntegration(target.integration);
+  if (!source) throw new Error(`Неизвестная интеграция ${target.integration}`);
+  await source.connect(value);
 }
 
 /** One entry point for every destination; the value is checked here, once, for all of them. */
@@ -270,15 +308,12 @@ export async function storeSecret(target: SecretTarget, value: string): Promise<
 export async function listSecretDestinations() {
   const state = await loadPublicProviders(envFallbackFromProcess());
   const integrations = await Promise.all(
-    (Object.keys(TOKEN_INTEGRATIONS) as Array<keyof typeof TOKEN_INTEGRATIONS>).map(async (id) => {
-      const config = await integrationConfig(SECRET_INTEGRATION_ID[id]);
-      return {
-        integration: id,
-        label: TOKEN_INTEGRATIONS[id],
-        enabled: config.enabled,
-        connected: Boolean(config.credentials.token),
-      };
-    }),
+    tokenIntegrations().map(async (source) => ({
+      integration: source.id,
+      label: source.label,
+      enabled: await source.enabled(),
+      connected: await source.connected(),
+    })),
   );
   return { activeProviderId: state.activeProviderId, providers: state.providers, integrations };
 }

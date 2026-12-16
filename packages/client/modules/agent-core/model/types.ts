@@ -273,7 +273,7 @@ export interface AgentSecretRequest {
       }
     | {
         kind: "integration";
-        integration: "github" | "gitlab" | "web_search";
+        integration: string;
         label: string;
         replaces: boolean;
       };

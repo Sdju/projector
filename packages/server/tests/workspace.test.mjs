@@ -20,7 +20,7 @@ import {
   readProjectFile,
   searchProject,
   projectGit,
-  projectGithubRepository,
+  projectHostedRepository,
   projectComparison,
   projectGutter,
   initializeProjectGit,
@@ -1235,16 +1235,16 @@ test("githubRepositoryFromRemote accepts GitHub remotes and rejects the rest", (
     expect(githubRepositoryFromRemote(remote), remote).toBe(expected);
 });
 
-test("projectGithubRepository reads a local project's GitHub origin", async () => {
+test("projectHostedRepository('github') reads a local project's GitHub origin", async () => {
   const base = await mkdtemp(join(tmpdir(), "projector-remote-"));
   const run = (...args) => execFileSync("git", ["-C", base, ...args], { encoding: "utf8" });
   try {
     run("init", "-q");
-    expect(await projectGithubRepository(base)).toBe(null);
+    expect(await projectHostedRepository(base, "github")).toBe(null);
     run("remote", "add", "origin", "git@github.com:Sdju/projector.git");
-    expect(await projectGithubRepository(base)).toBe("Sdju/projector");
+    expect(await projectHostedRepository(base, "github")).toBe("Sdju/projector");
     run("remote", "set-url", "origin", "https://gitlab.com/Sdju/projector.git");
-    expect(await projectGithubRepository(base)).toBe(null);
+    expect(await projectHostedRepository(base, "github")).toBe(null);
   } finally {
     await rm(base, { recursive: true, force: true });
   }
