@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { parse as parseVueSfc } from "vue/compiler-sfc";
+
 /**
  * Project rules that are not FEOD structure and therefore live beside the lint config,
  * not in the architecture plugin: the same file is loaded by `vp lint`/`vp check` and by
@@ -93,10 +97,49 @@ const noServerGlobalThis = {
   },
 };
 
+const noVueStyleSrc = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        'Styles stay inside the Vue SFC: <style src="…"> that extracts CSS into a separate file is forbidden',
+    },
+    schema: [],
+    messages: {
+      src: "Vue SFC <style> blocks must not use src ({{source}}). Keep the CSS inside the component's <style> block.",
+    },
+  },
+  create(context) {
+    const filename = pathOf(context);
+    if (!filename.endsWith(".vue")) return {};
+    const file = path.resolve(filename);
+    let styles = [];
+    try {
+      const source = readFileSync(file, "utf8");
+      styles = parseVueSfc(source, { filename }).descriptor.styles.filter((style) => style.src);
+    } catch {
+      return {};
+    }
+    if (!styles.length) return {};
+    return {
+      Program(node) {
+        for (const style of styles) {
+          context.report({
+            node,
+            messageId: "src",
+            data: { source: style.src === true ? "src" : String(style.src) },
+          });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "projector", version: "1.0.0" },
   rules: {
     "no-direct-icon-import": noDirectIconImport,
     "no-server-global-this": noServerGlobalThis,
+    "no-vue-style-src": noVueStyleSrc,
   },
 };

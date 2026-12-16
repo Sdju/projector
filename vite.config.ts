@@ -156,6 +156,7 @@ export default defineConfig({
       "vite-plus/prefer-vite-plus-imports": "error",
       "projector/no-direct-icon-import": "error",
       "projector/no-server-global-this": "error",
+      "projector/no-vue-style-src": "error",
       ...(feodLint.rules as Record<string, "error" | "warn" | "off" | [string, object]>),
     },
     options: { typeAware: true, typeCheck: true },

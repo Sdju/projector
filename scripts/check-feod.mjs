@@ -18,6 +18,7 @@ const projectPlugin = fileURLToPath(new URL("./lint/projector-plugin.mjs", impor
 const projectRules = {
   "projector/no-direct-icon-import": "error",
   "projector/no-server-global-this": "error",
+  "projector/no-vue-style-src": "error",
 };
 /** Diagnostics this runner owns: FEOD structure and the project rules beside it. */
 const ownedPrefixes = ["feod-structure(", "projector("];

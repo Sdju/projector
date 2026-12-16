@@ -13,6 +13,7 @@ const oxlintBin = join(dirname(vitePlusRequire.resolve("oxlint/package.json")), 
 const plugin = fileURLToPath(new URL("../scripts/lint/projector-plugin.mjs", import.meta.url));
 const RULE = "projector(no-direct-icon-import)";
 const HOT_STATE_RULE = "projector(no-server-global-this)";
+const STYLE_SRC_RULE = "projector(no-vue-style-src)";
 
 /** Lints a temporary tree with only the project plugin enabled, like the architecture runner. */
 function lint(files, rule = RULE) {
@@ -32,6 +33,7 @@ function lint(files, rule = RULE) {
         rules: {
           "projector/no-direct-icon-import": "error",
           "projector/no-server-global-this": "error",
+          "projector/no-vue-style-src": "error",
         },
       }),
     );
@@ -109,4 +111,43 @@ test("direct globalThis in server modules is reported outside hot-state and test
     expect(item.filename).toMatch(/packages\/server\/modules\/example\/state\.ts$/);
     expect(item.message).toContain("hot-state");
   }
+});
+
+test("Vue style blocks with src are reported, inline styles stay clean", () => {
+  const reported = lint(
+    {
+      "packages/client/modules/example/ui/External.vue": [
+        "<script setup>",
+        "const external = true;",
+        "</script>",
+        '<template><div class="card" /></template>',
+        '<style scoped src="./external.css"></style>',
+      ].join("\n"),
+      "packages/client/modules/example/ui/TwoSources.vue": [
+        "<script setup>",
+        "const sources = true;",
+        "</script>",
+        "<template><div /></template>",
+        '<style src="./a.css"></style>',
+        '<style module src="./b.css"></style>',
+      ].join("\n"),
+      "packages/client/modules/example/ui/Inline.vue": [
+        "<script setup>",
+        "const inline = true;",
+        "</script>",
+        "<template><div /></template>",
+        "<style scoped>.card { color: red; }</style>",
+        '<!-- <style src="./commented.css"></style> -->',
+      ].join("\n"),
+      "packages/client/modules/example/ui/external.css": ".card { color: red; }",
+    },
+    STYLE_SRC_RULE,
+  );
+  expect(reported).toHaveLength(3);
+  expect(reported.map((item) => item.message)).toEqual([
+    expect.stringContaining("./external.css"),
+    expect.stringContaining("./a.css"),
+    expect.stringContaining("./b.css"),
+  ]);
+  for (const item of reported) expect(item.filename).toMatch(/External\.vue|TwoSources\.vue/);
 });
