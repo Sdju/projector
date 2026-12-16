@@ -2,25 +2,27 @@
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
 import { UiSidebarHeader } from "../../../../sidebar/index.ts";
-import { computed, inject, ref } from "vue";
+import { computed, ref } from "vue";
 import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
 import { toastErrors } from "../../../../../common/utilities/notice.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../../../../common/utilities/commands.ts";
 import type { GitOverviewState } from "../lib/git-overview.ts";
 import type { GitBranchesState } from "../lib/git-branches.ts";
 import type { GitHistoryState } from "../lib/git-history.ts";
 import { registerChangeCommands } from "../lib/change-commands.ts";
-import { workspaceProfile, workspaceCapabilities } from "../../../../workspace-api/index.ts";
-import { z } from "zod";
-import { useSessionSnapshot } from "../../../../../common/utilities/session-snapshot.ts";
+import { useGitReview } from "../lib/git-review.ts";
+import { useGitPanelLayout } from "../lib/git-panel-layout.ts";
+import { registerGitPanelCommands } from "../lib/git-panel-commands.ts";
 import GitWorktrees from "./GitWorktrees.vue";
 import GitBranchBar from "./GitBranchBar.vue";
 import GitCommitBox from "./GitCommitBox.vue";
 import GitSplitter from "./GitSplitter.vue";
 import GitChangesTree from "./GitChangesTree.vue";
 import GitHistory from "./GitHistory.vue";
+import GitReviewActions from "./GitReviewActions.vue";
+import GitReviewSummary from "./GitReviewSummary.vue";
 
 const props = defineProps<{
   projectId: string;
@@ -44,42 +46,8 @@ const emit = defineEmits<{
   openCommitTree: [hash: string];
   openCommitDiff: [hash: string, path: string, pinned?: boolean];
 }>();
-/** Review of the working copy; absent when the workspace did not start one. */
-interface ReviewHost {
-  comments: { value: readonly { path: string; staged?: boolean }[] };
-  sentAt: { value?: number };
-  agentRunning?: { value: boolean };
-  open: () => void;
-  sendToChat: () => Promise<unknown>;
-  startAgentReview?: () => Promise<unknown>;
-}
-const review = inject<ReviewHost | undefined>(Symbol.for("projector.review"), undefined);
-const reviewCount = computed(() => review?.comments.value.length ?? 0);
-const reviewAgentRunning = computed(() => review?.agentRunning?.value === true);
-function runAgentReview() {
-  if (!review) return;
-  review.open();
-  void review.startAgentReview?.().catch(() => {});
-}
-const reviewLabel = computed(() => {
-  const n = reviewCount.value;
-  const mod100 = n % 100;
-  const mod10 = mod100 % 10;
-  if (mod100 > 10 && mod100 < 20) return `${n} замечаний`;
-  if (mod10 === 1) return `${n} замечание`;
-  if (mod10 >= 2 && mod10 <= 4) return `${n} замечания`;
-  return `${n} замечаний`;
-});
-function commentCount(path: string, staged: boolean) {
-  const list = review?.comments.value;
-  if (!list?.length) return 0;
-  let count = 0;
-  for (const item of list) {
-    if (item.path !== path) continue;
-    if (staged ? item.staged === true : item.staged !== true) count++;
-  }
-  return count;
-}
+
+const { commentCount } = useGitReview();
 const { git, error: gitError, loading: gitLoading, load } = props.overview;
 toastErrors(() => gitError.value, { label: "Обновить", run: () => void load() });
 const gitBusy = ref(false);
@@ -87,35 +55,20 @@ const gitBusy = ref(false);
 const collapsedGroups = ref(new Set<string>());
 const gitMenu = ref<InstanceType<typeof ContextMenu>>();
 const gitTarget = ref({ path: "", staged: false });
-const gitProvider = workspaceProfile(props.projectId).providers.git;
-const writable = !!gitProvider?.write;
-const snapshots = workspaceCapabilities(props.projectId).snapshots;
-const historyOpen = ref(!writable);
-/** Высота истории, подогнанная перетаскиванием; без неё история занимает место по содержимому. */
-const historyHeight = ref<number>();
+const {
+  gitProvider,
+  writable,
+  snapshots,
+  historyOpen,
+  historyHeight,
+  treesOpen,
+  treesAvailable,
+  treesHeight,
+  historyStyle,
+} = useGitPanelLayout(props);
 const stack = ref<HTMLElement>();
 const treesZone = ref<HTMLElement>();
-const treesOpen = ref(false);
-const treesAvailable = ref(false);
-const treesHeight = ref<number>();
-const treeLayout = useSessionSnapshot(
-  () => "projector:git-worktrees:v1:" + props.projectId,
-  () => ({ open: treesOpen.value, height: treesHeight.value ?? null }),
-  z.object({ open: z.boolean(), height: z.number().min(120).nullable() }),
-);
-const savedTrees = treeLayout.read();
-treesOpen.value = savedTrees?.open ?? false;
-treesHeight.value = savedTrees?.height ?? undefined;
 const historyZone = ref<HTMLElement>();
-const historyStyle = computed(() =>
-  !writable
-    ? { flex: "1 1 0", maxHeight: "none" }
-    : !historyOpen.value
-      ? { flex: "0 0 auto" }
-      : historyHeight.value
-        ? { flex: `0 1 ${historyHeight.value}px` }
-        : { flex: "0 1 auto", maxHeight: treesOpen.value ? "45%" : "calc(100% - 124px)" },
-);
 const branchOpen = ref(false);
 const branchTarget = ref("");
 const commitTarget = ref({ hash: "", path: "" });
@@ -142,73 +95,18 @@ const { gitChange, stagedChanges, workingChanges } = registerChangeCommands({
   open: (path, staged, pinned) => emit("open", path, staged, pinned),
   reveal: (path) => props.reveal(path),
 });
-gitCommands.scope.registerCommand({
-  id: "ide.git.group.toggle",
-  enabled: () => writable,
-  title: "Свернуть или развернуть блок изменений",
-  description: "Сворачивает блок Staged или Changed в панели Git.",
-  arguments: { staged: "true — блок Staged, false — блок Changed" },
-  run: (value) => {
-    const args = commandArgs(value);
-    if (typeof args.staged !== "boolean") throw new Error("staged должен быть boolean");
-    const key = args.staged ? "staged" : "changed";
-    if (collapsedGroups.value.has(key)) collapsedGroups.value.delete(key);
-    else collapsedGroups.value.add(key);
-  },
-});
-gitCommands.scope.registerCommand({
-  id: "ide.git.worktrees.resize",
-  title: "Изменить высоту рабочих деревьев",
-  description: "Задаёт высоту Worktrees или возвращает размер по содержимому.",
-  enabled: () => writable,
-  arguments: { height: "Высота в пикселях от 120" },
-  run(value) {
-    const { height } = commandArgs(value);
-    if (
-      height !== undefined &&
-      (typeof height !== "number" || !Number.isFinite(height) || height < 120)
-    )
-      throw new Error("Укажите высоту от 120 пикселей");
-    treesHeight.value = height;
-    if (height !== undefined) treesOpen.value = true;
-  },
-});
-gitCommands.scope.registerCommand({
-  id: "ide.git.history.resize",
-  enabled: () => writable,
-  title: "Изменить высоту истории Git",
-  description:
-    "Задаёт высоту блока History в пикселях; без height возвращает размер по содержимому.",
-  arguments: { height: "Высота в пикселях; не меньше 120" },
-  run: (value) => {
-    const { height } = commandArgs(value);
-    if (height !== undefined && (typeof height !== "number" || !(height >= 120)))
-      throw new Error("height должен быть числом не меньше 120");
-    historyHeight.value = height as number | undefined;
-    if (height !== undefined) historyOpen.value = true;
-  },
-});
-gitCommands.scope.registerCommand({
-  id: "ide.git.init",
-  title: "Инициализировать Git-репозиторий",
-  description: "Создаёт Git-репозиторий в корне проекта и обновляет панель Git.",
-  enabled: () => writable && !gitBusy.value && !git.value.available && !gitLoading.value,
-  run: async () => {
-    gitBusy.value = true;
-    try {
-      props.invalidate();
-      await props.overview.initialize();
-      await props.applied("init", []);
-    } finally {
-      gitBusy.value = false;
-    }
-  },
-});
-gitCommands.scope.registerCommand({
-  id: "ide.git.refresh",
-  title: "Обновить Git",
-  run: load,
-  enabled: () => !gitBusy.value,
+registerGitPanelCommands({
+  commands: gitCommands,
+  overview: props.overview,
+  writable,
+  busy: gitBusy,
+  collapsedGroups,
+  historyOpen,
+  historyHeight,
+  treesOpen,
+  treesHeight,
+  invalidate: props.invalidate,
+  applied: props.applied,
 });
 const gitMenuItems = computed<ContextMenuItem[]>(() => {
   const args = gitTarget.value;
@@ -249,35 +147,11 @@ defineExpose({
   >
     <UiSidebarHeader title="Git" :count="git.available ? git.changes.length : undefined">
       <template #actions>
-        <UiButton
-          v-if="review && writable && git.available"
-          shape="icon"
-          size="sm"
-          appearance="quiet"
-          class="review-agent-trigger"
-          :busy="reviewAgentRunning"
-          :disabled="!git.changes.length || reviewAgentRunning"
-          title="Запустить ревью изменений агентом"
-          aria-label="Запустить ревью изменений агентом"
-          data-command="ide.review.agent.run"
-          @click="runAgentReview"
-        >
-          <ProjectorIcon name="sparkles" class="review-trigger-icon" aria-hidden="true" />
-        </UiButton>
-        <UiButton
-          v-if="review && writable && git.available"
-          size="sm"
-          appearance="quiet"
-          class="review-trigger"
-          :class="{ 'has-comments': reviewCount > 0 }"
-          :title="reviewCount ? `Открыть вкладку ревью (${reviewLabel})` : 'Открыть вкладку ревью'"
-          data-command="ide.review.open"
-          @click="review.open()"
-        >
-          <ProjectorIcon name="message-square" class="review-trigger-icon" aria-hidden="true" />
-          <span>Ревью</span>
-          <span v-if="reviewCount" class="review-badge">{{ reviewCount }}</span>
-        </UiButton>
+        <GitReviewActions
+          :writable="writable"
+          :available="git.available"
+          :changes-count="git.changes.length"
+        />
       </template>
     </UiSidebarHeader>
     <GitBranchBar
@@ -302,29 +176,7 @@ defineExpose({
       :invalidate="invalidate"
       :applied="applied"
     />
-    <div v-if="review && writable && git.available && reviewCount" class="review-summary">
-      <button
-        type="button"
-        class="review-open"
-        title="Открыть вкладку ревью"
-        data-command="ide.review.open"
-        @click="review.open()"
-      >
-        <ProjectorIcon name="message-square" class="review-icon" aria-hidden="true" />
-        <span class="u-truncate">{{ reviewLabel }}</span>
-      </button>
-      <UiButton
-        size="sm"
-        appearance="quiet"
-        class="review-send"
-        title="Положить замечания в черновик чата агента"
-        data-command="ide.review.toChat"
-        @click="review.sendToChat()"
-      >
-        <ProjectorIcon name="message-square-share" class="review-send-icon" aria-hidden="true" />
-        В чат
-      </UiButton>
-    </div>
+    <GitReviewSummary :writable="writable" :available="git.available" />
     <div v-if="!gitLoading && !gitError && !git.available" class="git-empty">
       <p class="notice">В этой папке нет Git-репозитория.</p>
       <UiButton
@@ -484,71 +336,6 @@ defineExpose({
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-.review-trigger {
-  min-height: 24px;
-  padding: 0 7px;
-  gap: 5px;
-  color: var(--muted);
-}
-.review-agent-trigger {
-  color: var(--muted);
-}
-.review-agent-trigger:hover:not(:disabled) {
-  color: var(--accent);
-}
-.review-trigger.has-comments {
-  color: var(--accent);
-}
-.review-trigger-icon {
-  width: 13px;
-  height: 13px;
-}
-.review-badge {
-  font: var(--fs-2xs) var(--mono);
-}
-.review-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  margin: 4px var(--sp-2) 2px;
-  padding: 2px 4px 2px var(--sp-2);
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
-  border-left: 2px solid var(--accent);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--accent) 7%, var(--bg-2));
-}
-.review-open {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 2px;
-  text-align: left;
-  font-size: var(--fs-xs);
-  color: var(--text);
-}
-.review-open:hover {
-  color: var(--accent);
-}
-.review-icon {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-  color: var(--accent);
-}
-.review-send {
-  min-height: 24px;
-  padding: 0 7px;
-  gap: 4px;
-  flex-shrink: 0;
-  font-size: var(--fs-2xs);
-  color: var(--text-2);
-}
-.review-send-icon {
-  width: 12px;
-  height: 12px;
 }
 .git-stack {
   flex: 1;

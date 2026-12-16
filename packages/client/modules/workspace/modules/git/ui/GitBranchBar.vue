@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiControl, { type UiControlHandle } from "../../../../../common/ui/UiControl.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import type { GitBranch } from "@ai-projector/core/modules/workspace/index.ts";
+import { computed, ref, watch } from "vue";
 import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
 import EntryDialog from "../../../../../common/ui/EntryDialog.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
 import { type useCommandScope } from "../../../../../common/utilities/commands.ts";
 import { notify, toastErrors } from "../../../../../common/utilities/notice.ts";
-import { relativeTime } from "../../../../../common/utilities/commit-format.ts";
 import { registerBranchCommands } from "../lib/branch-commands.ts";
 import { registerSyncCommands } from "../lib/sync-commands.ts";
+import {
+  branchCreateCandidate,
+  branchSyncText as syncText,
+  primaryBranchAction,
+  visibleBranchGroups,
+} from "../lib/branch-bar.ts";
 import type { GitBranchesState } from "../lib/git-branches.ts";
+import GitBranchPicker from "./GitBranchPicker.vue";
 
 const props = defineProps<{
   branches: GitBranchesState;
@@ -33,39 +35,16 @@ const target = defineModel<string>("target", { default: "" });
 const { state, error, loading } = props.branches;
 toastErrors(() => error.value);
 const filter = ref("");
-const searchInput = ref<UiControlHandle>();
 const menu = ref<InstanceType<typeof ContextMenu>>();
 const dialog = ref<InstanceType<typeof EntryDialog>>();
 let submit: ((name: string) => Promise<void>) | undefined;
-const now = ref(Date.now());
-const clock = setInterval(() => (now.value = Date.now()), 60_000);
-onBeforeUnmount(() => clearInterval(clock));
 
 const current = computed(() => state.value.branches.find((branch) => branch.current));
 const label = computed(() =>
   state.value.detached ? `HEAD · ${state.value.current}` : state.value.current,
 );
-const visible = computed(() => {
-  const text = filter.value.trim().toLowerCase();
-  const rows = state.value.branches.filter((branch) => branch.name.toLowerCase().includes(text));
-  return [
-    { label: "Локальные", rows: rows.filter((branch) => branch.kind === "local") },
-    { label: "Удалённые", rows: rows.filter((branch) => branch.kind === "remote") },
-  ].filter((group) => group.rows.length);
-});
-const createCandidate = computed(() => {
-  const name = filter.value.trim();
-  if (!name || /\s/.test(name)) return "";
-  if (state.value.branches.some((branch) => branch.kind === "local" && branch.name === name))
-    return "";
-  return name;
-});
-async function createFromFilter() {
-  const name = createCandidate.value;
-  if (!name) return;
-  await props.commands.run("ide.git.branch.create", { name });
-  open.value = false;
-}
+const visible = computed(() => visibleBranchGroups(state.value.branches, filter.value));
+const createCandidate = computed(() => branchCreateCandidate(state.value.branches, filter.value));
 function ask(
   title: string,
   value: string,
@@ -112,37 +91,7 @@ const canSync = computed(
   () =>
     hasRemote.value && !state.value.detached && state.value.branches.some((item) => item.current),
 );
-/** Одна явная кнопка для того, что сейчас важнее; остальные действия — в меню. */
-const primary = computed(() => {
-  const branch = current.value;
-  if (!canSync.value || !branch) return undefined;
-  if (!branch.upstream || branch.gone)
-    return {
-      action: "push" as const,
-      icon: "cloud-upload",
-      count: 0,
-      title: branch.gone
-        ? "Upstream удалён: опубликовать ветку заново"
-        : `Опубликовать ветку ${branch.name}`,
-    };
-  // Разошедшиеся ветки требуют выбора: один клик не должен молча сливать или форсировать push.
-  if (branch.ahead > 0 && branch.behind > 0) return undefined;
-  if (branch.behind > 0)
-    return {
-      action: "pull" as const,
-      icon: "arrow-down",
-      count: branch.behind,
-      title: `Стянуть изменения: ↓${branch.behind}`,
-    };
-  if (branch.ahead > 0)
-    return {
-      action: "push" as const,
-      icon: "arrow-up",
-      count: branch.ahead,
-      title: `Отправить коммиты: ↑${branch.ahead}`,
-    };
-  return undefined;
-});
+const primary = computed(() => primaryBranchAction(current.value, canSync.value));
 const diverged = computed(() => {
   const branch = current.value;
   return canSync.value && !!branch && branch.ahead > 0 && branch.behind > 0;
@@ -211,10 +160,6 @@ function context(event: MouseEvent | KeyboardEvent, name: string) {
   props.commands.scope.activate();
   void menu.value?.open(event);
 }
-const syncText = (branch: GitBranch) =>
-  [branch.ahead ? `↑${branch.ahead}` : "", branch.behind ? `↓${branch.behind}` : ""]
-    .filter(Boolean)
-    .join(" ");
 
 watch(
   () => props.revision,
@@ -222,10 +167,8 @@ watch(
   { immediate: true },
 );
 watch(open, (value) => {
-  if (value) {
-    void props.branches.load();
-    void nextTick(() => searchInput.value?.focus());
-  } else filter.value = "";
+  if (value) void props.branches.load();
+  else filter.value = "";
 });
 </script>
 
@@ -314,80 +257,20 @@ watch(open, (value) => {
         </UiButton>
       </div>
     </div>
-    <div v-if="open" class="picker">
-      <div class="picker-head">
-        <UiControl
-          ref="searchInput"
-          grow
-          appearance="inset"
-          v-model="filter"
-          type="search"
-          placeholder="Найти или создать ветку"
-          aria-label="Найти ветку"
-          @keydown.stop
-          @keydown.escape="open = false"
-        />
-        <UiButton
-          shape="icon"
-          size="sm"
-          title="Новая ветка"
-          aria-label="Новая ветка"
-          :disabled="busy"
-          data-command="ide.git.branch.create"
-          @click="commands.run('ide.git.branch.create')"
-        >
-          <ProjectorIcon name="plus" aria-hidden="true" />
-        </UiButton>
-      </div>
-      <button
-        v-if="createCandidate"
-        class="row create-row"
-        :disabled="busy"
-        data-command="ide.git.branch.create"
-        @click="createFromFilter"
-      >
-        <ProjectorIcon name="plus" class="mark" aria-hidden="true" />
-        <span class="label u-truncate">Создать ветку «{{ createCandidate }}»</span>
-      </button>
-      <UiLoader v-if="loading && !state.branches.length" class="note">загрузка…</UiLoader>
-      <UiMessage
-        v-else-if="!visible.length && !createCandidate && !error"
-        class="note"
-        tone="muted"
-        size="xs"
-        flush
-        >Веток нет.</UiMessage
-      >
-      <template v-for="group in visible" :key="group.label">
-        <h4>{{ group.label }}</h4>
-        <ul>
-          <li v-for="branch in group.rows" :key="branch.name">
-            <button
-              class="row"
-              :class="{ current: branch.current }"
-              :disabled="busy"
-              :title="`${branch.name}\n${branch.subject}\n${branch.hash}${branch.upstream ? `\nupstream: ${branch.upstream}${branch.gone ? ' (удалён)' : ''}` : ''}`"
-              @click="commands.run('ide.git.branch.checkout', { name: branch.name })"
-              @focus="target = branch.name"
-              @contextmenu="context($event, branch.name)"
-              @keydown.shift.f10.prevent="context($event, branch.name)"
-            >
-              <ProjectorIcon
-                name="check"
-                v-if="branch.current"
-                class="mark"
-                aria-label="Текущая ветка"
-              />
-              <span v-else class="mark" />
-              <span class="label u-truncate">{{ branch.name }}</span>
-              <span v-if="branch.gone" class="gone" title="Upstream удалён">upstream удалён</span>
-              <span v-if="syncText(branch)" class="sync">{{ syncText(branch) }}</span>
-              <span class="when">{{ relativeTime(branch.date, now) }}</span>
-            </button>
-          </li>
-        </ul>
-      </template>
-    </div>
+    <GitBranchPicker
+      v-if="open"
+      v-model:filter="filter"
+      :loading="loading"
+      :error="error"
+      :visible="visible"
+      :create-candidate="createCandidate"
+      :has-branches="state.branches.length > 0"
+      :busy="busy"
+      :commands="commands"
+      @close="open = false"
+      @context="context"
+      @target="target = $event"
+    />
     <ContextMenu ref="menu" :items="menuItems" label="Действия ветки" />
     <ContextMenu ref="syncMenu" :items="syncItems" label="Синхронизация Git" />
     <EntryDialog ref="dialog" @submit="onSubmit" />
@@ -498,74 +381,5 @@ watch(open, (value) => {
 }
 .chevron.open {
   transform: rotate(180deg);
-}
-.picker {
-  padding-bottom: var(--sp-2);
-  border-top: 1px solid var(--line);
-  max-height: 320px;
-  overflow: auto;
-}
-.picker-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3);
-}
-.create-row {
-  color: var(--accent);
-}
-h4 {
-  margin: 6px var(--sp-3) 2px;
-  font-size: var(--fs-2xs);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--faint);
-}
-ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px var(--sp-3);
-  text-align: left;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.row:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
-}
-.row.current {
-  color: var(--text);
-}
-.mark {
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-  color: var(--run);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--mono);
-}
-.gone {
-  flex-shrink: 0;
-  font-size: var(--fs-2xs);
-  color: var(--err);
-}
-.when {
-  flex-shrink: 0;
-  font-size: var(--fs-2xs);
-  color: var(--faint);
-}
-.note {
-  padding: 0 var(--sp-3) 4px;
 }
 </style>
