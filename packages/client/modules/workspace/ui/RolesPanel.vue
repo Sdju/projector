@@ -7,7 +7,6 @@ import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import { UiSidebarHeader } from "../../sidebar/index.ts";
 import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
-import UiTooltip from "../../../common/ui/UiTooltip.vue";
 import {
   chatTabCommand,
   fetchRecentChats,
@@ -15,12 +14,9 @@ import {
   type AgentRecentChat,
 } from "../../agent-core/index.ts";
 import { loadChatRoles, RoleAvatar, type ChatRoleListItem } from "../../agent-roles/index.ts";
-import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
-import {
-  roleDisplayName,
-  type AgentRoleAvatar,
-} from "@ai-projector/core/modules/agent-role/index.ts";
+import { buildRolePanelGroups } from "../lib/roles-panel.ts";
+import RoleChatList from "./RoleChatList.vue";
 
 const props = defineProps<{
   projectId: string;
@@ -34,14 +30,6 @@ const loading = ref(false);
 const error = ref("");
 const query = ref("");
 const expanded = ref<Record<string, boolean>>({});
-
-interface DeletedRoleGroup {
-  roleId: string;
-  title: string;
-  name: string;
-  avatar?: AgentRoleAvatar;
-  chats: AgentRecentChat[];
-}
 
 async function refresh() {
   if (!props.projectId) {
@@ -82,85 +70,11 @@ onMounted(() => {
   if (props.selected) void refresh();
 });
 
-const chatsByRole = computed(() => {
-  const map = new Map<string, AgentRecentChat[]>();
-  for (const chat of recentChats.value) {
-    const key = chat.role?.roleId ?? "";
-    const list = map.get(key) ?? [];
-    list.push(chat);
-    map.set(key, list);
-  }
-  return map;
-});
-
 const needle = computed(() => query.value.trim().toLocaleLowerCase());
-
-const roleEntries = computed(() =>
-  roles.value
-    .map((role) => {
-      const agent = clientAgentByBackend(role.agent);
-      const title = roleDisplayName(role);
-      const allChats = chatsByRole.value.get(role.id) ?? [];
-      const q = needle.value;
-      const roleMatches =
-        !q ||
-        title.toLocaleLowerCase().includes(q) ||
-        role.name.toLocaleLowerCase().includes(q) ||
-        (role.description ?? "").toLocaleLowerCase().includes(q);
-      const chats =
-        q && !roleMatches
-          ? allChats.filter((chat) => chat.title.toLocaleLowerCase().includes(q))
-          : allChats;
-      return {
-        role,
-        agent,
-        title,
-        chats,
-        totalChats: allChats.length,
-        visible: roleMatches || chats.length > 0,
-      };
-    })
-    .filter((entry) => entry.visible),
-);
-
-const deletedRoleGroups = computed<DeletedRoleGroup[]>(() => {
-  const activeIds = new Set(roles.value.map((role) => role.id));
-  const groups = new Map<string, DeletedRoleGroup>();
-  for (const chat of recentChats.value) {
-    if (!chat.role || activeIds.has(chat.role.roleId)) continue;
-    const existing = groups.get(chat.role.roleId);
-    if (existing) {
-      existing.chats.push(chat);
-    } else {
-      groups.set(chat.role.roleId, {
-        roleId: chat.role.roleId,
-        title: roleDisplayName(chat.role),
-        name: chat.role.name,
-        avatar: chat.role.avatar,
-        chats: [chat],
-      });
-    }
-  }
-  const q = needle.value;
-  return [...groups.values()]
-    .map((group) => ({
-      ...group,
-      chats: q
-        ? group.chats.filter(
-            (chat) =>
-              chat.title.toLocaleLowerCase().includes(q) ||
-              group.title.toLocaleLowerCase().includes(q),
-          )
-        : group.chats,
-    }))
-    .filter((group) => group.chats.length > 0);
-});
-
-const plainChats = computed(() => {
-  const all = chatsByRole.value.get("") ?? [];
-  const q = needle.value;
-  return q ? all.filter((chat) => chat.title.toLocaleLowerCase().includes(q)) : all;
-});
+const sections = computed(() => buildRolePanelGroups(roles.value, recentChats.value, query.value));
+const roleEntries = computed(() => sections.value.roleEntries);
+const deletedRoleGroups = computed(() => sections.value.deletedRoleGroups);
+const plainChats = computed(() => sections.value.plainChats);
 
 function isExpanded(key: string, defaultOpen = false): boolean {
   if (needle.value) return true;
@@ -200,20 +114,6 @@ async function removeRecent(chat: AgentRecentChat) {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Не удалось удалить чат";
   }
-}
-
-function shortTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const diffMs = Date.now() - date.getTime();
-  const min = Math.floor(diffMs / 60_000);
-  if (min < 1) return "сейчас";
-  if (min < 60) return `${min} мин`;
-  const hours = Math.floor(min / 60);
-  if (hours < 24) return `${hours} ч`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days} д`;
-  return date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 }
 
 defineExpose({ refresh, refreshing: loading });
@@ -320,44 +220,15 @@ defineExpose({ refresh, refreshing: loading });
             </div>
           </div>
 
-          <div v-if="isExpanded(entry.role.id, entry.totalChats > 0)" class="chat-list">
-            <div v-for="chat in entry.chats" :key="chat.chat" class="chat-row">
-              <UiTooltip class="chat-tooltip">
-                <template #default="{ describedby }">
-                  <button
-                    type="button"
-                    class="chat-open"
-                    :aria-describedby="describedby"
-                    @click="openRecent(chat)"
-                  >
-                    <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
-                    <span class="chat-title">{{ chat.title || "Без названия" }}</span>
-                    <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
-                  </button>
-                </template>
-                <template #content>{{ chat.title || "Без названия" }}</template>
-              </UiTooltip>
-              <button
-                type="button"
-                class="chat-del"
-                title="Удалить чат из истории"
-                aria-label="Удалить чат из истории"
-                @click="removeRecent(chat)"
-              >
-                <ProjectorIcon name="x" aria-hidden="true" />
-              </button>
-            </div>
-            <button
-              v-if="!entry.chats.length"
-              type="button"
-              class="start-link"
-              :disabled="!entry.agent && !entry.role.routerId"
-              @click="openRoleChat(entry.role.id)"
-            >
-              <ProjectorIcon name="message-square-plus" class="chat-icon" aria-hidden="true" />
-              <span>Начать чат с этой ролью</span>
-            </button>
-          </div>
+          <RoleChatList
+            v-if="isExpanded(entry.role.id, entry.totalChats > 0)"
+            :chats="entry.chats"
+            :show-start="!entry.chats.length"
+            :start-disabled="!entry.agent && !entry.role.routerId"
+            @open="openRecent"
+            @remove="removeRecent"
+            @start="openRoleChat(entry.role.id)"
+          />
         </section>
 
         <section
@@ -389,34 +260,12 @@ defineExpose({ refresh, refreshing: loading });
               </span>
             </button>
           </div>
-          <div v-if="isExpanded(`deleted:${group.roleId}`, false)" class="chat-list">
-            <div v-for="chat in group.chats" :key="chat.chat" class="chat-row">
-              <UiTooltip class="chat-tooltip">
-                <template #default="{ describedby }">
-                  <button
-                    type="button"
-                    class="chat-open"
-                    :aria-describedby="describedby"
-                    @click="openRecent(chat)"
-                  >
-                    <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
-                    <span class="chat-title">{{ chat.title || "Без названия" }}</span>
-                    <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
-                  </button>
-                </template>
-                <template #content>{{ chat.title || "Без названия" }}</template>
-              </UiTooltip>
-              <button
-                type="button"
-                class="chat-del"
-                title="Удалить чат из истории"
-                aria-label="Удалить чат из истории"
-                @click="removeRecent(chat)"
-              >
-                <ProjectorIcon name="x" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+          <RoleChatList
+            v-if="isExpanded(`deleted:${group.roleId}`, false)"
+            :chats="group.chats"
+            @open="openRecent"
+            @remove="removeRecent"
+          />
         </section>
 
         <section v-if="plainChats.length" class="role-group plain-group">
@@ -441,34 +290,12 @@ defineExpose({ refresh, refreshing: loading });
               </span>
             </button>
           </div>
-          <div v-if="isExpanded('plain', !roles.length)" class="chat-list">
-            <div v-for="chat in plainChats" :key="chat.chat" class="chat-row">
-              <UiTooltip class="chat-tooltip">
-                <template #default="{ describedby }">
-                  <button
-                    type="button"
-                    class="chat-open"
-                    :aria-describedby="describedby"
-                    @click="openRecent(chat)"
-                  >
-                    <ProjectorIcon name="message-square" class="chat-icon" aria-hidden="true" />
-                    <span class="chat-title">{{ chat.title || "Без названия" }}</span>
-                    <span class="chat-time">{{ shortTime(chat.updatedAt) }}</span>
-                  </button>
-                </template>
-                <template #content>{{ chat.title || "Без названия" }}</template>
-              </UiTooltip>
-              <button
-                type="button"
-                class="chat-del"
-                title="Удалить чат из истории"
-                aria-label="Удалить чат из истории"
-                @click="removeRecent(chat)"
-              >
-                <ProjectorIcon name="x" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+          <RoleChatList
+            v-if="isExpanded('plain', !roles.length)"
+            :chats="plainChats"
+            @open="openRecent"
+            @remove="removeRecent"
+          />
         </section>
       </template>
     </div>
@@ -625,105 +452,5 @@ defineExpose({ refresh, refreshing: loading });
 .mini-btn svg {
   width: 13px;
   height: 13px;
-}
-.chat-list {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-.chat-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 2px;
-  border-radius: var(--r-sm);
-}
-.chat-row:hover {
-  background: var(--bg-3);
-}
-.chat-tooltip {
-  flex: 1;
-  min-width: 0;
-}
-.chat-open {
-  width: 100%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.chat-icon {
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-  color: var(--faint);
-}
-.chat-title {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-2xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chat-time {
-  flex-shrink: 0;
-  font-size: 10px;
-  color: var(--faint);
-}
-.chat-del {
-  position: absolute;
-  right: 2px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--bg-3);
-  color: var(--faint);
-  opacity: 0;
-  cursor: pointer;
-  padding: 0;
-}
-.chat-row:hover .chat-del,
-.chat-row:focus-within .chat-del {
-  opacity: 1;
-}
-.chat-row:hover .chat-time,
-.chat-row:focus-within .chat-time {
-  opacity: 0;
-}
-.chat-del:hover {
-  color: var(--err, var(--text));
-  background: var(--bg-2);
-}
-.chat-del svg {
-  width: 11px;
-  height: 11px;
-}
-.start-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  text-align: left;
-  cursor: pointer;
-}
-.start-link:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--bg-3);
 }
 </style>

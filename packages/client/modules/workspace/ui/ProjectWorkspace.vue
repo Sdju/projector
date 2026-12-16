@@ -1,492 +1,97 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import WorkspaceFrame from "./WorkspaceFrame.vue";
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
-import {
-  workspaceProfile,
-  profileCapabilities,
-  extendSidebarRegistry,
-  type SidebarType,
-  type WorkspaceCapability,
-} from "../../workspace-api/index.ts";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
 import WorkbenchToolbar from "./WorkbenchToolbar.vue";
 import QuickOpenDialog from "./QuickOpenDialog.vue";
 import MobileSurfaces from "./MobileSurfaces.vue";
 import MobileDockSheet from "./MobileDockSheet.vue";
 import WorkspaceSidebar from "./WorkspaceSidebar.vue";
-import { useGitOverview, useGitHistory, useGitBranches } from "../modules/git/index.ts";
-import { useGitChangeSync } from "../lib/git-change-sync.ts";
-import { useSidebarResize } from "../lib/sidebar-resize.ts";
-import { useOpenFiles } from "../lib/open-files.ts";
-import { ensureTab } from "../lib/service-tabs.ts";
-import { useWorkbenchLayout } from "../lib/workbench-layout.ts";
-import { registerAgentCommands } from "../../agent/index.ts";
-import { onAgentTurnEnd } from "../../agent-core/index.ts";
-import { registerEditorCommands } from "../lib/editor-commands.ts";
-import {
-  registerSectionCloseCommand,
-  useTemporarySidebarSections,
-} from "../lib/temporary-sidebar-sections.ts";
-import { useLinkedTabSections } from "../lib/linked-tab-sections.ts";
-import { useWorkspaceSession } from "../lib/workspace-session.ts";
 import WorkbenchDock from "./WorkbenchDock.vue";
 import StatusBar from "./StatusBar.vue";
 import DockWidgets from "./DockWidgets.vue";
-import DockElementsMenu, { type SidebarElementItem } from "./DockElementsMenu.vue";
-import { useDockWorkspace } from "../lib/dock-commands.ts";
-import type { DockTarget } from "../../dock/index.ts";
-import { fileTabKey, type OpenFile } from "../open-file.ts";
-import {
-  fileScopeKey,
-  isLiveScope,
-  type FileScope,
-} from "@ai-projector/core/modules/workspace/index.ts";
-import { createPanelHosts } from "../panel-hosts.ts";
 import { TerminalCloseDialog } from "../../terminal/index.ts";
-import { useDocker } from "../../docker/index.ts";
-import { baseSidebarViews, sidebarSections, type SidebarViews } from "../lib/sidebar-views.ts";
-import { collectSidebarElements, useWorkspaceSidebarLayout } from "../lib/sidebar-layout.ts";
-import { useWorkspaceAsidePanel } from "../lib/workspace-aside.ts";
-import { provideLastSession } from "../lib/session-launchers.ts";
-import { registerTreeCommands } from "../lib/tree-commands.ts";
-import { provideTabHost, useWorkspaceTabTypes, type TabViews } from "../lib/tab-views.ts";
-import {
-  registerPluginWorkspaceCommands,
-  usePluginWorkspaceViews,
-} from "../lib/plugin-workspace.ts";
-import { useWorkspaceRefresh } from "../lib/workspace-refresh.ts";
-import { useRightPanelPreference } from "../lib/right-panel.ts";
-import { useMobileSurfaces, registerMobileCommands } from "../lib/mobile-surfaces.ts";
-import { useSurfaceSwipe } from "../lib/surface-swipe.ts";
-import { registerProjectWidgetCommands } from "../../project-widgets/index.ts";
-import { useWorkspaceZen } from "../lib/zen.ts";
-import { connectReviewWorkspace } from "../modules/review/index.ts";
+import type { TabViews } from "../lib/tab-views.ts";
+import type { SidebarViews } from "../lib/sidebar-views.ts";
+import { useProjectWorkspace } from "../lib/project-workspace.ts";
+
 const props = defineProps<{
   projectId: string;
   projectSettingsDirty?: boolean;
   beforeCloseProjectSettings?: () => boolean | Promise<boolean>;
   saveProjectSettings?: () => void | Promise<void>;
-  tabViews?: TabViews; // views of the kinds the embedding page owns
+  tabViews?: TabViews;
   sidebarViews?: SidebarViews;
   asideViews?: SidebarViews;
 }>();
-const profile = workspaceProfile(props.projectId),
-  capabilities = profileCapabilities(profile);
-const tabTypes = useWorkspaceTabTypes(profile, props.tabViews, {
-  project: {
-    dirty: () => !!props.projectSettingsDirty,
-    beforeClose: () => props.beforeCloseProjectSettings?.(),
-    save: () => props.saveProjectSettings?.(),
-  },
-});
 const frame = ref<InstanceType<typeof WorkspaceFrame>>();
 const workspaceElement = computed(() => frame.value?.element);
-const sidebarHidden = ref(false);
-const { mobile, mobileSurface, mobileMenuOpen, mobileSidebarOpen, sidebarInvisible, showSidebar } =
-  useMobileSurfaces(sidebarHidden);
-const { treeWidth, asideWidth, sizes, resizeTree, resizeTreeKey, resizeAside, resizeAsideKey } =
-  useSidebarResize(workspaceElement);
-const sidebar = ref<InstanceType<typeof WorkspaceSidebar>>(),
-  asidePanel = ref<InstanceType<typeof WorkspaceSidebar>>();
-const editorCommands = useCommandScope(`editor:${props.projectId}`, () => ({
-  surface: "editor",
-  projectId: props.projectId,
-}));
-const { zenMode, shortcut: zenShortcut } = useWorkspaceZen(editorCommands);
-useSurfaceSwipe({
-  workspace: workspaceElement,
-  mobile,
-  surface: mobileSurface,
-  terminals: () => capabilities.terminals,
-  show: (surface) => editorCommands.run("ide.workbench.mobile.surface.show", { surface }),
-});
-const registerEditor = (
-  id: string,
-  title: string,
-  run: (args?: unknown) => unknown,
-  enabled: (args?: unknown) => boolean,
-  requires?: WorkspaceCapability,
-  meta?: { description?: string; arguments?: Record<string, string> },
-) =>
-  editorCommands.scope.registerCommand({
-    id,
-    title,
-    ...meta,
-    run,
-    enabled: (args) => (!requires || capabilities[requires]) && enabled(args),
-  });
-const hasInbox = () => sidebarSections(profile, capabilities).has("inbox");
-const dockWorkspace = useDockWorkspace(registerEditor, hasInbox);
-registerAgentCommands(registerEditor, props.projectId);
-registerProjectWidgetCommands(editorCommands.scope, () => props.projectId);
-function treeChanged() {
-  revision.value++;
-  void loadGit();
-}
-function entryDeleted(path: string) {
-  files.invalidate();
-  tabs.value = tabs.value.filter(
-    (tab) =>
-      tab.virtual ||
-      tab.commit ||
-      (tab.scope && !isLiveScope(tab.scope)) ||
-      (tab.path !== path && !tab.path.startsWith(path + "/")),
-  );
-  revision.value++;
-  void loadGit();
-  sidebar.value?.refreshSearch();
-}
-const overview = useGitOverview(() => props.projectId);
-const history = useGitHistory(() => props.projectId);
-const branches = useGitBranches(() => props.projectId);
-const loadGit = () => (capabilities.git ? overview.load() : Promise.resolve());
-/** An answer of the agent may leave edits and commits: the Git panel reads them again. */
-const releaseAgentTurnEnd = onAgentTurnEnd(props.projectId, () => void loadGit());
-const section = ref("files"),
-  {
-    extraSections,
-    openTree,
-    openCommitTree,
-    openSearch,
-    restoreSections,
-    closeSection,
-    openSection,
-  } = useTemporarySidebarSections(
-    capabilities,
-    (id) => showSection(id),
-    (id, removed) => {
-      if (removed?.group && sections.value.has(removed.group)) {
-        if (section.value === id) section.value = removed.group;
-        if (asideSection.value === id) asideSection.value = removed.group;
-      } else if (section.value === id && sidebarLayout.sideOf("git") === "left" && capabilities.git)
-        section.value = "git";
-    },
-  );
-const { override: rightPanelOverride, enabled: rightPanelEnabled } = useRightPanelPreference();
-const { pluginSidebarSections, mergedSidebarViews } = usePluginWorkspaceViews(props.sidebarViews);
-const lastSession = ref("shell");
-provideLastSession(lastSession);
-const linkedSections = ref<SidebarType[]>([]);
-const sections = computed(() =>
-  extendSidebarRegistry(sidebarSections(profile, capabilities), () => [
-    ...extraSections.value,
-    ...linkedSections.value,
-    ...pluginSidebarSections.value,
-  ]),
-);
-const revision = ref(0);
-const isDirty = (file: OpenFile) =>
-  file.virtual
-    ? !!tabTypes.behaviorOf(file.virtual)?.dirty?.()
-    : file.draft !== undefined && file.draft !== file.content;
-const tabs = ref<OpenFile[]>([]);
-const pending: { target?: DockTarget } = {};
-const workbench = useWorkbenchLayout({
-  projectId: () => props.projectId,
-  capabilities,
-  layout: profile.layout,
-  tabs,
-  pending,
-  isDirty,
-  tabTypes,
-  selectTab: (key) => files.selectTab(key),
-  closeTab: (key) => files.closeTab(key),
-  closeManyTabs: (ids) => files.closeManyTabs(ids),
-  showSidebar,
-  onRevealAside: () => {
-    if (asideVisible.value && asideRegistry.has("terminals")) showSection("terminals");
-  },
-  register: registerEditor,
-});
 const {
-  layout,
+  capabilities,
+  mobile,
+  mobileSurface,
+  mobileMenuOpen,
+  mobileSidebarOpen,
+  sidebarInvisible,
+  sizes,
+  resizeTree,
+  resizeTreeKey,
+  resizeAside,
+  resizeAsideKey,
+  sidebar,
+  asidePanel,
+  editorCommands,
+  zenMode,
+  zenShortcut,
+  hasInbox,
+  overview,
+  history,
+  branches,
+  section,
+  openCommitTree,
+  openSearch,
+  openSection,
+  sections,
+  rightViews,
+  asideTarget,
+  revision,
+  tabs,
+  workbench,
   restoringSession,
   terminals,
-  fileOf,
-  activeKey,
-  revealPanel,
   layoutGroups,
   currentPreset,
   presetsAvailable,
-} = workbench;
-const refreshSection = (id: string) =>
-  !mobile.value && asideRegistry.has(id)
-    ? asidePanel.value?.refreshSection(id)
-    : sidebar.value?.refreshSection(id);
-const {
-  hidden: asideHidden,
-  middle: asideBottom,
-  shown: asideShown,
-  visible: asideVisible,
-  show: showAside,
-  asideTarget,
-  section: asideSection,
-  registry: asideRegistry,
-  views: asideViews,
-} = useWorkspaceAsidePanel({
-  profile,
-  capabilities,
-  mobile,
-  enabled: () => rightPanelEnabled.value,
-  override: rightPanelOverride,
-  layout,
-  register: registerEditor,
-  views: props.asideViews,
-  addedSections: () => movedSections.value,
-  refresh: (id = asideSection.value) => refreshSection(id),
-});
-const {
-  layout: sidebarLayout,
-  movedSections,
+  asideHidden,
+  asideBottom,
+  asideShown,
+  asideSection,
+  asideRegistry,
+  sidebarLayout,
   leftSidebarSections,
   rightSections,
-  showSection,
-} = useWorkspaceSidebarLayout({
-  projectId: () => props.projectId,
-  sections,
-  asideRegistry,
-  section,
-  asideSection,
-  showSidebar,
-  showAside,
-  rightAvailable: () => asideShown.value,
-  includeAsideOnLeft: () => mobile.value,
-  canTransfer: () => asideShown.value && !asideBottom.value && !zenMode.value,
-  register: registerEditor,
-});
-const rightViews = computed(() => ({ ...mergedSidebarViews.value, ...asideViews.value }));
-const allSidebarItems = computed<SidebarElementItem[]>(() =>
-  collectSidebarElements({
-    sections: sections.value,
-    asideRegistry,
-    asideVisible: asideVisible.value,
-    leftViews: { ...baseSidebarViews, ...mergedSidebarViews.value },
-    asideViews: { ...baseSidebarViews, ...rightViews.value },
-    projectSettings: capabilities.settings,
-  }),
-);
-const releaseElementsDelegate = dockWorkspace.registerDelegate("elements", {
-  component: DockElementsMenu,
-  props: () => ({
-    inbox: hasInbox(),
-    sidebarItems: allSidebarItems.value,
-    openSection: showSection,
-  }),
-});
-const files = useOpenFiles({
-  projectId: () => props.projectId,
-  tabs,
-  active: () => active.value,
-  activeKey: () => activeKey.value,
-  reveal: revealPanel,
-  isDirty,
-  saved: () => void loadGit(),
-  pending,
-  tabTypes,
-});
-const { loading, openFile, openTab, saveFile, toggleFileSource } = files;
-const { sidebarHosts, closeLinkedSection } = useLinkedTabSections({
-  sections: linkedSections,
-  activeKey,
-  section,
-  asideSection,
-  leftCollapsed: sidebarInvisible,
-  rightCollapsed: asideHidden,
-  sideOf: (id) => sidebarLayout.sideOf(id),
-  hasSection: (id) => sections.value.has(id),
-  revealTab: revealPanel,
-  closeTab: (key) => files.closeTab(key),
-  provideHost: true,
-});
-provideTabHost({
-  projectId: props.projectId,
-  openFile: (path, line) => void openFile(path, line),
-  openTab,
-  closeTab: (key) => void files.closeTab(key),
-  openCommitDiff: (hash, path) => void files.openCommitFile(hash, path),
-  openCommitTree,
-  openCompareTree: (from, to) => openTree({ kind: "compare", from, to }),
-  openPullFile: (number, path, head, pinned, base) => {
-    // Opening a file must not replace the merge request preview tab that led to it.
-    const pull = tabs.value.find(
-      (tab) => tab.virtual === "pull" && Number(tab.params?.number) === number,
-    );
-    if (pull) pull.preview = false;
-    void files.openPullFile(number, path, head, !pinned, base);
-  },
-  openSection,
-  run: (command, args) => editorCommands.run(command, args),
-  executeCommand: (command, args) => editorCommands.scope.executeCommand(command, args),
-});
-connectReviewWorkspace({
-  projectId: props.projectId,
-  register: registerEditor,
-  run: (id, args) => editorCommands.scope.executeCommand(id, args),
-  openTab,
-  openFile: (path, from, to, staged) =>
-    openFile(path, from, undefined, staged, { endLine: to, preview: false }),
-});
-const { tabActions, editorKeydown, editorFocus } = registerEditorCommands({
-  projectId: props.projectId,
-  editorCommands,
-  register: registerEditor,
-  tabs,
-  active: () => active.value,
-  activeKey: () => activeKey.value,
-  fileOf,
-  saveFile,
-  reloadFromDisk: files.reloadFromDisk,
-  keepMine: files.keepMine,
-  openFile,
-  openFileAt: (path, line, endLine, column, options) =>
-    openFile(path, line, column, undefined, { endLine, ...options }),
-  openTab,
-  selectTab: (key) => revealPanel(key),
-  onOpenTab: () => (mobileSidebarOpen.value = false),
-  toggleFileSource,
-  revealInTree: async (path, scope) => {
-    const id = scope && !isLiveScope(scope) ? `tree:${fileScopeKey(scope)}` : "files";
-    if (!sections.value.has(id)) return;
-    showSection(id);
-    await nextTick();
-    sidebar.value?.reveal(path, id);
-  },
-  tabTypes,
-});
-registerPluginWorkspaceCommands({
-  agentEnabled: capabilities.agent,
-  tabTypes,
-  registerEditor,
-  openTab,
-  showSection,
-});
-editorCommands.scope.activate();
-const docker = useDocker(props.projectId, {
-  enabled: capabilities.docker,
-  sidebar: () => showSection("docker"),
-  open: () => openTab("docker"),
-  terminal: async (session) => {
-    await terminals.refresh();
-    revealPanel(`terminal:${session.id}`);
-  },
-});
-const runWorkspaceCommand = (id: string, args?: unknown) =>
-  (id.startsWith("ide.docker.") ? docker.commands : editorCommands).run(id, args);
-const panelHosts = createPanelHosts();
-registerEditor(
-  "ide.workbench.sidebar.refresh",
-  "Обновить раздел боковой панели",
-  () => refreshSection(section.value),
-  () => true,
-);
-registerTreeCommands({
-  projectId: props.projectId,
-  capabilities,
-  openTree,
-  openSection: showSection,
-  register: registerEditor,
-});
-registerSectionCloseCommand({
-  register: registerEditor,
-  temporary: extraSections,
-  linked: linkedSections,
-  closeTemporary: closeSection,
-  closeLinked: closeLinkedSection,
-});
-registerEditor(
-  "ide.workbench.sidebar.toggle",
-  "Показать или скрыть боковую панель",
-  () => {
-    if (mobile.value) mobileSidebarOpen.value = !mobileSidebarOpen.value;
-    else sidebarHidden.value = !sidebarHidden.value;
-  },
-  () => true,
-);
-useWorkspaceSession({
-  persist: capabilities.persist,
-  initialLayout: workbench.initialLayout,
-  projectId: () => props.projectId,
-  tabs,
-  layout,
-  restoringSession,
-  activeKey,
-  section,
-  sections: sections.value,
-  sectionExists: (id) => sections.value.has(id),
-  extraSections,
-  restoreSections,
-  treeWidth,
-  asideWidth,
-  sidebarHidden,
-  rightPanel: rightPanelOverride,
-  launcher: lastSession,
-  mobile,
-  mobileSurface,
-  terminals: capabilities.terminals,
-  ensureTab: (id, params) => ensureTab(tabs, tabTypes, id, params),
-  openFile,
-  fileGeneration: files.generation,
-  resetFiles: files.reset,
-  openCommitFile: files.openCommitFile,
-  openPullFile: files.openPullFile,
-  resetGit: () => (overview.reset(), history.reset(), branches.reset()),
-  reloadGit: () => void loadGit(),
-});
-registerMobileCommands({
-  editorCommands,
-  capabilities,
-  surface: mobileSurface,
-  menuOpen: mobileMenuOpen,
-  mobile,
-  activeKey,
-  focusedPanel: () => workbench.focusedGroup.value?.active,
-  restoringSession,
-});
-const active = computed(() => tabs.value.find((file) => file.key === activeKey.value));
-async function openQuickFile(
-  path: string,
-  line: number | undefined,
-  column: number | undefined,
-  scope: FileScope | undefined,
-  beside: boolean,
-) {
-  const key = fileTabKey(path, { scope });
-  const file = fileOf(key);
-  if (line && file?.line === line && file?.column === column) {
-    file.line = undefined;
-    await nextTick();
-  }
-  await openFile(path, line, column, undefined, { scope, preview: !beside, beside });
-  if (activeKey.value !== key) return;
-  mobileSidebarOpen.value = false;
-  if (mobile.value) mobileSurface.value = "editor";
-}
-const gitSync = useGitChangeSync({
-  projectId: () => props.projectId,
-  tabs,
-  active: () => active.value,
+  releaseElementsDelegate,
+  releaseAgentTurnEnd,
   files,
-  bumpRevision: () => revision.value++,
-  refreshSearch: () => sidebar.value?.refreshSearch(),
-});
-const { refresh, entryMoved } = useWorkspaceRefresh({
-  projectId: () => props.projectId,
-  capabilities,
-  tabs,
-  layout,
-  files,
-  active: () => active.value,
-  activeKey: () => activeKey.value,
-  revision,
-  section: computed(() =>
-    sidebarLayout.sideOf("search") === "right" ? asideSection.value : section.value,
-  ),
-  searchPanel: () => sidebar.value,
-  loadGit,
-});
+  loading,
+  openFile,
+  openTab,
+  sidebarHosts,
+  tabActions,
+  editorKeydown,
+  editorFocus,
+  runWorkspaceCommand,
+  panelHosts,
+  active,
+  openQuickFile,
+  gitSync,
+  refresh,
+  treeChanged,
+  entryDeleted,
+  entryMoved,
+} = useProjectWorkspace(props, workspaceElement);
 defineExpose({ openFile, refresh, openTab, openSection });
 onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overview.cancel()));
 </script>

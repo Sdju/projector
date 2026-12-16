@@ -11,7 +11,7 @@ import { commandArgs, useCommandScope } from "../../../common/utilities/commands
 import { deviceBase } from "../../../common/utilities/device-url.ts";
 import { requestNotifications } from "../../agent-core/index.ts";
 import { useAgentInbox } from "../../agent/index.ts";
-import { hubNotifyEnabled, setHubNotifyEnabled } from "../../hub/index.ts";
+import { setHubNotifyEnabled } from "../../hub/index.ts";
 import type { HubDevice } from "@ai-projector/core/modules/hub/index.ts";
 import {
   hubActivityText,
@@ -21,6 +21,7 @@ import {
   hubItemState,
   sortHubDevices,
 } from "../lib/hub-panel.ts";
+import HubDeviceCard from "./HubDeviceCard.vue";
 
 const router = useRouter();
 const { items, hub, error, loading, refresh, href, markRead, isAttention, isUnread } =
@@ -70,7 +71,7 @@ const activeItems = (device: HubDevice) =>
     .slice(0, 3);
 const itemState = (item: (typeof items.value)[number]) => hubItemState(item);
 /** Work is nested under a machine: only live or failing rows get a bright dot. */
-const itemTone = (item: (typeof items.value)[number]) =>
+const itemTone = (item: (typeof items.value)[number]): "danger" | "warning" | "success" | "faint" =>
   item.status === "error"
     ? "danger"
     : isAttention(item)
@@ -86,6 +87,27 @@ const metaText = (device: HubDevice) =>
   ]
     .filter(Boolean)
     .join(" · ");
+
+const deviceRows = computed(() =>
+  devices.value.map((device) => {
+    const self = isSelf(device);
+    const works = activeItems(device).map((item) => ({
+      item,
+      href: href(item),
+      state: itemState(item),
+      tone: itemTone(item),
+    }));
+    return {
+      device,
+      self,
+      href: deviceHref(device),
+      meta: metaText(device),
+      works,
+      showActions: (!!current.value || !!hub.value.relay) && !self,
+      remoteHint: !self && device.online && !current.value && !hub.value.relay,
+    };
+  }),
+);
 
 async function reload(): Promise<void> {
   if (userRefreshing.value) return;
@@ -242,95 +264,20 @@ commands.scope.registerCommand({
     </UiHint>
 
     <div v-if="devices.length" class="devices" aria-label="Устройства Hub">
-      <article
-        v-for="device in devices"
-        :key="device.id"
-        class="device"
-        :class="{ offline: !device.online, self: isSelf(device) }"
-      >
-        <component
-          :is="deviceHref(device) ? 'a' : 'div'"
-          class="main"
-          :href="deviceHref(device)"
-          :title="
-            isSelf(device)
-              ? 'Это устройство уже открыто'
-              : device.online
-                ? `Открыть ${device.name}`
-                : 'Устройство не в сети'
-          "
-          data-command="ide.hub.device.open"
-          @click="followDevice($event, device)"
-        >
-          <span class="device-icon" aria-hidden="true"><ProjectorIcon name="monitor" /></span>
-          <span class="device-text">
-            <span class="device-line">
-              <strong class="device-name">{{ device.name }}</strong>
-              <span v-if="device.name !== device.id" class="device-id">{{ device.id }}</span>
-              <span v-if="isSelf(device)" class="self-badge">это устройство</span>
-            </span>
-            <span class="meta">
-              <UiStatusDot :size="6" :tone="device.online ? 'success' : 'muted'" />
-              <span>{{ device.online ? "в сети" : "не в сети" }}</span>
-              <template v-if="metaText(device)">
-                <span aria-hidden="true">·</span>
-                <span class="meta-tail">{{ metaText(device) }}</span>
-              </template>
-            </span>
-          </span>
-        </component>
-        <div v-if="(current || hub.relay) && !isSelf(device)" class="actions">
-          <UiButton
-            shape="icon"
-            size="sm"
-            :title="
-              hubNotifyEnabled(device.id)
-                ? `Выключить уведомления с ${device.name}`
-                : `Включить уведомления с ${device.name}`
-            "
-            :aria-label="
-              hubNotifyEnabled(device.id)
-                ? `Выключить уведомления с ${device.name}`
-                : `Включить уведомления с ${device.name}`
-            "
-            data-command="ide.hub.device.notify"
-            @click="
-              commands.run('ide.hub.device.notify', {
-                deviceId: device.id,
-                enabled: !hubNotifyEnabled(device.id),
-              })
-            "
-          >
-            <ProjectorIcon name="bell" v-if="hubNotifyEnabled(device.id)" aria-hidden="true" />
-            <ProjectorIcon name="bell-off" v-else aria-hidden="true" />
-          </UiButton>
-        </div>
-
-        <ul v-if="activeItems(device).length" class="work" :aria-label="`Работы ${device.name}`">
-          <li v-for="item in activeItems(device)" :key="item.key">
-            <component
-              :is="href(item) ? 'a' : 'div'"
-              class="work-item"
-              :href="href(item)"
-              data-command="ide.hub.item.open"
-              :title="`${item.projectName} · ${item.topic}`"
-              @click="followItem($event, item)"
-            >
-              <span class="work-head">
-                <UiStatusDot :size="6" :tone="itemTone(item)" />
-                <span class="work-topic">{{ item.topic }}</span>
-              </span>
-              <span class="work-meta">{{ item.projectName }} · {{ itemState(item) }}</span>
-            </component>
-          </li>
-        </ul>
-        <p
-          v-else-if="!isSelf(device) && device.online && !current && !hub.relay"
-          class="remote-hint"
-        >
-          Работы и переход в проект — в Hub.
-        </p>
-      </article>
+      <HubDeviceCard
+        v-for="row in deviceRows"
+        :key="row.device.id"
+        :device="row.device"
+        :self="row.self"
+        :href="row.href"
+        :meta="row.meta"
+        :works="row.works"
+        :show-actions="row.showActions"
+        :remote-hint="row.remoteHint"
+        @command="(id, args) => commands.run(id, args)"
+        @open-device="followDevice"
+        @open-item="followItem"
+      />
     </div>
 
     <UiHint v-else-if="!loading && !setupNeeded" class="empty">
@@ -408,156 +355,6 @@ commands.scope.registerCommand({
   display: grid;
   min-width: 0;
 }
-.device {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  min-width: 0;
-  border-top: 1px solid var(--line);
-}
-.main,
-.work-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  text-align: left;
-  text-decoration: none;
-}
-.main {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-}
-a.main:hover,
-a.work-item:hover {
-  background: var(--hover);
-}
-.device-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--sp-5);
-  height: var(--sp-5);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--bg-3);
-  color: var(--muted);
-}
-.device.offline .device-icon {
-  background: none;
-  color: var(--faint);
-}
-.device.offline .device-name {
-  color: var(--text-2);
-}
-.device.offline .meta {
-  color: var(--faint);
-}
-.device-text {
-  display: grid;
-  flex: 1;
-  gap: 3px;
-  min-width: 0;
-}
-.device-line,
-.work-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.device-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.device-id {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--faint);
-  font: var(--fs-2xs) var(--mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.self-badge {
-  flex: none;
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--line);
-  border-radius: var(--r-full);
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  line-height: 1.5;
-}
-.meta {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  white-space: nowrap;
-}
-.meta-tail {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.actions {
-  display: flex;
-  gap: 2px;
-  padding: var(--sp-1) var(--sp-2) 0 0;
-}
-.work,
-.remote-hint {
-  grid-column: 1 / -1;
-}
-.work {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1px;
-  margin: 0 0 var(--sp-1) calc(var(--sp-3) + 11px);
-  padding: var(--sp-1) 0 var(--sp-1) var(--sp-2);
-  border-left: 1px solid var(--line);
-  list-style: none;
-}
-.work-item {
-  padding: var(--sp-1) var(--sp-2) var(--sp-1) 0;
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
-}
-.work-topic {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: var(--fs-2xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.work-meta {
-  padding-left: calc(6px + var(--sp-2));
-  overflow: hidden;
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.remote-hint {
-  margin: 0;
-  padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + var(--sp-2) + var(--sp-5));
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  line-height: 1.45;
-}
 .foot {
   display: grid;
   min-width: 0;
@@ -583,9 +380,5 @@ a.work-item:hover {
 .hub-panel :deep(svg) {
   width: 13px;
   height: 13px;
-}
-.hub-panel .device-icon svg {
-  width: 15px;
-  height: 15px;
 }
 </style>

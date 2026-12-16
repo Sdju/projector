@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, shallowRef, useId } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import type { IconName } from "../../../common/icons/registry.ts";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiIsland from "../../../common/ui/UiIsland.vue";
 import UiIslandHeader from "../../../common/ui/UiIslandHeader.vue";
@@ -16,13 +15,7 @@ import {
 } from "../lib/dock-items.ts";
 import { dockItemId } from "../lib/dock-layout.ts";
 import { useHiddenActions } from "../lib/hidden-actions.ts";
-
-export interface SidebarElementItem {
-  id: string;
-  title: string;
-  icon: IconName;
-  command?: string;
-}
+import type { SidebarElementItem } from "../lib/sidebar-elements.ts";
 
 const ELEMENTS_ID = dockItemId("elements");
 
