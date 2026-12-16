@@ -7,7 +7,7 @@ import UiEmpty from "../../../../../common/ui/UiEmpty.vue";
 import UiLoader from "../../../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../../../common/ui/UiMessage.vue";
 import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../../../../sidebar/index.ts";
 import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
 import EntryDialog from "../../../../../common/ui/EntryDialog.vue";
 import MiddleTruncate from "../../../../../common/ui/MiddleTruncate.vue";

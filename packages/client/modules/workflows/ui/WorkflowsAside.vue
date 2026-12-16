@@ -8,7 +8,7 @@ import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
-import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../../sidebar/index.ts";
 import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
 import UiSidebarSection from "../../../common/ui/UiSidebarSection.vue";
 import UiStatusDot from "../../../common/ui/UiStatusDot.vue";

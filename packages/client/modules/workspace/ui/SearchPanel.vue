@@ -12,7 +12,7 @@ import type {
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { isLiveScope, SEARCH_QUERY_MAX } from "@ai-projector/core/modules/workspace/index.ts";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../../sidebar/index.ts";
 import { findWorkspacePaths, searchWorkspace } from "../../workspace-api/index.ts";
 import { FileIcon, useFileIconTheme } from "../../file-icons/index.ts";
 

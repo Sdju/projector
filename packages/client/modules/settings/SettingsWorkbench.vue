@@ -5,7 +5,7 @@ import UiControl, { type UiControlHandle } from "../../common/ui/UiControl.vue";
 import UiInline from "../../common/ui/UiInline.vue";
 import UiControlScope from "../../common/ui/UiControlScope.vue";
 import UiScrollArea from "../../common/ui/UiScrollArea.vue";
-import UiSidebarHeader from "../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../sidebar/index.ts";
 import UiSidebarSearch from "../../common/ui/UiSidebarSearch.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { useIslandMenu } from "../../common/utilities/island-menu.ts";

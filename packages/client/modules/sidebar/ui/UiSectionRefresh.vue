@@ -1,20 +1,11 @@
 <script lang="ts">
-import ProjectorIcon from "../icons/ProjectorIcon.vue";
-import { type ComputedRef, type InjectionKey } from "vue";
-
-/** Host of a sidebar section: the in-flow refresh button calls this instead of an overlay. */
-export interface SectionRefresh {
-  readonly refreshing: ComputedRef<boolean>;
-  readonly command: ComputedRef<string>;
-  run(): void;
-}
-
-export const sectionRefreshKey: InjectionKey<SectionRefresh> = Symbol("section-refresh");
+import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { sectionRefreshKey } from "../section-refresh.ts";
 </script>
 
 <script setup lang="ts">
 import { computed, inject } from "vue";
-import UiButton from "./UiButton.vue";
+import UiButton from "../../../common/ui/UiButton.vue";
 
 const host = inject(sectionRefreshKey, null);
 const refreshing = computed(() => host?.refreshing.value ?? false);

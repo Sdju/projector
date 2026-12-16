@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="T extends string">
-import UiEmpty from "./UiEmpty.vue";
-import UiLoader from "./UiLoader.vue";
-import UiMessage from "./UiMessage.vue";
-import UiScrollArea from "./UiScrollArea.vue";
+import UiEmpty from "../../../common/ui/UiEmpty.vue";
+import UiLoader from "../../../common/ui/UiLoader.vue";
+import UiMessage from "../../../common/ui/UiMessage.vue";
+import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
 import UiSidebarHeader from "./UiSidebarHeader.vue";
 
 /**

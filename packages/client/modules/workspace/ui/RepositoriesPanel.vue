@@ -5,7 +5,7 @@ import type { RepositoryList } from "@ai-projector/core/modules/workspace/index.
 import { projectRoute } from "../../project/index.ts";
 import { workspaceRequest } from "../../workspace-api/index.ts";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
-import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../../sidebar/index.ts";
 import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";

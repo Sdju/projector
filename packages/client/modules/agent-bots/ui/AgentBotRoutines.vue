@@ -22,18 +22,18 @@ import {
   updateBotRoutine,
   type RoutineWriteInput,
 } from "../api/routines.ts";
-import AgentBotRoutineForm from "./AgentBotRoutineForm.vue";
 import {
   fillRoutineForm,
-  formatRoutineDate,
   resetRoutineForm,
-  routineScheduleLabel,
-  routineStatusLabel,
   scheduleFromForm,
   type RoutineForm,
 } from "../model/routines.ts";
+import AgentBotRoutineForm from "./AgentBotRoutineForm.vue";
+import AgentBotRoutineItem from "./AgentBotRoutineItem.vue";
+import AgentBotRoutineActivity from "./AgentBotRoutineActivity.vue";
 
 const props = defineProps<{ bot: AgentBot }>();
+
 const busy = ref("");
 const commands = useCommandScope(`agent-bot-routines:${useId()}`, () => ({
   surface: "agentBotRoutines",
@@ -360,92 +360,27 @@ onBeforeUnmount(() => {
     </UiInline>
 
     <div v-if="routines.length" class="routine-list">
-      <article
+      <AgentBotRoutineItem
         v-for="routine in routines"
         :key="routine.id"
-        class="routine-item"
-        :class="{ paused: !routine.enabled }"
-      >
-        <UiInline justify="between" wrap>
-          <strong>{{ routine.name }}</strong>
-          <span class="routine-status" :data-status="routine.lastStatus">
-            {{ routine.enabled ? routineStatusLabel(routine.lastStatus) : "приостановлено" }}
-          </span>
-        </UiInline>
-        <p class="routine-meta">
-          {{ routineScheduleLabel(routine.schedule) }} ·
-          {{
-            routine.enabled
-              ? `следующий: ${formatRoutineDate(routine.nextRunAt)}`
-              : "автозапуск выключен"
-          }}
-        </p>
-        <p v-if="routine.lastStatus !== 'never'" class="routine-meta">
-          Последний запуск: {{ routineStatusLabel(routine.lastStatus) }}
-          <template v-if="routine.lastRunAt">
-            · {{ formatRoutineDate(routine.lastRunAt) }}</template
-          >
-        </p>
-        <p v-if="routine.lastError" class="routine-error" role="alert">{{ routine.lastError }}</p>
-        <UiInline wrap>
-          <UiButton
-            size="sm"
-            :busy="busy === routine.id"
-            data-command="ide.agent.bot.routine.run"
-            @click="commands.run('ide.agent.bot.routine.run', { routine: routine.id })"
-          >
-            Запустить сейчас
-          </UiButton>
-          <UiButton
-            size="sm"
-            :disabled="!!busy"
-            :data-command="
-              routine.enabled ? 'ide.agent.bot.routine.pause' : 'ide.agent.bot.routine.resume'
-            "
-            @click="
-              commands.run(
-                routine.enabled ? 'ide.agent.bot.routine.pause' : 'ide.agent.bot.routine.resume',
-                { routine: routine.id },
-              )
-            "
-          >
-            {{ routine.enabled ? "Приостановить" : "Возобновить" }}
-          </UiButton>
-          <UiButton size="sm" :disabled="!!busy" @click="startEdit(routine)">Изменить</UiButton>
-          <UiButton
-            size="sm"
-            tone="danger"
-            :disabled="!!busy"
-            data-command="ide.agent.bot.routine.delete"
-            @click="commands.run('ide.agent.bot.routine.delete', { routine: routine.id })"
-          >
-            Удалить
-          </UiButton>
-        </UiInline>
-      </article>
+        :routine="routine"
+        :busy="busy"
+        @run="commands.run('ide.agent.bot.routine.run', { routine: routine.id })"
+        @toggle="
+          commands.run(
+            routine.enabled ? 'ide.agent.bot.routine.pause' : 'ide.agent.bot.routine.resume',
+            { routine: routine.id },
+          )
+        "
+        @edit="startEdit(routine)"
+        @delete="commands.run('ide.agent.bot.routine.delete', { routine: routine.id })"
+      />
     </div>
     <UiHint v-else-if="!openForm">
       Расписаний пока нет. Создайте утренний brief или другой регулярный промпт.
     </UiHint>
 
-    <div class="activity">
-      <h4>Активность</h4>
-      <div v-if="activity.length" class="activity-list">
-        <div v-for="item in activity" :key="item.id" class="activity-row">
-          <span class="routine-status" :data-status="item.status">
-            {{ routineStatusLabel(item.status) }}
-          </span>
-          <span class="activity-text">
-            {{ item.routineName || "Расписание" }} ·
-            {{ item.trigger === "manual" ? "вручную" : "по расписанию" }} ·
-            {{ formatRoutineDate(item.createdAt) }}
-            <template v-if="item.resultPreview"> — {{ item.resultPreview }}</template>
-            <span v-if="item.error" class="routine-error"> — {{ item.error }}</span>
-          </span>
-        </div>
-      </div>
-      <UiHint v-else-if="!loading">Запусков пока не было.</UiHint>
-    </div>
+    <AgentBotRoutineActivity :activity="activity" :loading="loading" />
   </UiCard>
 </template>
 
@@ -460,64 +395,14 @@ onBeforeUnmount(() => {
 .routines-card h4 {
   margin: 0;
 }
-.routine-list,
-.activity-list {
+.routine-list {
   display: grid;
   gap: var(--sp-2);
-}
-.routine-item {
-  display: grid;
-  gap: var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  padding: var(--sp-3);
-}
-.routine-item.paused {
-  opacity: 0.78;
-}
-.routine-meta {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
 }
 .routine-error {
   margin: 0;
   color: var(--err);
   font-size: var(--fs-xs);
   overflow-wrap: anywhere;
-}
-.routine-status {
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  padding: 1px 6px;
-  font-size: var(--fs-2xs);
-  white-space: nowrap;
-}
-.routine-status[data-status="failed"],
-.routine-status[data-status="interrupted"],
-.routine-status[data-status="missed"],
-.routine-status[data-status="skipped"] {
-  color: var(--err);
-  border-color: color-mix(in srgb, var(--err) 50%, var(--line));
-}
-.routine-status[data-status="succeeded"] {
-  color: var(--ok, var(--text));
-}
-.activity {
-  display: grid;
-  gap: var(--sp-2);
-  border-top: 1px solid var(--line);
-  padding-top: var(--sp-3);
-}
-.activity-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  font-size: var(--fs-xs);
-}
-.activity-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-2);
 }
 </style>

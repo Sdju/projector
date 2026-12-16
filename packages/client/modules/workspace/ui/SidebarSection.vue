@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, provide, watch } from "vue";
-import { sectionRefreshKey } from "../../../common/ui/UiSectionRefresh.vue";
+import { sectionRefreshKey } from "../../sidebar/index.ts";
 import type { SidebarType } from "../../workspace-api/index.ts";
 import type { SidebarHost, SidebarView } from "../lib/sidebar-views.ts";
 

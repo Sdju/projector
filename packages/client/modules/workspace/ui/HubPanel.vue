@@ -5,7 +5,7 @@ import { useRouter } from "vue-router";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../../sidebar/index.ts";
 import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
 import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
 import { deviceBase } from "../../../common/utilities/device-url.ts";

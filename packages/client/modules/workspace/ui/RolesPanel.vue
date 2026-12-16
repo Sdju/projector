@@ -5,7 +5,7 @@ import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiSidebarHeader from "../../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../../sidebar/index.ts";
 import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
 import UiTooltip from "../../../common/ui/UiTooltip.vue";
 import {

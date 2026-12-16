@@ -1,32 +1,32 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import { computed, inject, ref } from "vue";
-import { useRouter } from "vue-router";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiHint from "../../../../../common/ui/UiHint.vue";
 import UiLoader from "../../../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../../../common/ui/UiMessage.vue";
 import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
-import { sectionRefreshKey } from "../../../../../common/ui/UiSectionRefresh.vue";
-import { useCommandScope, commandArgs } from "../../../../../common/utilities/commands.ts";
+import { sectionRefreshKey } from "../../../../sidebar/index.ts";
+import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
 import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 import { failures, notify, reportError } from "../../../../../common/utilities/notice.ts";
 import { countRu } from "../../../../../common/utilities/plural.ts";
-import { cancelAgentRun, requestNotifications, stopJob } from "../../../../agent-core/index.ts";
 import { deviceRoute } from "../../../../../common/utilities/device-url.ts";
+import { computed, inject, ref } from "vue";
+import { useRouter } from "vue-router";
+import { cancelAgentRun, requestNotifications, stopJob } from "../../../../agent-core/index.ts";
 import { appUpdateInboxPending, AppUpdateNotice } from "../../../../app-update/index.ts";
-import { useAgentInbox, type InboxGroup, type InboxItem } from "../model/inbox.ts";
+import { useAgentInbox, type InboxItem } from "../model/inbox.ts";
 import AgentInboxErrors from "./AgentInboxErrors.vue";
-import AgentInboxNotice from "./AgentInboxNotice.vue";
-import AgentInboxRow from "./AgentInboxRow.vue";
+import AgentInboxGroup from "./AgentInboxGroup.vue";
+import AgentInboxHeader from "./AgentInboxHeader.vue";
+import AgentInboxNotices from "./AgentInboxNotices.vue";
 
 const props = withDefaults(defineProps<{ scopeId?: string; onNavigate?: () => void }>(), {
   scopeId: "agent-inbox",
 });
+const emit = defineEmits<{ navigate: [] }>();
+
 const hostRefresh = inject(sectionRefreshKey, null);
 const router = useRouter();
-const emit = defineEmits<{ navigate: [] }>();
 const {
   items,
   groups,
@@ -300,14 +300,6 @@ const canAcknowledge = (item: InboxItem) =>
 const hasAcknowledgeable = computed(
   () => noticeUnread.value > 0 || items.value.some(canAcknowledge),
 );
-const shown = (group: InboxGroup) =>
-  group.items.filter((item) => item.category === "working" || isAttention(item) || isUnread(item));
-const completed = (group: InboxGroup) =>
-  group.items.filter(
-    (item) => item.category !== "working" && !isAttention(item) && !isUnread(item),
-  );
-const groupBadge = (group: InboxGroup) =>
-  group.items.filter((item) => isAttention(item) || isUnread(item)).length;
 </script>
 
 <template>
@@ -317,30 +309,13 @@ const groupBadge = (group: InboxGroup) =>
     @pointerdown="commands.scope.activate()"
     @keydown="commands.keydown"
   >
-    <UiSidebarHeader title="Работы" :count="waiting || undefined">
-      <template #actions>
-        <UiButton
-          v-if="hasAcknowledgeable"
-          shape="icon"
-          size="sm"
-          title="Прочитать всё"
-          aria-label="Прочитать всё"
-          data-command="ide.inbox.read.all"
-          @click="commands.run('ide.inbox.read.all')"
-        >
-          <ProjectorIcon name="check-check" aria-hidden="true" />
-        </UiButton>
-      </template>
-    </UiSidebarHeader>
-    <div v-if="summary.length || footnote" class="status-bar">
-      <p v-if="summary.length" class="counts">
-        <template v-for="(part, index) in summary" :key="part.key">
-          <span v-if="index">·</span>
-          <span :class="{ alert: part.alert }">{{ part.text }}</span>
-        </template>
-      </p>
-      <p v-if="footnote" class="footnote">{{ footnote }}</p>
-    </div>
+    <AgentInboxHeader
+      :waiting="waiting"
+      :has-acknowledgeable="hasAcknowledgeable"
+      :summary="summary"
+      :footnote="footnote"
+      @read-all="commands.run('ide.inbox.read.all')"
+    />
 
     <UiLoader
       v-if="
@@ -384,63 +359,28 @@ const groupBadge = (group: InboxGroup) =>
 
     <AppUpdateNotice />
     <AgentInboxErrors />
-    <section v-if="notices.length" class="group">
-      <header class="group-head">
-        <span class="project">Доверие</span>
-        <span v-if="noticeUnread" class="group-alert">{{ noticeUnread }}</span>
-      </header>
-      <AgentInboxNotice
-        v-for="notice in notices"
-        :key="notice.id"
-        :notice="notice"
-        :href="noticeHref(notice)"
-        :unread="!isNoticeRead(notice)"
-        :busy="busyNotice === notice.id"
-        @open="followLink($event, 'ide.inbox.notice.open', notice.id)"
-        @trust="confirmTrust(notice)"
-        @read="commands.run('ide.inbox.notice.read', { key: notice.id })"
-      />
-    </section>
-
-    <section v-for="group in groups" :key="group.key" class="group">
-      <header class="group-head">
-        <span class="project">{{ group.projectName }}</span>
-        <span v-if="group.sourceName && group.sourceName !== 'Это устройство'" class="source">{{
-          group.sourceName
-        }}</span>
-        <span v-if="groupBadge(group)" class="group-alert">{{ groupBadge(group) }}</span>
-      </header>
-      <AgentInboxRow
-        v-for="item in shown(group)"
-        :key="item.key"
-        :item="item"
-        :href="href(item)"
-        :busy="busy === item.key"
-        :unread="isUnread(item)"
-        :acknowledgeable="canAcknowledge(item)"
-        @open="followLink($event, 'ide.inbox.work.open', item.key)"
-        @stop="commands.run('ide.inbox.work.stop', { key: item.key })"
-        @read="commands.run('ide.inbox.work.read', { key: item.key })"
-        @answered="refresh"
-      />
-      <details v-if="completed(group).length" class="done">
-        <summary>
-          <ProjectorIcon name="chevron-right" class="chevron" aria-hidden="true" />
-          Прочитанные за сутки
-          <span class="count">{{ completed(group).length }}</span>
-        </summary>
-        <AgentInboxRow
-          v-for="item in completed(group)"
-          :key="item.key"
-          :item="item"
-          :href="href(item)"
-          :busy="busy === item.key"
-          @open="followLink($event, 'ide.inbox.work.open', item.key)"
-          @stop="commands.run('ide.inbox.work.stop', { key: item.key })"
-          @answered="refresh"
-        />
-      </details>
-    </section>
+    <AgentInboxNotices
+      :notices="notices"
+      :notice-unread="noticeUnread"
+      :busy-notice="busyNotice"
+      :href-of="noticeHref"
+      :is-read="isNoticeRead"
+      @open="(event, notice) => followLink(event, 'ide.inbox.notice.open', notice.id)"
+      @trust="confirmTrust"
+      @read="(notice) => commands.run('ide.inbox.notice.read', { key: notice.id })"
+    />
+    <AgentInboxGroup
+      v-for="group in groups"
+      :key="group.key"
+      :group="group"
+      :busy-key="busy"
+      :href-of="href"
+      :can-acknowledge="canAcknowledge"
+      @open="(event, item) => followLink(event, 'ide.inbox.work.open', item.key)"
+      @stop="(item) => commands.run('ide.inbox.work.stop', { key: item.key })"
+      @read="(item) => commands.run('ide.inbox.work.read', { key: item.key })"
+      @answered="refresh"
+    />
   </UiScrollArea>
 </template>
 
@@ -452,28 +392,6 @@ const groupBadge = (group: InboxGroup) =>
   padding-bottom: var(--sp-3);
   color: var(--text);
   font-size: var(--fs-xs);
-}
-.status-bar {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-}
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-.counts .alert {
-  color: var(--warn);
-}
-.footnote {
-  margin: 0;
-  color: var(--faint);
-  font-size: var(--fs-2xs);
 }
 .message,
 .permission {
@@ -487,62 +405,6 @@ const groupBadge = (group: InboxGroup) =>
   padding: var(--sp-2) var(--sp-3);
   color: var(--faint);
   line-height: 1.45;
-}
-.group {
-  display: grid;
-  min-width: 0;
-  margin-top: var(--sp-2);
-}
-.group-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-}
-.project {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.source {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  font-weight: 400;
-}
-.group-alert,
-.count {
-  color: var(--faint);
-  font: var(--fs-2xs) var(--mono);
-}
-.done summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  cursor: pointer;
-  list-style: none;
-}
-.done summary::-webkit-details-marker {
-  display: none;
-}
-.done summary:hover {
-  color: var(--text);
-}
-.chevron {
-  flex-shrink: 0;
-  transition: transform var(--t-fast);
-}
-.done[open] .chevron {
-  transform: rotate(90deg);
 }
 .inbox :deep(svg) {
   width: 13px;

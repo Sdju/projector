@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiSidebarHeader from "../../../../../common/ui/UiSidebarHeader.vue";
+import { UiSidebarHeader } from "../../../../sidebar/index.ts";
 import { computed, inject, ref } from "vue";
 import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
