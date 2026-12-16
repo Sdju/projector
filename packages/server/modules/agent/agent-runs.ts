@@ -11,6 +11,7 @@ import { listRecentRuns, recordRecentRun } from "./recent-runs.ts";
 import { parseRunRecord, type AgentRunRecord } from "./run-record.ts";
 import { readStateFile } from "./state-file.ts";
 import { pendingRunRequests, type RunPending } from "./run-hub.ts";
+import { hotState } from "../hot-state/index.ts";
 
 export type { AgentRunRecord } from "./run-record.ts";
 
@@ -315,12 +316,8 @@ export function schedulePrune(): void {
   setTimeout(() => void pruneRuns().catch(() => {}), RETAIN_MS + 1000).unref();
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorAgentRuns?: Map<string, () => void>;
-  projectorStoppingAgentRuns?: Map<string, Promise<void>>;
-};
-const active = (host.projectorAgentRuns ??= new Map<string, () => void>());
-const stoppingRuns = (host.projectorStoppingAgentRuns ??= new Map());
+const active = hotState("projectorAgentRuns", () => new Map<string, () => void>());
+const stoppingRuns = hotState("projectorStoppingAgentRuns", () => new Map<string, Promise<void>>());
 
 /** Registers how to cancel a run this server is driving; the returned function forgets it. */
 export function trackRun(id: string, cancel: () => void): () => void {

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { isLocalRequest } from "../access/index.ts";
 import { onProcessEvent } from "../processes/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface EventClient {
   write?: (event: string, data: unknown) => void;
@@ -22,18 +23,11 @@ export interface EventStreamHandle {
 type CloseListener = (clientId: string) => void;
 
 // Vite reloads the API modules without closing open event streams: keep the clients across reloads.
-const host = globalThis as typeof globalThis & {
-  projectorEvents?: {
-    clients: Set<EventClient>;
-    closeListeners: Set<CloseListener>;
-    bound: boolean;
-  };
-};
-const state = (host.projectorEvents ??= {
+const state = hotState("projectorEvents", () => ({
   clients: new Set<EventClient>(),
   closeListeners: new Set<CloseListener>(),
   bound: false,
-});
+}));
 const { clients: sseClients, closeListeners } = state;
 
 export function bindEvents(): void {

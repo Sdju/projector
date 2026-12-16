@@ -8,6 +8,7 @@ import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.
 import { projectAppUrl } from "@ai-projector/core/modules/app-paths/index.ts";
 import type { LaunchMode, ProcessSnapshot, ProcessStatus, Project } from "../projects/index.ts";
 import { openWindow } from "../window/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const URL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+[^\s)]*/i;
 const ANSI_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[mK]`, "g");
@@ -29,13 +30,10 @@ type Listener = (event: string, data: unknown) => void;
 
 // Vite reloads the API modules without stopping their child processes.
 // Keep ownership and snapshots across those reloads to avoid duplicate starts.
-const host = globalThis as typeof globalThis & {
-  projectorProcesses?: { sessions: Map<string, Session>; listeners: Set<Listener> };
-};
-const state = (host.projectorProcesses ??= {
+const state = hotState("projectorProcesses", () => ({
   sessions: new Map<string, Session>(),
   listeners: new Set<Listener>(),
-});
+}));
 const { sessions, listeners } = state;
 
 export function onProcessEvent(listener: Listener): () => void {

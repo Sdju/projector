@@ -10,6 +10,7 @@ import {
   type TerminalPeer,
 } from "../terminal/index.ts";
 import { defaultTerminalControlHandlers, type TerminalControlHandlers } from "./handlers.ts";
+import { hotState } from "../hot-state/index.ts";
 
 function decodeRawData(raw: RawData): string {
   if (Array.isArray(raw)) return Buffer.concat(raw).toString("utf8");
@@ -64,10 +65,7 @@ function splitOutput(data: string): string[] {
   return parts;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorSharedServers?: WeakSet<Server | HttpServer>;
-};
-const servers = (host.projectorSharedServers ??= new WeakSet());
+const servers = hotState("projectorSharedServers", () => new WeakSet<Server | HttpServer>());
 export function attachSharedTerminalServer(
   server: Server | HttpServer,
   handlers: TerminalControlHandlers = defaultTerminalControlHandlers,

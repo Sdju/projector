@@ -12,6 +12,7 @@ import {
 } from "@ai-projector/core/modules/plugins/index.ts";
 import { accessAllowed } from "../access/index.ts";
 import { HttpError } from "../http/index.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 
 /** Default for the body helper; a handler may pass a larger `maxBytes` or read `req` itself. */
 export const PLUGIN_ROUTE_BODY_DEFAULT = 4 * 1024 * 1024;
@@ -64,8 +65,6 @@ interface Registry {
   entries: Map<string, RegisteredRoute>;
 }
 
-const host = globalThis as typeof globalThis & { projectorPluginRoutes?: Registry };
-
 function emptyRegistry(): Registry {
   return { router: createRouter(), paths: createRouter(), entries: new Map() };
 }
@@ -77,10 +76,10 @@ function emptyRegistry(): Registry {
  * registry instead of trusting it; the old routers stop being reachable with it.
  */
 const registry = (): Registry => {
-  const current = host.projectorPluginRoutes;
+  const current = readHotState<Registry>("projectorPluginRoutes");
   if (current?.router && current.paths && current.entries instanceof Map) return current;
   const fresh = emptyRegistry();
-  host.projectorPluginRoutes = fresh;
+  setHotState("projectorPluginRoutes", fresh);
   return fresh;
 };
 

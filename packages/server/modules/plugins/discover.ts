@@ -15,6 +15,7 @@ import { readState } from "./state.ts";
 import { hashPackage, isTrusted } from "./trust.ts";
 import type { PluginApply, PluginCatalog, PluginInfo } from "./types.ts";
 import { installedProjectorVersion } from "./version.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface Candidate {
   path: string;
@@ -84,11 +85,10 @@ export function discoverPlugins(): Promise<PluginCatalog> {
   return next;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorPluginDiscovery?: { pending?: Promise<PluginCatalog>; signatures: Map<string, string> };
-};
-const discovery: NonNullable<typeof host.projectorPluginDiscovery> =
-  (host.projectorPluginDiscovery ??= { signatures: new Map() });
+const discovery = hotState<{
+  pending?: Promise<PluginCatalog>;
+  signatures: Map<string, string>;
+}>("projectorPluginDiscovery", () => ({ signatures: new Map() }));
 
 export function publishPluginCatalog(plugins: PluginInfo[], projectId = ""): void {
   const signature = JSON.stringify(

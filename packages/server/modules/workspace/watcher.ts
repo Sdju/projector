@@ -5,6 +5,7 @@ import { posix, resolve } from "node:path";
 import { broadcastEvent, onEventClientClose } from "../events/index.ts";
 import { auditProjectTrust } from "../project-trust/index.ts";
 import { pathExcluded, validatePath, within } from "./paths.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface Directory {
   projectId: string;
@@ -33,12 +34,11 @@ interface Registry {
 }
 
 // Vite reloads the API modules without closing watchers: keep them across reloads.
-const host = globalThis as typeof globalThis & { projectorFileWatch?: Registry };
-const registry: Registry = (host.projectorFileWatch ??= {
+const registry = hotState<Registry>("projectorFileWatch", () => ({
   clients: new Map(),
   directories: new Map(),
   bound: false,
-});
+}));
 /** The watcher registry survives HMR; its page-close callback has an explicit owner. */
 export function bindWorkspaceEvents(): () => void {
   registry.off?.();

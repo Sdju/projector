@@ -5,10 +5,10 @@ import { readJob, startJob } from "./jobs.ts";
 import { loadProjects } from "../projects/index.ts";
 import { forkWorktree, mergeWorktree, removeWorktree } from "./worktrees.ts";
 import { assertAgentRunnable } from "./registry.ts";
+import { hotState } from "../hot-state/index.ts";
 
 /** Copy mutations are exclusive across retry, fork, follow-up, merge and discard. */
-const host = globalThis as typeof globalThis & { projectorJobCopies?: Set<string> };
-const copies = (host.projectorJobCopies ??= new Set<string>());
+const copies = hotState("projectorJobCopies", () => new Set<string>());
 
 export function holdJobWorktree(id: string): () => void {
   if (copies.has(id)) throw new Error("Копия уже занята другим заданием");

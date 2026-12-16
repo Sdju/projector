@@ -4,6 +4,7 @@ import type {
   MediaRequest,
 } from "@ai-projector/core/modules/media/index.ts";
 import { HttpError } from "../../http/index.ts";
+import { readHotState, setHotState } from "../../hot-state/index.ts";
 import {
   readAudioSource,
   type MediaAdapter,
@@ -104,14 +105,6 @@ function modelOf(value: unknown): MediaAdapterModel | undefined {
   };
 }
 
-const cache = globalThis as typeof globalThis & {
-  projectorOpenRouterMediaCatalog?: {
-    at: number;
-    base: string;
-    models: MediaAdapterModel[];
-  };
-};
-
 /**
  * The live speech-to-text catalog of OpenRouter. Its main model list omits STT models, so the
  * endpoint has to be asked for the transcription output modality explicitly.
@@ -119,7 +112,11 @@ const cache = globalThis as typeof globalThis & {
 async function openRouterModels(context: MediaProviderContext): Promise<MediaAdapterModel[]> {
   const base = openRouterBase(context.url);
   const now = Date.now();
-  const known = cache.projectorOpenRouterMediaCatalog;
+  const known = readHotState<{
+    at: number;
+    base: string;
+    models: MediaAdapterModel[];
+  }>("projectorOpenRouterMediaCatalog");
   if (known && known.base === base && now - known.at < CATALOG_TTL_MS) return known.models;
   let response: Response;
   try {
@@ -150,7 +147,7 @@ async function openRouterModels(context: MediaProviderContext): Promise<MediaAda
     .filter((model): model is MediaAdapterModel => model !== undefined);
   // An empty answer is more likely a provider hiccup than a catalog without a single model:
   // retry next time instead of hiding the role's models for an hour.
-  if (models.length) cache.projectorOpenRouterMediaCatalog = { at: now, base, models };
+  if (models.length) setHotState("projectorOpenRouterMediaCatalog", { at: now, base, models });
   return models;
 }
 

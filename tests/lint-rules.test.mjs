@@ -12,9 +12,10 @@ const vitePlusRequire = createRequire(import.meta.resolve("vite-plus/package.jso
 const oxlintBin = join(dirname(vitePlusRequire.resolve("oxlint/package.json")), "bin", "oxlint");
 const plugin = fileURLToPath(new URL("../scripts/lint/projector-plugin.mjs", import.meta.url));
 const RULE = "projector(no-direct-icon-import)";
+const HOT_STATE_RULE = "projector(no-server-global-this)";
 
 /** Lints a temporary tree with only the project plugin enabled, like the architecture runner. */
-function lint(files) {
+function lint(files, rule = RULE) {
   const directory = mkdtempSync(join(tmpdir(), "projector-lint-"));
   try {
     for (const [path, source] of Object.entries(files)) {
@@ -28,7 +29,10 @@ function lint(files) {
       JSON.stringify({
         categories: { correctness: "off" },
         jsPlugins: [{ name: "projector", specifier: plugin }],
-        rules: { "projector/no-direct-icon-import": "error" },
+        rules: {
+          "projector/no-direct-icon-import": "error",
+          "projector/no-server-global-this": "error",
+        },
       }),
     );
     const result = spawnSync(
@@ -38,7 +42,7 @@ function lint(files) {
     );
     const stdout = result.stdout.trim();
     if (!stdout) throw new Error(`oxlint failed: ${result.stderr || result.status}`);
-    return JSON.parse(stdout).diagnostics.filter((item) => item.code === RULE);
+    return JSON.parse(stdout).diagnostics.filter((item) => item.code === rule);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -85,4 +89,24 @@ test("the registry itself and unrelated imports stay clean", () => {
     ].join("\n"),
   });
   expect(diagnostics).toEqual([]);
+});
+
+test("direct globalThis in server modules is reported outside hot-state and tests", () => {
+  const diagnostics = lint(
+    {
+      "packages/server/modules/example/state.ts": [
+        "const host = globalThis as typeof globalThis & { projectorExample?: number };",
+        "export const value = (host.projectorExample ??= 1);",
+      ].join("\n"),
+      "packages/server/modules/hot-state/hot-state.ts": "export const g = globalThis;",
+      "packages/server/tests/example.test.mjs": "export const f = globalThis.fetch;",
+      "packages/client/modules/example/browser.ts": "export const loc = globalThis.location;",
+    },
+    HOT_STATE_RULE,
+  );
+  expect(diagnostics).toHaveLength(2);
+  for (const item of diagnostics) {
+    expect(item.filename).toMatch(/packages\/server\/modules\/example\/state\.ts$/);
+    expect(item.message).toContain("hot-state");
+  }
 });

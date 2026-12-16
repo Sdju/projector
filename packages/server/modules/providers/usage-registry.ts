@@ -1,4 +1,5 @@
 import type { ProviderKindInfo } from "./types.ts";
+import { hotState } from "../hot-state/index.ts";
 
 export interface ProviderUsageQuota {
   modelId: string;
@@ -55,7 +56,10 @@ export interface ProviderUsageResolver {
   read(context: ProviderUsageContext): Promise<ProviderUsage> | ProviderUsage;
 }
 
-const resolvers = new Map<string, ProviderUsageResolver>();
+const resolvers = hotState(
+  "projectorUsageResolvers",
+  () => new Map<string, ProviderUsageResolver>(),
+);
 
 export function registerProviderUsage(resolver: ProviderUsageResolver): () => void {
   const registered = resolvers.get(resolver.kind);

@@ -1,4 +1,5 @@
 import type { ProviderBalanceEntry, ProviderKindInfo } from "./types.ts";
+import { hotState } from "../hot-state/index.ts";
 
 /** What a balance reader receives: the provider settings and a deadline for its upstream call. */
 export interface ProviderBalanceContext {
@@ -34,7 +35,10 @@ export interface ProviderBalanceResolver {
   read(context: ProviderBalanceContext): Promise<ProviderBalanceReading> | ProviderBalanceReading;
 }
 
-const resolvers = new Map<string, ProviderBalanceResolver>();
+const resolvers = hotState(
+  "projectorBalanceResolvers",
+  () => new Map<string, ProviderBalanceResolver>(),
+);
 
 /** Registers a reader for a kind; disposed when the owning plugin is disabled or reloaded. */
 export function registerBalanceResolver(resolver: ProviderBalanceResolver): () => void {

@@ -1,5 +1,6 @@
 import type { WorkflowRun } from "@ai-projector/core/modules/workflows/index.ts";
 import { broadcastEvent } from "../events/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 export interface ActiveWorkflowRun {
   run: WorkflowRun;
@@ -16,11 +17,9 @@ interface GlobalWorkflowState {
   broadcastTimer?: ReturnType<typeof setTimeout>;
 }
 
-const host = globalThis as typeof globalThis & { projectorWorkflowRuns?: GlobalWorkflowState };
-
-export const workflowRunState: GlobalWorkflowState = (host.projectorWorkflowRuns ??= {
+export const workflowRunState = hotState<GlobalWorkflowState>("projectorWorkflowRuns", () => ({
   active: new Map<string, ActiveWorkflowRun>(),
-});
+}));
 
 export function scheduleWorkflowBroadcast(): void {
   if (workflowRunState.broadcastTimer) return;

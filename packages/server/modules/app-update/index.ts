@@ -10,6 +10,7 @@ import {
 import { cacheIsFresh, readUpdateCache, writeUpdateCache, type UpdateCache } from "./cache.ts";
 import { readInstalledApp, type InstalledApp } from "./installed.ts";
 import { fetchPublishedVersions } from "./registry.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 
 export type { InstalledApp } from "./installed.ts";
 export type { UpdateCache } from "./cache.ts";
@@ -33,8 +34,6 @@ export interface AppUpdateSnapshot {
   hub?: { version?: string; latest?: string; lockstep: boolean };
   error?: string;
 }
-
-const runtime = globalThis as typeof globalThis & { projectorUpdateRefresh?: Promise<void> };
 
 function lockstep(current?: string, other?: string): boolean {
   return !!current && !!other && current !== other;
@@ -107,12 +106,15 @@ async function refreshCache(installed: InstalledApp): Promise<string | undefined
 export async function readAppUpdate(): Promise<AppUpdateSnapshot> {
   const installed = readInstalledApp();
   const cache = await readUpdateCache();
-  if (!cacheIsFresh(cache) && !runtime.projectorUpdateRefresh)
-    runtime.projectorUpdateRefresh = refreshCache(installed)
-      .then(() => undefined)
-      .finally(() => {
-        runtime.projectorUpdateRefresh = undefined;
-      });
+  if (!cacheIsFresh(cache) && readHotState<Promise<void>>("projectorUpdateRefresh") === undefined)
+    void setHotState(
+      "projectorUpdateRefresh",
+      refreshCache(installed)
+        .then(() => undefined)
+        .finally(() => {
+          setHotState("projectorUpdateRefresh", undefined);
+        }),
+    );
   return appUpdateSnapshot(installed, cache);
 }
 

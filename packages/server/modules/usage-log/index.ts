@@ -1,4 +1,5 @@
 import type { UsageLogReader } from "@ai-projector/core/modules/usage-analytics/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 export { walkFiles } from "./walk.ts";
 
@@ -6,7 +7,7 @@ export { walkFiles } from "./walk.ts";
  * Native journal readers join at runtime, the same way agent backends do: the composition names
  * concrete agents, and analytics never imports one module just to know where its logs live.
  */
-const readers = new Map<string, UsageLogReader>();
+const readers = hotState("projectorUsageLogReaders", () => new Map<string, UsageLogReader>());
 
 /** Registers a reader by agent id; registering again replaces the previous one. */
 export function registerUsageLogReader(reader: UsageLogReader): void {

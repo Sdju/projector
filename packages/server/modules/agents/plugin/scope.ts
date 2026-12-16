@@ -1,3 +1,4 @@
+import { hotState } from "../../hot-state/index.ts";
 export interface ServerPluginScope {
   readonly signal: AbortSignal;
   readonly disposed: boolean;
@@ -5,12 +6,8 @@ export interface ServerPluginScope {
   dispose(): void;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorServerPluginScopes?: Map<string, ServerPluginScope>;
-};
-
 function scopes(): Map<string, ServerPluginScope> {
-  return (host.projectorServerPluginScopes ??= new Map());
+  return hotState("projectorServerPluginScopes", () => new Map());
 }
 
 /** Creates a LIFO teardown scope with an AbortSignal; any error in one disposer never skips others. */

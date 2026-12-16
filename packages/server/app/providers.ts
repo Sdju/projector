@@ -26,15 +26,20 @@ import {
   qwencloudUsageResolver,
 } from "../modules/provider-kinds/qwencloud/index.ts";
 import { opencodeGoUsageResolver } from "../modules/provider-kinds/opencode-go/index.ts";
+import { hotState } from "../modules/hot-state/index.ts";
 
-const host = globalThis as typeof globalThis & {
-  projectorBuiltinProviderDrivers?: WeakSet<ProviderKindDriver>;
-  projectorBuiltinBalanceResolvers?: WeakSet<ProviderBalanceResolver>;
-  projectorBuiltinUsageResolvers?: WeakSet<ProviderUsageResolver>;
-};
-const builtinDrivers = (host.projectorBuiltinProviderDrivers ??= new WeakSet());
-const builtinBalances = (host.projectorBuiltinBalanceResolvers ??= new WeakSet());
-const builtinUsages = (host.projectorBuiltinUsageResolvers ??= new WeakSet());
+const builtinDrivers = hotState(
+  "projectorBuiltinProviderDrivers",
+  () => new WeakSet<ProviderKindDriver>(),
+);
+const builtinBalances = hotState(
+  "projectorBuiltinBalanceResolvers",
+  () => new WeakSet<ProviderBalanceResolver>(),
+);
+const builtinUsages = hotState(
+  "projectorBuiltinUsageResolvers",
+  () => new WeakSet<ProviderUsageResolver>(),
+);
 
 const DRIVERS: readonly ProviderKindDriver[] = [
   deepseekProviderDriver,

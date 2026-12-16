@@ -25,6 +25,7 @@ import {
 } from "../plugins/index.ts";
 import { beginPluginRoutes, dropPluginRoutes } from "../plugin-routes/index.ts";
 import { projectRoot } from "../trusted-project-file/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface ProjectRuntime {
   signature: string;
@@ -34,17 +35,12 @@ interface ProjectRuntime {
   diagnostics: Map<string, { message: string }[]>;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorProjectPluginRuntime?: Map<string, ProjectRuntime>;
-  projectorProjectPluginQueues?: Map<string, Promise<void>>;
-};
-
 function runtimes(): Map<string, ProjectRuntime> {
-  return (host.projectorProjectPluginRuntime ??= new Map());
+  return hotState("projectorProjectPluginRuntime", () => new Map());
 }
 
 function queues(): Map<string, Promise<void>> {
-  return (host.projectorProjectPluginQueues ??= new Map());
+  return hotState("projectorProjectPluginQueues", () => new Map());
 }
 
 /** Manifest presentation and limits fill what the code backend left out. */

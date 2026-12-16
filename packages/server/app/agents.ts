@@ -41,16 +41,14 @@ import {
   pluginRoutePlugins,
 } from "../modules/plugin-routes/index.ts";
 import { registerBuiltinAgentFeatures } from "./features.ts";
+import { hotState, readHotState, setHotState } from "../modules/hot-state/index.ts";
 
 /** Plugin agent id → package id. Built-ins are everything else in the registry. */
-const host = globalThis as typeof globalThis & {
-  projectorPluginAgents?: Map<string, string>;
-  projectorPluginAgentHashes?: Map<string, string | undefined>;
-  projectorPluginAgentSnapshot?: { signature: string; diagnostics: PluginCodeDiagnostic[] };
-  projectorPluginBalances?: Set<string>;
-};
-const pluginAgents = (host.projectorPluginAgents ??= new Map());
-const pluginAgentHashes = (host.projectorPluginAgentHashes ??= new Map());
+const pluginAgents = hotState("projectorPluginAgents", () => new Map<string, string>());
+const pluginAgentHashes = hotState(
+  "projectorPluginAgentHashes",
+  () => new Map<string, string | undefined>(),
+);
 let ready: Promise<void> | undefined;
 
 /** A backend that owns a native journal brings its analytics reader with it. */
@@ -119,13 +117,15 @@ async function applyDescriptor(
 }
 
 /** Plugins whose balance readers are currently registered; removed packages are cleaned up. */
-const pluginBalances = (host.projectorPluginBalances ??= new Set());
+const pluginBalances = hotState("projectorPluginBalances", () => new Set<string>());
 
 /** Reconciles the registry with the enabled, trusted plugin code. */
 async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<PluginCodeDiagnostic[]> {
   const signature = JSON.stringify(candidates);
-  if (host.projectorPluginAgentSnapshot?.signature === signature)
-    return host.projectorPluginAgentSnapshot.diagnostics;
+  const snapshot = readHotState<{ signature: string; diagnostics: PluginCodeDiagnostic[] }>(
+    "projectorPluginAgentSnapshot",
+  );
+  if (snapshot?.signature === signature) return snapshot.diagnostics;
   const diagnostics: PluginCodeDiagnostic[] = [];
   const resolved: ResolvedAgent[] = [];
   for (const candidate of candidates) {
@@ -297,7 +297,7 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
   registerBuiltinAgentFeatures();
   // Plugin agents join the same limits watch as the built-ins: arm the ones read never yet.
   startUsageWatch();
-  host.projectorPluginAgentSnapshot = { signature, diagnostics };
+  setHotState("projectorPluginAgentSnapshot", { signature, diagnostics });
   return diagnostics;
 }
 

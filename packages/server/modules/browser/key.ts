@@ -2,15 +2,11 @@ import { createHmac, randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
-
-const store = globalThis as typeof globalThis & {
-  projectorBrowserKey?: string;
-  projectorBrowserScopeKey?: Buffer;
-};
+import { hotState, readHotState, setHotState } from "../hot-state/index.ts";
 
 /** Ключ страницы Hub даёт доступ только к одному origin на одном устройстве. */
 export function proxyScopeKey(prefix: string, origin: string): string {
-  const secret = (store.projectorBrowserScopeKey ??= randomBytes(32));
+  const secret = hotState("projectorBrowserScopeKey", () => randomBytes(32));
   return createHmac("sha256", secret)
     .update(prefix)
     .update("\0")
@@ -25,7 +21,8 @@ export function proxyScopeKey(prefix: string, origin: string): string {
  * воспользоваться cookies прокси. Хранится на диске, чтобы localStorage сайтов переживал restart.
  */
 export function proxyKey(): string {
-  if (store.projectorBrowserKey) return store.projectorBrowserKey;
+  const cached = readHotState<string>("projectorBrowserKey");
+  if (cached) return cached;
   const path = join(dataDir(), "browser-proxy-key");
   let key = "";
   try {
@@ -43,5 +40,5 @@ export function proxyKey(): string {
       // Best effort on platforms without POSIX modes.
     }
   }
-  return (store.projectorBrowserKey = key);
+  return setHotState("projectorBrowserKey", key);
 }

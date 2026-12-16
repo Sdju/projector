@@ -11,6 +11,7 @@ import type {
   ProviderModelPrice,
 } from "@ai-projector/core/modules/providers/catalog/index.ts";
 import type { ThinkingBody, ThinkingStyle } from "./thinking.ts";
+import { hotState } from "../hot-state/index.ts";
 import type {
   OpenAIProviderPublic,
   ProviderKind,
@@ -122,7 +123,10 @@ export interface ProviderKindDriver {
   classifyError?(error: unknown): ProviderFailureMatch | undefined;
 }
 
-const drivers = new Map<string, ProviderKindDriver>();
+const drivers = hotState(
+  "projectorProviderKindDrivers",
+  () => new Map<string, ProviderKindDriver>(),
+);
 
 /** Registers a driver for a provider kind; re-registering on HMR replaces the previous entry. */
 export function registerProviderKindDriver(driver: ProviderKindDriver): () => void {

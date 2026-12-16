@@ -1,9 +1,9 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import { hotState } from "../hot-state/index.ts";
 
 // Only the authenticated connector can mark a socket. HTTP headers never establish trust.
-const state = globalThis as typeof globalThis & { projectorHubSockets?: WeakMap<Duplex, string> };
-const sockets = (state.projectorHubSockets ??= new WeakMap());
+const sockets = hotState("projectorHubSockets", () => new WeakMap<Duplex, string>());
 
 export function markHubSocket(socket: Duplex, origin: string): void {
   sockets.set(socket, origin);

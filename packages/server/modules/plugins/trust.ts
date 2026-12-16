@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { hotState } from "../hot-state/index.ts";
 
 interface HashCacheEntry {
   signature: string;
@@ -9,10 +10,7 @@ interface HashCacheEntry {
 }
 
 const maxHashCacheEntries = 256;
-const host = globalThis as typeof globalThis & {
-  projectorPluginHashCache?: Map<string, HashCacheEntry>;
-};
-const hashCache = (host.projectorPluginHashCache ??= new Map());
+const hashCache = hotState("projectorPluginHashCache", () => new Map<string, HashCacheEntry>());
 
 interface PackageFile {
   path: string;

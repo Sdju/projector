@@ -24,17 +24,15 @@ import { POLL_TIMEOUT_MS, providerContext, resolveMediaProvider } from "./provid
 import { mediaAdapter, mediaAdapters } from "./registry.ts";
 import { parseRequest } from "./request.ts";
 import type { MediaArtifactSource, MediaSubmission } from "./types.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface MediaOperations {
   poll?: Promise<MediaJob>;
   cancel?: Promise<MediaJob>;
 }
 
-const globalState = globalThis as typeof globalThis & {
-  projectorMediaOperations?: Map<string, MediaOperations>;
-};
 const operations = (): Map<string, MediaOperations> =>
-  (globalState.projectorMediaOperations ??= new Map());
+  hotState("projectorMediaOperations", () => new Map<string, MediaOperations>());
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 

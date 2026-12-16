@@ -54,7 +54,49 @@ const noDirectIconImport = {
   },
 };
 
+const SERVER_PREFIX = /(?:^|\/)packages\/server\//;
+const SERVER_HOT_STATE = /(?:^|\/)packages\/server\/modules\/hot-state\//;
+const SERVER_TESTS = /(?:^|\/)packages\/server\/tests\//;
+
+const noServerGlobalThis = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Server HMR state must go through packages/server/modules/hot-state instead of direct globalThis access",
+    },
+    schema: [],
+    messages: {
+      direct:
+        "Direct 'globalThis' access in packages/server bypasses HMR state tracking. Use hotState, readHotState or setHotState from packages/server/modules/hot-state.",
+    },
+  },
+  create(context) {
+    const file = pathOf(context);
+    if (!SERVER_PREFIX.test(file) || SERVER_HOT_STATE.test(file) || SERVER_TESTS.test(file)) {
+      return {};
+    }
+
+    return {
+      Identifier(node) {
+        if (node.name !== "globalThis") return;
+        const parent = node.parent;
+        if (parent?.type === "MemberExpression" && parent.property === node && !parent.computed) {
+          return;
+        }
+        if (parent?.type === "Property" && parent.key === node && !parent.computed) {
+          return;
+        }
+        context.report({ node, messageId: "direct" });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "projector", version: "1.0.0" },
-  rules: { "no-direct-icon-import": noDirectIconImport },
+  rules: {
+    "no-direct-icon-import": noDirectIconImport,
+    "no-server-global-this": noServerGlobalThis,
+  },
 };

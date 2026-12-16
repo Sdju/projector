@@ -1,6 +1,7 @@
 import type { DecisionAdapter } from "./types.ts";
+import { hotState } from "../hot-state/index.ts";
 
-const adapters = new Map<string, DecisionAdapter>();
+const adapters = hotState("projectorDecisionAdapters", () => new Map<string, DecisionAdapter>());
 
 /** Registers a decision adapter for a provider kind; re-registering on HMR replaces the previous entry. */
 export function registerDecisionAdapter(adapter: DecisionAdapter): () => void {

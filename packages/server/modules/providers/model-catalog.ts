@@ -8,6 +8,7 @@ import type {
 import { CHECKED_AT, baseId, mediaEntry } from "./model-catalog-data.ts";
 import { providerKindDriver } from "./kind-registry.ts";
 import type { ProviderKind } from "./types.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 
 const OPENROUTER_MODELS = "https://openrouter.ai/api/v1/models";
 const OPENROUTER_SOURCE = "https://openrouter.ai/models";
@@ -129,14 +130,12 @@ function openRouterInfo(raw: OpenRouterModel, checkedAt: string): ProviderModelI
   };
 }
 
-const cache = globalThis as typeof globalThis & {
-  projectorOpenRouterCatalog?: { at: number; models: ProviderModelCatalog };
-};
-
 /** OpenRouter's public catalog, cached for an hour; a failure never breaks the model list. */
 async function openRouterCatalog(): Promise<ProviderModelCatalog> {
   const now = Date.now();
-  const known = cache.projectorOpenRouterCatalog;
+  const known = readHotState<{ at: number; models: ProviderModelCatalog }>(
+    "projectorOpenRouterCatalog",
+  );
   if (known && now - known.at < CATALOG_TTL_MS) return known.models;
   try {
     const response = await fetch(OPENROUTER_MODELS, {
@@ -152,7 +151,7 @@ async function openRouterCatalog(): Promise<ProviderModelCatalog> {
       const info = openRouterInfo((row ?? {}) as OpenRouterModel, checkedAt);
       if (info) models[info.id] = info;
     }
-    cache.projectorOpenRouterCatalog = { at: now, models };
+    setHotState("projectorOpenRouterCatalog", { at: now, models });
     return models;
   } catch {
     return known?.models ?? {};

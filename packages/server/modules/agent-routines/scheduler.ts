@@ -35,6 +35,7 @@ import {
   type RoutineInput,
 } from "./routines.ts";
 import { executeRun, markSkippedOrMissed, recoverInterruptedRoutineRuns } from "./runner.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const TICK_MS = 15_000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -49,13 +50,10 @@ interface RoutineRuntime {
   botChats: Map<string, string>;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorAgentRoutines?: RoutineRuntime;
-};
-const runtime: RoutineRuntime = (host.projectorAgentRoutines ??= {
+const runtime = hotState<RoutineRuntime>("projectorAgentRoutines", () => ({
   active: new Map(),
   botChats: new Map(),
-});
+}));
 
 export { recoverInterruptedRoutineRuns };
 export { runningRoutineRuns };

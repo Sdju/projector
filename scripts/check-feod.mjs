@@ -15,7 +15,10 @@ const oxlintBin = join(dirname(vitePlusRequire.resolve("oxlint/package.json")), 
 const plugin = fileURLToPath(import.meta.resolve("@o-feod/oxlint-structure-plugin"));
 /** Project rules of the same runner; the plugin is also loaded by `vp lint` and `vp check`. */
 const projectPlugin = fileURLToPath(new URL("./lint/projector-plugin.mjs", import.meta.url));
-const projectRules = { "projector/no-direct-icon-import": "error" };
+const projectRules = {
+  "projector/no-direct-icon-import": "error",
+  "projector/no-server-global-this": "error",
+};
 /** Diagnostics this runner owns: FEOD structure and the project rules beside it. */
 const ownedPrefixes = ["feod-structure(", "projector("];
 

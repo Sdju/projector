@@ -9,6 +9,7 @@ import {
   type ProviderBalanceReading,
 } from "./balance-registry.ts";
 import type { ProviderBalance, ProviderBalanceEntry, ResolvedOpenAIProvider } from "./types.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const READ_TIMEOUT_MS = 10000;
 
@@ -16,10 +17,7 @@ interface CacheEntry {
   value?: ProviderBalance;
   pending?: Promise<ProviderBalance>;
 }
-const globalState = globalThis as typeof globalThis & {
-  projectorProviderBalance?: Map<string, CacheEntry>;
-};
-const cache = (globalState.projectorProviderBalance ??= new Map());
+const cache = hotState("projectorProviderBalance", () => new Map<string, CacheEntry>());
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" && !Array.isArray(value)

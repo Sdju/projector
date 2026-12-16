@@ -4,11 +4,12 @@ import { WebSocket, WebSocketServer } from "ws";
 import { protectLanSockets } from "../access/index.ts";
 import { onTerminalSessionsChanged } from "../terminal/index.ts";
 import { defaultTerminalControlHandlers, type TerminalControlHandlers } from "./handlers.ts";
+import { hotState } from "../hot-state/index.ts";
 
-const host = globalThis as typeof globalThis & {
-  projectorTerminalControlServers?: WeakSet<Server | HttpServer>;
-};
-const servers = (host.projectorTerminalControlServers ??= new WeakSet());
+const servers = hotState(
+  "projectorTerminalControlServers",
+  () => new WeakSet<Server | HttpServer>(),
+);
 
 export function attachTerminalControlServer(
   server: Server | HttpServer,

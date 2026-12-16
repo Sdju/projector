@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { JudgeVerdict } from "@ai-projector/core/modules/agent-judge/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 export interface CommandRequest {
   operation: "list" | "describe" | "execute";
@@ -82,11 +83,10 @@ export interface SecretRequest {
 }
 
 type BridgeResult = { output?: unknown; error?: string };
-const host = globalThis as typeof globalThis & {
-  projectorCommandPending?: Map<string, (result: BridgeResult) => void>;
-  projectorCommandRelayed?: Map<string, (result: BridgeResult) => void>;
-};
-const pending = (host.projectorCommandPending ??= new Map());
+const pending = hotState(
+  "projectorCommandPending",
+  () => new Map<string, (result: BridgeResult) => void>(),
+);
 
 /** Each request has a single-use capability, delivered only to its originating SSE client. */
 function bridgeRequest(
@@ -202,10 +202,10 @@ export function createSecretBridge(
  * Requests asked by a run held outside this server (its own process): the answer goes back to that
  * process, which keeps the request open. Registered by whichever server is attached to the run.
  */
-const relayed = (host.projectorCommandRelayed ??= new Map<
-  string,
-  (result: BridgeResult) => void
->());
+const relayed = hotState(
+  "projectorCommandRelayed",
+  () => new Map<string, (result: BridgeResult) => void>(),
+);
 
 export function relayRequest(id: string, deliver: (result: BridgeResult) => void): void {
   relayed.set(id, deliver);

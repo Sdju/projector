@@ -3,14 +3,14 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { dirname } from "node:path";
 import { lanPasswordPath } from "@ai-projector/core/modules/app-paths/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface Stored {
   salt: Buffer;
   hash: Buffer;
 }
 
-const state = globalThis as typeof globalThis & { projectorLanPasswordListeners?: Set<() => void> };
-const listeners = (state.projectorLanPasswordListeners ??= new Set());
+const listeners = hotState("projectorLanPasswordListeners", () => new Set<() => void>());
 
 export function onLanPasswordChanged(listener: () => void): () => void {
   listeners.add(listener);

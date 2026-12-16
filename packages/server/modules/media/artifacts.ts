@@ -10,6 +10,7 @@ import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { HttpError } from "../http/index.ts";
 import type { MediaArtifactSource } from "./types.ts";
 import type { MediaArtifact } from "@ai-projector/core/modules/media/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const LIMITS: Record<MediaArtifact["kind"], number> = {
   image: 32 * 1024 * 1024,
@@ -66,13 +67,12 @@ interface Store {
   writing: Promise<void>;
 }
 
-const globalState = globalThis as typeof globalThis & { projectorMediaArtifacts?: Store };
 const state = (): Store =>
-  (globalState.projectorMediaArtifacts ??= {
+  hotState("projectorMediaArtifacts", () => ({
     items: new Map(),
     loading: null,
     writing: Promise.resolve(),
-  });
+  }));
 
 const mediaDir = () => join(dataDir(), "media");
 const filesDir = () => join(mediaDir(), "files");

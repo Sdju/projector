@@ -3,6 +3,7 @@ import type { AntigravityUsage } from "@ai-projector/core/modules/agents-integra
 import { agentEnv } from "../../agent/index.ts";
 import { acpTerminalExecutable, launchOverride, mergeLaunchEnv } from "../acp/index.ts";
 import { parseAntigravityCliUsage } from "./usage-parse.ts";
+import { readHotState, setHotState } from "../../hot-state/index.ts";
 
 export { parseAntigravityCliUsage, parseAntigravityResetTime } from "./usage-parse.ts";
 
@@ -14,11 +15,6 @@ const MAX_OUTPUT_BYTES = 512 * 1024;
 const SUBCOMMAND_ARGS = ["usage", "--json"];
 /** Older CLIs answer the prompt form the same way; `/usage` expands locally in print mode. */
 const PROMPT_ARGS = ["-p", "/usage", "--output-format", "json"];
-
-const host = globalThis as typeof globalThis & {
-  /** `false` once a CLI without `usage` answered: this install needs the prompt form. */
-  projectorAntigravityUsageSubcommand?: boolean;
-};
 
 function scrubApiKeys(env: Record<string, string | undefined>): Record<string, string | undefined> {
   const cleaned: Record<string, string | undefined> = {};
@@ -116,17 +112,17 @@ function looksLikeCliHelp(output: string): boolean {
  * agent turn, no tokens, no conversation row in the native history.
  */
 export async function runAntigravityUsageCommand(timeoutMs = TIMEOUT_MS): Promise<string> {
-  if (host.projectorAntigravityUsageSubcommand !== false) {
+  if (readHotState<boolean>("projectorAntigravityUsageSubcommand") !== false) {
     try {
       const output = await runAgy(SUBCOMMAND_ARGS, "usage --json", timeoutMs);
       if (!looksLikeCliHelp(output)) {
-        host.projectorAntigravityUsageSubcommand = true;
+        setHotState("projectorAntigravityUsageSubcommand", true);
         return output;
       }
-      host.projectorAntigravityUsageSubcommand = false;
+      setHotState("projectorAntigravityUsageSubcommand", false);
     } catch (error) {
       if (!missingUsageSubcommand(error)) throw error;
-      host.projectorAntigravityUsageSubcommand = false;
+      setHotState("projectorAntigravityUsageSubcommand", false);
     }
   }
   return runAgy(PROMPT_ARGS, '"/usage"', timeoutMs);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { MediaJob, MediaJobStatus } from "@ai-projector/core/modules/media/index.ts";
+import { hotState, readHotState } from "../hot-state/index.ts";
 
 export interface MediaJobRecord extends MediaJob {
   /** Идентификатор задачи у провайдера; не отдаётся клиенту. */
@@ -7,11 +8,8 @@ export interface MediaJobRecord extends MediaJob {
 }
 
 const TERMINAL_TTL_MS = 60 * 60 * 1000;
-const globalState = globalThis as typeof globalThis & {
-  projectorMediaJobs?: Map<string, MediaJobRecord>;
-  projectorMediaOperations?: Map<string, { poll?: Promise<MediaJob>; cancel?: Promise<MediaJob> }>;
-};
-const jobs = (): Map<string, MediaJobRecord> => (globalState.projectorMediaJobs ??= new Map());
+const jobs = (): Map<string, MediaJobRecord> =>
+  hotState("projectorMediaJobs", () => new Map<string, MediaJobRecord>());
 
 function prune(): void {
   const now = Date.now();
@@ -64,7 +62,7 @@ export function publicMediaJob(record: MediaJobRecord): MediaJob {
 /** Тестовый сброс HMR-состояния. */
 export function resetMediaJobs(): void {
   jobs().clear();
-  globalState.projectorMediaOperations?.clear();
+  readHotState<Map<string, unknown>>("projectorMediaOperations")?.clear();
 }
 
 export function isTerminalMediaStatus(status: MediaJobStatus): boolean {

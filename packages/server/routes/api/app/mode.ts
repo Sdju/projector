@@ -6,8 +6,7 @@ import { isServerMode } from "@ai-projector/core/modules/server-mode/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 import { isLocalRequest } from "../../../modules/access/index.ts";
 import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
-
-const host = globalThis as typeof globalThis & { projectorModeSwitch?: boolean };
+import { readHotState, setHotState } from "../../../modules/hot-state/index.ts";
 
 /**
  * Сборка и перезапуск выполняются отдельным процессом CLI: он переживает остановку
@@ -22,8 +21,9 @@ export const routes: RouteDefinition[] = [
         throw new HttpError(403, "Переключение доступно только с локальной машины");
       const { mode } = (await readBody(req)) as { mode?: unknown };
       if (!isServerMode(mode)) throw new HttpError(400, "Режим: dev или prod");
-      if (host.projectorModeSwitch) throw new HttpError(409, "Переключение режима уже выполняется");
-      host.projectorModeSwitch = true;
+      if (readHotState<boolean>("projectorModeSwitch"))
+        throw new HttpError(409, "Переключение режима уже выполняется");
+      setHotState("projectorModeSwitch", true);
       mkdirSync(dataDir(), { recursive: true });
       const log = openLog(serverLogPath(), { rotate: false });
       try {
@@ -39,12 +39,12 @@ export const routes: RouteDefinition[] = [
         });
         child.once("exit", (code) => {
           // Успешное переключение останавливает этот процесс; флаг нужен только при отказе.
-          host.projectorModeSwitch = false;
+          setHotState("projectorModeSwitch", false);
           if (code) console.error(`projector mode ${mode} завершился (${code})`);
         });
         child.unref();
       } catch (error) {
-        host.projectorModeSwitch = false;
+        setHotState("projectorModeSwitch", false);
         throw error;
       } finally {
         closeSync(log);

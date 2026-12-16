@@ -1,13 +1,11 @@
 import { watch, type FSWatcher } from "node:fs";
 import { basename, dirname } from "node:path";
+import { hotState } from "../hot-state/index.ts";
 
 /** A burst of file writes is one discovery pass; hashing the packages is not free. */
 const DELAY_MS = 400;
 
-const host = globalThis as typeof globalThis & {
-  projectorPluginDirectoryWatches?: Map<string, () => void>;
-};
-const watches = (host.projectorPluginDirectoryWatches ??= new Map());
+const watches = hotState("projectorPluginDirectoryWatches", () => new Map<string, () => void>());
 
 /**
  * Watches the plugin root and re-reads the catalog after files change. Without it a changed

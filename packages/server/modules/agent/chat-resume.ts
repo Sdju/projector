@@ -29,6 +29,7 @@ import type { RecentRun } from "./recent-runs.ts";
 import { preferences } from "../preferences/index.ts";
 import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 import { withRequestOrigin } from "../access/index.ts";
+import { hotState, readHotState, setHotState } from "../hot-state/index.ts";
 
 /** What the user would have typed to let a stopped answer go on. */
 const CONTINUE_MESSAGE = "продолжай";
@@ -250,15 +251,10 @@ async function startResume(entry: RecentRun): Promise<void> {
   );
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorChatResumeTimer?: ReturnType<typeof setInterval>;
-  // Vite reloads this module without stopping its starts: the guard lives across reloads.
-  projectorChatResumesStarting?: Set<string>;
-  /** Live continuations by chat, so a new message can stop one before it and the user race. */
-  projectorChatResumeRuns?: Map<string, AbortController>;
-};
-const starting = (host.projectorChatResumesStarting ??= new Set<string>());
-const activeResumes = (host.projectorChatResumeRuns ??= new Map<string, AbortController>());
+// Vite reloads this module without stopping its starts: the guard lives across reloads.
+const starting = hotState("projectorChatResumesStarting", () => new Set<string>());
+/** Live continuations by chat, so a new message can stop one before it and the user race. */
+const activeResumes = hotState("projectorChatResumeRuns", () => new Map<string, AbortController>());
 
 /** A person wrote in the chat: the headless continuation must not keep writing in the same folder. */
 export function abortChatResume(chat: string): void {
@@ -305,9 +301,10 @@ export async function sweepChatResumes(now = Date.now()): Promise<void> {
  * keeps the timer already running, so a chat is never continued twice.
  */
 export function startChatResume(): void {
-  if (host.projectorChatResumeTimer !== undefined) return;
+  if (readHotState<ReturnType<typeof setInterval>>("projectorChatResumeTimer") !== undefined)
+    return;
   const timer = setInterval(() => void sweepChatResumes().catch(() => {}), SWEEP_INTERVAL_MS);
   timer.unref();
-  host.projectorChatResumeTimer = timer;
+  setHotState("projectorChatResumeTimer", timer);
   void sweepChatResumes().catch(() => {});
 }

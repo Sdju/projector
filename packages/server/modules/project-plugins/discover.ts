@@ -26,6 +26,7 @@ import { readProjectPluginIntent } from "./intent.ts";
 import { scanProjectPlugins, type ProjectPluginCandidate } from "./scan.ts";
 import { readProjectPluginState } from "./state.ts";
 import { projectPluginRequiresTrust } from "./trust.ts";
+import { hotState } from "../hot-state/index.ts";
 
 export interface ProjectPluginCatalog {
   projectId: string;
@@ -39,10 +40,10 @@ export interface DiscoverProjectPluginsOptions {
   applyCode?: boolean;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorProjectPluginWatches?: Map<string, { root: string; stop: () => void }>;
-};
-const watches = (host.projectorProjectPluginWatches ??= new Map());
+const watches = hotState(
+  "projectorProjectPluginWatches",
+  () => new Map<string, { root: string; stop: () => void }>(),
+);
 
 function watchProjectPlugins(projectId: string, root?: string): void {
   const current = watches.get(projectId);

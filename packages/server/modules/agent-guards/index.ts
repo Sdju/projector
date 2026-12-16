@@ -1,3 +1,4 @@
+import { hotState } from "../hot-state/index.ts";
 export type AgentGuardOnError = "pass" | "deny";
 
 export type AgentGuardVerdict =
@@ -54,12 +55,8 @@ const MIN_TIMEOUT_MS = 100;
 const MAX_TIMEOUT_MS = 10_000;
 const REASON_LIMIT = 500;
 
-const host = globalThis as typeof globalThis & {
-  projectorAgentGuards?: Map<string, StoredGuard>;
-};
-
 function registry(): Map<string, StoredGuard> {
-  return (host.projectorAgentGuards ??= new Map());
+  return hotState("projectorAgentGuards", () => new Map());
 }
 
 function keyOf(plugin: string, id: string): string {

@@ -52,6 +52,7 @@ import {
   terminalControl,
 } from "../modules/terminal-control/index.ts";
 import { authorizeHttp, accessAllowed } from "../modules/access/index.ts";
+import { readHotState, setHotState } from "../modules/hot-state/index.ts";
 import {
   attachBrowserProxy,
   attachBrowserProxyApi,
@@ -60,19 +61,16 @@ import {
 } from "../modules/browser/index.ts";
 
 /** Process hooks must survive Vite's config reload without retaining old module closures. */
-const runtime = globalThis as typeof globalThis & {
-  projectorRuntimeMode?: ServerMode;
-  projectorExitHook?: () => void;
-};
-
 function bindHooks(): void {
-  if (runtime.projectorExitHook) process.off("exit", runtime.projectorExitHook);
-  runtime.projectorExitHook = () => {
+  const previous = readHotState<() => void>("projectorExitHook");
+  if (previous) process.off("exit", previous);
+  const hook = () => {
     // A silent start that never reaches the UI is otherwise indistinguishable from a crash.
     console.log(`Projector: процесс завершается (код ${process.exitCode ?? 0})`);
     clearInstance();
   };
-  process.on("exit", runtime.projectorExitHook);
+  setHotState("projectorExitHook", hook);
+  process.on("exit", hook);
 }
 
 /** Общая часть dev, preview и standalone: режим, сокеты терминалов, запись instance, окно. */
@@ -92,7 +90,7 @@ export function bindRuntime(
   void ensureIdeMcpToken().catch((error: unknown) =>
     console.error("Ключ IDE MCP:", error instanceof Error ? error.message : error),
   );
-  runtime.projectorRuntimeMode = mode;
+  setHotState("projectorRuntimeMode", mode);
   // Idempotent: after a dev reload the watch resumes from the reads kept on globalThis.
   startUsageWatch();
   const subscriptions = [

@@ -5,6 +5,7 @@ import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { isDeviceId, type HubConnection } from "@ai-projector/core/modules/hub/index.ts";
 import { HttpError } from "../http/index.ts";
 import { connectHub, type HubHandlers } from "./connector.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const path = () => join(dataDir(), "hub.json");
 interface State {
@@ -16,8 +17,7 @@ interface State {
   error?: string;
   apply?: (config?: HubConnection) => void;
 }
-const root = globalThis as typeof globalThis & { projectorHub?: State };
-const state = (root.projectorHub ??= { online: false });
+const state = hotState<State>("projectorHub", () => ({ online: false }));
 
 state.connections ??= state.config ? [state.config] : [];
 

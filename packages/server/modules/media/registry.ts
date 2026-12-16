@@ -1,7 +1,8 @@
 import type { MediaCapability } from "@ai-projector/core/modules/media/index.ts";
 import type { MediaAdapter } from "./types.ts";
+import { hotState } from "../hot-state/index.ts";
 
-const adapters = new Map<string, MediaAdapter>();
+const adapters = hotState("projectorMediaAdapters", () => new Map<string, MediaAdapter>());
 
 /** Регистрирует адаптер вида провайдера; возвращает функцию снятия. */
 export function registerMediaAdapter(adapter: MediaAdapter): () => void {

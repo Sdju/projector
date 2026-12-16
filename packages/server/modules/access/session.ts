@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomBytes } from "node:crypto";
 import { lanPasswordVersion } from "./password.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const COOKIE = "projector_lan";
 const LIFETIME = 8 * 60 * 60 * 1000;
@@ -8,8 +9,7 @@ interface LanSession {
   version: string;
   expires: number;
 }
-const host = globalThis as typeof globalThis & { projectorLanSessions?: Map<string, LanSession> };
-const sessions = (host.projectorLanSessions ??= new Map());
+const sessions = hotState("projectorLanSessions", () => new Map<string, LanSession>());
 
 export function validLanSession(req: IncomingMessage): boolean {
   const id = req.headers.cookie?.match(/(?:^|;\s*)projector_lan=([a-f0-9]{64})(?:;|$)/)?.[1];

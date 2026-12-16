@@ -9,6 +9,7 @@ import type {
 import { preferences } from "../preferences/index.ts";
 import { removeChatsWithSession } from "./recent-chats.ts";
 import { assertAgentStarting, stopping } from "./launch-state.ts";
+import { hotState } from "../hot-state/index.ts";
 
 export type { AgentEmitter, AgentEventName, AgentRunOptions } from "./backend.ts";
 export type {
@@ -29,17 +30,11 @@ export type {
 } from "./controls.ts";
 export { selectionFrom } from "./controls.ts";
 
-const host = globalThis as typeof globalThis & {
-  projectorAgentRegistry?: {
-    backends: Map<AgentBackendId, AgentBackend>;
-    defaultId?: AgentBackendId;
-    revision: number;
-  };
-};
-const registry: NonNullable<typeof host.projectorAgentRegistry> = (host.projectorAgentRegistry ??= {
-  backends: new Map(),
+const registry = hotState("projectorAgentRegistry", () => ({
+  backends: new Map<AgentBackendId, AgentBackend>(),
   revision: 0,
-});
+  defaultId: undefined as AgentBackendId | undefined,
+}));
 const { backends } = registry;
 
 /**

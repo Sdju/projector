@@ -4,6 +4,7 @@ import type {
   CodexUsageWindow,
 } from "@ai-projector/core/modules/agents-integration/codex/index.ts";
 import { readCodexRateLimits } from "./cli.ts";
+import { hotState } from "../../hot-state/index.ts";
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
@@ -35,10 +36,10 @@ export function weeklyWindow(payload: unknown): CodexUsageWindow | null {
   return quotaWindow(payload, 7 * 24 * 60);
 }
 
-const globalState = globalThis as typeof globalThis & {
-  projectorCodexUsage?: { value?: CodexUsage; pending?: Promise<CodexUsage> };
-};
-const state = (globalState.projectorCodexUsage ??= {});
+const state = hotState<{ value?: CodexUsage; pending?: Promise<CodexUsage> }>(
+  "projectorCodexUsage",
+  () => ({}),
+);
 
 /** Share polls across workspaces and HMR; expose only normalized usage, never account data. */
 export const codexUsage = createUsageCache(state, async (): Promise<CodexUsage> => {

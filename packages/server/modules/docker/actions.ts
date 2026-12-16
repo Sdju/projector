@@ -4,9 +4,9 @@ import type { Project } from "../projects/index.ts";
 import { createTerminalSession, listTerminalSessions } from "../terminal/index.ts";
 import { HttpError } from "../http/index.ts";
 import { requireContext, readBinding, projectFile } from "./settings.ts";
+import { hotState } from "../hot-state/index.ts";
 
-const host = globalThis as typeof globalThis & { projectorDockerActions?: Set<string> };
-const locks = (host.projectorDockerActions ??= new Set<string>());
+const locks = hotState("projectorDockerActions", () => new Set<string>());
 const containerActions = new Set(["start", "stop", "restart", "remove", "logs", "shell"]);
 const composeActions: Partial<Record<DockerAction, string[]>> = {
   up: ["up", "-d"],

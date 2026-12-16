@@ -2,12 +2,11 @@ import { os } from "@ai-projector/core/modules/os/index.ts";
 import type { DockerDaemonState } from "@ai-projector/core/modules/docker/index.ts";
 import { HttpError } from "../http/index.ts";
 import { requireContext } from "./settings.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 
 const STOPPED =
   /cannot connect to (?:the )?docker daemon|daemon (?:is )?not running|is the docker daemon running|error during connect|dial unix|pipe\/docker|system cannot find the file|connection refused/i;
 const WAIT_MS = 90_000;
-const host = globalThis as typeof globalThis & { projectorDockerStart?: Promise<void> };
-
 /** Tells a missing CLI from a daemon that is down; anything else stays a plain error. */
 export function daemonState(error: unknown): DockerDaemonState | undefined {
   const text = error instanceof Error ? error.message : String(error);
@@ -56,7 +55,8 @@ function launch(command: string, args: string[]): Promise<void> {
 /** Brings the local Docker daemon up the way this OS does it, then waits until it answers. */
 export async function startDockerDaemon(context: string): Promise<{ started: true }> {
   await requireContext(context);
-  if (host.projectorDockerStart) throw new HttpError(409, "Docker уже запускается");
+  if (readHotState<Promise<void>>("projectorDockerStart"))
+    throw new HttpError(409, "Docker уже запускается");
   const plan = os.tools.dockerStartPlan();
   if (!plan.command)
     throw new HttpError(409, plan.manual ?? "Запустить Docker автоматически не получится");
@@ -77,11 +77,11 @@ export async function startDockerDaemon(context: string): Promise<{ started: tru
     }
     throw new HttpError(504, "Docker запущен, но daemon не ответил за 90 секунд");
   })();
-  host.projectorDockerStart = run;
+  void setHotState("projectorDockerStart", run);
   try {
     await run;
   } finally {
-    host.projectorDockerStart = undefined;
+    setHotState("projectorDockerStart", undefined);
   }
   return { started: true };
 }

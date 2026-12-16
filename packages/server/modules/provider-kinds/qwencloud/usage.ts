@@ -1,5 +1,6 @@
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { QWENCLOUD_PROVIDER_KIND } from "@ai-projector/core/modules/providers/qwencloud/index.ts";
+import { hotState } from "../../hot-state/index.ts";
 import type {
   ProviderUsage,
   ProviderUsageContext,
@@ -162,11 +163,8 @@ function cliFailure(error: unknown): string {
 const READY_TTL_MS = 60000;
 const FAILED_TTL_MS = 15000;
 
-const globalState = globalThis as typeof globalThis & {
-  projectorProviderUsage?: Map<string, { value?: ProviderUsage; pending?: Promise<ProviderUsage> }>;
-};
 const cache = (): Map<string, { value?: ProviderUsage; pending?: Promise<ProviderUsage> }> =>
-  (globalState.projectorProviderUsage ??= new Map());
+  hotState("projectorProviderUsage", () => new Map());
 
 async function read(
   context: ProviderUsageContext,

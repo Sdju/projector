@@ -21,6 +21,7 @@ import { projectRoot } from "../trusted-project-file/index.ts";
 import { BUILTIN_WORKFLOWS, BUILTIN_WORKFLOW_TEMPLATES } from "./builtins.ts";
 import { readWorkflowDefaults } from "./defaults.ts";
 import { readSlotOverrides, userWorkflowsDir } from "./store.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 import {
   projectWorkflowTrustState,
   scanProjectWorkflowFiles,
@@ -32,8 +33,7 @@ const WORKFLOW_API_SPECIFIER = "@ai-projector/workflow-api";
 const WORKFLOW_HOOK_KEY = "projectorWorkflowApiHookRegistered";
 
 function ensureWorkflowApiResolver(): void {
-  const host = globalThis as Record<string, unknown>;
-  if (host[WORKFLOW_HOOK_KEY]) return;
+  if (readHotState<boolean>(WORKFLOW_HOOK_KEY)) return;
   const targetUrl = pathToFileURL(requireWorkflow.resolve(WORKFLOW_API_SPECIFIER)).href;
   registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -43,7 +43,7 @@ function ensureWorkflowApiResolver(): void {
       return nextResolve(specifier, context);
     },
   });
-  host[WORKFLOW_HOOK_KEY] = true;
+  setHotState(WORKFLOW_HOOK_KEY, true);
 }
 
 export interface LoadedWorkflow {

@@ -19,6 +19,7 @@ import {
 import type { AgentBackendId, AgentPermissionMode } from "./backend.ts";
 import type { AgentSelection } from "./controls.ts";
 import { runsChanged } from "./change-events.ts";
+import { hotState } from "../hot-state/index.ts";
 
 /** Finished chat runs are kept this long so the notification panel shows what completed. */
 export const RECENT_RUN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -49,13 +50,9 @@ export interface RecentRun {
   endedAt: number;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorRecentRuns?: Map<string, RecentRun[]>;
-  projectorRecentWrites?: Map<string, Promise<unknown>>;
-};
-const stores = (host.projectorRecentRuns ??= new Map<string, RecentRun[]>());
+const stores = hotState("projectorRecentRuns", () => new Map<string, RecentRun[]>());
 /** Последняя запись по пути: читатель ждёт её, иначе список отстаёт от только что завершённого хода. */
-const writes = (host.projectorRecentWrites ??= new Map<string, Promise<unknown>>());
+const writes = hotState("projectorRecentWrites", () => new Map<string, Promise<unknown>>());
 
 const recentRunsPath = () => join(dataDir(), "agent", "recent-runs.json");
 

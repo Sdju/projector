@@ -1,4 +1,5 @@
 import type { HubDevice } from "@ai-projector/core/modules/hub/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface PresenceState {
   devices: HubDevice[];
@@ -8,8 +9,10 @@ interface PresenceState {
 const MAX_ACTIVITY = 128;
 
 // The connector outlives a Vite module reload, exactly like the Hub publisher below.
-const root = globalThis as typeof globalThis & { projectorHubPresence?: PresenceState };
-const state = (root.projectorHubPresence ??= { devices: [], activity: {} });
+const state = hotState<PresenceState>("projectorHubPresence", () => ({
+  devices: [],
+  activity: {},
+}));
 
 const copy = (device: HubDevice): HubDevice => ({
   id: device.id,

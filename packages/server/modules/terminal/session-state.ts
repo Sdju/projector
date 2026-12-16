@@ -10,6 +10,7 @@ import type {
   TerminalSession,
 } from "@ai-projector/core/modules/terminal/index.ts";
 import { trackMouseEncoding } from "./terminal-mouse.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const { Terminal } = headless;
 const { SerializeAddon } = serialization;
@@ -40,20 +41,17 @@ export interface Session {
   controlExitSubscription?: { dispose(): void };
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorTerminals?: {
-    sessions: Map<string, Session>;
-    servers: WeakSet<Server | HttpServer>;
-    hooksBound: boolean;
-    listeners: Set<(projectId: string) => void>;
-  };
-};
-export const state = (host.projectorTerminals ??= {
+export const state = hotState<{
+  sessions: Map<string, Session>;
+  servers: WeakSet<Server | HttpServer>;
+  hooksBound: boolean;
+  listeners: Set<(projectId: string) => void>;
+}>("projectorTerminals", () => ({
   sessions: new Map(),
   servers: new WeakSet(),
   hooksBound: false,
   listeners: new Set(),
-});
+}));
 state.listeners ??= new Set();
 
 export function terminalSessionsChanged(projectId: string): void {

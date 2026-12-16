@@ -3,6 +3,7 @@ import { readAgentUsageLimits } from "../agent-usage/index.ts";
 import { preferences } from "../preferences/index.ts";
 import { broadcastEvent } from "../events/index.ts";
 import { recordAgentLimits } from "../usage-analytics/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 const REFRESH_INTERVAL_MS = 10 * 60_000;
 /** The first read waits for the server to settle; nothing needs limits at second zero. */
@@ -21,16 +22,13 @@ interface SourceState {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorUsageWatch?: {
-    states: Map<string, SourceState>;
-    watching: boolean;
-  };
-};
-const watch = (host.projectorUsageWatch ??= {
+const watch = hotState<{
+  states: Map<string, SourceState>;
+  watching: boolean;
+}>("projectorUsageWatch", () => ({
   states: new Map<string, SourceState>(),
   watching: false,
-});
+}));
 
 function stateOf(agent: string): SourceState {
   const known = watch.states.get(agent);

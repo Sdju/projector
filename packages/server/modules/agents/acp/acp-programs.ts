@@ -7,6 +7,7 @@ import type {
   AgentTerminal,
 } from "../../agent/index.ts";
 import type { AcpDialect } from "./acp-dialect.ts";
+import { hotState } from "../../hot-state/index.ts";
 
 /** A property of an ACP form schema. */
 export interface AcpFormField {
@@ -148,7 +149,7 @@ export interface AcpFollowUp {
   wait(options: AcpFollowUpOptions): Promise<AcpFollowUpResult>;
 }
 
-const programs = new Map<AgentBackendId, AcpProgram>();
+const programs = hotState("projectorAcpPrograms", () => new Map<AgentBackendId, AcpProgram>());
 
 /** Adds a program to the ACP runtime; the agent module that declares it does this once. */
 export function registerAcpProgram(program: AcpProgram): void {

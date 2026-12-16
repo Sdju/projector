@@ -9,6 +9,7 @@ import {
 import { chunkedStream } from "@ai-projector/core/modules/node-http/index.ts";
 import { markHubSocket } from "../access/index.ts";
 import { broadcastEvent } from "../events/index.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 import {
   hubPresence,
   markHubDevicesOffline,
@@ -39,11 +40,10 @@ function hubDevices(value: unknown): HubDevice[] | undefined {
 }
 
 // Vite reloads the module while the Hub connector may stay open: share the publisher.
-const host = globalThis as typeof globalThis & { projectorHubPublisher?: () => void };
 
 /** A one-line signal to the Hub: this device's jobs or runs changed. No-op without a Hub. */
 export function publishHubActivity(): void {
-  host.projectorHubPublisher?.();
+  readHotState<() => void>("projectorHubPublisher")?.();
 }
 
 export interface HubHandlers {
@@ -93,7 +93,7 @@ export function connectHub(
       }
     };
     publisher = publish;
-    host.projectorHubPublisher = publish;
+    setHotState("projectorHubPublisher", publish);
     const arm = () => {
       clearTimeout(heartbeat);
       heartbeat = setTimeout(() => ws.terminate(), 45000);
@@ -171,7 +171,8 @@ export function connectHub(
     });
     ws.once("close", () => {
       clearTimeout(heartbeat);
-      if (host.projectorHubPublisher === publish) host.projectorHubPublisher = undefined;
+      if (readHotState<() => void>("projectorHubPublisher") === publish)
+        setHotState("projectorHubPublisher", undefined);
       if (!disposed) {
         markHubDevicesOffline();
         broadcastEvent("hub-devices", { devices: hubPresence().devices });
@@ -193,7 +194,8 @@ export function connectHub(
     disposed = true;
     resetHubPresence();
     broadcastEvent("hub-devices", { devices: [] });
-    if (host.projectorHubPublisher === publisher) host.projectorHubPublisher = undefined;
+    if (readHotState<() => void>("projectorHubPublisher") === publisher)
+      setHotState("projectorHubPublisher", undefined);
     publisher = undefined;
     clearTimeout(retry);
     clearTimeout(heartbeat);

@@ -1,4 +1,5 @@
 import { getDomain } from "tldts";
+import { hotState } from "../hot-state/index.ts";
 
 /**
  * Cookie-jar прокси. Cookies сайтов хранятся на сервере, а не в браузере: страница
@@ -19,8 +20,7 @@ interface Cookie {
 const MAX_COOKIES = 3000;
 const MAX_SIZE = 4096;
 
-const store = globalThis as typeof globalThis & { projectorBrowserJar?: Cookie[] };
-const jar = (store.projectorBrowserJar ??= []);
+const jar = hotState("projectorBrowserJar", () => [] as Cookie[]);
 
 const domainMatches = (host: string, domain: string) =>
   host === domain || host.endsWith(`.${domain}`);

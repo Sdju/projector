@@ -1,5 +1,6 @@
 import { broadcastEvent } from "../events/index.ts";
 import { publishHubActivity } from "../hub/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 /** A burst of changes is one read: status, waiting cards and the session arrive close together. */
 const DELAY_MS = 300;
@@ -9,10 +10,10 @@ interface Pending {
 }
 
 // Vite reloads the module without dropping its timers: keep them across reloads.
-const host = globalThis as typeof globalThis & {
-  projectorAgentChangeEvents?: { jobs?: Pending; runs?: Pending };
-};
-const state = (host.projectorAgentChangeEvents ??= {});
+const state = hotState<{ jobs?: Pending; runs?: Pending }>(
+  "projectorAgentChangeEvents",
+  () => ({}),
+);
 
 let activityTimer: ReturnType<typeof setTimeout> | undefined;
 

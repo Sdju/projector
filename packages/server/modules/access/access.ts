@@ -5,6 +5,7 @@ import { readNetworkMode } from "@ai-projector/core/modules/app-paths/index.ts";
 import { isOpaqueDeviceProxyRead } from "@ai-projector/core/modules/browser/index.ts";
 import { hasLanPassword, verifyLanPassword } from "./password.ts";
 import { validLanSession } from "./session.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 const loopbackAddresses = new BlockList();
@@ -32,7 +33,8 @@ export function isGatewayRequest(req: IncomingMessage): boolean {
 }
 
 type GatewayGuard = (req: IncomingMessage) => boolean | undefined;
-const guards = globalThis as typeof globalThis & { projectorGatewayGuard?: GatewayGuard };
+const gatewayGuard = (): GatewayGuard | undefined =>
+  readHotState<GatewayGuard>("projectorGatewayGuard");
 
 /**
  * Origin and Host checks apply to the gateway like to the rest of the API, so browser pages of other
@@ -40,26 +42,27 @@ const guards = globalThis as typeof globalThis & { projectorGatewayGuard?: Gatew
  * without the LAN password, `false` rejects, `undefined` leaves the default rules.
  */
 export function registerGatewayGuard(guard: GatewayGuard): void {
-  guards.projectorGatewayGuard = guard;
+  setHotState("projectorGatewayGuard", guard);
 }
 
 type OriginCheck = (origin: string) => boolean;
-const originChecks = globalThis as typeof globalThis & { projectorGatewayOrigins?: OriginCheck };
+const gatewayOrigins = (): OriginCheck | undefined =>
+  readHotState<OriginCheck>("projectorGatewayOrigins");
 
 /** The owner of the gateway lists the foreign origins whose pages may call it. */
 export function registerGatewayOrigins(check: OriginCheck): void {
-  originChecks.projectorGatewayOrigins = check;
+  setHotState("projectorGatewayOrigins", check);
 }
 
 /** A foreign page of a whitelisted origin calling the gateway; every other API has no such origins. */
 export function isGatewayOriginAllowed(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
-  return !!origin && isGatewayRequest(req) && !!originChecks.projectorGatewayOrigins?.(origin);
+  return !!origin && isGatewayRequest(req) && !!gatewayOrigins()?.(origin);
 }
 
 /** The owner of the gateway turned this request away for a missing or wrong key. */
 export function gatewayKeyRejected(req: IncomingMessage): boolean {
-  return isGatewayRequest(req) && guards.projectorGatewayGuard?.(req) === false;
+  return isGatewayRequest(req) && gatewayGuard()?.(req) === false;
 }
 
 /** Numeric LAN addresses and localhost cannot be rebound by a third-party DNS owner. */
@@ -118,7 +121,7 @@ export function accessAllowed(
   if (!origin && requireOrigin) return false;
 
   if (isGatewayRequest(req)) {
-    const verdict = guards.projectorGatewayGuard?.(req);
+    const verdict = gatewayGuard()?.(req);
     if (verdict !== undefined) return verdict;
   }
 

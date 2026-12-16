@@ -4,6 +4,7 @@ import type {
   KimiUsageWindow,
 } from "@ai-projector/core/modules/agents-integration/kimi/index.ts";
 import { readKimiUsage } from "./client.ts";
+import { hotState } from "../../hot-state/index.ts";
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" && !Array.isArray(value)
@@ -126,10 +127,10 @@ export function kimiWindows(payload: unknown): KimiUsage["windows"] {
   };
 }
 
-const globalState = globalThis as typeof globalThis & {
-  projectorKimiUsage?: { value?: KimiUsage; pending?: Promise<KimiUsage> };
-};
-const state = (globalState.projectorKimiUsage ??= {});
+const state = hotState<{ value?: KimiUsage; pending?: Promise<KimiUsage> }>(
+  "projectorKimiUsage",
+  () => ({}),
+);
 
 /** One poll for all windows, including during HMR; credentials stay on the server. */
 export const kimiUsage = createUsageCache(

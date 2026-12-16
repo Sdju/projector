@@ -2,12 +2,15 @@ import {
   createAgentFeatureCatalog,
   type AgentFeature,
 } from "@ai-projector/core/modules/agent-features/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 /**
  * The features this server offers and the agents it can give them to. Both are filled by the
  * composition (`server/app/features.ts`), so this module never names a concrete ability or agent.
  */
-export const agentFeatureCatalog = createAgentFeatureCatalog();
+export const agentFeatureCatalog = hotState("projectorAgentFeatureCatalog", () =>
+  createAgentFeatureCatalog(),
+);
 
 export interface FeatureAgent {
   /** Backend id (`projector`, `claude-code`, `codex`, …). */
@@ -20,7 +23,7 @@ export interface FeatureAgent {
 const THIN_CLIENT_REASON =
   "Недоступно в режиме тонкого клиента: агент не получает инъекцию инструкций в промпт";
 
-const agents = new Map<string, FeatureAgent>();
+const agents = hotState("projectorFeatureAgents", () => new Map<string, FeatureAgent>());
 
 export function featureAgentIsBuiltin(id: string): boolean {
   return agents.get(id)?.builtin === true;

@@ -12,6 +12,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { readHotState, setHotState } from "../../hot-state/index.ts";
 import {
   credentialPaths,
   kimiHome,
@@ -246,15 +247,13 @@ async function refreshFileCredential(
   }
 }
 
-const globalState = globalThis as typeof globalThis & {
-  projectorKimiEnvCredential?: { raw: string; credential: KimiCredential };
-};
-
 async function readAccessToken(forceRefresh: boolean): Promise<string> {
   const override = process.env.KIMI_AUTH_CONTENT;
   if (override !== undefined) {
     const configuration = await readKimiConfig();
-    const cached = globalState.projectorKimiEnvCredential;
+    const cached = readHotState<{ raw: string; credential: KimiCredential }>(
+      "projectorKimiEnvCredential",
+    );
     const credential =
       cached?.raw === override ? cached.credential : parseCredential(override, null, configuration);
     if (!credential) throw new Error(UNAVAILABLE);
@@ -268,7 +267,7 @@ async function readAccessToken(forceRefresh: boolean): Promise<string> {
       expiresIn: fresh.expiresIn,
       raw: credential.raw,
     };
-    globalState.projectorKimiEnvCredential = { raw: override, credential: next };
+    setHotState("projectorKimiEnvCredential", { raw: override, credential: next });
     return next.accessToken;
   }
 

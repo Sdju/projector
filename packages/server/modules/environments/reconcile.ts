@@ -1,7 +1,7 @@
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { loadProjects } from "../projects/index.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 
-const host = globalThis as typeof globalThis & { projectorReconciled?: boolean };
 /** Names this server process: pid plus start time, so a reused pid is not mistaken for it. */
 export const serverId = `${process.pid}-${(await os.processes.identity(process.pid)) ?? "0"}`;
 
@@ -53,8 +53,8 @@ export async function reconcileEnvironmentContainers(
 
 /** Once per server process, not per HMR reload. */
 export async function reconcileOnStartup() {
-  if (host.projectorReconciled) return;
-  host.projectorReconciled = true;
+  if (readHotState<boolean>("projectorReconciled")) return;
+  setHotState("projectorReconciled", true);
   const contexts = (await loadProjects()).flatMap((project) =>
     project.environment ? [project.environment.context] : [],
   );

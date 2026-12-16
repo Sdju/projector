@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import type { AgentCommandCall } from "@ai-projector/core/modules/ide/index.ts";
 import { broadcastEvent, onEventClientClose } from "../events/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 interface Pending {
   id: string;
@@ -18,19 +19,17 @@ interface Pending {
   finish: (result: { output?: unknown; error?: string }) => void;
 }
 
-const host = globalThis as typeof globalThis & {
-  projectorIdeBridge?: {
-    pending: Map<string, Pending>;
-    /** MCP session → the page that answered it; later calls of the session go there first. */
-    owners: Map<string, string>;
-    token?: string;
-    off?: () => void;
-  };
-};
-const state = (host.projectorIdeBridge ??= {
+interface IdeBridgeState {
+  pending: Map<string, Pending>;
+  /** MCP session → the page that answered it; later calls of the session go there first. */
+  owners: Map<string, string>;
+  token?: string;
+  off?: () => void;
+}
+const state = hotState<IdeBridgeState>("projectorIdeBridge", () => ({
   pending: new Map<string, Pending>(),
   owners: new Map<string, string>(),
-});
+}));
 // A hot reload keeps the old object: fill fields added by a newer version instead of crashing.
 if (!state.pending) state.pending = new Map<string, Pending>();
 if (!state.owners) state.owners = new Map<string, string>();

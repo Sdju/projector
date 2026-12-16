@@ -1,20 +1,19 @@
 import { onEventClientClose } from "../events/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
 /**
  * Answers delivered through a page's events stream, by the page's stream ID: how to detach and
  * whose answer it is. Kept across hot reloads, which leave answers in progress running.
  */
-const host = globalThis as typeof globalThis & {
-  projectorAgentStreams?: {
-    detach: Map<string, () => void>;
-    owners: Map<string, string>;
-    off?: () => void;
-  };
-};
-const state: NonNullable<typeof host.projectorAgentStreams> = (host.projectorAgentStreams ??= {
+interface AgentStreamsState {
+  detach: Map<string, () => void>;
+  owners: Map<string, string>;
+  off?: () => void;
+}
+const state = hotState<AgentStreamsState>("projectorAgentStreams", () => ({
   detach: new Map(),
   owners: new Map(),
-});
+}));
 /** Replace the page-close subscription only when this generation is activated. */
 export function bindAgentEventStreams(): () => void {
   state.off?.();

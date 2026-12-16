@@ -1,9 +1,9 @@
 import { hasLiveSession } from "../../agent/index.ts";
 import type { AgentBackendId } from "../../agent/index.ts";
 import { acpProgram } from "./acp-programs.ts";
+import { hotState } from "../../hot-state/index.ts";
 
-const host = globalThis as typeof globalThis & { projectorAcpSessionOwners?: Set<string> };
-const owners = (host.projectorAcpSessionOwners ??= new Set<string>());
+const owners = hotState("projectorAcpSessionOwners", () => new Set<string>());
 
 /** Reserve before launching ACP, including concurrent requests that do not yet have a host PID. */
 export async function reserveAcpSession(

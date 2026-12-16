@@ -1,5 +1,6 @@
 import { isJudgeVerdict, type JudgeVerdict } from "@ai-projector/core/modules/agent-judge/index.ts";
 import { runsChanged } from "./change-events.ts";
+import { hotState } from "../hot-state/index.ts";
 import {
   isBridgeRequestPending,
   type AgentQuestion,
@@ -51,10 +52,7 @@ interface Run {
 }
 
 // Vite reloads API modules without closing open answers: keep the runs across reloads.
-const host = globalThis as typeof globalThis & {
-  projectorRunHub?: Map<string, Run>;
-};
-const runs = (host.projectorRunHub ??= new Map<string, Run>());
+const runs = hotState("projectorRunHub", () => new Map<string, Run>());
 
 const idOf = (entry: Entry) => String((entry.data as { id?: unknown } | undefined)?.id ?? "");
 

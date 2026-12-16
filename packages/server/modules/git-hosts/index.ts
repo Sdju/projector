@@ -1,13 +1,10 @@
 import type { GitHostAdapter } from "../git-host-contract/index.ts";
 import { githubGitHostAdapter } from "../git-host-kinds/github/index.ts";
 import { gitlabGitHostAdapter } from "../git-host-kinds/gitlab/index.ts";
+import { hotState } from "../hot-state/index.ts";
 
-const host = globalThis as typeof globalThis & {
-  projectorGitHostAdapters?: Map<string, GitHostAdapter>;
-  projectorBuiltinGitHosts?: WeakSet<GitHostAdapter>;
-};
-const adapters = (host.projectorGitHostAdapters ??= new Map());
-const builtins = (host.projectorBuiltinGitHosts ??= new WeakSet());
+const adapters = hotState("projectorGitHostAdapters", () => new Map<string, GitHostAdapter>());
+const builtins = hotState("projectorBuiltinGitHosts", () => new WeakSet<GitHostAdapter>());
 
 /** Registers a hosted Git service implementation; registering the same id again replaces it. */
 export function registerGitHostAdapter(adapter: GitHostAdapter): void {

@@ -17,11 +17,7 @@ import {
 import { getSnapshot, listSnapshots, startProject } from "../processes/index.ts";
 import { loadProjects } from "../projects/index.ts";
 import { quitDesktop } from "../window/index.ts";
-
-const host = globalThis as typeof globalThis & {
-  projectorRestart?: Promise<void>;
-  projectorRestartProjectsRestored?: boolean;
-};
+import { readHotState, setHotState } from "../hot-state/index.ts";
 
 export function buildRestartEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
@@ -53,8 +49,8 @@ export async function restoreRestartedProjects(
   options: RestoreRestartedProjectsOptions = {},
 ): Promise<string[]> {
   if (!options.force) {
-    if (host.projectorRestartProjectsRestored) return [];
-    host.projectorRestartProjectsRestored = true;
+    if (readHotState<boolean>("projectorRestartProjectsRestored")) return [];
+    setHotState("projectorRestartProjectsRestored", true);
   }
   const env = options.env ?? process.env;
   const raw = env[RESTART_PROJECTS_ENV];
@@ -136,8 +132,11 @@ async function prepareRestart(url: string): Promise<void> {
 
 /** Survives config reloads and coalesces concurrent clicks into one successor. */
 export function restartProjector(url: string): Promise<void> {
-  return (host.projectorRestart ??= prepareRestart(url).catch((error) => {
-    host.projectorRestart = undefined;
+  const current = readHotState<Promise<void>>("projectorRestart");
+  if (current) return current;
+  const next = prepareRestart(url).catch((error) => {
+    setHotState("projectorRestart", undefined);
     throw error;
-  }));
+  });
+  return setHotState("projectorRestart", next);
 }

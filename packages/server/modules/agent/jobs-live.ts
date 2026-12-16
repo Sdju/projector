@@ -8,6 +8,7 @@ import type { AgentQuestion } from "./command-bridge.ts";
 import type { AgentEventName } from "./backend.ts";
 import type { GitSnapshot } from "./jobs-files.ts";
 import { normalizeTouchedPaths, pathsOfCall } from "./jobs-files.ts";
+import { hotState } from "../hot-state/index.ts";
 import {
   JOURNAL_LIMIT,
   saveJob,
@@ -46,8 +47,7 @@ export interface Live {
   finalizing?: Promise<void>;
 }
 
-const host = globalThis as typeof globalThis & { projectorAgentJobs?: Map<string, Live> };
-export const live = (host.projectorAgentJobs ??= new Map<string, Live>());
+export const live = hotState("projectorAgentJobs", () => new Map<string, Live>());
 
 /** Big tool inputs and outputs are cut: the journal shows what happened, not every byte. */
 export function shrink(value: unknown): unknown {

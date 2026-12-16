@@ -1,5 +1,10 @@
+import { hotState } from "../hot-state/index.ts";
+
 /** Messages the user adds while an answer is running, by the ID of the message that started it. */
-const injectors = new Map<string, (text: string, inputId?: string) => boolean | Promise<boolean>>();
+const injectors = hotState(
+  "projectorMessageInjectors",
+  () => new Map<string, (text: string, inputId?: string) => boolean | Promise<boolean>>(),
+);
 
 /** Adds a message to the answer running for `messageId`; `false` when it has already finished. */
 export function injectMessage(
