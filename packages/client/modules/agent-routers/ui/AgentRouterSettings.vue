@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import {
-  copyAgentRouter,
   ROUTER_LIMITS,
   type AgentRouter,
   type AgentRouterCandidate,
-  type AgentRouterStrategy,
 } from "@ai-projector/core/modules/agent-router/index.ts";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiCard from "../../../common/ui/UiCard.vue";
 import UiControl from "../../../common/ui/UiControl.vue";
@@ -23,6 +20,16 @@ import {
   usesRoutingTelemetry,
 } from "../../agents-integration/catalog/index.ts";
 import { useAgentRouters, type RouterControl } from "../model/routers.ts";
+import {
+  STRATEGY_HINTS as strategyHints,
+  STRATEGY_LABEL,
+  adoptRouterDraft,
+  createRouterDraft,
+  payloadOfRouterDraft,
+} from "../model/router-draft.ts";
+import { modelControlFor } from "../model/router-controls.ts";
+import AgentRouterOverview from "./AgentRouterOverview.vue";
+import AgentRouterCandidateCard from "./AgentRouterCandidateCard.vue";
 
 const {
   routers,
@@ -42,22 +49,7 @@ const {
 const selectedId = ref("");
 const creating = ref(false);
 const controlsCache = reactive<Record<string, RouterControl[]>>({});
-
-const draft = reactive<{
-  name: string;
-  description: string;
-  strategy: AgentRouterStrategy;
-  unknownQuota: "allow" | "skip";
-  cooldownSeconds: number;
-  candidates: AgentRouterCandidate[];
-}>({
-  name: "",
-  description: "",
-  strategy: "cascade",
-  unknownQuota: "allow",
-  cooldownSeconds: 120,
-  candidates: [],
-});
+const draft = reactive(createRouterDraft());
 
 const previewBusy = ref(false);
 const previewError = ref("");
@@ -67,22 +59,6 @@ const updating = computed(() => previewBusy.value || loadingControls.value);
 
 const selectedRouter = computed(() => routers.value.find((item) => item.id === selectedId.value));
 const editing = computed(() => creating.value || Boolean(selectedRouter.value));
-
-const strategyHints: Record<AgentRouterStrategy, string> = {
-  cascade:
-    "Идём по списку, но пропускаем тех, кто тратит быстрее плана больше чем на 8 п. п. Если так у всех, берём первого.",
-  pace: "Список не важен: берём того, у кого больше всего неистраченного относительно плана. Список решает только ничью.",
-  ordered: "Всегда первый по списку, пока его квота не исчерпана. Расход не учитывается.",
-  utility:
-    "Тратим каждую подписку ровно по её недельному или месячному периоду. Обходим исполнителей, у которых в любом окне (5 ч, неделя, месяц) осталось меньше 10%. Не переключаемся с прошлого выбора ради небольшого выигрыша. Первый по списку немного в приоритете.",
-};
-
-const STRATEGY_LABEL: Record<AgentRouterStrategy, string> = {
-  ordered: "Строго по порядку",
-  cascade: "По порядку, без перерасхода",
-  pace: "Наибольший запас к плану",
-  utility: "Ровный график, без лишних переключений",
-};
 
 async function ensureControls(backend: string) {
   if (!backend || controlsCache[backend]) return;
@@ -94,31 +70,14 @@ async function ensureControls(backend: string) {
 }
 
 function modelControlOf(backend: string): RouterControl | undefined {
-  const list = controlsCache[backend] ?? [];
-  const preferred = primaryControlIdOf(backend);
-  return (
-    list.find((item) => item.id === preferred) ??
-    list.find((item) => item.id === "provider") ??
-    list.find((item) => item.id === "model" || item.category === "model")
-  );
+  return modelControlFor(backend, controlsCache[backend]);
 }
 
-function extraControls(backend: string) {
-  return (controlsCache[backend] ?? []).filter(
-    (c) => c !== modelControlOf(backend) && c.options?.length,
-  );
-}
 function loadDraftFrom(router: AgentRouter) {
-  const copy = copyAgentRouter(router);
-  draft.name = copy.name;
-  draft.description = copy.description ?? "";
-  draft.strategy = copy.strategy;
-  draft.unknownQuota = copy.unknownQuota ?? "allow";
-  draft.cooldownSeconds = copy.cooldownSeconds ?? 120;
-  draft.candidates = copy.candidates;
+  adoptRouterDraft(draft, router);
   reasons.value.clear();
   previewError.value = "";
-  for (const candidate of copy.candidates) void ensureControls(candidate.backend);
+  for (const candidate of draft.candidates) void ensureControls(candidate.backend);
 }
 
 watch(
@@ -143,18 +102,16 @@ async function startCreate() {
   const initialSelection: Record<string, string> = {};
   if (control?.current) initialSelection[control.id] = control.current;
   creating.value = true;
-  draft.name = "Новый роутер";
-  draft.description = "";
-  draft.strategy = "cascade";
-  draft.unknownQuota = "allow";
-  draft.cooldownSeconds = 120;
-  draft.candidates = [
-    {
-      id: "cand-1",
-      backend: defaultBackend,
-      ...(Object.keys(initialSelection).length ? { selection: initialSelection } : {}),
-    },
-  ];
+  Object.assign(draft, createRouterDraft(), {
+    name: "Новый роутер",
+    candidates: [
+      {
+        id: "cand-1",
+        backend: defaultBackend,
+        ...(Object.keys(initialSelection).length ? { selection: initialSelection } : {}),
+      },
+    ],
+  });
   reasons.value.clear();
   previewError.value = "";
 }
@@ -215,6 +172,7 @@ function setExtra(candidate: AgentRouterCandidate, key: string, value: string) {
   if (value) (candidate.selection ??= {})[key] = value;
   else if (candidate.selection) delete candidate.selection[key];
 }
+
 function changeCandidateModel(index: number, value: string) {
   const candidate = draft.candidates[index];
   if (!candidate) return;
@@ -223,33 +181,8 @@ function changeCandidateModel(index: number, value: string) {
   setExtra(candidate, key, value);
 }
 
-function candidateModelValue(candidate: AgentRouterCandidate): string {
-  const control = modelControlOf(candidate.backend);
-  if (control) return candidate.selection?.[control.id] ?? "";
-  return (
-    candidate.selection?.[primaryControlIdOf(candidate.backend)] ??
-    candidate.selection?.provider ??
-    candidate.selection?.model ??
-    ""
-  );
-}
-
-function buildPayload(): Partial<AgentRouter> {
-  return {
-    name: draft.name.trim(),
-    description: draft.description.trim() || undefined,
-    strategy: draft.strategy,
-    unknownQuota: draft.unknownQuota,
-    cooldownSeconds: Number.isFinite(draft.cooldownSeconds) ? draft.cooldownSeconds : 120,
-    candidates: draft.candidates.map((item) => ({
-      ...item,
-      selection: item.selection ? { ...item.selection } : undefined,
-    })),
-  };
-}
-
 async function submit() {
-  const payload = buildPayload();
+  const payload = payloadOfRouterDraft(draft);
   if (creating.value || !selectedId.value) {
     const res = await create(payload);
     creating.value = false;
@@ -303,7 +236,7 @@ async function runPreview() {
   const current = ++revision;
   previewBusy.value = true;
   previewError.value = "";
-  const payload = buildPayload();
+  const payload = payloadOfRouterDraft(draft);
   try {
     const res = await preview({
       router: {
@@ -339,50 +272,14 @@ onMounted(() => void load().catch(() => undefined));
     <UiMessage v-else-if="!editing && notice">{{ notice }}</UiMessage>
     <UiLoader v-if="!loaded" size="sm">Читаю роутеры…</UiLoader>
 
-    <template v-else-if="!editing">
-      <div class="overview-head">
-        <div>
-          <h3>Каскады моделей</h3>
-          <p class="summary">
-            Соберите каскад моделей и назначьте его роли. При запуске Projector проверит доступность
-            и расход квот.
-          </p>
-        </div>
-        <UiButton appearance="solid" size="sm" :disabled="busy" @click="startCreate">
-          <ProjectorIcon name="plus" class="ico" aria-hidden="true" />
-          Новый роутер
-        </UiButton>
-      </div>
-
-      <div class="router-grid">
-        <button
-          v-for="item in routers"
-          :key="item.id"
-          type="button"
-          class="router-tile"
-          @click="openRouter(item.id)"
-        >
-          <span class="tile-icon">
-            <ProjectorIcon name="git-branch" class="ico-lg" aria-hidden="true" />
-          </span>
-          <span class="tile-copy">
-            <span class="tile-head">
-              <span class="tile-title">{{ item.name }}</span>
-            </span>
-            <span class="tile-sub">
-              {{ STRATEGY_LABEL[item.strategy] }} ·
-              {{
-                item.candidates
-                  .map((c) => agents.find((a) => a.backend === c.backend)?.title ?? c.backend)
-                  .join(" → ")
-              }}
-            </span>
-            <span v-if="item.description" class="tile-desc">{{ item.description }}</span>
-          </span>
-          <ProjectorIcon name="chevron-right" class="tile-chev" aria-hidden="true" />
-        </button>
-      </div>
-    </template>
+    <AgentRouterOverview
+      v-else-if="!editing"
+      :routers="routers"
+      :agents="agents"
+      :busy="busy"
+      @create="startCreate"
+      @open="openRouter"
+    />
 
     <UiCard v-else class="editor-card">
       <div class="editor-head">
@@ -474,140 +371,23 @@ onMounted(() => void load().catch(() => undefined));
           </UiButton>
         </div>
 
-        <div
+        <AgentRouterCandidateCard
           v-for="(candidate, index) in draft.candidates"
           :key="candidate.id"
-          class="sub-card"
-          :data-candidate-id="candidate.id"
-        >
-          <div class="sub-head">
-            <strong
-              >{{ index + 1 }}.
-              {{
-                agents.find((a) => a.backend === candidate.backend)?.title ?? candidate.backend
-              }}</strong
-            >
-            <UiBadge :class="{ reserved: chosenId !== candidate.id }">Выбран сейчас</UiBadge>
-            <UiInline :gap="1">
-              <UiButton
-                shape="icon"
-                size="sm"
-                title="Выше"
-                :disabled="busy || index === 0"
-                @click="moveCandidate(index, -1)"
-              >
-                <ProjectorIcon name="arrow-up" class="ico" aria-hidden="true" />
-              </UiButton>
-              <UiButton
-                shape="icon"
-                size="sm"
-                title="Ниже"
-                :disabled="busy || index === draft.candidates.length - 1"
-                @click="moveCandidate(index, 1)"
-              >
-                <ProjectorIcon name="arrow-down" class="ico" aria-hidden="true" />
-              </UiButton>
-              <UiButton
-                shape="icon"
-                size="sm"
-                tone="danger"
-                title="Удалить"
-                :disabled="busy || draft.candidates.length <= 1"
-                @click="removeCandidate(index)"
-              >
-                <ProjectorIcon name="trash-2" class="ico" aria-hidden="true" />
-              </UiButton>
-            </UiInline>
-          </div>
-          <div class="grid-2">
-            <UiField v-slot="{ control }" label="Агент">
-              <UiControl
-                as="select"
-                v-bind="control"
-                :value="candidate.backend"
-                :disabled="busy"
-                @change="changeCandidateBackend(index, ($event.target as HTMLSelectElement).value)"
-              >
-                <option v-for="agent in agents" :key="agent.backend" :value="agent.backend">
-                  {{ agent.title }}
-                </option>
-              </UiControl>
-            </UiField>
-            <UiField v-slot="{ control }" label="Модель / провайдер">
-              <UiControl
-                v-if="
-                  !controlsCache[candidate.backend] ||
-                  modelControlOf(candidate.backend)?.options.length
-                "
-                as="select"
-                v-bind="control"
-                :value="candidateModelValue(candidate)"
-                :disabled="busy || !controlsCache[candidate.backend]"
-                @change="changeCandidateModel(index, ($event.target as HTMLSelectElement).value)"
-              >
-                <option
-                  v-if="!controlsCache[candidate.backend]"
-                  :value="candidateModelValue(candidate)"
-                >
-                  {{ candidateModelValue(candidate) || "Загрузка…" }}
-                </option>
-                <option v-else value="">По умолчанию агента</option>
-                <option
-                  v-for="opt in modelControlOf(candidate.backend)?.options ?? []"
-                  :key="opt.value"
-                  :value="opt.value"
-                >
-                  {{ opt.name }}
-                </option>
-              </UiControl>
-              <UiControl
-                v-else
-                v-bind="control"
-                :value="candidateModelValue(candidate)"
-                :disabled="busy"
-                :placeholder="
-                  usesRoutingTelemetry(candidate.backend)
-                    ? 'provider:model'
-                    : 'ID модели или по умолчанию'
-                "
-                @input="changeCandidateModel(index, ($event.target as HTMLInputElement).value)"
-              />
-            </UiField>
-          </div>
-          <details
-            :key="candidate.backend"
-            class="extra"
-            :class="{ reserved: !extraControls(candidate.backend).length }"
-          >
-            <summary>Параметры агента</summary>
-            <div class="grid-2">
-              <UiField
-                v-for="extra in extraControls(candidate.backend)"
-                :key="extra.id"
-                v-slot="{ control }"
-                :label="extra.name || extra.id"
-              >
-                <UiControl
-                  as="select"
-                  v-bind="control"
-                  :disabled="busy"
-                  :value="candidate.selection?.[extra.id] ?? ''"
-                  @change="
-                    setExtra(candidate, extra.id, ($event.target as HTMLSelectElement).value)
-                  "
-                >
-                  <option value="">По умолчанию агента</option>
-                  <option v-for="opt in extra.options" :key="opt.value" :value="opt.value">
-                    {{ opt.name }}
-                  </option>
-                </UiControl></UiField
-              >
-            </div>
-          </details>
-          <UiHint class="reason" :title="reasons.get(reasonKey(candidate))">{{
-            reasons.get(reasonKey(candidate))
-          }}</UiHint>
-        </div>
+          :candidate="candidate"
+          :index="index"
+          :total="draft.candidates.length"
+          :agents="agents"
+          :controls="controlsCache[candidate.backend]"
+          :chosen="chosenId === candidate.id"
+          :reason="reasons.get(reasonKey(candidate)) ?? ''"
+          :busy="busy"
+          @move="(offset) => moveCandidate(index, offset)"
+          @remove="removeCandidate(index)"
+          @change-backend="(backend) => changeCandidateBackend(index, backend)"
+          @change-model="(value) => changeCandidateModel(index, value)"
+          @change-extra="(key, value) => setExtra(candidate, key, value)"
+        />
       </div>
       <UiMessage v-if="error" tone="danger">{{ error }}</UiMessage>
       <UiMessage v-else-if="previewError" tone="danger">{{ previewError }}</UiMessage>
@@ -634,18 +414,9 @@ onMounted(() => void load().catch(() => undefined));
   height: 1em;
   vertical-align: middle;
 }
-.reason {
-  min-width: 0;
-  min-height: 1lh;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-}
 .routers-root,
 .editor-card,
-.tab-pane,
-.sub-card {
+.tab-pane {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -653,7 +424,6 @@ onMounted(() => void load().catch(() => undefined));
   display: grid;
   gap: var(--sp-3);
 }
-.overview-head,
 .bar {
   display: flex;
   align-items: center;
@@ -661,7 +431,6 @@ onMounted(() => void load().catch(() => undefined));
   gap: var(--sp-3);
   flex-wrap: wrap;
 }
-.overview-head h3,
 .editor-title h3 {
   margin: 0;
   color: var(--text);
@@ -673,76 +442,6 @@ onMounted(() => void load().catch(() => undefined));
   color: var(--muted);
   font-size: var(--fs-xs);
   line-height: 1.5;
-}
-.router-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--sp-2);
-}
-.router-tile {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-2);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.router-tile:hover {
-  border-color: var(--line-strong);
-  background: var(--bg-3);
-}
-.tile-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-3);
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.tile-copy {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.tile-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.tile-title,
-.tile-sub,
-.tile-desc {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tile-title {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.tile-sub {
-  font-size: var(--fs-2xs);
-  color: var(--muted);
-}
-.tile-desc {
-  font-size: var(--fs-2xs);
-  color: var(--faint);
-}
-.tile-chev {
-  width: 14px;
-  height: 14px;
-  color: var(--faint);
-  flex-shrink: 0;
 }
 .editor-card {
   container-type: inline-size;
@@ -766,36 +465,6 @@ onMounted(() => void load().catch(() => undefined));
   display: grid;
   gap: var(--sp-3);
 }
-.sub-card {
-  display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg-2);
-}
-.extra summary {
-  cursor: pointer;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-}
-.extra[open] summary {
-  margin-bottom: var(--sp-2);
-}
-.sub-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-.sub-head strong {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--fs-xs);
-  color: var(--text);
-}
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -806,26 +475,9 @@ onMounted(() => void load().catch(() => undefined));
   width: 13px;
   height: 13px;
 }
-.ico-lg {
-  width: 16px;
-  height: 16px;
-}
 @container (max-width: 480px) {
   .grid-2 {
     grid-template-columns: 1fr;
-  }
-}
-@container (max-width: 340px) {
-  .sub-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .sub-head > :last-child {
-    grid-column: 2;
-    grid-row: 1/3;
-  }
-  .sub-head > :nth-child(2) {
-    justify-self: start;
   }
 }
 @media (max-width: 640px) {

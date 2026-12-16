@@ -1,37 +1,22 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { drawDenseTrackCanvas } from "../model/canvas.ts";
-import { formatClock, formatDuration, kindLabel, statusLabel } from "../model/labels.ts";
-import type { TrajectoryData, TrajectoryRecord } from "../model/types.ts";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { createTimelineIndex, queryTimelineSpans } from "../model/index-query.ts";
+import { formatSpanTitle } from "../model/viewport.ts";
+import type { TrajectoryData } from "../model/types.ts";
 import type {
   TrajectoryScale,
   TrajectoryTimeRange,
   TrajectoryTimeline,
 } from "../model/timeline.ts";
-import {
-  createTimelineIndex,
-  decimateBoundaries,
-  hitTestTimelineSpan,
-  queryTimelineSpans,
-} from "../model/index-query.ts";
-import {
-  clampViewport,
-  computeRulerTicks,
-  fitViewport,
-  formatSpanTitle,
-  formatZoomLevel,
-  minViewportSpan,
-  panViewport,
-  projectDomSpans,
-  viewportZoomLevel,
-  zoomViewport,
-} from "../model/viewport.ts";
+import { useTrajectoryViewport } from "../model/overview-viewport.ts";
+import { useTrajectoryTrackInteraction } from "../model/overview-interaction.ts";
+import { useTrajectorySpans } from "../model/overview-spans.ts";
 import TrajectoryMinimap from "./TrajectoryMinimap.vue";
 import TrajectoryOverviewBar from "./TrajectoryOverviewBar.vue";
 import TrajectoryRuler from "./TrajectoryRuler.vue";
+import TrajectoryTooltip from "./TrajectoryTooltip.vue";
 
 const DOM_SPAN_LIMIT = 300;
-const MINIMUM_DRAG_PX = 3;
 const laneLabels = ["Ввод", "Модель", "Инструменты"] as const;
 
 const props = withDefaults(
@@ -56,15 +41,8 @@ const emit = defineEmits<{
 const track = ref<HTMLElement>();
 const denseCanvas = ref<HTMLCanvasElement>();
 const trackWidth = ref(600);
-const viewport = ref<TrajectoryTimeRange | null>(null);
-const draft = ref<TrajectoryTimeRange | null>(null);
-const hovered = ref<string | null>(null);
-const cursor = ref<{ fraction: number; time: number; x: number } | null>(null);
-const spacePressed = ref(false);
-const interactionMode = ref<"idle" | "select" | "pan" | "edge">("idle");
 
 let resizeObserver: ResizeObserver | undefined;
-let canvasFrame = 0;
 
 onMounted(() => {
   const element = track.value;
@@ -79,66 +57,23 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
-  if (canvasFrame) cancelAnimationFrame(canvasFrame);
 });
 
+const viewport = useTrajectoryViewport(props, trackWidth);
+const {
+  fullBounds,
+  minSpan,
+  activeView,
+  viewDuration,
+  isZoomed,
+  zoomLabel,
+  ticks,
+  setViewport,
+  resetZoom,
+  zoomBy,
+  zoomToRange,
+} = viewport;
 const timelineIndex = computed(() => createTimelineIndex(props.model.spans));
-const fullBounds = computed<TrajectoryTimeRange>(() => ({
-  start: props.model.start,
-  end: Math.max(props.model.start + 1e-6, props.model.end),
-}));
-const minSpan = computed(() => minViewportSpan(fullBounds.value, props.scale));
-
-const activeView = computed<TrajectoryTimeRange>(() =>
-  viewport.value
-    ? clampViewport(viewport.value, fullBounds.value, minSpan.value)
-    : fullBounds.value,
-);
-const viewDuration = computed(() => Math.max(1e-6, activeView.value.end - activeView.value.start));
-const zoom = computed(() => viewportZoomLevel(activeView.value, fullBounds.value));
-const isZoomed = computed(() => zoom.value > 1.005);
-const zoomLabel = computed(() => formatZoomLevel(zoom.value));
-
-watch(
-  () => [props.model.start, props.model.end, props.scale] as const,
-  () => {
-    viewport.value = null;
-    draft.value = null;
-  },
-);
-
-function setViewport(next: TrajectoryTimeRange | null) {
-  if (!next) {
-    viewport.value = null;
-    return;
-  }
-  const clamped = clampViewport(next, fullBounds.value, minSpan.value);
-  viewport.value = viewportZoomLevel(clamped, fullBounds.value) <= 1.005 ? null : clamped;
-}
-
-function resetZoom() {
-  viewport.value = null;
-}
-
-function zoomBy(factor: number, anchorFraction = 0.5) {
-  setViewport(
-    zoomViewport(activeView.value, fullBounds.value, factor, anchorFraction, minSpan.value),
-  );
-}
-
-function panByFraction(fractionDelta: number) {
-  if (!isZoomed.value) return;
-  setViewport(panViewport(activeView.value, fullBounds.value, fractionDelta * viewDuration.value));
-}
-
-function zoomToRange(target: TrajectoryTimeRange) {
-  setViewport(fitViewport(target, fullBounds.value, minSpan.value, 0.08));
-}
-
-const ticks = computed(() =>
-  computeRulerTicks(activeView.value, fullBounds.value, props.scale, trackWidth.value),
-);
-
 const effectivePlotHeight = computed(() => Math.max(60, Math.round(props.plotHeight)));
 const laneHeight = computed(() => Math.max(18, (effectivePlotHeight.value - 8) / 3));
 const visibleSlice = computed(() => queryTimelineSpans(timelineIndex.value, activeView.value));
@@ -148,350 +83,58 @@ function laneTop(index: number): number {
   return 4 + index * laneHeight.value;
 }
 
-function laneAtClientY(clientY: number): 0 | 1 | 2 {
-  const element = track.value;
-  if (!element) return 0;
-  const y = clientY - element.getBoundingClientRect().top - 4;
-  const index = Math.floor(y / Math.max(1, laneHeight.value));
-  if (index <= 0) return 0;
-  if (index >= 2) return 2;
-  return 1;
-}
-
-function fractionIn(element: HTMLElement | undefined, clientX: number): number {
-  if (!element) return 0;
-  const bounds = element.getBoundingClientRect();
-  return Math.min(1, Math.max(0, (clientX - bounds.left) / Math.max(1, bounds.width)));
-}
-
-function timeAtViewFraction(fraction: number): number {
-  return activeView.value.start + fraction * viewDuration.value;
-}
-
-function viewFractionOf(time: number): number {
-  return (time - activeView.value.start) / viewDuration.value;
-}
-
-function recordAt(event: MouseEvent): string | null {
-  if (!denseMode.value) {
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    return target?.closest<HTMLElement>("[data-record-id]")?.dataset.recordId ?? null;
-  }
-  const time = timeAtViewFraction(fractionIn(track.value, event.clientX));
-  const lane = laneAtClientY(event.clientY);
-  const tolerance = (4 / Math.max(1, trackWidth.value)) * viewDuration.value;
-  return hitTestTimelineSpan(timelineIndex.value, time, lane, tolerance)?.record.id ?? null;
-}
-
-function ordered(left: number, right: number): TrajectoryTimeRange {
-  return left <= right ? { start: left, end: right } : { start: right, end: left };
-}
-
-interface TrackDrag {
-  kind: "select" | "pan" | "edge";
-  pointerId: number;
-  startClientX: number;
-  anchorTime: number;
-  initialView: TrajectoryTimeRange;
-  fixedEdgeTime?: number;
-  recordId: string | null;
-}
-
-let trackDrag: TrackDrag | null = null;
-
-function updateCursor(event: PointerEvent) {
-  const element = track.value;
-  if (!element) return;
-  const bounds = element.getBoundingClientRect();
-  const x = Math.min(bounds.width, Math.max(0, event.clientX - bounds.left));
-  const fraction = x / Math.max(1, bounds.width);
-  cursor.value = { fraction, time: timeAtViewFraction(fraction), x };
-}
-
-function onWheel(event: WheelEvent) {
-  if (!props.model.spans.length) return;
-  event.preventDefault();
-  const horizontal =
-    event.shiftKey || (Math.abs(event.deltaX) > Math.abs(event.deltaY) && event.deltaX !== 0);
-  if (horizontal) {
-    if (!isZoomed.value) return;
-    const deltaPx = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-    const deltaTime = (deltaPx / Math.max(1, trackWidth.value)) * viewDuration.value;
-    setViewport(panViewport(activeView.value, fullBounds.value, deltaTime));
-    return;
-  }
-  const anchor = fractionIn(track.value, event.clientX);
-  const sensitivity = event.ctrlKey || event.metaKey ? 0.008 : 0.0028;
-  const factor = Math.min(2, Math.max(0.5, Math.exp(-event.deltaY * sensitivity)));
-  zoomBy(factor, anchor);
-}
-
-function onTrackPointerDown(event: PointerEvent) {
-  const element = event.currentTarget;
-  if (!(element instanceof HTMLElement)) return;
-  updateCursor(event);
-
-  const isPanGesture =
-    event.button === 1 || (event.button === 0 && (spacePressed.value || event.altKey));
-  if (isPanGesture) {
-    event.preventDefault();
-    trackDrag = {
-      kind: "pan",
-      pointerId: event.pointerId,
-      startClientX: event.clientX,
-      anchorTime: timeAtViewFraction(fractionIn(track.value, event.clientX)),
-      initialView: { ...activeView.value },
-      recordId: null,
-    };
-    interactionMode.value = "pan";
-    element.setPointerCapture(event.pointerId);
-    return;
-  }
-  if (event.button !== 0) return;
-
-  const target = event.target instanceof HTMLElement ? event.target : null;
-  const edge = target?.closest<HTMLElement>("[data-range-edge]")?.dataset.rangeEdge;
-  if ((edge === "start" || edge === "end") && props.range) {
-    event.preventDefault();
-    trackDrag = {
-      kind: "edge",
-      pointerId: event.pointerId,
-      startClientX: event.clientX,
-      anchorTime: edge === "start" ? props.range.start : props.range.end,
-      fixedEdgeTime: edge === "start" ? props.range.end : props.range.start,
-      initialView: { ...activeView.value },
-      recordId: null,
-    };
-    draft.value = { ...props.range };
-    interactionMode.value = "edge";
-    element.setPointerCapture(event.pointerId);
-    return;
-  }
-
-  const anchor = timeAtViewFraction(fractionIn(track.value, event.clientX));
-  trackDrag = {
-    kind: "select",
-    pointerId: event.pointerId,
-    startClientX: event.clientX,
-    anchorTime: anchor,
-    initialView: { ...activeView.value },
-    recordId: recordAt(event),
-  };
-  draft.value = { start: anchor, end: anchor };
-  interactionMode.value = "select";
-  element.setPointerCapture(event.pointerId);
-}
-
-function onTrackPointerMove(event: PointerEvent) {
-  updateCursor(event);
-  if (!trackDrag || trackDrag.pointerId !== event.pointerId) {
-    hovered.value = recordAt(event);
-    return;
-  }
-  if (trackDrag.kind === "pan") {
-    const deltaPx = event.clientX - trackDrag.startClientX;
-    const span = trackDrag.initialView.end - trackDrag.initialView.start;
-    const deltaTime = -(deltaPx / Math.max(1, trackWidth.value)) * span;
-    setViewport(panViewport(trackDrag.initialView, fullBounds.value, deltaTime));
-    return;
-  }
-  const current = timeAtViewFraction(fractionIn(track.value, event.clientX));
-  if (trackDrag.kind === "edge" && trackDrag.fixedEdgeTime !== undefined) {
-    draft.value = ordered(trackDrag.fixedEdgeTime, current);
-    return;
-  }
-  draft.value = ordered(trackDrag.anchorTime, current);
-}
-
-function onTrackPointerUp(event: PointerEvent) {
-  const current = trackDrag;
-  if (!current || current.pointerId !== event.pointerId) return;
-  trackDrag = null;
-  interactionMode.value = "idle";
-  const moved = Math.abs(event.clientX - current.startClientX) >= MINIMUM_DRAG_PX;
-  const committedDraft = draft.value;
-  draft.value = null;
-
-  if (current.kind === "pan") return;
-  if (current.kind === "edge") {
-    if (committedDraft && committedDraft.end - committedDraft.start > 0)
-      emit("range", committedDraft);
-    return;
-  }
-  if (!moved) {
-    if (current.recordId) emit("select", current.recordId);
-    else if (props.range !== null) emit("range", null);
-    return;
-  }
-  const point = timeAtViewFraction(fractionIn(track.value, event.clientX));
-  const nextRange = ordered(current.anchorTime, point);
-  emit("range", nextRange.end - nextRange.start > 0 ? nextRange : null);
-}
-
-function onTrackPointerCancel() {
-  trackDrag = null;
-  draft.value = null;
-  interactionMode.value = "idle";
-}
-
-function onTrackPointerLeave() {
-  if (!trackDrag) {
-    hovered.value = null;
-    cursor.value = null;
-  }
-}
-
-function onTrackDblClick(event: MouseEvent) {
-  const id = recordAt(event);
-  if (id) {
-    const span = timelineIndex.value.byId.get(id);
-    if (span) {
-      emit("select", id);
-      zoomToRange({ start: span.start, end: span.end });
-      return;
-    }
-  }
-  if (props.range !== null) emit("range", null);
-  else resetZoom();
-}
-
-function onTurnChipClick(turn: number) {
-  const turnSpans = props.model.spans.filter((span) => span.record.turn === turn);
-  const first = turnSpans[0];
-  if (!first) return;
-  emit("select", first.record.id);
-  if (isZoomed.value) {
-    zoomToRange({
-      start: Math.min(...turnSpans.map((span) => span.start)),
-      end: Math.max(...turnSpans.map((span) => span.end)),
-    });
-  }
-}
-
-function onKeyDown(event: KeyboardEvent) {
-  if (event.code === "Space") {
-    spacePressed.value = true;
-    event.preventDefault();
-    return;
-  }
-  if (event.key === "Escape") {
-    if (props.range !== null) {
-      event.preventDefault();
-      emit("range", null);
-    } else if (isZoomed.value) {
-      event.preventDefault();
-      resetZoom();
-    }
-    return;
-  }
-  if (event.key === "+" || event.key === "=") {
-    event.preventDefault();
-    zoomBy(1.4, cursor.value?.fraction ?? 0.5);
-  } else if (event.key === "-" || event.key === "_") {
-    event.preventDefault();
-    zoomBy(1 / 1.4, cursor.value?.fraction ?? 0.5);
-  } else if (event.key === "0") {
-    event.preventDefault();
-    resetZoom();
-  } else if (event.key === "ArrowLeft" && isZoomed.value) {
-    event.preventDefault();
-    panByFraction(-0.18);
-  } else if (event.key === "ArrowRight" && isZoomed.value) {
-    event.preventDefault();
-    panByFraction(0.18);
-  }
-}
-
-const activeRange = computed(() => draft.value ?? props.range);
-
-const rangeStyle = computed(() => {
-  const range = activeRange.value;
-  if (!range || range.end < activeView.value.start || range.start > activeView.value.end)
-    return undefined;
-  const start = Math.max(activeView.value.start, Math.min(activeView.value.end, range.start));
-  const end = Math.max(activeView.value.start, Math.min(activeView.value.end, range.end));
-  return {
-    left: `${viewFractionOf(start) * 100}%`,
-    width: `${Math.max(0.4, ((end - start) / viewDuration.value) * 100)}%`,
-  };
+const {
+  draft,
+  hovered,
+  cursor,
+  spacePressed,
+  interactionMode,
+  updateCursor,
+  onWheel,
+  onTrackPointerDown,
+  onTrackPointerMove,
+  onTrackPointerUp,
+  onTrackPointerCancel,
+  onTrackPointerLeave,
+  onTrackDblClick,
+  onTurnChipClick,
+  onKeyDown,
+} = useTrajectoryTrackInteraction({
+  props,
+  emit,
+  track,
+  trackWidth,
+  timelineIndex,
+  denseMode,
+  laneHeight,
+  viewport,
 });
 
-const visibleBoundaries = computed(() =>
-  decimateBoundaries(props.model.boundaries, activeView.value, trackWidth.value, 36),
-);
-
-const visibleDomSpans = computed(() =>
-  denseMode.value
-    ? []
-    : projectDomSpans(visibleSlice.value, activeView.value, trackWidth.value, laneHeight.value),
-);
-
-function scheduleDenseDraw() {
-  if (!denseMode.value || !denseCanvas.value) return;
-  if (canvasFrame) cancelAnimationFrame(canvasFrame);
-  canvasFrame = requestAnimationFrame(() => {
-    canvasFrame = 0;
-    const el = denseCanvas.value;
-    if (!el || !denseMode.value) return;
-    drawDenseTrackCanvas(el, {
-      spans: visibleSlice.value,
-      view: activeView.value,
-      cssWidth: trackWidth.value,
-      cssHeight: effectivePlotHeight.value,
-      laneHeight: laneHeight.value,
-      selectedId: props.selectedId,
-      hoveredId: hovered.value,
-      focusIds: props.focusIds,
-    });
-  });
-}
-
-watch(
-  [
-    denseMode,
-    denseCanvas,
-    visibleSlice,
-    activeView,
-    trackWidth,
-    effectivePlotHeight,
-    () => props.selectedId,
-    hovered,
-    () => props.focusIds,
-  ],
-  scheduleDenseDraw,
-  { immediate: true },
-);
-
-const hoveredSpan = computed(() =>
-  hovered.value ? timelineIndex.value.byId.get(hovered.value) : undefined,
-);
-const tooltipStyle = computed(() => {
-  if (!cursor.value || !hoveredSpan.value) return undefined;
-  return cursor.value.x > trackWidth.value * 0.62
-    ? { right: `${Math.max(6, trackWidth.value - cursor.value.x + 10)}px` }
-    : { left: `${Math.max(6, cursor.value.x + 10)}px` };
+const {
+  activeRange,
+  rangeStyle,
+  visibleBoundaries,
+  visibleDomSpans,
+  hoveredSpan,
+  tooltipStyle,
+  rangeSummary,
+  isSelected,
+  isFocused,
+  isInsideRange,
+} = useTrajectorySpans({
+  props,
+  draft,
+  hovered,
+  cursor,
+  activeView,
+  viewDuration,
+  trackWidth,
+  timelineIndex,
+  denseCanvas,
+  denseMode,
+  effectivePlotHeight,
+  laneHeight,
 });
-
-const rangeIds = computed(() => {
-  const range = activeRange.value;
-  if (!range) return null;
-  const matches = queryTimelineSpans(timelineIndex.value, range);
-  return new Set(matches.map((span) => span.record.id));
-});
-
-const rangeSummary = computed(() => {
-  const range = activeRange.value;
-  if (!range) return "";
-  const count = rangeIds.value?.size ?? 0;
-  return props.scale === "duration"
-    ? `${count} зап. · ${formatDuration(Math.max(0, range.end - range.start))}`
-    : `${count} зап.`;
-});
-
-const isSelected = (record: TrajectoryRecord) => props.selectedId === record.id;
-const isFocused = (record: TrajectoryRecord) =>
-  props.focusIds === null || props.focusIds.has(record.id);
-const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.id) ?? false;
 </script>
 
 <template>
@@ -612,39 +255,11 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
             <span v-if="item.showLabel" class="span-label">{{ item.span.record.title }}</span>
           </span>
         </template>
-        <div
+        <TrajectoryTooltip
           v-if="hoveredSpan && tooltipStyle && interactionMode === 'idle'"
-          class="tooltip"
+          :span="hoveredSpan"
           :style="tooltipStyle"
-          role="tooltip"
-        >
-          <div class="tooltip-head">
-            <span class="tooltip-kind" :data-kind="hoveredSpan.record.kind">
-              {{ kindLabel(hoveredSpan.record.kind) }}
-            </span>
-            <strong class="tooltip-title">{{ hoveredSpan.record.title }}</strong>
-          </div>
-          <div class="tooltip-meta">
-            <span v-if="hoveredSpan.record.durationMs !== undefined">
-              {{ formatDuration(hoveredSpan.record.durationMs) }}
-            </span>
-            <span v-if="hoveredSpan.record.timing?.ttftMs !== undefined">
-              TTFT {{ formatDuration(hoveredSpan.record.timing.ttftMs) }}
-            </span>
-            <span v-if="hoveredSpan.record.startedAt !== undefined">
-              {{ formatClock(hoveredSpan.record.startedAt) }}
-            </span>
-            <span
-              v-if="hoveredSpan.record.status && hoveredSpan.record.status !== 'done'"
-              :data-status="hoveredSpan.record.status"
-            >
-              {{ statusLabel(hoveredSpan.record.status) }}
-            </span>
-          </div>
-          <p v-if="hoveredSpan.record.text && hoveredSpan.record.text !== hoveredSpan.record.title">
-            {{ hoveredSpan.record.text }}
-          </p>
-        </div>
+        />
         <div v-if="!model.spans.length" class="empty">Нет записей для шкалы</div>
       </div>
     </div>
@@ -856,72 +471,7 @@ const isInsideRange = (record: TrajectoryRecord) => rangeIds.value?.has(record.i
 .selection-handle.right {
   right: -5px;
 }
-.tooltip {
-  position: absolute;
-  top: 6px;
-  z-index: 5;
-  max-width: min(260px, 75%);
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--popup-surface-tint, var(--bg));
-  backdrop-filter: var(--popup-surface-filter, none);
-  box-shadow: var(--shadow-popover, 0 4px 12px rgb(0 0 0 / 0.2));
-  color: var(--text);
-  font-size: var(--fs-2xs);
-  pointer-events: none;
-}
-.tooltip-head {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.tooltip-kind {
-  flex: none;
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--bg-3);
-  color: var(--muted);
-  font-size: 9px;
-}
-.tooltip-kind[data-kind="assistant"] {
-  color: var(--info);
-}
-.tooltip-kind[data-kind="tool"],
-.tooltip-kind[data-kind="subtool"],
-.tooltip-kind[data-kind="task"] {
-  color: var(--warn);
-}
-.tooltip-title {
-  overflow: hidden;
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tooltip-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-  color: var(--faint);
-  font: 10px var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-.tooltip-meta [data-status="error"] {
-  color: var(--err);
-}
-.tooltip p {
-  margin: 3px 0 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.3;
-}
+
 .empty {
   position: absolute;
   inset: 0;
