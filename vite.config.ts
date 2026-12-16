@@ -60,6 +60,7 @@ const feodLint = createFeodConfig(feod, { rootDir: fileURLToPath(new URL(".", im
 
 export default defineConfig({
   ssr: { external: ssrExternal },
+  experimental: { bundledDev: true },
   build: {
     rolldownOptions: {
       input: {

@@ -15,6 +15,7 @@
 
 ### Архитектура
 
+- **Дев-сервер Vite работает в full bundle mode.** В `vite.config.ts` включён `experimental.bundledDev`: исходники собираются Rolldown-бандлом и в dev, что ускоряет первую загрузку; HMR в этом режиме медленнее обычного dev (см. `docs/performance.md`).
 - **Провайдеры разложены по FEOD-контейнерам `providers` (`core`) и `provider-kinds` (`server`, `client`).** Ядро больше не ветвится по видам: URL-матчинг, базовый URL, подсказки авторизации, thinking-диалект, тарифы каталога, баланс и расход приходят от `ProviderKindDriver`/резолверов адаптеров; серверная регистрация объединена в идемпотентную `registerBuiltinProviders()` во всех точках входа, клиентская — в `registerBuiltinProviderExtras()`. Балансы всех видов приходят в API через `balanceKinds` (встроенные и плагинные помечаются), пресеты и quick-add онбординга читаются из реестра, а `AUTOMATIC_COMPACTION` перенесён в `core/modules/agent-compaction`. Паритет серверных и клиентских видов проверяет `provider-parity.test.mjs`, домены провайдеров закреплены правилом `provider-kind-domains`.
 
 ### Workflows
