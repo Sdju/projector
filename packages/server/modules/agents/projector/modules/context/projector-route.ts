@@ -1,11 +1,11 @@
 import { defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
-import type { AgentRunOptions } from "../../agent/index.ts";
+import type { AgentRunOptions } from "../../../../agent/index.ts";
 import {
   candidateCooldownKey,
   markCandidateCooldown,
   resolveAgentRoute,
-} from "../../agent-routers/index.ts";
+} from "../../../../agent-routers/index.ts";
 import {
   chatProviderOptions,
   createChatModel,
@@ -13,7 +13,7 @@ import {
   quietThinkingBody,
   resolveOpenAIProvider,
   type ResolvedOpenAIProvider,
-} from "../../providers/index.ts";
+} from "../../../../providers/index.ts";
 import { THINKING } from "./projector-controls.ts";
 import type { ProjectorAnswerTarget } from "./projector-answer.ts";
 

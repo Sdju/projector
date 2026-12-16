@@ -8,7 +8,7 @@ import {
   readProjectText,
   resolveInside,
   writeProjectText,
-} from "../modules/agents/projector/projector-files.ts";
+} from "../modules/agents/projector/modules/tools/projector-files.ts";
 
 async function withProject(run) {
   const directory = await mkdtemp(join(tmpdir(), "projector-files-"));

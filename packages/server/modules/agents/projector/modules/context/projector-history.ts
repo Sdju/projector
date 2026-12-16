@@ -1,7 +1,7 @@
-import { readAttachment } from "../../agent/index.ts";
-import type { MessagePart } from "../../agent/index.ts";
+import { readAttachment } from "../../../../agent/index.ts";
+import type { MessagePart } from "../../../../agent/index.ts";
 import type { ModelMessage } from "ai";
-import type { AgentHistoryTurn } from "../../providers/index.ts";
+import type { AgentHistoryTurn } from "../../../../providers/index.ts";
 
 /** Roughly what earlier turns may take of the model's context; older whole turns are dropped. */
 const HISTORY_CHARS = 90_000;

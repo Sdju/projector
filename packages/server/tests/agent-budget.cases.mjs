@@ -3,7 +3,7 @@ import {
   isLooping,
   tokensSpent,
   turnBudget,
-} from "../modules/agents/projector/projector-budget.ts";
+} from "../modules/agents/projector/modules/context/projector-budget.ts";
 
 const step = (name, input, output) => ({
   toolCalls: [{ toolName: name, input }],

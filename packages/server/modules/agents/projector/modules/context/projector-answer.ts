@@ -1,12 +1,12 @@
 import { streamText, type ModelMessage, type StepResult, type ToolSet } from "ai";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
-import { failureFromError, type AgentRunOptions } from "../../agent/index.ts";
+import { failureFromError, type AgentRunOptions } from "../../../../agent/index.ts";
 import {
   chatProviderOptions,
   thinkingBody,
   type ProjectorChatModel,
   type ResolvedOpenAIProvider,
-} from "../../providers/index.ts";
+} from "../../../../providers/index.ts";
 import type { createTurnInput } from "./projector-input.ts";
 import type { turnBudget } from "./projector-budget.ts";
 import { tokensOf, type Price, type SdkUsage, type Tokens } from "./projector-usage.ts";

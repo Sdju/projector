@@ -1,6 +1,6 @@
-import { serviceRoleSelection } from "../../agent-roles/index.ts";
-import { generateProviderText, quietChatModel } from "../../providers/index.ts";
-import { recordTaskSpend } from "../../spend/index.ts";
+import { serviceRoleSelection } from "../../../../agent-roles/index.ts";
+import { generateProviderText, quietChatModel } from "../../../../providers/index.ts";
+import { recordTaskSpend } from "../../../../spend/index.ts";
 import { doctorMessages } from "./doctor-messages.ts";
 
 /** The doctor gets only the conversation and the broken block; it must not call tools or change files. */

@@ -1,6 +1,10 @@
 import { APICallError } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { isRetryable, pause, retryDelay } from "../modules/agents/projector/projector-retry.ts";
+import {
+  isRetryable,
+  pause,
+  retryDelay,
+} from "../modules/agents/projector/modules/context/projector-retry.ts";
 
 const api = (statusCode, responseHeaders, message = "fail") =>
   new APICallError({

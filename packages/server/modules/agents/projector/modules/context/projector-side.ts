@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import type { CommandRequest } from "../../agent/index.ts";
+import type { CommandRequest } from "../../../../agent/index.ts";
 import { summarySection } from "./projector-compaction.ts";
 
 /** The system prompt of a side question: read-only, not the main chat, no tools beyond state. */

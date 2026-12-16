@@ -8,8 +8,8 @@ import {
   projectMemories,
   readMemory,
   writeMemory,
-} from "../modules/agents/projector/projector-memory.ts";
-import { guardMemory } from "../modules/agents/projector/projector-guard.ts";
+} from "../modules/agents/projector/modules/memory/projector-memory.ts";
+import { guardMemory } from "../modules/agents/projector/modules/tools/projector-guard.ts";
 
 let previous;
 beforeEach(async () => {

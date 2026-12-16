@@ -39,7 +39,7 @@ import {
   useChatgptVault,
 } from "../modules/provider-kinds/chatgpt/index.ts";
 import { failureFromError } from "../modules/agent/index.ts";
-import { isRetryable } from "../modules/agents/projector/projector-retry.ts";
+import { isRetryable } from "../modules/agents/projector/modules/context/projector-retry.ts";
 import { authorizeURL, applyLogin, pkce } from "../modules/provider-kinds/chatgpt/oauth.ts";
 import { createVault } from "../modules/secrets/index.ts";
 import { publicProviders } from "../modules/providers/provider-normalize.ts";

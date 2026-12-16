@@ -118,7 +118,7 @@ OpenDuet тоже влит в [OpenBot](https://github.com/CopilotKit/OpenBot). 
 | Автономная работа без открытой вкладки                     | Agent jobs, recovery, вопросы, diff, worktree, continue/fork/retry: [agent-jobs.md](../agent-jobs.md) |
 | Делегирование и параллельная разработка                    | `ide.agent.job.start`, `task`, worktrees                                                              |
 | Постоянная история                                         | `agent/history.sqlite`, чаты и native sessions                                                        |
-| Пользовательская и проектная память                        | `packages/server/modules/agents/projector/projector-memory.ts`                                        |
+| Пользовательская и проектная память                        | `packages/server/modules/agents/projector/modules/memory/projector-memory.ts`                         |
 | Детерминированные сценарии                                 | Workflow SDK, `ctx.agent`, `ctx.ask`, Canvas                                                          |
 | Результаты и формы                                         | Виджеты, Canvas, пресеты                                                                              |
 | Общий inbox                                                | Центр работ, needs-user, уведомления, live runs                                                       |

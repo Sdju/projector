@@ -1,4 +1,8 @@
-import { fieldText, integrationConfig, updateIntegration } from "../../integration-store/index.ts";
+import {
+  fieldText,
+  integrationConfig,
+  updateIntegration,
+} from "../../../../integration-store/index.ts";
 
 export const WEB_SEARCH_ID = "web-search";
 export const SEARCH_PROVIDERS = ["brave", "searxng"] as const;

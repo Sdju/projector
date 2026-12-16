@@ -10,7 +10,7 @@ import {
   runStopHooks,
   withHooks,
   writeUserHooks,
-} from "../modules/agents/projector/projector-hooks.ts";
+} from "../modules/agents/projector/modules/tools/projector-hooks.ts";
 
 let previous;
 let data;

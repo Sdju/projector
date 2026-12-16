@@ -1,11 +1,11 @@
-import type { AgentControl } from "../../agent/index.ts";
+import type { AgentControl } from "../../../../agent/index.ts";
 import {
   envFallbackFromProcess,
   loadPublicProviders,
   providerKindDriver,
   thinkingLevel,
   thinkingOptions,
-} from "../../providers/index.ts";
+} from "../../../../providers/index.ts";
 
 export const TRUST = "permission-mode";
 const MODES = new Set(["default", "auto", "bypassPermissions"]);

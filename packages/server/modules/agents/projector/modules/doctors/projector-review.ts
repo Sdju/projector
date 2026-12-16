@@ -1,5 +1,5 @@
 import type { LanguageModel, LanguageModelUsage } from "ai";
-import { generateProviderText } from "../../providers/index.ts";
+import { generateProviderText } from "../../../../providers/index.ts";
 
 export interface BashVerdict {
   safe: boolean;

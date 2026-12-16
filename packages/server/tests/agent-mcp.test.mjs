@@ -3,8 +3,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { connectMcp, mcpToolName } from "../modules/agents/projector/projector-mcp.ts";
-import { mcpServerConfigs } from "../modules/agents/projector/projector-mcp-config.ts";
+import {
+  connectMcp,
+  mcpToolName,
+} from "../modules/agents/projector/modules/tools/projector-mcp.ts";
+import { mcpServerConfigs } from "../modules/agents/projector/modules/tools/projector-mcp-config.ts";
 import { mcpConfigsForNames, userMcpConfigs } from "../modules/agent-mcp/index.ts";
 import { sessionMcpServers, userMcpServers } from "../modules/agents/acp/mcp-config.ts";
 

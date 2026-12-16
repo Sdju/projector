@@ -5,7 +5,7 @@ import {
   type ModelUsage,
   type UsageTokens,
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import { recordTaskSpend } from "../../spend/index.ts";
+import { recordTaskSpend } from "../../../../spend/index.ts";
 
 /** Token counts of one model request as the SDK reports them. */
 export type SdkUsage = ModelUsage;

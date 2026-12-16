@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { doctorMessages } from "../modules/agents/projector/doctor-messages.ts";
+import { doctorMessages } from "../modules/agents/projector/modules/doctors/doctor-messages.ts";
 
 const opening = {
   kind: "answer",

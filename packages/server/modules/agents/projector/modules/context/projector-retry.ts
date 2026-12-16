@@ -1,5 +1,5 @@
 import { APICallError } from "ai";
-import { classifyProviderError } from "../../providers/index.ts";
+import { classifyProviderError } from "../../../../providers/index.ts";
 
 /** Repeats of a request that failed before the model said anything. */
 export const MAX_RETRIES = 3;

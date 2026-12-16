@@ -5,7 +5,7 @@ import {
   compactHistory,
   splitAtCompaction,
   summarySection,
-} from "../modules/agents/projector/projector-compaction.ts";
+} from "../modules/agents/projector/modules/context/projector-compaction.ts";
 
 const mock = (answer, calls) =>
   new MockLanguageModelV3({

@@ -15,11 +15,11 @@ import {
 } from "../modules/providers/index.ts";
 import { expect, test } from "vite-plus/test";
 import { completeCommandRequest, createSecretBridge } from "../modules/agent/command-bridge.ts";
-import { createToolSpecs } from "../modules/agents/projector/tool-specs.ts";
+import { createToolSpecs } from "../modules/agents/projector/modules/tools/tool-specs.ts";
 import {
   resolveEnvTarget,
   writeEnvSecret,
-} from "../modules/agents/projector/secrets/secret-destination.ts";
+} from "../modules/agents/projector/modules/tools/secrets/secret-destination.ts";
 import { runSecretScript } from "../modules/agent/secret-show.ts";
 
 async function project() {

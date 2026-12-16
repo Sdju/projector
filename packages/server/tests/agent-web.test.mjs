@@ -7,14 +7,14 @@ import {
   fetchPage,
   htmlToText,
   isPrivateAddress,
-} from "../modules/agents/projector/projector-web.ts";
+} from "../modules/agents/projector/modules/tools/projector-web.ts";
 import {
   configureWebSearch,
   storeSearchKey,
   webSearch,
   webSearchSettings,
-} from "../modules/agents/projector/projector-web-search.ts";
-import { guardWebFetch } from "../modules/agents/projector/projector-guard.ts";
+} from "../modules/agents/projector/modules/tools/projector-web-search.ts";
+import { guardWebFetch } from "../modules/agents/projector/modules/tools/projector-guard.ts";
 
 let previous;
 beforeEach(async () => {

@@ -1,6 +1,6 @@
-import { serviceRoleSelection } from "../../agent-roles/index.ts";
-import { generateProviderText, quietChatModel } from "../../providers/index.ts";
-import { recordTaskSpend } from "../../spend/index.ts";
+import { serviceRoleSelection } from "../../../../agent-roles/index.ts";
+import { generateProviderText, quietChatModel } from "../../../../providers/index.ts";
+import { recordTaskSpend } from "../../../../spend/index.ts";
 import { doctorMessages } from "./doctor-messages.ts";
 
 const SYSTEM = `Ты Answer Doctor — ремонтируешь только сломанную разметку готового ответа Projector. На вход приходят история чата, ответ и диагностика клиента.

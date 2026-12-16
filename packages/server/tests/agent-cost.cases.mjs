@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { sanitizeModels, resolveModel } from "../modules/providers/models.ts";
-import { costOf } from "../modules/agents/projector/projector-usage.ts";
+import { costOf } from "../modules/agents/projector/modules/context/projector-usage.ts";
 
 describe("model prices", () => {
   it("keeps a price only when input and output are sound numbers", () => {

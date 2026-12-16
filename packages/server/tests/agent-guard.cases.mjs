@@ -5,8 +5,11 @@ import {
   guardBash,
   guardCommand,
   isReadOnlyBash,
-} from "../modules/agents/projector/projector-guard.ts";
-import { historyMessages, recentTurns } from "../modules/agents/projector/projector-history.ts";
+} from "../modules/agents/projector/modules/tools/projector-guard.ts";
+import {
+  historyMessages,
+  recentTurns,
+} from "../modules/agents/projector/modules/context/projector-history.ts";
 
 describe("agent guard", () => {
   it("passes allowed read-only commands", () => {
@@ -171,7 +174,8 @@ describe("agent history", () => {
 
 describe("auto mode review", () => {
   it("runs a command the reviewer calls safe and asks about the rest with the reason", async () => {
-    const { parseVerdict } = await import("../modules/agents/projector/projector-review.ts");
+    const { parseVerdict } =
+      await import("../modules/agents/projector/modules/doctors/projector-review.ts");
     expect(parseVerdict('x {"safe": true, "reason": "тесты"} y')).toEqual({
       safe: true,
       reason: "тесты",

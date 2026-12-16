@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { contextOf, tokensOf } from "../modules/agents/projector/projector-usage.ts";
+import {
+  contextOf,
+  tokensOf,
+} from "../modules/agents/projector/modules/context/projector-usage.ts";
 
 describe("prompt cache", () => {
   it("splits the prompt into cached and fresh tokens", () => {

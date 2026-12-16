@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { ToolSet } from "ai";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { os } from "@ai-projector/core/modules/os/index.ts";
-import { writeFileAtomic } from "../../atomic-files/index.ts";
+import { writeFileAtomic } from "../../../../atomic-files/index.ts";
 import { guardProjectHooks, type GuardOptions } from "./projector-guard.ts";
 
 /** When a hook runs: before a tool (it may forbid the call), after it, and when the turn is over. */

@@ -21,7 +21,7 @@ test("built-in Git adapters are registered and own their project routes", async 
 
 test("token integrations are assembled from the adapters, not from a fixed union", async () => {
   const { tokenIntegrations } =
-    await import("../modules/agents/projector/secrets/secret-destination.ts");
+    await import("../modules/agents/projector/modules/tools/secrets/secret-destination.ts");
   expect(tokenIntegrations().map((item) => item.id)).toStrictEqual([
     "github",
     "gitlab",

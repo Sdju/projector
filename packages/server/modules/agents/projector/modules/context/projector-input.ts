@@ -1,4 +1,4 @@
-import { registerInjector, type AgentRunOptions } from "../../agent/index.ts";
+import { registerInjector, type AgentRunOptions } from "../../../../agent/index.ts";
 
 /** User additions wait for a model boundary, leaving running tools and their results intact. */
 export function createTurnInput(options: AgentRunOptions) {

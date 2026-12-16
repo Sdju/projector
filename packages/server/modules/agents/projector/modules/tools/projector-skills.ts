@@ -11,4 +11,4 @@ export {
   skillsSection,
   type Skill,
   type SkillSource,
-} from "../../agent-skills/index.ts";
+} from "../../../../agent-skills/index.ts";

@@ -26,7 +26,7 @@ import {
 import { promptWithHistory } from "../modules/agent/agent-host.ts";
 import { claudeSystemPrompt } from "../../../plugins/claude-code/src/claude-code-backend.ts";
 import { loadPluginAnswer } from "../app/plugin-runner.ts";
-import { buildSystemPrompt } from "../modules/agents/projector/prompts.ts";
+import { buildSystemPrompt } from "../modules/agents/projector/modules/context/prompts.ts";
 
 registerBuiltinWidgetDefinitions();
 registerBuiltinAgentFeatures();

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
-import { writeFileAtomic } from "../../atomic-files/index.ts";
-import { botMemorySection } from "../../agent-bots/index.ts";
+import { writeFileAtomic } from "../../../../atomic-files/index.ts";
+import { botMemorySection } from "../../../../agent-bots/index.ts";
 
 export type MemoryScope = "user" | "project";
 

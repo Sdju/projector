@@ -3,7 +3,7 @@ import type {
   SecretRequest,
   SecretShowRequest,
   SecretShowResult,
-} from "../../agent/index.ts";
+} from "../../../../agent/index.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createSecretShowToolSpec, createSecretToolSpecs } from "./secrets/secret-tools.ts";
@@ -13,8 +13,8 @@ import {
   inspectProject,
   loadProjects,
   updateProjects,
-} from "../../projects/index.ts";
-import type { LaunchMode, Project } from "../../projects/index.ts";
+} from "../../../../projects/index.ts";
+import type { LaunchMode, Project } from "../../../../projects/index.ts";
 
 export type { ToolSpec } from "./tool-spec.ts";
 import { defineSpec, type ToolSpec } from "./tool-spec.ts";

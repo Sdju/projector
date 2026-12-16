@@ -126,7 +126,7 @@
 - `packages/server/modules/agent/chat-turn.ts` — общий headless turn service поверх `runAgent`, сохраняющий ход в Home Chat и центр работ.
 - `packages/server/routes/api/agent-bots.ts` — REST API.
 - `packages/server/modules/agent-roles/runtime.ts` — память в контексте внешних агентов.
-- `packages/server/modules/agents/projector/projector-memory.ts` и `agent-tools.ts` — память Projector и `scope: "bot"`.
+- `packages/server/modules/agents/projector/modules/memory/projector-memory.ts` и `agent-tools.ts` — память Projector и `scope: "bot"`.
 - `packages/client/modules/agent-bots` — каталог, настройки, API и выбор вкладки Home Chat.
 - `packages/client/modules/agent/model/bot-commands.ts` — команды проекта.
 - `packages/client/pages/projects/[...projectPath].vue` — открытие `?bot=<id>` в основном проекте.

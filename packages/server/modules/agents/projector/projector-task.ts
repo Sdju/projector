@@ -16,9 +16,13 @@ import {
   envFallbackFromProcess,
   resolveOpenAIProvider,
 } from "../../providers/index.ts";
-import { streamProjectorAnswer, type ProjectorAnswerTarget } from "./projector-answer.ts";
-import { budgetNote, turnBudget } from "./projector-budget.ts";
-import { createFileTools, FILE_TEXT_LIMIT } from "./projector-files.ts";
+import {
+  budgetNote,
+  streamProjectorAnswer,
+  turnBudget,
+  type ProjectorAnswerTarget,
+} from "./modules/context/index.ts";
+import { createFileTools, FILE_TEXT_LIMIT } from "./modules/tools/index.ts";
 
 /** Task research budget; `PROJECTOR_TASK_MAX_STEPS`, `PROJECTOR_TASK_MAX_SECONDS` and `PROJECTOR_TASK_MAX_TOKENS` set it, 0 is no limit. */
 export const TASK_LIMITS = {

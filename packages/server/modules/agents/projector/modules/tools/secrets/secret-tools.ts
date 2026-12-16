@@ -1,5 +1,9 @@
 import { z } from "zod";
-import type { SecretRequest, SecretShowRequest, SecretShowResult } from "../../../agent/index.ts";
+import type {
+  SecretRequest,
+  SecretShowRequest,
+  SecretShowResult,
+} from "../../../../../agent/index.ts";
 import {
   destinationOf,
   gitIgnores,

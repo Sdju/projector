@@ -9,7 +9,7 @@ import {
   mcpConfigsForNames,
   mcpServerConfigs,
   type McpServerConfig,
-} from "../../agent-mcp/index.ts";
+} from "../../../../agent-mcp/index.ts";
 
 const CONNECT_MS = 15_000;
 const CALL_MS = 120_000;

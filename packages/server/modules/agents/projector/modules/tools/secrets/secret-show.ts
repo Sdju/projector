@@ -3,7 +3,7 @@ import {
   runSecretScript,
   type SecretShowRequest,
   type SecretShowResult,
-} from "../../../agent/index.ts";
+} from "../../../../../agent/index.ts";
 
 /** Runs the script and hands its value to the user's page; the caller only learns that it arrived. */
 export async function showSecretOnPage(

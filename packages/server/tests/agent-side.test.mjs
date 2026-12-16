@@ -5,7 +5,7 @@ import { ref } from "vue";
 import { expect, test } from "vite-plus/test";
 import { sideRequestFrom } from "../modules/agent/side-request.ts";
 import { projectorBackend } from "../modules/agents/projector/projector-backend.ts";
-import { sideAbort } from "../modules/agents/projector/projector-side.ts";
+import { sideAbort } from "../modules/agents/projector/modules/context/projector-side.ts";
 import { btwQuestion } from "../../client/modules/agent/modules/panels/lib/side-command.ts";
 import {
   sideHistory,

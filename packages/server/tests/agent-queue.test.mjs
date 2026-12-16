@@ -9,7 +9,7 @@ import { useChatActions } from "../../client/modules/agent-core/model/chat-actio
 import { loadHistory } from "../../client/modules/agent-core/model/load-history.ts";
 import { applyAgentEvent } from "../../client/modules/agent-core/model/turn-events.ts";
 import { injectMessage } from "../modules/agent/injection.ts";
-import { createTurnInput } from "../modules/agents/projector/projector-input.ts";
+import { createTurnInput } from "../modules/agents/projector/modules/context/projector-input.ts";
 import { projectorBackend } from "../modules/agents/projector/index.ts";
 import { scriptedModel } from "../../../tests/helpers/scripted-model.mjs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -263,7 +263,7 @@ test("hosted delivery waits for the runner's boundary acknowledgement", async ()
       `
       import { existsSync } from "node:fs";
       import { runHostedRunner } from ${modulePath("../modules/agent/hosted-runner.ts")};
-      import { createTurnInput } from ${modulePath("../modules/agents/projector/projector-input.ts")};
+      import { createTurnInput } from ${modulePath("../modules/agents/projector/modules/context/projector-input.ts")};
       const release = ${JSON.stringify(release)};
       runHostedRunner(async (options) => {
         const input = createTurnInput(options);

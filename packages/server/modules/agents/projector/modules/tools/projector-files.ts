@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { tool } from "ai";
 import { z } from "zod";
 import { os } from "@ai-projector/core/modules/os/index.ts";
-import { listDirectory as listDiscoveryDirectory } from "../../projects/index.ts";
+import { listDirectory as listDiscoveryDirectory } from "../../../../projects/index.ts";
 import { ripgrepMissing, searchWithoutRipgrep } from "./projector-search.ts";
 import { guardWrite, isForbiddenPath, type GuardOptions } from "./projector-guard.ts";
 

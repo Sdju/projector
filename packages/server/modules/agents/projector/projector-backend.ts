@@ -4,31 +4,50 @@ import type { ModelMessage } from "ai";
 import type { Project } from "../../projects/index.ts";
 import { createAgentTools } from "./agent-tools.ts";
 import { taskRunnerFor } from "./projector-task.ts";
-import { createSideTools, SIDE_LIMITS, sideAbort, sideSystem } from "./projector-side.ts";
+import {
+  budgetNote,
+  COMPACT_COMMAND,
+  compactChat,
+  compactHistory,
+  contextOf,
+  controls,
+  costOf,
+  createSideTools,
+  createTurnInput,
+  SIDE_LIMITS,
+  sideAbort,
+  sideSystem,
+  splitAtCompaction,
+  streamProjectorAnswer,
+  taskSpendRecorder,
+  THINKING,
+  toMessages,
+  tokensOf,
+  TRUST,
+  turnBudget,
+  quietModelFor,
+  recordTurnLimit,
+  resolveTurnRoute,
+  userMessage,
+} from "./modules/context/index.ts";
+import {
+  connectMcp,
+  expandSlash,
+  listSkills,
+  loadHooks,
+  runStopHooks,
+  skillsForRole,
+  withHooks,
+  type McpConnection,
+} from "./modules/tools/index.ts";
+import { createBashReviewer } from "./modules/doctors/index.ts";
 import { projectorSystem } from "./projector-system.ts";
 import { featureEnabled } from "../../agent-features/index.ts";
 import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/agent-compaction/index.ts";
 import { getRequestOrigin } from "../../access/index.ts";
 import { assertProviderBackgroundAllowed, createChatModel } from "../../providers/index.ts";
-import { contextOf, costOf, taskSpendRecorder, tokensOf } from "./projector-usage.ts";
-import { createTurnInput } from "./projector-input.ts";
-import { budgetNote, turnBudget } from "./projector-budget.ts";
-import { streamProjectorAnswer } from "./projector-answer.ts";
-import { connectMcp, type McpConnection } from "./projector-mcp.ts";
-import { expandSlash, listSkills, skillsForRole } from "./projector-skills.ts";
 import { evaluateAgentGuards } from "../../agent-guards/index.ts";
-import { loadHooks, runStopHooks, withHooks } from "./projector-hooks.ts";
-import { createBashReviewer } from "./projector-review.ts";
-import { controls, THINKING, TRUST } from "./projector-controls.ts";
-import { toMessages, userMessage } from "./projector-history.ts";
-import {
-  COMPACT_COMMAND,
-  compactChat,
-  compactHistory,
-  splitAtCompaction,
-} from "./projector-compaction.ts";
 import { trustedProjectWidgets } from "../../project-widgets/index.ts";
-import { quietModelFor, recordTurnLimit, resolveTurnRoute } from "./projector-route.ts";
 
 /** The window of a model that has none registered in the provider settings; the context ring is measured against it. */
 const DEFAULT_CONTEXT_SIZE = Number(process.env.PROJECTOR_AGENT_CONTEXT_TOKENS) || 128_000;

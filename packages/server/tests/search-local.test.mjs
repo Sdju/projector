@@ -96,7 +96,7 @@ test("quick open lists files without ripgrep", async () => {
 
 test("the agent search falls back to Node when the shell cannot find rg", async () => {
   const { searchProject: agentSearch } =
-    await import("../modules/agents/projector/projector-files.ts");
+    await import("../modules/agents/projector/modules/tools/projector-files.ts");
   const spy = vi
     .spyOn(os.tools, "runBash")
     .mockResolvedValue({ stdout: "", stderr: "bash: rg: command not found", exitCode: 127 });

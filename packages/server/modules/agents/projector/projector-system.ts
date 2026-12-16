@@ -2,13 +2,19 @@ import type { AgentRunOptions } from "../../agent/index.ts";
 import { enabledFeatureText, featureText } from "../../agent-features/index.ts";
 import { rolePromptText, roleTemplateTitle } from "../../agent-roles/index.ts";
 import type { ProjectWidgetDefinition } from "@ai-projector/core/modules/widget-catalog/index.ts";
-import { projectInstructions } from "./project-instructions.ts";
-import { memorySection } from "./projector-memory.ts";
-import { mcpSection, type McpConnection } from "./projector-mcp.ts";
-import { skillsSection, type Skill } from "./projector-skills.ts";
-import { buildSystemPrompt } from "./prompts.ts";
-import { summarySection } from "./projector-compaction.ts";
-import { widgetCatalog } from "./widgets.ts";
+import {
+  buildSystemPrompt,
+  projectInstructions,
+  summarySection,
+  widgetCatalog,
+} from "./modules/context/index.ts";
+import { memorySection } from "./modules/memory/index.ts";
+import {
+  mcpSection,
+  skillsSection,
+  type McpConnection,
+  type Skill,
+} from "./modules/tools/index.ts";
 
 /**
  * The Projector system prompt. A templated role replaces the assembled prompt and decides where

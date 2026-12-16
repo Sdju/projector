@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { LanguageModel, LanguageModelUsage } from "ai";
-import type { AgentRunOptions } from "../../agent/index.ts";
-import { generateProviderText, type AgentHistoryTurn } from "../../providers/index.ts";
+import type { AgentRunOptions } from "../../../../agent/index.ts";
+import { generateProviderText, type AgentHistoryTurn } from "../../../../providers/index.ts";
 import { recentTurns } from "./projector-history.ts";
 
 const SUMMARY_CHARS = 6_000;

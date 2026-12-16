@@ -1,11 +1,11 @@
-import { serviceRoleSelection } from "../../agent-roles/index.ts";
+import { serviceRoleSelection } from "../../../../agent-roles/index.ts";
 import {
   generateProviderText,
   quietChatModel,
   type AgentHistoryTurn,
-} from "../../providers/index.ts";
-import { recordTaskSpend } from "../../spend/index.ts";
-import type { LensRequest } from "../../agent/index.ts";
+} from "../../../../providers/index.ts";
+import { recordTaskSpend } from "../../../../spend/index.ts";
+import type { LensRequest } from "../../../../agent/index.ts";
 
 /**
  * Lens is a short live caption of the chat, not a second agent: no tools, no history of its own

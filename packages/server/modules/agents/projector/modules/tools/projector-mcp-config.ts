@@ -6,4 +6,4 @@ export {
   writeUserMcp,
   type McpServerConfig,
   type McpSource,
-} from "../../agent-mcp/index.ts";
+} from "../../../../agent-mcp/index.ts";

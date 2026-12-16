@@ -5,20 +5,25 @@ import { os } from "@ai-projector/core/modules/os/index.ts";
 import { tool } from "ai";
 import { z } from "zod";
 import { expandPath, inspectProject } from "../../projects/index.ts";
-import { createToolSpecs, type ToolSpec, type ToolSpecContext } from "./tool-specs.ts";
+import { readMemory, writeMemory } from "./modules/memory/index.ts";
 import {
+  createFileTools,
+  createToolSpecs,
+  fetchPage,
+  findSkill,
   guardBash,
   guardCommand,
   guardMemory,
   guardWebFetch,
+  listSkills,
+  PAGE_CHARS,
+  showSecretOnPage,
+  webSearch,
   type GuardOptions,
-} from "./projector-guard.ts";
-import { createFileTools } from "./projector-files.ts";
-import { readMemory, writeMemory } from "./projector-memory.ts";
-import { fetchPage, PAGE_CHARS } from "./projector-web.ts";
-import { findSkill, listSkills, type Skill } from "./projector-skills.ts";
-import { webSearch } from "./projector-web-search.ts";
-import { showSecretOnPage } from "./secrets/secret-show.ts";
+  type Skill,
+  type ToolSpec,
+  type ToolSpecContext,
+} from "./modules/tools/index.ts";
 import { readBotMemory, writeBotMemory } from "../../agent-bots/index.ts";
 
 /** Milliseconds a bash call may run in a Docker environment; `PROJECTOR_AGENT_BASH_SECONDS`, 0 is no limit. */

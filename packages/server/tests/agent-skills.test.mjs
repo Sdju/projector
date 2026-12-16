@@ -9,8 +9,8 @@ import {
   parseFrontmatter,
   sharedSkillsText,
   skillsSection,
-} from "../modules/agents/projector/projector-skills.ts";
-import { buildSystemPrompt } from "../modules/agents/projector/prompts.ts";
+} from "../modules/agents/projector/modules/tools/projector-skills.ts";
+import { buildSystemPrompt } from "../modules/agents/projector/modules/context/prompts.ts";
 import { projectorBackend } from "../modules/agents/projector/index.ts";
 
 let previous;

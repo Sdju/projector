@@ -2,16 +2,16 @@ import { randomUUID } from "node:crypto";
 import { lstat, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { os } from "@ai-projector/core/modules/os/index.ts";
-import type { SecretDestination } from "../../../agent/index.ts";
+import type { SecretDestination } from "../../../../../agent/index.ts";
 import {
   assertKeyStore,
   envFallbackFromProcess,
   loadPublicProviders,
   saveProviders,
-} from "../../../providers/index.ts";
-import type { OpenAIProviderWrite } from "../../../providers/index.ts";
-import { integrationConfig } from "../../../integration-store/index.ts";
-import { gitHostAdapters } from "../../../git-hosts/index.ts";
+} from "../../../../../providers/index.ts";
+import type { OpenAIProviderWrite } from "../../../../../providers/index.ts";
+import { integrationConfig } from "../../../../../integration-store/index.ts";
+import { gitHostAdapters } from "../../../../../git-hosts/index.ts";
 import { storeSearchKey } from "../projector-web-search.ts";
 
 /** Where the user's secret is written; the agent names it, never sees what ends up there. */
