@@ -12,6 +12,7 @@ export type BuiltinProviderKind =
   | "local"
   | "deepseek"
   | "openrouter"
+  | "opencode-go"
   | "qwencloud"
   | "chatgpt";
 
@@ -109,6 +110,14 @@ export interface ProviderUsageQuota {
   status: string | null;
 }
 
+export interface ProviderUsageWindow {
+  name: string;
+  label: string;
+  usedPercent: number;
+  resetsAt: number | null;
+  limited: boolean;
+}
+
 /** Расход и квоты провайдера; это не остаток кошелька. */
 export interface ProviderUsage {
   status: "ready" | "unavailable";
@@ -116,6 +125,7 @@ export interface ProviderUsage {
   currency: string | null;
   spend: string | null;
   quotas: ProviderUsageQuota[];
+  windows: ProviderUsageWindow[];
   plan: string | null;
   credits: { total: number; remaining: number } | null;
   checkedAt: number;

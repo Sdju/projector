@@ -39,6 +39,7 @@ const QUICK_OPTIONS: readonly QuickProviderOption[] = [
   },
   { id: "deepseek", label: "DeepSeek", kind: "deepseek" },
   { id: "openrouter", label: "OpenRouter", kind: "openrouter" },
+  { id: "opencode-go", label: "OpenCode Go", kind: "opencode-go" },
   { id: "chatgpt", label: "ChatGPT (подписка)", kind: "chatgpt" },
   { id: "qwencloud", label: "Qwen Cloud", kind: "qwencloud" },
   { id: "local", label: "Локальный (Ollama / LM Studio)", kind: "local" },

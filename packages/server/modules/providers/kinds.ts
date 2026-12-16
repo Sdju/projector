@@ -5,6 +5,7 @@ export const BUILTIN_PROVIDER_KINDS: readonly BuiltinProviderKind[] = [
   "local",
   "deepseek",
   "openrouter",
+  "opencode-go",
   "qwencloud",
   "chatgpt",
 ];
@@ -29,6 +30,7 @@ export function inferProviderKind(url: string): ProviderKind {
   if (!value) return "custom";
   if (value.includes("deepseek.com")) return "deepseek";
   if (value.includes("openrouter.ai")) return "openrouter";
+  if (value.includes("opencode.ai") && /\/go(\/|$)/.test(value)) return "opencode-go";
   if (value.includes("dashscope") || value.includes("aliyuncs.com") || value.includes("qwencloud"))
     return "qwencloud";
   try {

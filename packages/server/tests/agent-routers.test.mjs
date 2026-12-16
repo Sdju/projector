@@ -643,6 +643,64 @@ describe("subscription cascades", () => {
     );
     expect(result.decision.chosen.candidateId).toBe("ending");
   });
+  it("paces provider windows without a billing period", async () => {
+    const router = normalizeAgentRouter({
+      id: "router-provider-windows",
+      name: "Provider windows",
+      strategy: "pace",
+      unknownQuota: "skip",
+      candidates: [{ id: "go", backend: "projector", selection: { provider: "go:model" } }],
+    });
+    const result = await resolveAgentRoute(
+      router,
+      { message: "" },
+      {
+        now: () => now,
+        isBackend: () => true,
+        assertRunnable: () => {},
+        resolveProvider: async ({ providerId, model }) => resolved(providerId, model),
+        cooldownUntil: () => undefined,
+        forcedScopes: () => [],
+        lastChoices: new Map(),
+        usage: async () => ({
+          status: "ready",
+          period: null,
+          currency: null,
+          spend: null,
+          quotas: [],
+          windows: [
+            {
+              name: "rolling",
+              label: "5 часов",
+              usedPercent: 10,
+              resetsAt: now / 1000 + 4.5 * 3600,
+              limited: false,
+            },
+            {
+              name: "weekly",
+              label: "Неделя",
+              usedPercent: 20,
+              resetsAt: now / 1000 + 100 * 3600,
+              limited: false,
+            },
+            {
+              name: "monthly",
+              label: "Месяц",
+              usedPercent: 30,
+              resetsAt: now / 1000 + 500 * 3600,
+              limited: false,
+            },
+          ],
+          plan: "OpenCode Go",
+          credits: null,
+          checkedAt: now,
+          message: null,
+        }),
+      },
+    );
+    expect(result.decision.chosen.candidateId).toBe("go");
+    expect(result.decision.chosen.reason).toMatch(/потрачено/);
+  });
   it("uses the tightest active window and excludes exhausted subscriptions", async () => {
     const values = {
       ...limits,

@@ -78,6 +78,7 @@ export function registerProviderPreset(kind: string, preset: ProviderPreset): vo
 export const BUILTIN_PROVIDER_KINDS: readonly BuiltinProviderKind[] = [
   "deepseek",
   "openrouter",
+  "opencode-go",
   "qwencloud",
   "chatgpt",
   "local",

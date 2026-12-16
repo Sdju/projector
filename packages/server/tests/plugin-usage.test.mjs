@@ -99,8 +99,32 @@ test("normalizeUsage sanitizes fields, clamps percentages and rejects malformed 
       { modelId: "m1", remaining: "40", total: "100", unit: "%", percent: 100, status: "ok" },
       { modelId: "m2", remaining: null, total: null, unit: "%", percent: 0, status: null },
     ],
+    windows: [],
   });
   expect("extraField" in normalized).toBe(false);
+
+  const withWindows = normalizeUsage({
+    status: "ready",
+    windows: [
+      {
+        name: "rolling",
+        label: "5 часов",
+        usedPercent: 30,
+        resetsAt: 1_700_000_000,
+        limited: false,
+      },
+      { name: "bad", label: "x", usedPercent: "nope" },
+    ],
+  });
+  expect(withWindows.windows).toEqual([
+    {
+      name: "rolling",
+      label: "5 часов",
+      usedPercent: 30,
+      resetsAt: 1_700_000_000,
+      limited: false,
+    },
+  ]);
 });
 
 test("a usage-only server plugin registers its kind, caches readings and cleans up on disable", async () => {

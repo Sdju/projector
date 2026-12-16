@@ -44,6 +44,7 @@ export type {
   ProviderUsageContext,
   ProviderUsageQuota,
   ProviderUsageResolver,
+  ProviderUsageWindow,
 } from "./usage-registry.ts";
 export { inferProviderKind, isBuiltinProviderKind, isProviderKind } from "./kinds.ts";
 

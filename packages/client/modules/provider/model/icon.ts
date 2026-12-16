@@ -5,6 +5,7 @@ const KIND_ICONS: Record<string, string> = {
   openrouter: "simple-icons:openrouter",
   qwencloud: "simple-icons:qwen",
   chatgpt: "simple-icons:openai",
+  "opencode-go": "simple-icons:opencode",
 };
 
 const MATCHERS: ReadonlyArray<[RegExp, string]> = [
@@ -12,6 +13,7 @@ const MATCHERS: ReadonlyArray<[RegExp, string]> = [
   [/openrouter/i, "simple-icons:openrouter"],
   [/qwen|dashscope/i, "simple-icons:qwen"],
   [/openai|chatgpt/i, "simple-icons:openai"],
+  [/opencode/i, "simple-icons:opencode"],
   [/anthropic|claude/i, "simple-icons:anthropic"],
   [/gemini|generativelanguage\.googleapis/i, "simple-icons:googlegemini"],
   [/ollama|11434/i, "simple-icons:ollama"],

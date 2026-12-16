@@ -134,6 +134,7 @@ export function useProviders() {
         currency: null,
         spend: null,
         quotas: [],
+        windows: [],
         plan: null,
         credits: null,
         checkedAt: Date.now(),

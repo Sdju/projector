@@ -154,6 +154,7 @@ export async function forward(req: IncomingMessage, res: ServerResponse, endpoin
   const upstream = await fetch(`${base}${endpoint}`, {
     method: "POST",
     headers: {
+      ...driver?.headers,
       "Content-Type": "application/json",
       Accept: String(req.headers.accept ?? "application/json"),
       ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),

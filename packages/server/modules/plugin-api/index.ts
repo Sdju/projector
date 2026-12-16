@@ -44,6 +44,7 @@ export type {
   ProviderUsageContext,
   ProviderUsageQuota,
   ProviderUsageResolver,
+  ProviderUsageWindow,
 } from "../providers/index.ts";
 export type {
   AgentGuardCall,

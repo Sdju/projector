@@ -1,5 +1,8 @@
 import { expect, test } from "vite-plus/test";
-import { CHATGPT_BASE_URL } from "@ai-projector/core/modules/providers/index.ts";
+import {
+  CHATGPT_BASE_URL,
+  OPENCODE_GO_BASE_URL,
+} from "@ai-projector/core/modules/providers/index.ts";
 import { providerPreset } from "../modules/provider/model/presets.ts";
 import { providerKindExtra, registerProviderKindExtra } from "../modules/provider/index.ts";
 import { registerBuiltinProviderExtras } from "../app/providers.ts";
@@ -13,6 +16,13 @@ test("provider kinds bring their own preset and details without the shared panel
     model: "qwen3.8-flash",
   });
   expect(providerPreset("deepseek").label).toBe("DeepSeek");
+  expect(providerPreset("opencode-go")).toMatchObject({
+    label: "OpenCode Go",
+    urlEditable: false,
+    thinking: "openai",
+    url: OPENCODE_GO_BASE_URL,
+  });
+  expect(providerKindExtra("opencode-go")?.kind).toBe("opencode-go");
   expect(providerPreset("chatgpt")).toMatchObject({
     label: "ChatGPT (подписка)",
     auth: "oauth",

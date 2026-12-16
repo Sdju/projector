@@ -65,11 +65,14 @@ export function createQwenOpenAI(options: {
   openaiApiKey?: string;
   /** Provider kind picks the base path; QwenCloud keeps chat under `/compatible-mode/v1`. */
   kind?: string;
+  name?: string;
+  headers?: Record<string, string>;
 }) {
   return createOpenAICompatible({
     convertUsage,
-    name: "qwen-openai",
+    name: options.name ?? "qwen-openai",
     baseURL: providerBaseUrl(options.kind, options.openaiUrl),
     apiKey: options.openaiApiKey?.trim() || "not-needed",
+    ...(options.headers ? { headers: options.headers } : {}),
   });
 }

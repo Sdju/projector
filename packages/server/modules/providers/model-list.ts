@@ -39,7 +39,7 @@ export async function listProviderModels(input: {
       (known && providerKindDriver(known.kind)?.auth !== "oauth"
         ? (await resolveOpenAIProvider({ providerId: known.id, fallback })).apiKey
         : "");
-    models = await fetchRemoteModels(url, apiKey, kind);
+    models = await fetchRemoteModels(url, apiKey, kind, driver?.headers);
   }
   const details = await providerModelCatalog({ ids: models, kind, shared });
   driver?.decorateModelCatalog?.(models, details);

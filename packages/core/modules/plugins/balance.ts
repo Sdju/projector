@@ -23,7 +23,15 @@ export interface PluginBalanceContribution {
 export type PluginUsageContribution = PluginBalanceContribution;
 
 const providerKindPattern = /^[a-z][a-z0-9._-]{0,63}$/;
-const builtinProviderKinds = new Set(["custom", "local", "deepseek", "openrouter", "qwencloud"]);
+const builtinProviderKinds = new Set([
+  "custom",
+  "local",
+  "deepseek",
+  "openrouter",
+  "opencode-go",
+  "qwencloud",
+  "chatgpt",
+]);
 
 function validateProviderKindContribution(
   value: unknown,

@@ -35,6 +35,16 @@ export function remainingPercentOf(
     if (values.some((value) => value === null)) return undefined;
     return Math.min(...(values as number[]));
   }
+  const windows = (usage.windows ?? []).filter(
+    (window) => !window.resetsAt || window.resetsAt > now / 1000,
+  );
+  if (windows.length) {
+    return Math.min(
+      ...windows.map((window) =>
+        window.limited ? 0 : Math.max(0, Math.min(100, 100 - window.usedPercent)),
+      ),
+    );
+  }
   if (!quotaModelId && usage.credits && usage.credits.total > 0) {
     return Math.max(0, Math.min(100, (usage.credits.remaining / usage.credits.total) * 100));
   }

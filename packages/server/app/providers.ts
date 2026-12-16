@@ -1,5 +1,6 @@
 import { registerProviderKindDriver } from "../modules/providers/index.ts";
 import { chatgptProviderDriver } from "../modules/provider-chatgpt/index.ts";
+import { opencodeGoProviderDriver } from "../modules/provider-opencode-go/index.ts";
 
 /**
  * Built-in provider kind drivers that extend the standard OpenAI-compatible path.
@@ -7,4 +8,5 @@ import { chatgptProviderDriver } from "../modules/provider-chatgpt/index.ts";
  */
 export function registerBuiltinProviderDrivers(): void {
   registerProviderKindDriver(chatgptProviderDriver);
+  registerProviderKindDriver(opencodeGoProviderDriver);
 }

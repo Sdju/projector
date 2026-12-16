@@ -49,6 +49,8 @@ export interface ProviderKindDriver {
   fixedUrl?: string;
   /** Default thinking dialect for this kind. */
   thinkingStyle?: ThinkingStyle;
+  /** Extra upstream HTTP headers for chat models, model listing and the OpenAI gateway. */
+  headers?: Record<string, string>;
   /** `false`: excluded from the OpenAI-compatible `/api/openai/v1` gateway. */
   gateway?: boolean;
   /** Message returned when the gateway rejects a model belonging to this kind. */

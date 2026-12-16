@@ -39,6 +39,7 @@ test("usage and billing JSON are normalized without pretending to be a wallet", 
     period: { from: "2026-11-01", to: "2026-11-30" },
     currency: "USD",
     spend: "1.25",
+    windows: [],
     quotas: [
       {
         modelId: "qwen3.8-max",

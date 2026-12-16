@@ -6,6 +6,7 @@ import { createServer, request } from "node:http";
 import { once } from "node:events";
 import { handleApi } from "../app/api.ts";
 import { setGatewayEnabled } from "../modules/openai-gateway/index.ts";
+import { registerProviderKindDriver } from "../modules/providers/index.ts";
 import { providersPath } from "../../core/modules/app-paths/index.ts";
 
 async function listen(server) {
@@ -41,6 +42,7 @@ async function setup(network = "local", { respond, providerApiKey = "" } = {}) {
     seen.push({
       url: req.url,
       auth: req.headers.authorization,
+      headers: req.headers,
       body: Buffer.concat(chunks).toString(),
     });
     if (respond) return respond(req, res);
@@ -111,6 +113,25 @@ test("gateway lists provider models and routes requests by model", async () => {
 
   const bad = await fetch(`${base}/api/openai/v1/chat/completions`, { method: "POST", body: "[" });
   expect(bad.status).toBe(400);
+});
+
+test("gateway forwards driver request headers to the upstream", async () => {
+  const { base, seen } = await setup();
+  setGatewayEnabled(true);
+  const dispose = registerProviderKindDriver({
+    kind: "local",
+    headers: { "User-Agent": "projector-driver-test" },
+  });
+  try {
+    const response = await fetch(`${base}/api/openai/v1/chat/completions`, {
+      method: "POST",
+      body: JSON.stringify({ model: "model-a", stream: true, messages: [] }),
+    });
+    expect(await response.text()).toContain("[DONE]");
+    expect(seen[0].headers["user-agent"]).toBe("projector-driver-test");
+  } finally {
+    dispose();
+  }
 });
 
 test("gateway refuses foreign origins, preflight included, and sends no CORS headers", async () => {

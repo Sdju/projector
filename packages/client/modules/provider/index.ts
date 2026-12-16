@@ -21,5 +21,6 @@ export type {
   ProviderModel,
   ProviderUsage,
   ProviderUsageQuota,
+  ProviderUsageWindow,
 } from "./model/types.ts";
 export { default as ProviderPanel } from "./ui/ProviderPanel.vue";

@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { HttpError } from "../http/index.ts";
 import { resolveOpenAIProvider } from "./provider-store.ts";
 import { providerUsageResolver } from "./usage-registry.ts";
-import type { ProviderUsage, ProviderUsageQuota, ProviderUsageResolver } from "./usage-registry.ts";
+import type {
+  ProviderUsage,
+  ProviderUsageQuota,
+  ProviderUsageResolver,
+  ProviderUsageWindow,
+} from "./usage-registry.ts";
 
 const READ_TIMEOUT_MS = 30_000;
 const READY_TTL_MS = 60_000;
@@ -44,6 +49,7 @@ function unavailableUsage(message: string): ProviderUsage {
     currency: null,
     spend: null,
     quotas: [],
+    windows: [],
     plan: null,
     credits: null,
     checkedAt: Date.now(),
@@ -65,6 +71,7 @@ export function normalizeUsage(value: unknown): ProviderUsage {
       currency: null,
       spend: null,
       quotas: [],
+      windows: [],
       plan: null,
       credits: null,
       checkedAt,
@@ -110,12 +117,38 @@ export function normalizeUsage(value: unknown): ProviderUsage {
     }
   }
 
+  const windows: ProviderUsageWindow[] = [];
+  if (Array.isArray(payload.windows)) {
+    for (const item of payload.windows.slice(0, 8)) {
+      const entry = asRecord(item);
+      const name = shortText(entry?.name, 32);
+      const label = shortText(entry?.label, 64);
+      const usedPercent =
+        typeof entry?.usedPercent === "number" && Number.isFinite(entry.usedPercent)
+          ? Math.min(100, Math.max(0, entry.usedPercent))
+          : null;
+      if (!name || !label || usedPercent === null) continue;
+      const reset =
+        typeof entry?.resetsAt === "number" && Number.isFinite(entry.resetsAt) && entry.resetsAt > 0
+          ? Math.floor(entry.resetsAt)
+          : null;
+      windows.push({
+        name,
+        label,
+        usedPercent,
+        resetsAt: reset,
+        limited: entry?.limited === true,
+      });
+    }
+  }
+
   return {
     status: "ready",
     period,
     currency,
     spend,
     quotas,
+    windows,
     plan,
     credits,
     checkedAt,

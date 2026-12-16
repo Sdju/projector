@@ -82,7 +82,8 @@
 - **Агенты и хост:** `api.createAcpBackend(program)`, `api.acp` (`createPlainDialect`, `extendPlainDialect`, `inputOf`, `isOver`, `readCompaction`, `shorten`, `uuidV7Time`), `api.host` (среда без секретов Projector, вложения, история, replay, injector, `sessionListLimit`, `runHosted`), `api.features`, `api.roles`, `api.widgets` (только доверенные), `api.mcp`, `api.network.assertUsageRegion(timeoutMs?)` (ЕС/США, кеш 1 мин), `api.require(specifier)` (из собственного `node_modules`).
 - **Лимиты, план, аналитика:** `backend.usage = { kind: "function", read(checkedAt) }` + `backend.usageWindows` (`label`, `shortLabel`, необязательные `group`/`groupShort`, `periodSeconds`) → `/api/agent/usage/<id>`; `backend.plan = { tools }`; `backend.usageLog` (`UsageLogReader`, снимается при выключении); событие `"tool"` может сразу отдавать `kind`, `label`, `paths`.
 - **Окна квоты в каскаде:** `backend.selectUsageWindows(selection, availableNames)` возвращает имена окон, из которых расходует квоту выбранная модель. Пустой массив означает, что для модели нет подходящих окон. Когда метод отсутствует, каскад учитывает все полученные окна. Метод работает на сервере и использует уже загруженный снимок квот.
-- **Балансы (`contributes.balances` + `api.providers.registerBalance`):** только глобальные; `deepseek`, `openrouter`, `qwencloud`, `local`, `custom` зарезервированы; таймаут `signal` 10 с; суммы — неотрицательные десятичные строки.
+- **Балансы (`contributes.balances` + `api.providers.registerBalance`):** только глобальные; `custom`, `local`, `deepseek`, `openrouter`, `opencode-go`, `qwencloud`, `chatgpt` зарезервированы; таймаут `signal` 10 с; суммы — неотрицательные десятичные строки.
+- **Расход и квоты (`contributes.usage` + `api.providers.registerUsageResolver`):** `ProviderUsage` содержит `status`, `period`, `currency`, `spend`, `quotas` (остаток/всего по моделям), `plan`, `credits`, `checkedAt`, `message` и необязательные `windows` (`{ name, label, usedPercent, resetsAt, limited }`, `resetsAt` в Unix-секундах). Хост нормализует ответ, заполняет отсутствующий `windows` пустым массивом и кеширует чтение на минуту (ошибку — на 15 с); ключи и тела upstream-ошибок наружу не попадают.
 - **Lifecycle hosted-ходов:** hosted-ход идёт в `packages/server/app/plugin-runner.ts` (entry/хеш/agentId через env). Disable/remove/смена хеша блокируют новые запуски, прерывают активные ходы (`AgentRunOptions.abort`), снимают маршруты и шлют `plugins-changed`. Сохранённые чаты показывают «Агент недоступен» и восстанавливают связь при повторном включении.
 
 ### HTTP-маршруты (`contributes.http` + `api.http.register`)
@@ -174,7 +175,6 @@ npm trust github @ai-projector/claude-code-agent --file publish-plugins.yml --re
 - подписки на события хода (tool-call, blocked, job start/end) — только смонтированный текст чата через `api.chat`;
 - слотов навигации и страницы настроек хоста (только `contributes.panels` / `tabs` и `shell.overlay`);
 - изменяемых файлов пакета (`api.storage` — JSON до 1 МБ);
-- окон квоты провайдера в `ProviderUsage` (остаток/всего; окна есть у `AgentUsage`);
 - декларативной политики в манифесте (`contributes.policy`) и вызова Судьи снаружи.
 
 Каталог, доверие, установка из npm/Git, ACP/hosted-агенты и каркас usage/guards — возможности **хоста**. Их не дублируют третьим пакетом-маркетплейсом и не эмулируют чужой loader (Cordis/DSH). Открытые решения по расширению границы — [plugin-agent-loop.md](in-process/plugin-agent-loop.md).

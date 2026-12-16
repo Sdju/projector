@@ -128,6 +128,7 @@ export function defaultThinkingStyle(kind: ProviderKind): ThinkingStyle {
   const fromDriver = providerKindDriver(kind)?.thinkingStyle;
   if (fromDriver) return fromDriver;
   if (kind === "qwencloud") return "qwen";
+  if (kind === "opencode-go") return "openai";
   if (kind === "deepseek") return "deepseek";
   if (kind === "openrouter") return "openrouter";
   if (kind === "local") return "ollama";

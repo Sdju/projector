@@ -16,6 +16,18 @@ export {
   CHATGPT_USAGE_URL,
 } from "./chatgpt.ts";
 export {
+  OPENCODE_GO_BASE_URL,
+  OPENCODE_GO_CONSOLE_URL,
+  OPENCODE_GO_DEFAULT_MODEL,
+  OPENCODE_GO_PROVIDER_KIND,
+  OPENCODE_GO_PROVIDER_NAME,
+  OPENCODE_GO_USAGE_URL,
+  OPENCODE_GO_USER_AGENT,
+  OPENCODE_GO_WINDOWS,
+  parseOpenCodeGoUsage,
+} from "./opencode-go.ts";
+export type { OpenCodeGoMeter, OpenCodeGoWindowName } from "./opencode-go.ts";
+export {
   formatContextWindow,
   formatProviderModelPrice,
   providerModelCapabilityTitle,

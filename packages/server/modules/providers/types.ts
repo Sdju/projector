@@ -6,6 +6,7 @@ export type BuiltinProviderKind =
   | "local"
   | "deepseek"
   | "openrouter"
+  | "opencode-go"
   | "qwencloud"
   | "chatgpt";
 

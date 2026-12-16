@@ -104,7 +104,7 @@ describe("Go reads existing auth, bounds and sanitizes requests, shares cached A
     state.value = undefined;
     globalThis.fetch = async (url, options) => {
       calls++;
-      expect(url).toBe("https://opencode.ai/zen/go/v1/usage");
+      expect(url).toBe("https://opencode.ai/inference/go/v1/usage");
       expect(options.headers.Authorization).toBe("Bearer env-fixture");
       expect(options.redirect).toBe("error");
       expect(options.signal instanceof AbortSignal).toBeTruthy();

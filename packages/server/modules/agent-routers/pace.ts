@@ -72,7 +72,32 @@ export function providerPace(
   remaining: number | undefined,
   now: number,
 ) {
-  if (!usage?.period || remaining === undefined) return;
+  if (!usage) return;
+  const windows = usage.windows ?? [];
+  if (windows.length) {
+    return paceOf(
+      windows.map(
+        (window) =>
+          [
+            window.name,
+            {
+              used: window.usedPercent,
+              resetsAt: window.resetsAt,
+              limited: window.limited,
+            },
+          ] as const,
+      ),
+      usage.checkedAt,
+      now,
+      windows.map((window) => ({
+        name: window.name,
+        label: window.label,
+        shortLabel: window.label,
+        periodSeconds: limitPeriodSeconds(window.name) ?? 0,
+      })),
+    );
+  }
+  if (!usage.period || remaining === undefined) return;
   const from = Date.parse(usage.period.from),
     to = Date.parse(usage.period.to);
   if (!(from <= now && now < to)) return;

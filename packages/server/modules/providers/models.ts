@@ -95,12 +95,14 @@ export async function fetchRemoteModels(
   url: string,
   apiKey: string,
   kind?: string,
+  extraHeaders: Record<string, string> = {},
 ): Promise<string[]> {
   if (!url.trim()) throw new HttpError(400, "Укажите адрес провайдера");
   let response: Response;
   try {
     response = await fetch(`${providerBaseUrl(kind, url)}/models`, {
       headers: {
+        ...extraHeaders,
         Accept: "application/json",
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       },

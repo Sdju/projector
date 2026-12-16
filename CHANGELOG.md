@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Провайдеры
+
+- **OpenCode Go как провайдер Projector.** Подписку Go можно добавить в настройки провайдеров: чат идёт на `https://opencode.ai/inference/go/openai/v1` по API-ключу из системного хранилища секретов, без CLI OpenCode. В карточке показываются окна 5 часов, неделя и месяц (`GET /inference/go/v1/usage`). Индикатор агента OpenCode читает тот же URL, по-прежнему из `auth.json` CLI.
+
 ### Агенты
 
 - **CRUD chat-ролей доступен агенту из проекта.** `ide.agent.roles.create`, `.save` и `.delete` зарегистрированы в общем project scope, а не только на странице настроек. Можно создать роль с фиксированным агентом без роутера и затем передать её id в `ide.agent.bot.create`.

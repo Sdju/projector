@@ -75,6 +75,7 @@ export function parseQwenCloudUsage(
     currency: text(billing.currency) || text(paygTotal?.currency) || null,
     spend: amount(totals?.aftertaxAmount) ?? amount(paygTotal?.cost),
     quotas,
+    windows: [],
     plan: text(coding?.plan) || text(tokenPlan?.plan) || null,
     credits:
       totalCredits !== null && remainingCredits !== null
@@ -188,6 +189,7 @@ async function read(
       currency: null,
       spend: null,
       quotas: [],
+      windows: [],
       plan: null,
       credits: null,
       checkedAt,

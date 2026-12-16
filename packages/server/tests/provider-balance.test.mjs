@@ -41,6 +41,9 @@ const payload = {
 test("kind is inferred from the provider URL", () => {
   expect(inferProviderKind("https://api.deepseek.com")).toBe("deepseek");
   expect(inferProviderKind("https://openrouter.ai/api/v1")).toBe("openrouter");
+  expect(inferProviderKind("https://opencode.ai/inference/go/openai/v1")).toBe("opencode-go");
+  expect(inferProviderKind("https://opencode.ai/zen/go/v1")).toBe("opencode-go");
+  expect(inferProviderKind("https://opencode.ai/inference/v1")).toBe("custom");
   expect(inferProviderKind("https://dashscope-intl.aliyuncs.com/compatible-mode/v1")).toBe(
     "qwencloud",
   );
