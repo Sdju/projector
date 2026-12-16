@@ -345,6 +345,10 @@ export const projectorBackend: AgentBackend = {
   id: "projector",
   label: "Projector",
   builtin: true,
+  needsClientHistory: true,
+  routingTelemetry: true,
+  primaryControlId: "provider",
+  globalControls: true,
   capabilities: {
     hosted: true,
     inject: true,

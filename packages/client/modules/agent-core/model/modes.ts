@@ -31,9 +31,12 @@ export const isBuiltinAgent = (backend: string | undefined): boolean =>
 export function agentLabel(backend: string | undefined, currentDevice = true): string {
   const owner = backend ? parseProjectPluginId(backend) : null;
   const inScope = !owner || currentPluginProject() === owner.projectId;
+  const known = clientAgentByBackend(backend ?? builtinAgent()?.backend ?? "");
   return (
-    clientAgentByBackend(backend ?? "projector")?.title ??
-    (currentDevice && inScope && backend && backend !== "projector" ? "Агент недоступен" : "Агент")
+    known?.title ??
+    (currentDevice && inScope && backend && backend !== builtinAgent()?.backend
+      ? "Агент недоступен"
+      : "Агент")
   );
 }
 

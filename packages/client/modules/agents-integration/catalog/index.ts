@@ -50,6 +50,14 @@ export interface ClientAgent {
   plan?: AgentPlanReader;
   /** Plugin-provided label for a tool call the shared chat does not name itself. */
   toolLabel?: (call: { name: string; input?: string; kind?: string }) => string | undefined;
+  /** No native session: the chat sends the stored transcript instead of a session id. */
+  needsClientHistory?: boolean;
+  /** Router candidates choose `provider:model` and read provider quota/balance telemetry. */
+  routingTelemetry?: boolean;
+  /** Control id that picks the model or provider in the router and role editors. */
+  primaryControlId?: string;
+  /** Controls are independent of a project folder and may be read without one. */
+  globalControls?: boolean;
 }
 
 /** The agents a plugin added at runtime; a local descriptor with the same id always wins. */
@@ -142,6 +150,21 @@ export function clientAgentByBackend(backend: string): ClientAgent | undefined {
   return agent ? withRuntimeAgent(agent) : undefined;
 }
 
+/** Control id that picks the model/provider for an agent, from its descriptor. */
+export function primaryControlIdOf(backend: string | undefined): string {
+  return clientAgentByBackend(backend ?? "")?.primaryControlId ?? "model";
+}
+
+/** Whether the agent's controls do not depend on a project folder. */
+export function hasGlobalControls(backend: string | undefined): boolean {
+  return clientAgentByBackend(backend ?? "")?.globalControls === true;
+}
+
+/** Whether router candidates of the agent select `provider:model` and use provider telemetry. */
+export function usesRoutingTelemetry(backend: string | undefined): boolean {
+  return clientAgentByBackend(backend ?? "")?.routingTelemetry === true;
+}
+
 /** Terminal programs of the external agents, in registration order. */
 export function clientAgentPrograms(): string[] {
   return clientAgents()
@@ -161,6 +184,10 @@ interface RemoteAgent {
   launch?: unknown;
   usageUrl?: unknown;
   usageWindows?: unknown;
+  needsClientHistory?: unknown;
+  routingTelemetry?: unknown;
+  primaryControlId?: unknown;
+  globalControls?: unknown;
 }
 
 function usageWindowsOf(value: unknown): AgentUsageWindowDefinition[] | undefined {
@@ -246,6 +273,27 @@ function withRemoteLaunch(agent: ClientAgent, item: RemoteAgent): ClientAgent {
   return next;
 }
 
+/** Metadata the server catalog publishes on a backend. */
+function metadataPropsOf(item: RemoteAgent): Partial<ClientAgent> {
+  return {
+    ...(item.needsClientHistory === true ? { needsClientHistory: true } : {}),
+    ...(item.routingTelemetry === true ? { routingTelemetry: true } : {}),
+    ...(typeof item.primaryControlId === "string" && item.primaryControlId
+      ? { primaryControlId: item.primaryControlId }
+      : {}),
+    ...(item.globalControls === true ? { globalControls: true } : {}),
+  };
+}
+
+/** Merges server-published backend metadata onto a local descriptor without dropping local fields. */
+function withRemoteMetadata(agent: ClientAgent, item: RemoteAgent): ClientAgent {
+  const remote = metadataPropsOf(item);
+  const changed = (Object.keys(remote) as (keyof ClientAgent)[]).some(
+    (key) => agent[key] !== remote[key],
+  );
+  return changed ? { ...agent, ...remote } : agent;
+}
+
 /**
  * Merges the server's agent catalog into the client one. Local descriptors win: the built-in
  * agents keep their icons, plans and limits; only agents the client has never seen get a
@@ -280,7 +328,10 @@ export async function refreshClientAgents(
     if (local) {
       // The backend was absent on an earlier refresh; restore the rich local descriptor instead
       // of a fallback icon/caption when the plugin is enabled later.
-      const next = withRemoteLaunch(withRemoteUsage(local, item, local.title, local.icon), item);
+      const next = withRemoteMetadata(
+        withRemoteLaunch(withRemoteUsage(local, item, local.title, local.icon), item),
+        item,
+      );
       if (agents.get(item.id) !== next) {
         agents.set(item.id, next);
         revision.value++;
@@ -290,9 +341,9 @@ export async function refreshClientAgents(
     }
     if (existing && !remoteOwned.has(item.id)) {
       // Built-in and local-plugin descriptors keep their components and icons on every refresh;
-      // only their limits are filled from the server.
-      const next = withRemoteLaunch(
-        withRemoteUsage(existing, item, existing.title, existing.icon),
+      // only their limits and server metadata are filled from the server.
+      const next = withRemoteMetadata(
+        withRemoteLaunch(withRemoteUsage(existing, item, existing.title, existing.icon), item),
         item,
       );
       if (next !== existing) {
@@ -317,6 +368,7 @@ export async function refreshClientAgents(
             ? item.caption
             : `Запустит агента ${label}`,
         icon,
+        ...metadataPropsOf(item),
         ...(plan ? { plan } : {}),
         ...(item.launch === true ? { launch: true } : {}),
         ...(usageProps ? { usageUrl: usageProps.usageUrl as string, usageProps } : {}),

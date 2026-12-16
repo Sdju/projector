@@ -5,7 +5,7 @@ import type {
   UsageHour,
   UsageTotals,
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import type { AgentUsageRecord } from "../agent/index.ts";
+import { agentIsBuiltin, type AgentUsageRecord } from "../agent/index.ts";
 import type { loadProjects } from "../projects/index.ts";
 import { dayStart, type UsageDayTotal } from "./log-days.ts";
 import type { UsageEventRow } from "./log-store.ts";
@@ -82,7 +82,7 @@ export function taskBreakdown(
 ): UsageBreakdown[] {
   const groups = new Map<string, UsageBreakdown>();
   for (const record of records) {
-    const key = record.backend === "projector" ? "chat" : `agent:${record.backend || "unknown"}`;
+    const key = agentIsBuiltin(record.backend) ? "chat" : `agent:${record.backend || "unknown"}`;
     const group = groups.get(key) ?? { key, ...emptyTotals() };
     add(group, record);
     groups.set(key, group);

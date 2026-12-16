@@ -215,6 +215,14 @@ export interface AgentBackend {
   defaultFeatures?: readonly string[];
   /** Thin-client agent: never receives injected feature/role prompts, so prompt-only features stay disabled. */
   nativePromptOnly?: boolean;
+  /** No native session: a chat turn sends the stored transcript instead of a session id. */
+  needsClientHistory?: boolean;
+  /** Router candidates choose `provider:model` and read provider quota/balance telemetry. */
+  routingTelemetry?: boolean;
+  /** Control id that picks the model or provider in the router and role editors. */
+  primaryControlId?: string;
+  /** Controls are independent of a project folder and may be read without one. */
+  globalControls?: boolean;
   capabilities?: AgentCapabilities;
   run(options: AgentRunOptions): Promise<void>;
   /** The program the agent needs is installed; absent when the backend cannot tell beforehand. */

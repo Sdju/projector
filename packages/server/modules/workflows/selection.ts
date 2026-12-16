@@ -1,3 +1,5 @@
+import { agentIsBuiltin } from "../agent/index.ts";
+
 export function mergeWorkflowSelection(
   backend: string | undefined,
   roleSelection: Record<string, string> | undefined,
@@ -18,14 +20,14 @@ export function mergeWorkflowSelection(
   }
   if (overrides.model) {
     merged.model = overrides.model;
-    if ((!backend || backend === "projector") && merged.provider) {
+    if (merged.provider) {
       const [providerId] = merged.provider.split(":");
       if (providerId) merged.provider = `${providerId}:${overrides.model}`;
     }
   }
   if (overrides.thinking) {
     merged.thinking = overrides.thinking;
-    if (backend && backend !== "projector" && !overrides.selection?.effort) {
+    if (backend && !agentIsBuiltin(backend) && !overrides.selection?.effort) {
       merged.effort = overrides.thinking;
     }
   }

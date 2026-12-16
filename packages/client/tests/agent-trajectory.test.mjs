@@ -33,6 +33,9 @@ import {
   isTrajectoryFilePath,
   trajectoryFileTitle,
 } from "../modules/agent-trajectory/model/file.ts";
+import { registerBuiltinClientAgents } from "../app/agents.ts";
+
+registerBuiltinClientAgents();
 
 const turn = (overrides) => ({
   id: "u1",
@@ -407,7 +410,7 @@ test("a registered adapter handles its backend until detached", async () => {
   const detach = registerTrajectoryAdapter({
     id: "custom",
     label: "Custom",
-    backends: [source.backend],
+    canHandle: (session) => session.backend === source.backend,
     generate: () => ({ data: trajectoryFromTurns(source.turns), title: "Из адаптера" }),
   });
   try {
@@ -417,6 +420,35 @@ test("a registered adapter handles its backend until detached", async () => {
     detach();
   }
   expect((await generateTrajectoryDocument(source)).adapter).toBe("turns");
+});
+
+test("explicit turns adapter reuses a matching adapter's loadTurns and fallbackWhenUnavailable falls back to turns", async () => {
+  const loadTurns = vi.fn(async () => chatTurns());
+  const detach = registerTrajectoryAdapter({
+    id: "custom-native",
+    label: "Custom Native",
+    canHandle: (session) =>
+      session.backend === "custom-native" && !!session.session && !session.chat,
+    fallbackWhenUnavailable: (session) => session.backend === "custom-native",
+    loadTurns,
+    generate: () => ({ data: trajectoryFromTurns(chatTurns()), title: "Native" }),
+  });
+  try {
+    const asTurns = await generateTrajectoryDocument(
+      { projectId: "p", backend: "custom-native", session: "s-1" },
+      { adapter: "turns" },
+    );
+    expect(asTurns.adapter).toBe("turns");
+    expect(loadTurns).toHaveBeenCalledTimes(1);
+
+    const fallback = await generateTrajectoryDocument(
+      { projectId: "p", backend: "custom-native", turns: chatTurns() },
+      { adapter: "custom-native" },
+    );
+    expect(fallback.adapter).toBe("turns");
+  } finally {
+    detach();
+  }
 });
 
 test("the session command opens an OpenCode document and includes compaction in usage", async () => {

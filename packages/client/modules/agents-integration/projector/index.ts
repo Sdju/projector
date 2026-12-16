@@ -9,5 +9,9 @@ export const projectorAgent: ClientAgent = {
   caption: "Встроенный агент Projector, история разговоров",
   icon: "bot",
   builtin: true,
+  needsClientHistory: true,
+  routingTelemetry: true,
+  primaryControlId: "provider",
+  globalControls: true,
   plan: readProjectorPlan,
 };

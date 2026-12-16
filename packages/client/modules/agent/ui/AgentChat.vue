@@ -100,7 +100,7 @@ const props = withDefaults(
 /** External agents are plain coding agents: no Projector tools, their own approvals. */
 const plain = computed(() => !isBuiltinAgent(props.backend));
 const agentName = computed(() => agentLabel(props.backend));
-const unavailable = (backend: string) => backend !== "projector" && !clientAgentByBackend(backend);
+const unavailable = (backend: string) => !clientAgentByBackend(backend);
 const agentUnavailable = computed(() => unavailable(props.backend));
 const { api } = useIdeCommands();
 const agent = useAgent(

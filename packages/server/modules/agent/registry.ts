@@ -86,6 +86,10 @@ export interface AgentBackendSummary {
   builtin?: boolean;
   defaultFeatures?: readonly string[];
   nativePromptOnly?: boolean;
+  needsClientHistory?: boolean;
+  routingTelemetry?: boolean;
+  primaryControlId?: string;
+  globalControls?: boolean;
   capabilities?: AgentCapabilities;
   usageUrl?: string;
   usageWindows?: readonly AgentUsageWindowDefinition[];
@@ -116,6 +120,10 @@ export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
         builtin,
         defaultFeatures,
         nativePromptOnly,
+        needsClientHistory,
+        routingTelemetry,
+        primaryControlId,
+        globalControls,
         capabilities,
         usage,
         usageWindows,
@@ -133,6 +141,10 @@ export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
         ...(builtin ? { builtin } : {}),
         ...(defaultFeatures?.length ? { defaultFeatures } : {}),
         ...(nativePromptOnly ? { nativePromptOnly } : {}),
+        ...(needsClientHistory ? { needsClientHistory } : {}),
+        ...(routingTelemetry ? { routingTelemetry } : {}),
+        ...(primaryControlId ? { primaryControlId } : {}),
+        ...(globalControls ? { globalControls } : {}),
         ...(capabilities ? { capabilities } : {}),
         // One endpoint for every agent that answers limits, built-in or plugin.
         ...(usage ? { usageUrl: `/api/agent/usage/${encodeURIComponent(id)}` } : {}),
@@ -144,6 +156,30 @@ export function listAgentBackends(projectId?: string): AgentBackendSummary[] {
 /** Whether a request names an agent this server has registered. */
 export function isAgentBackend(id: unknown): id is AgentBackendId {
   return typeof id === "string" && backends.has(id);
+}
+
+function registeredBackend(id: AgentBackendId | undefined): AgentBackend | undefined {
+  return id ? backends.get(id) : undefined;
+}
+
+/** An agent that replays the stored chat transcript, without a native session of its own. */
+export function agentNeedsClientHistory(id: AgentBackendId | undefined): boolean {
+  return registeredBackend(id)?.needsClientHistory === true;
+}
+
+/** An agent whose router candidates select `provider:model` and read provider telemetry. */
+export function agentRoutingTelemetry(id: AgentBackendId | undefined): boolean {
+  return registeredBackend(id)?.routingTelemetry === true;
+}
+
+/** An agent whose controls do not depend on a project folder. */
+export function agentGlobalControls(id: AgentBackendId | undefined): boolean {
+  return registeredBackend(id)?.globalControls === true;
+}
+
+/** An agent that belongs to the server itself, not to a user integration. */
+export function agentIsBuiltin(id: AgentBackendId | undefined): boolean {
+  return registeredBackend(id)?.builtin === true;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { computed, reactive, ref, useId } from "vue";
 import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
-import { clientAgents } from "../../agents-integration/catalog/index.ts";
+import { clientAgents, hasGlobalControls } from "../../agents-integration/catalog/index.ts";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import {
   createAgentRouterApi,
@@ -60,7 +60,10 @@ export async function loadAgentRouters(force = false): Promise<AgentRouterSettin
 export async function readAgentControlsForRouter(backend: string): Promise<RouterControl[]> {
   const cached = controlsByAgent.get(backend);
   if (cached) return cached;
-  const list = await readControls(backend, backend === "projector" ? "" : await firstProjectId());
+  const list = await readControls(
+    backend,
+    hasGlobalControls(backend) ? "" : await firstProjectId(),
+  );
   controlsByAgent.set(backend, list);
   return list;
 }

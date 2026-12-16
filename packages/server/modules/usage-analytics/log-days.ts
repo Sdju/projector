@@ -1,3 +1,4 @@
+import { listAgentBackends } from "../agent/index.ts";
 import { analyticsDatabase } from "./store.ts";
 
 /** Local calendar day of a timestamp, `YYYY-MM-DD`. */
@@ -101,12 +102,18 @@ export function rebuildUsageDays(): void {
   }[];
   if (!dirty.length && version) return;
 
+  const builtinIds = listAgentBackends()
+    .filter((item) => item.builtin)
+    .map((item) => item.id);
+  const taskExpr = builtinIds.length
+    ? `CASE WHEN agent IN (${builtinIds.map(() => "?").join(", ")}) THEN 'chat' ELSE 'agent:' || agent END`
+    : `'agent:' || agent`;
   const insert = db.prepare(
     `INSERT INTO usage_day_totals
        (day, backend, model, place, task, input, output, cache_read, cache_write,
         answers, cost, priced_answers, recorded_cost, computed_cost)
      SELECT ?, agent, model, cwd,
-       CASE WHEN agent = 'projector' THEN 'chat' ELSE 'agent:' || agent END,
+       ${taskExpr},
        SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), COUNT(*),
        COALESCE(SUM(cost), 0),
        SUM(CASE WHEN cost IS NOT NULL THEN 1 ELSE 0 END),
@@ -119,7 +126,7 @@ export function rebuildUsageDays(): void {
   try {
     for (const { day } of dirty) {
       db.prepare("DELETE FROM usage_day_totals WHERE day = ?").run(day);
-      insert.run(day, dayStart(day), dayEnd(day));
+      insert.run(day, ...builtinIds, dayStart(day), dayEnd(day));
     }
     db.exec("DELETE FROM usage_dirty_days");
     db.prepare("INSERT OR REPLACE INTO usage_meta (key, value) VALUES ('day_totals', '1')").run();

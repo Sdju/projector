@@ -201,7 +201,7 @@ export function useAgent(
   /** Sends the draft or text; a busy agent receives it at the next supported model boundary. */
   async function send(text?: string, chips?: MessagePart[], options?: SendOptions): Promise<void> {
     await ready;
-    if (backend !== "projector" && !clientAgentByBackend(backend)) {
+    if (!clientAgentByBackend(backend)) {
       state.error = "Агент недоступен";
       return;
     }

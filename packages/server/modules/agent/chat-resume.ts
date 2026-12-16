@@ -20,7 +20,7 @@ import { chatMetaOf, readChatFeatures } from "./history-store.ts";
 import { readAgentHistory } from "./history.ts";
 import { readChatJudge } from "./judge-store.ts";
 import { readChatRole } from "./role-store.ts";
-import { isAgentAvailable, runAgent } from "./registry.ts";
+import { agentNeedsClientHistory, isAgentAvailable, runAgent } from "./registry.ts";
 import type { AgentHistoryTurn } from "../providers/index.ts";
 import type { RunDriver } from "./run-hub.ts";
 import { driveRun } from "./run-hub.ts";
@@ -30,8 +30,6 @@ import { preferences } from "../preferences/index.ts";
 import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 import { withRequestOrigin } from "../access/index.ts";
 
-/** The built-in agent replays the saved chat; external agents continue their own native session. */
-const PROJECTOR_BACKEND = "projector";
 /** What the user would have typed to let a stopped answer go on. */
 const CONTINUE_MESSAGE = "продолжай";
 /** A waiting page sends first: the sweep only takes a plan this old so the two never race. */
@@ -109,8 +107,8 @@ async function ready(entry: RecentRun): Promise<boolean> {
   if (!entry.cwd || !(await isDirectory(entry.cwd))) return false;
   if (!isAgentAvailable(entry.backend)) return false;
   if ((await preferences()).disabledAgents.includes(entry.backend)) return false;
-  // An external agent has no saved transcript here: without its session there is nothing to continue.
-  if (entry.backend !== PROJECTOR_BACKEND && !entry.session) return false;
+  // An agent without the saved transcript here has no session to continue either.
+  if (!agentNeedsClientHistory(entry.backend) && !entry.session) return false;
   return true;
 }
 
@@ -135,15 +133,17 @@ async function startResume(entry: RecentRun): Promise<void> {
     // The plan is claimed before anything else: a page that wakes up now must not send too.
     if (!(await setRecentRunResume(chat, null))) return;
     activeResumes.set(chat, abort);
-    // The built-in agent starts from the saved chat; an external one continues its native session.
+    // An agent replaying the saved chat starts from it; an external one continues its native session.
+    // The judge still reads the saved transcript so it sees prior context for external agents too.
+    const replaysHistory = agentNeedsClientHistory(backend);
     const savedHistory = readAgentHistory(chat);
     const history = historyFrom(
-      await (backend === PROJECTOR_BACKEND ? savedHistory : savedHistory.catch(() => [])),
+      await (replaysHistory ? savedHistory : savedHistory.catch(() => [])),
     );
     const record: AgentRunRecord = {
       backend,
       message: CONTINUE_MESSAGE,
-      history: backend === PROJECTOR_BACKEND ? history : [],
+      history: replaysHistory ? history : [],
       projectId: entry.projectId,
       chat,
       cwd,

@@ -2,7 +2,12 @@ import type {
   AgentRouter,
   AgentRouterCandidate,
 } from "@ai-projector/core/modules/agent-router/index.ts";
-import { assertAgentRunnable, isAgentAvailable, isAgentBackend } from "../agent/index.ts";
+import {
+  agentRoutingTelemetry,
+  assertAgentRunnable,
+  isAgentAvailable,
+  isAgentBackend,
+} from "../agent/index.ts";
 import {
   envFallbackFromProcess,
   providerBalance,
@@ -92,9 +97,10 @@ export async function prepareCandidates(
       } catch (error) {
         return { candidate, error: errorText(error) };
       }
-      if (candidate.backend !== "projector") return { candidate };
+      if (!agentRoutingTelemetry(candidate.backend)) return { candidate };
       const providerSpec = candidate.selection?.provider?.trim() ?? "";
-      if (!providerSpec) return { candidate, error: "для Projector не указан provider:model" };
+      if (!providerSpec)
+        return { candidate, error: `для «${candidate.backend}» не указан provider:model` };
       const { providerId, model } = providerParts(providerSpec);
       try {
         const resolvedProvider = await resolveProvider({

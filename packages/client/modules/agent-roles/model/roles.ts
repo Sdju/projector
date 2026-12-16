@@ -9,12 +9,17 @@ import {
   writeServiceRole,
   type AgentRoleSettings,
 } from "../api/roles.ts";
-import type {
-  AgentRole,
-  AgentRoleSelection,
-  AgentRoleView,
+import {
+  SERVICE_AGENT,
+  type AgentRole,
+  type AgentRoleSelection,
+  type AgentRoleView,
 } from "@ai-projector/core/modules/agent-role/index.ts";
-import { clientAgents } from "../../agents-integration/catalog/index.ts";
+import {
+  clientAgents,
+  hasGlobalControls,
+  primaryControlIdOf,
+} from "../../agents-integration/catalog/index.ts";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { readProjectRoles } from "../api/project-roles.ts";
 import { registerRoleSettingsCommands } from "./role-settings-commands.ts";
@@ -48,14 +53,14 @@ export type ChatRoleListItem = AgentRoleView & { source: ChatRoleSource };
  */
 const state = reactive({
   data: { roles: [], file: "" } as AgentRoleSettings,
-  /** Projector's own controls, reused by service cards and chat roles on that backend. */
+  /** Service-agent controls, reused by service cards and chat roles on that backend. */
   controls: [] as RoleControl[],
   loaded: false,
   error: "",
 });
 const controlsByAgent = new Map<string, RoleControl[]>();
+const controlLoads = new Map<string, Promise<RoleControl[]>>();
 let loading: Promise<AgentRoleSettings> | undefined;
-let controlsLoading: Promise<RoleControl[]> | undefined;
 
 /** Wraps a server response so a mocked or older response cannot leave the catalog undefined. */
 function settingsOf(data: AgentRoleSettings): AgentRoleSettings {
@@ -86,20 +91,30 @@ export async function loadAgentRoles(force = false): Promise<AgentRoleSettings> 
   return loading;
 }
 
-/** Projector's controls, needed by the settings; the role launcher works without them. */
+/** Reads and caches one agent's controls; global controls are read without a project folder. */
+async function readAgentControls(agent: string, force = false): Promise<RoleControl[]> {
+  const known = controlsByAgent.get(agent);
+  if (known && !force) return known;
+  const pending = controlLoads.get(agent);
+  if (pending) return pending;
+  const load = (async () => {
+    const projectId = hasGlobalControls(agent) ? "" : await firstProjectId();
+    const controls = await readControls(agent, projectId);
+    controlsByAgent.set(agent, controls);
+    if (agent === SERVICE_AGENT) state.controls = controls;
+    return controls;
+  })();
+  controlLoads.set(agent, load);
+  try {
+    return await load;
+  } finally {
+    if (controlLoads.get(agent) === load) controlLoads.delete(agent);
+  }
+}
+
+/** Service-agent controls, needed by the settings; the role launcher works without them. */
 export async function loadAgentRoleControls(force = false): Promise<RoleControl[]> {
-  if (state.controls.length && !force) return state.controls;
-  if (controlsLoading) return controlsLoading;
-  controlsLoading = readControls("projector", "")
-    .then((controls) => {
-      state.controls = controls;
-      controlsByAgent.set("projector", controls);
-      return controls;
-    })
-    .finally(() => {
-      controlsLoading = undefined;
-    });
-  return controlsLoading;
+  return readAgentControls(SERVICE_AGENT, force);
 }
 
 /** Reactive read-only view of the loaded global roles for SettingsSidebar navigation. */
@@ -149,12 +164,7 @@ export async function loadChatRoles(projectId: string): Promise<ChatRoleListItem
 
 /** The controls an agent offers for a preset; external agents are read in the first project. */
 export async function roleControls(agent: string): Promise<RoleControl[]> {
-  if (agent === "projector") return loadAgentRoleControls();
-  const known = controlsByAgent.get(agent);
-  if (known) return known;
-  const offered = await readControls(agent, await firstProjectId());
-  controlsByAgent.set(agent, offered);
-  return offered;
+  return readAgentControls(agent);
 }
 
 export function useAgentRoleSettings() {
@@ -166,10 +176,15 @@ export function useAgentRoleSettings() {
     roles: state.data.roles.length,
   }));
 
-  /** The provider/model control the Projector agent offers; service roles use only its values. */
+  /** The provider/model control the service agent offers; service roles use only its values. */
   const modelControl = computed(() => {
-    const projector = controlsByAgent.get("projector") ?? state.controls;
-    return projector.find((control) => control.id === "provider");
+    const list = controlsByAgent.get(SERVICE_AGENT) ?? state.controls;
+    const preferred = primaryControlIdOf(SERVICE_AGENT);
+    return (
+      list.find((control) => control.id === preferred) ??
+      list.find((control) => control.id === "provider") ??
+      list.find((control) => control.id === "model" || control.category === "model")
+    );
   });
   const modelOptions = computed(() => modelControl.value?.options ?? []);
   const roles = computed(() => state.data.roles);
@@ -259,7 +274,7 @@ export function useAgentRoleSettings() {
         const data = await createChatRole({
           name: "Новая роль",
           description: "",
-          agent: "projector",
+          agent: clientAgents().find((agent) => agent.builtin)?.backend ?? SERVICE_AGENT,
           selection: {},
           ...initial,
         });

@@ -50,12 +50,23 @@ export interface TrajectoryAdapterOutput {
 export interface TrajectoryAdapter {
   id: string;
   label: string;
-  /** Backends it handles; absent means it is a generic fallback. */
-  backends?: readonly string[];
+  /** Whether this adapter handles the session; `turns` is the generic fallback. */
+  canHandle(session: TrajectorySession): boolean;
   generate(
     session: TrajectorySession,
     context: TrajectoryAdapterContext,
   ): TrajectoryAdapterOutput | Promise<TrajectoryAdapterOutput>;
+  /** Native session turns reader, when the backend has its own route for them. */
+  loadTurns?(
+    session: TrajectorySession,
+    request: TrajectoryAdapterContext["request"],
+  ): Promise<readonly AgentTurn[]>;
+  /** Whether a failed generation may fall back to `turns`; defaults to true. */
+  canFallback?(error: unknown, session: TrajectorySession): boolean;
+  /** Error text when requested explicitly for a session it cannot handle. */
+  unavailableMessage?: string;
+  /** Use `turns` instead of failing when an explicit request cannot handle the session. */
+  fallbackWhenUnavailable?(session: TrajectorySession): boolean;
 }
 
 export interface TrajectoryGenerateOptions {
@@ -90,26 +101,21 @@ export function trajectoryAdapters(): TrajectoryAdapter[] {
 }
 
 function adapterFor(session: TrajectorySession, requested?: string): TrajectoryAdapter {
+  const generic = adapters.get("turns");
+  if (!generic) throw new Error("Адаптер истории чата не зарегистрирован");
   if (requested) {
     const exact = adapters.get(requested);
     if (!exact) throw new Error(`Неизвестный адаптер траектории: ${requested}`);
-    if (exact === openCodeAdapter && session.backend !== "opencode")
-      throw new Error("Адаптер opencode требует сессию OpenCode");
-    if (exact === openCodeAdapter && (!session.session || session.chat)) return genericAdapter;
-    return exact;
+    if (exact.id === generic.id || exact.canHandle(session)) return exact;
+    if (exact.fallbackWhenUnavailable?.(session)) return generic;
+    throw new Error(exact.unavailableMessage ?? `Адаптер ${exact.id} не подходит для сессии`);
   }
   if (session.backend) {
     const backend = [...adapters.values()]
       .reverse()
-      .find(
-        (adapter) =>
-          (adapter !== openCodeAdapter || (session.session && !session.chat)) &&
-          adapter.backends?.includes(session.backend!),
-      );
+      .find((adapter) => adapter !== generic && adapter.canHandle(session));
     if (backend) return backend;
   }
-  const generic = adapters.get("turns");
-  if (!generic) throw new Error("Адаптер истории чата не зарегистрирован");
   return generic;
 }
 
@@ -142,36 +148,43 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-function contextOf(session: TrajectorySession): TrajectoryAdapterContext {
+function contextOf(
+  session: TrajectorySession,
+  adapter?: TrajectoryAdapter,
+): TrajectoryAdapterContext {
   const chat = chatOf(session);
+  const request = <T>(path: string, body: unknown = {}) => postJson<T>(path, body);
   const loadTurns = async (): Promise<readonly AgentTurn[]> => {
     if (session.turns) return session.turns;
     if (chat) return chat.turns();
-    if (session.session && session.backend === "opencode") {
-      const data = await postJson<{ turns: AgentTurn[] }>("/api/opencode/trajectory", {
-        projectId: session.projectId,
-        sessionId: session.session,
-        format: "turns",
-      });
-      return data.turns;
-    }
-    if (session.session && session.backend)
+    if (session.session && session.backend) {
+      const turnsAdapter = adapter?.loadTurns
+        ? adapter
+        : [...adapters.values()]
+            .reverse()
+            .find((item) => item !== genericAdapter && item.loadTurns && item.canHandle(session));
+      if (turnsAdapter?.loadTurns) return turnsAdapter.loadTurns(session, request);
       return loadSessionTurns(session.backend, session.projectId, session.session);
+    }
     throw new Error("Укажите открытый чат или session вместе с backend");
   };
   return {
     session,
     chatTurns: () => (session.turns ? session.turns : chat?.turns()),
     loadTurns,
-    request: (path, body = {}) => postJson(path, body),
+    request,
   };
 }
 
-function turnAdapter(id: string, label: string, backends?: readonly string[]): TrajectoryAdapter {
+function turnAdapter(
+  id: string,
+  label: string,
+  canHandle: TrajectoryAdapter["canHandle"] = () => true,
+): TrajectoryAdapter {
   return {
     id,
     label,
-    ...(backends ? { backends } : {}),
+    canHandle,
     async generate(session, context) {
       const turns = await context.loadTurns();
       return {
@@ -185,34 +198,7 @@ function turnAdapter(id: string, label: string, backends?: readonly string[]): T
 
 const genericAdapter = turnAdapter("turns", "История чата");
 
-const projectorAdapter = turnAdapter("projector", "Projector", ["projector"]);
-
-const openCodeAdapter: TrajectoryAdapter = {
-  id: "opencode",
-  label: "OpenCode · шаги и usage",
-  backends: ["opencode"],
-  async generate(session, context) {
-    const payload = await context.request<{
-      title?: string;
-      subtitle?: string;
-      data: TrajectoryData;
-      source?: string;
-    }>("/api/opencode/trajectory", {
-      projectId: session.projectId,
-      sessionId: session.session,
-    });
-    return {
-      data: payload.data,
-      ...(payload.title ? { title: payload.title } : {}),
-      ...(payload.subtitle ? { subtitle: payload.subtitle } : {}),
-      source: "opencode",
-    };
-  },
-};
-
 registerTrajectoryAdapter(genericAdapter);
-registerTrajectoryAdapter(projectorAdapter);
-registerTrajectoryAdapter(openCodeAdapter);
 
 /**
  * Generate and store a document for one session.
@@ -225,18 +211,17 @@ export async function generateTrajectoryDocument(
   options: TrajectoryGenerateOptions = {},
 ): Promise<TrajectoryGeneration> {
   const wanted = adapterFor(session, options.adapter);
-  const context = contextOf(session);
+  const context = contextOf(session, wanted);
   let adapter = wanted;
   let output: TrajectoryAdapterOutput;
   let warning: string | undefined;
   try {
     output = await wanted.generate(session, context);
   } catch (error) {
-    if (wanted.id === "turns" || options.fallback === false) throw error;
     if (
-      wanted === openCodeAdapter &&
-      error instanceof TrajectoryRequestError &&
-      (error.status === 403 || error.status === 404)
+      wanted.id === genericAdapter.id ||
+      options.fallback === false ||
+      wanted.canFallback?.(error, session) === false
     )
       throw error;
     warning = error instanceof Error ? error.message : "Адаптер не смог прочитать сессию";

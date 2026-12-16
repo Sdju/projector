@@ -62,7 +62,7 @@ import { registerTrajectoryAdapter } from "@ai-projector/client/modules/agent-tr
 const detach = registerTrajectoryAdapter({
   id: "my-agent",
   label: "My Agent",
-  backends: ["my-agent"],
+  canHandle: (session) => session.backend === "my-agent" && !!session.session && !session.chat,
   async generate(session, context) {
     const payload = await context.request("/api/my-agent/trajectory", {
       projectId: session.projectId,
@@ -74,7 +74,8 @@ const detach = registerTrajectoryAdapter({
 });
 ```
 
-`context` даёт `loadTurns()` (чат, переданные turns или прошлая сессия), `chatTurns()` и `request()` для собственного серверного endpoint. Вызов `detach()` убирает адаптер.
+`canHandle(session)` решает, подходит ли адаптер сессии; остальные падают на общий `turns`.
+`context` даёт `loadTurns()` (чат, переданные turns или прошлая сессия), `chatTurns()` и `request()` для собственного серверного endpoint. Адаптер может задать `loadTurns` для своего маршрута, `canFallback` (когда ошибку нельзя заменить общей историей), `fallbackWhenUnavailable` (явный выбор на неподходящей сессии молча берёт `turns`) и `unavailableMessage`. Вызов `detach()` убирает адаптер. Встроенные `projector` и `opencode` регистрируются в `packages/client/app/agents.ts`.
 
 ## Формат
 
@@ -158,6 +159,7 @@ const detach = registerTrajectoryAdapter({
 - `model/documents.ts` — разбор `.trajectory.json` и команды.
 - `model/store.ts` — общие документы вкладки и панели.
 - `model/commands.ts` — команды данных и генерации сессий.
-- `model/generator.ts` — реестр адаптеров, встроенные `turns`/`projector`/`opencode`, fallback.
+- `packages/client/app/agents.ts` — регистрация клиентских агентов и встроенных адаптеров траектории `projector`/`opencode`.
+- `model/generator.ts` — реестр адаптеров, общий `turns`, выбор по `canHandle(session)` и fallback.
 - `packages/server/modules/agents/opencode/trajectory.ts` — чтение и сериализация шагов из базы OpenCode в рабочем потоке.
 - `ui/AgentTrajectoryTab.vue`, `ui/AgentTrajectoryAside.vue`, `ui/TrajectoryDocumentView.vue` — три поверхности.

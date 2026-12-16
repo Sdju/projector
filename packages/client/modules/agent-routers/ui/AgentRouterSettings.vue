@@ -18,6 +18,10 @@ import UiInline from "../../../common/ui/UiInline.vue";
 import UiSpinner from "../../../common/ui/UiSpinner.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
+import {
+  primaryControlIdOf,
+  usesRoutingTelemetry,
+} from "../../agents-integration/catalog/index.ts";
 import { useAgentRouters, type RouterControl } from "../model/routers.ts";
 
 const {
@@ -91,7 +95,9 @@ async function ensureControls(backend: string) {
 
 function modelControlOf(backend: string): RouterControl | undefined {
   const list = controlsCache[backend] ?? [];
+  const preferred = primaryControlIdOf(backend);
   return (
+    list.find((item) => item.id === preferred) ??
     list.find((item) => item.id === "provider") ??
     list.find((item) => item.id === "model" || item.category === "model")
   );
@@ -130,7 +136,8 @@ function backToList() {
 
 async function startCreate() {
   selectedId.value = "";
-  const defaultBackend = agents.value[0]?.backend ?? "projector";
+  const defaultBackend =
+    agents.value.find((agent) => agent.builtin)?.backend ?? agents.value[0]?.backend ?? "";
   await ensureControls(defaultBackend);
   const control = modelControlOf(defaultBackend);
   const initialSelection: Record<string, string> = {};
@@ -166,10 +173,12 @@ function nextCandidateId(): string {
 
 async function addCandidate() {
   if (draft.candidates.length >= ROUTER_LIMITS.candidates) return;
-  const defaultBackend = agents.value[0]?.backend ?? "projector";
+  const defaultBackend =
+    agents.value.find((agent) => agent.builtin)?.backend ?? agents.value[0]?.backend ?? "";
   await ensureControls(defaultBackend);
   const control = modelControlOf(defaultBackend);
-  const used = new Set(draft.candidates.map((item) => item.selection?.provider ?? ""));
+  const controlId = control?.id ?? primaryControlIdOf(defaultBackend);
+  const used = new Set(draft.candidates.map((item) => item.selection?.[controlId] ?? ""));
   const nextOption =
     control?.options.find((opt) => !used.has(opt.value))?.value ?? control?.current;
   draft.candidates.push({
@@ -210,14 +219,19 @@ function changeCandidateModel(index: number, value: string) {
   const candidate = draft.candidates[index];
   if (!candidate) return;
   const control = modelControlOf(candidate.backend);
-  const key = control?.id ?? (candidate.backend === "projector" ? "provider" : "model");
+  const key = control?.id ?? primaryControlIdOf(candidate.backend);
   setExtra(candidate, key, value);
 }
 
 function candidateModelValue(candidate: AgentRouterCandidate): string {
   const control = modelControlOf(candidate.backend);
   if (control) return candidate.selection?.[control.id] ?? "";
-  return candidate.selection?.provider ?? candidate.selection?.model ?? "";
+  return (
+    candidate.selection?.[primaryControlIdOf(candidate.backend)] ??
+    candidate.selection?.provider ??
+    candidate.selection?.model ??
+    ""
+  );
 }
 
 function buildPayload(): Partial<AgentRouter> {
@@ -257,7 +271,9 @@ function reasonKey(candidate: AgentRouterCandidate) {
   return JSON.stringify([candidate.id, candidate.backend, candidate.selection]);
 }
 const invalid = computed(() =>
-  draft.candidates.some((c) => c.backend === "projector" && !c.selection?.provider?.includes(":")),
+  draft.candidates.some(
+    (c) => usesRoutingTelemetry(c.backend) && !c.selection?.provider?.includes(":"),
+  ),
 );
 let revision = 0;
 watch(
@@ -550,7 +566,7 @@ onMounted(() => void load().catch(() => undefined));
                 :value="candidateModelValue(candidate)"
                 :disabled="busy"
                 :placeholder="
-                  candidate.backend === 'projector'
+                  usesRoutingTelemetry(candidate.backend)
                     ? 'provider:model'
                     : 'ID модели или по умолчанию'
                 "
@@ -596,7 +612,7 @@ onMounted(() => void load().catch(() => undefined));
       <UiMessage v-if="error" tone="danger">{{ error }}</UiMessage>
       <UiMessage v-else-if="previewError" tone="danger">{{ previewError }}</UiMessage>
       <UiHint v-else-if="invalid && !loadingControls"
-        >Для Projector выберите провайдера и модель.</UiHint
+        >Укажите провайдера и модель для выбранного исполнителя.</UiHint
       >
       <UiMessage v-else-if="notice">{{ notice }}</UiMessage>
     </UiCard>

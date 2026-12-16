@@ -9,7 +9,7 @@ import { readChatFeatures } from "./history-store.ts";
 import { readChatJudge } from "./judge-store.ts";
 import { readChatRole } from "./role-store.ts";
 import { collectRunResult } from "./run-result.ts";
-import { runAgent } from "./registry.ts";
+import { runAgent, agentNeedsClientHistory } from "./registry.ts";
 import {
   historyFrom,
   sessionOf,
@@ -75,7 +75,7 @@ export async function runHeadlessChatTurn(
   try {
     await withChatLock(chat, async () => {
       const saved = (await readAgentHistory(chat)) as unknown as SavedTurn[];
-      previousHistory = backend === "projector" ? historyFrom(saved) : [];
+      previousHistory = agentNeedsClientHistory(backend) ? historyFrom(saved) : [];
       sessionId = sessionOf(saved, backend);
       storedRole = readChatRole(chat) ?? input.role;
       runId = await createRun({

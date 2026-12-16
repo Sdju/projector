@@ -1,4 +1,5 @@
 import { normalizeRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
+import { agentNeedsClientHistory } from "../agent/index.ts";
 import { resolveAgentRoute } from "./route.ts";
 
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -24,7 +25,7 @@ export async function applyRouterToRunBody(body: Record<string, unknown>): Promi
   if (!routerId) return;
   const sessionId = str(body.sessionId);
   const existingBackend = str(body.backend);
-  if (sessionId && existingBackend && existingBackend !== "projector") return;
+  if (sessionId && existingBackend && !agentNeedsClientHistory(existingBackend)) return;
   const routed = await resolveAgentRoute(routerId, {
     message: str(body.message),
     parts: Array.isArray(body.parts) ? (body.parts as never) : undefined,

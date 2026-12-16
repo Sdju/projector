@@ -28,6 +28,7 @@ import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
 import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
 import { closeHistoryStore, readJob, registerAgentBackend } from "../modules/agent/index.ts";
+import { projectorBackend } from "../modules/agents/projector/projector-backend.ts";
 import { saveJob } from "../modules/agent/jobs-store.ts";
 import { closeSpendStore } from "../modules/spend/index.ts";
 
@@ -642,6 +643,7 @@ test("reconciles orphaned workflow records after a restart and lets stop finish 
 });
 
 test("merges role selection with dynamic provider, model, thinking and thinkingBudget overrides", () => {
+  registerAgentBackend(projectorBackend, { asDefault: false });
   expect(
     mergeWorkflowSelection(
       "projector",
@@ -654,6 +656,10 @@ test("merges role selection with dynamic provider, model, thinking and thinkingB
     thinking: "high",
     thinkingBudget: "8192",
     custom: "keep",
+  });
+
+  expect(mergeWorkflowSelection("projector", undefined, { thinking: "high" })).toEqual({
+    thinking: "high",
   });
 
   expect(

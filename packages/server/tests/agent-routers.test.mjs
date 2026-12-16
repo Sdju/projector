@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { mkdtemp, rm, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { normalizeAgentRouter } from "../../core/modules/agent-router/index.ts";
 import { normalizeAgentRole, snapshotOfRole } from "../../core/modules/agent-role/index.ts";
 import {
@@ -16,12 +16,13 @@ import {
   saveAgentRouter,
   utilityOf,
 } from "../modules/agent-routers/index.ts";
+import { prepareCandidates } from "../modules/agent-routers/telemetry.ts";
 import { registerAgentBackend, unregisterAgentBackend } from "../modules/agent/index.ts";
 import { antigravityBackend } from "../modules/agents/antigravity/index.ts";
 import { opencodeBackend } from "../modules/agents/opencode/index.ts";
-import { closeAnalyticsStore, recordAgentLimits } from "../modules/usage-analytics/index.ts";
+import { closeAnalyticsStore } from "../modules/usage-analytics/index.ts";
 import { createAgents as createCursorAgents } from "../../../plugins/cursor/src/index.ts";
-import { runProjector } from "../modules/agents/projector/projector-backend.ts";
+import { projectorBackend, runProjector } from "../modules/agents/projector/projector-backend.ts";
 import { runProjectorTask } from "../modules/agents/projector/projector-task.ts";
 import {
   clearProviderUsageCache,
@@ -61,6 +62,14 @@ function usage(quotas, credits = null, checkedAt = now) {
     message: null,
   };
 }
+
+beforeAll(() => {
+  // builtin: false lets afterAll unregister it (the registry refuses to remove built-in backends).
+  registerAgentBackend({ ...projectorBackend, builtin: false }, { asDefault: false });
+});
+afterAll(() => {
+  unregisterAgentBackend(projectorBackend.id);
+});
 
 describe("agent router contract & role binding", () => {
   it("validates candidates, rejects empty providerId in provider:model and binds routerId to chat roles", () => {
@@ -744,5 +753,28 @@ describe("subscription cascades", () => {
     ]);
     expect((await route("pace", values, { unknownQuota: "skip" })).targets).toHaveLength(1);
     await expect(route("cascade", {}, { unknownQuota: "skip" })).rejects.toThrow(/нет доступных/);
+  });
+
+  it("uses routingTelemetry metadata rather than backend name when validating provider:model", async () => {
+    const customId = "custom-routed-backend";
+    registerAgentBackend(
+      {
+        id: customId,
+        label: "Custom Routed",
+        routingTelemetry: true,
+        async run() {},
+      },
+      { asDefault: false },
+    );
+    try {
+      const prepared = await prepareCandidates(
+        [{ id: "c1", backend: customId, selection: {} }],
+        { message: "hi" },
+        {},
+      );
+      expect(prepared[0]?.error).toBe(`для «${customId}» не указан provider:model`);
+    } finally {
+      unregisterAgentBackend(customId);
+    }
   });
 });

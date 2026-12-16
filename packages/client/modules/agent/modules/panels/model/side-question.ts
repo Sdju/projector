@@ -3,7 +3,7 @@ import { fetchLiveRuns } from "../../../../agent-core/index.ts";
 import { streamSide } from "../api/side.ts";
 import { btwQuestion } from "../lib/side-command.ts";
 import { shownPlan } from "../../../../agent-core/index.ts";
-import { chatHistory } from "../../../../agent-core/index.ts";
+import { chatHistory, isBuiltinAgent } from "../../../../agent-core/index.ts";
 import type {
   AgentChatStatus,
   AgentCommandRequest,
@@ -235,7 +235,7 @@ export function useSideQuestion(options: SideQuestionOptions) {
           chat: options.chat,
           backend: options.backend,
           // Another agent's model/effort must not leak into the Projector side answer.
-          selection: options.backend === "projector" ? options.selection.value : {},
+          selection: isBuiltinAgent(options.backend) ? options.selection.value : {},
           thread: state.exchanges.slice(-20),
           running: checksOf(options.turns.value),
           plan: shownPlan(options.turns.value, options.backend).map((item) => ({
