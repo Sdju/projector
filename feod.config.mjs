@@ -212,7 +212,20 @@ export default {
     extra: {
       largeFiles: {
         thresholds: { default: 400, ".vue": 500 },
-        files: {},
+        files: {
+          "packages/client/modules/provider/ui/ProviderModelRow.vue": {
+            ceiling: 705,
+            plan: "Разделить строку модели и редактор её параметров на дочерние Vue-компоненты",
+          },
+          "packages/client/modules/plugins/PluginCatalog.vue": {
+            ceiling: 583,
+            plan: "Вынести карточку плагина и список результатов в дочерние Vue-компоненты",
+          },
+          "packages/client/modules/agent/ui/AgentChat.vue": {
+            ceiling: 551,
+            plan: "Вынести оставшиеся панели и обработчики чата в дочерние Vue-компоненты и модельные модули",
+          },
+        },
       },
       confine: adapters,
     },

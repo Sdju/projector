@@ -6,7 +6,13 @@ import {
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
 import { reportError } from "../../../common/utilities/notice.ts";
-import type { ClientAgent } from "../catalog/index.ts";
+
+/** Minimal agent shape needed by quota controls; keeps the usage adapter independent of catalog. */
+interface QuotaAgent {
+  backend: string;
+  title: string;
+  usageProps?: Record<string, unknown>;
+}
 
 const state = reactive({ ids: [] as string[], loaded: false });
 let loading: Promise<string[]> | undefined;
@@ -54,17 +60,17 @@ export async function toggleQuotaForce(id: string): Promise<string[]> {
   return call({ method: "PUT", body: JSON.stringify({ forced: next }) });
 }
 
-function windowsOf(agent: ClientAgent): QuotaScopeWindow[] {
+function windowsOf(agent: QuotaAgent): QuotaScopeWindow[] {
   const windows = agent.usageProps?.windows;
   return Array.isArray(windows) ? (windows as QuotaScopeWindow[]) : [];
 }
 
-export function quotaScopesForAgent(agent: ClientAgent): QuotaScope[] {
+export function quotaScopesForAgent(agent: QuotaAgent): QuotaScope[] {
   return quotaScopesOf(agent.backend, agent.title, windowsOf(agent));
 }
 
 /** Right-click actions: force this agent's quota families in the router. */
-export function quotaForceMenuItems(agent: ClientAgent): ContextMenuItem[] {
+export function quotaForceMenuItems(agent: QuotaAgent): ContextMenuItem[] {
   void state.ids;
   const scopes = quotaScopesForAgent(agent);
   return scopes.map((scope, index) => {
