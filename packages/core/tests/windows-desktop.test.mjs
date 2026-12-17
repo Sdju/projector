@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, onTestFinished, test } from "vite-plus/test";
+import { trace } from "../modules/os/modules/windows/trace.ts";
 import { os } from "../modules/os/index.ts";
 import { runPowerShell } from "../modules/os/modules/windows/ps.ts";
 
@@ -60,9 +61,16 @@ $link.Save()
 
 test.skipIf(!windows)("a real GTK window gets an HWND that the adapter can raise", async () => {
   const script = fileURLToPath(new URL("../../../tests/fixtures/gtk-window.mjs", import.meta.url));
-  const { stdout } = await execute(process.execPath, ["--import", "@zede/vio/register", script], {
+  const preload = process.env.PROJECTOR_WINDOWS_TRACE
+    ? new URL("../../../tests/fixtures/windows-trace.mjs", import.meta.url).href
+    : "@zede/vio/register";
+  trace("node.begin");
+  const child = execute(process.execPath, ["--import", preload, script], {
     timeout: 50000,
-  }).catch((error) => {
+  });
+  trace(`node.spawned ${child.child.pid}`);
+  child.child.once("close", (code, signal) => trace(`node.closed ${code ?? signal}`));
+  const { stdout } = await child.catch((error) => {
     throw new Error(`${error.message}\n${error.stdout}\n${error.stderr}`);
   });
   const result = JSON.parse(stdout.trim().split(/\r?\n/).at(-1));

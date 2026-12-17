@@ -1,10 +1,11 @@
 import { expect, onTestFinished, test } from "vite-plus/test";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOs } from "../modules/os/index.ts";
 import { expandPath, sameLocalPath } from "../../server/modules/projects/index.ts";
+import { runPowerShell } from "../modules/os/modules/windows/ps.ts";
 import { hotkeys } from "../modules/os/modules/windows/shortcut.ts";
 import {
   parseAppsUseLightTheme,
@@ -84,6 +85,36 @@ test("shell sends the hotkey spec from the table and records the state", async (
   expect(await shell.configure("Super+Space")).toBe("busy");
   expect(await shell.configure("")).toBe("cleared");
   expect(JSON.parse(await readFile(join(data, "hotkey.json"), "utf8")).active).toBe(false);
+});
+
+test.skipIf(process.platform !== "win32")(
+  "PowerShell trace survives forced exit without polluting stdout",
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "trace-"));
+    const previous = process.env.PROJECTOR_WINDOWS_TRACE;
+    process.env.PROJECTOR_WINDOWS_TRACE = dir;
+    try {
+      const result = runPowerShell(
+        '[Console]::WriteLine("ready")\n[Console]::Out.Flush()\n[Diagnostics.Process]::GetCurrentProcess().Kill()',
+      );
+      await expect(result).rejects.toMatchObject({ stdout: Buffer.from("ready\r\n") });
+
+      const logs = (await readdir(dir)).filter((name) => name.startsWith("ps-"));
+      expect(logs).toHaveLength(1);
+      expect(await readFile(join(dir, logs[0]), "utf8")).toMatch(/^\d+ \d+ script frequency=/);
+    } finally {
+      if (previous === undefined) delete process.env.PROJECTOR_WINDOWS_TRACE;
+      else process.env.PROJECTOR_WINDOWS_TRACE = previous;
+    }
+  },
+);
+
+test("stopping the tray releases its process exit listener", async () => {
+  const before = process.listenerCount("exit");
+  const { shell } = await shellWith("global.reply = () => {};");
+  expect(process.listenerCount("exit")).toBe(before + 1);
+  await shell.stop();
+  expect(process.listenerCount("exit")).toBe(before);
 });
 
 test("a late reply is not taken for the answer to the next request", async () => {

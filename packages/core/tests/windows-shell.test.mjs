@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { os } from "../modules/os/index.ts";
+import { psMark } from "../modules/os/modules/windows/trace.ts";
 import { startDesktopShell } from "../modules/os/modules/windows/shell.ts";
 
 test(
@@ -43,10 +44,12 @@ test(
     const { runPowerShell } = await import("../modules/os/modules/windows/ps.ts");
     const press = () =>
       runPowerShell(`
+${psMark("compile")}
 Add-Type -TypeDefinition @"
 using System; using System.Runtime.InteropServices;
 public static class K { [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); }
 "@
+${psMark("compiled")}
 foreach ($k in 0x11, 0x12, 0x20) { [K]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
 Start-Sleep -Milliseconds 100
 foreach ($k in 0x20, 0x12, 0x11) { [K]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }

@@ -1,3 +1,4 @@
+import { trace, psMark } from "./trace.ts";
 import { createInterface } from "node:readline";
 import type { ChildProcess } from "node:child_process";
 import { spawnPowerShell } from "./ps.ts";
@@ -7,6 +8,7 @@ import { spawnPowerShell } from "./ps.ts";
  * app windows (found by the marker in their command line) and the tray all go through here.
  */
 const WINDOW_HELPER = `
+${psMark("compile")}
 Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
@@ -68,10 +70,12 @@ public static class ProjectorWindows {
   public static void Close(long hwnd) { PostMessage(new IntPtr(hwnd), 0x0010, IntPtr.Zero, IntPtr.Zero); }
 }
 "@
+${psMark("compiled")}
 function Emit([string]$text) {
   [Console]::Out.WriteLine($text)
   [Console]::Out.Flush()
 }
+${psMark("ready.send")}
 Emit "ready"
 while ($true) {
   $line = [Console]::In.ReadLine()
@@ -81,6 +85,7 @@ while ($true) {
   $id = $parts[0]
   $op = $parts[1]
   $arg = if ($parts.Length -ge 3) { $parts[2] } else { "" }
+${psMark("operation")}
   $result = ""
   try {
     switch ($op) {
@@ -96,6 +101,7 @@ while ($true) {
       "close" { [ProjectorWindows]::Close([int64]$arg) }
     }
   } catch {}
+${psMark("done")}
   Emit "done $id $result"
 }
 `;
@@ -135,6 +141,7 @@ function dropHost(proc: ChildProcess) {
 /** One PowerShell process: compiling the Win32 helper on every show left the palette invisible for seconds. */
 function startHost(): Promise<void> {
   if (ready && host && host.exitCode === null && !host.signalCode) return ready;
+  trace("hwnd.start");
   const proc = spawnHost();
   proc.unref();
   host = proc;
@@ -185,6 +192,7 @@ function startHost(): Promise<void> {
     lines.on("line", (line) => {
       const text = line.trim();
       if (text === "ready") {
+        trace("hwnd.ready");
         settle();
         return;
       }
@@ -194,6 +202,7 @@ function startHost(): Promise<void> {
       if (!request) return;
       clearTimeout(request.timer);
       pending.delete(match[1]!);
+      trace("hwnd.done");
       request.resolve((match[2] ?? "").trim());
     });
   });
@@ -256,6 +265,7 @@ export async function windowCall(op: string, arg = ""): Promise<string> {
         resolve("");
       }, 8000);
       pending.set(id, { resolve, timer });
+      trace(`hwnd.send ${op}`);
       stdin.write(`${id} ${op} ${arg}\n`);
     });
   } catch {

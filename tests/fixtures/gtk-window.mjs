@@ -1,30 +1,51 @@
 // Runs outside Vitest, with the `gi:` loader: opens a real GTK window and reports what Win32 sees.
+import { trace, psMark } from "../../packages/core/modules/os/modules/windows/trace.ts";
+import { stopWindowHost } from "../../packages/core/modules/os/modules/windows/hwnd.ts";
 import { os } from "../../packages/core/modules/os/index.ts";
 import { runPowerShell } from "../../packages/core/modules/os/modules/windows/ps.ts";
 
+trace("gtk.import");
 const { default: Gtk } = await import("gi:Gtk-4.0");
+trace("glib.import");
 const { default: GLib } = await import("gi:GLib-2.0");
+trace("gdk.import");
 await import("gi:GdkWin32-4.0"); // before any surface exists, so it is wrapped as a Win32Surface
+trace("gtk.init");
 Gtk.init();
+trace("gtk.initialized");
 const context = GLib.MainLoop.new(null, false).getContext();
 const pump = async (ms) => {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    while (context.iteration(false));
+  const until = performance.now() + ms;
+  let saturated = 0;
+  while (performance.now() < until) {
+    // Match the resident's per-tick budget, even under a continuous stream of events.
+    let count = 0;
+    while (count < 64 && context.iteration(false)) count++;
+    if (count === 64 && ++saturated === 1) trace("pump.busy");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+  trace(`pump.end saturated=${saturated}`);
 };
+trace("window.new");
 const window = new Gtk.Window();
 window.setTitle("Projector GTK smoke");
 window.setDefaultSize(320, 200);
+trace("window.present");
 window.present();
+trace("pump.start");
 await pump(1500);
+trace("surface");
 const surface = window.getSurface();
 const handle = surface.getHandle();
+trace("hwnd.obtained");
+trace("activate");
 await os.windows.activateSurface(surface);
+trace("pump.resume");
 await pump(300);
+trace("probe");
 const { stdout } = await runPowerShell(
   `
+${psMark("compile")}
 Add-Type -TypeDefinition @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class W {
@@ -54,6 +75,7 @@ public static class W {
   }
 }
 "@
+${psMark("compiled")}
 $h = [IntPtr][int64]$env:HWND
 $t = New-Object System.Text.StringBuilder 256
 [void][W]::GetWindowText($h, $t, 256)
@@ -62,6 +84,10 @@ Write-Output ([W]::IsWindowVisible($h).ToString() + '|' + $t.ToString() + '|' + 
 `,
   { env: { HWND: String(handle) } },
 );
+trace("probe.done");
 console.log(JSON.stringify({ handle: Number(handle), window: stdout.trim() }));
 window.destroy();
+trace("destroyed");
+await stopWindowHost();
+trace("stopped");
 process.exit(0);

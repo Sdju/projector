@@ -1,3 +1,4 @@
+import { trace, psMark } from "./trace.ts";
 import { createInterface } from "node:readline";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -12,8 +13,10 @@ const iconPath = fileURLToPath(
 
 const host = String.raw`
 try { [Console]::TreatControlCAsInput = $true } catch {}
+${psMark("assemblies")}
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+${psMark("compile")}
 Add-Type -TypeDefinition 'using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -62,16 +65,21 @@ public class ProjectorTrayForm : Form {
     base.WndProc(ref m);
   }
 }' -ReferencedAssemblies System.Windows.Forms
+${psMark("compiled")}
 function Emit([string]$text) {
   [Console]::Out.WriteLine($text)
   [Console]::Out.Flush()
 }
+${psMark("form")}
 $script:form = New-Object ProjectorTrayForm
+${psMark("form.created")}
 $form.ShowInTaskbar = $false
 $form.Opacity = 0
 $form.Hotkey = { Emit "hotkey" }
 $form.Colors = { Emit "colors" }
+${psMark("icon")}
 $notify = New-Object System.Windows.Forms.NotifyIcon
+${psMark("icon.created")}
 $notify.Text = "Projector"
 try {
   $bitmap = New-Object System.Drawing.Bitmap $env:PROJECTOR_TRAY_ICON
@@ -81,7 +89,9 @@ try {
 } catch {
   $notify.Icon = [System.Drawing.SystemIcons]::Application
 }
+${psMark("icon.show")}
 $notify.Visible = $true
+${psMark("handlers")}
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 function Add-Item([string]$label, [string]$action) {
   $item = $menu.Items.Add($label)
@@ -101,7 +111,9 @@ $script:hotkeyId = 1
 function Set-Hotkey([string]$id, [string]$mod, [string]$vk) {
   [void][ProjectorHotkey]::UnregisterHotKey($form.Handle, $script:hotkeyId)
   if ($mod -eq "clear") { Emit "result $id cleared"; return }
+${psMark("register")}
   $ok = [ProjectorHotkey]::RegisterHotKey($form.Handle, $script:hotkeyId, [uint32]$mod, [uint32]$vk)
+${psMark("registered.return")}
   Emit "result $id $(if ($ok) { 'registered' } else { 'busy' })"
 }
 $script:commands = New-Object ProjectorCommands
@@ -121,17 +133,23 @@ $timer.Add_Tick({
   }
 })
 $form.Add_FormClosing({
+${psMark("closing")}
   $timer.Stop()
   [void][ProjectorHotkey]::UnregisterHotKey($form.Handle, $script:hotkeyId)
   $notify.Visible = $false
   $notify.Dispose()
 })
 $form.Add_Shown({
+${psMark("shown")}
   $form.Hide()
   $timer.Start()
+${psMark("ready.send")}
   Emit "ready"
+${psMark("ready.sent")}
 })
+${psMark("run")}
 [System.Windows.Forms.Application]::Run($form)
+${psMark("disposed")}
 `;
 
 export type HotkeyResult = "registered" | "cleared" | "busy";
@@ -193,6 +211,7 @@ async function launch(
   spawnProcess: () => ChildProcess,
   replyTimeout: number,
 ): Promise<DesktopShell> {
+  trace("tray.begin");
   const child = spawnProcess();
   let stopped = false;
   let nextId = 0;
@@ -200,13 +219,18 @@ async function launch(
   // be mistaken for the answer to the next request.
   const pending = new Map<string, Pending>();
   const failPending = () => {
-    for (const request of [...pending.values()]) request.settle("busy");
+    for (const request of pending.values()) request.settle("busy");
   };
   child.on("error", (error) => console.error("Трей:", error.message));
-  child.once("exit", () => failPending());
-  process.once("exit", () => {
+  const stopOnExit = () => {
     if (!stopped) child.kill();
+  };
+  process.once("exit", stopOnExit);
+  child.once("exit", () => {
+    process.off("exit", stopOnExit);
+    failPending();
   });
+  child.once("close", () => process.off("exit", stopOnExit));
   const stderr = child.stderr;
   if (stderr) {
     stderr.on("data", (chunk: Buffer) => {
@@ -224,6 +248,7 @@ async function launch(
     if (text === "ready") return;
     const reply = /^result (\S+) (registered|cleared|busy)$/.exec(text);
     if (reply) {
+      trace("tray.result");
       const request = pending.get(reply[1]);
       if (!request) return;
       const result = reply[2] as HotkeyResult;
@@ -237,8 +262,10 @@ async function launch(
         .finally(() => request.settle(result));
       return;
     }
-    if (text === "hotkey") handlers.onHotkey();
-    else if (text === "colors") handlers.onColorScheme?.();
+    if (text === "hotkey") {
+      trace("tray.hotkey");
+      handlers.onHotkey();
+    } else if (text === "colors") handlers.onColorScheme?.();
     else if (text === "activate") handlers.onActivate();
     else if (text === "settings") handlers.onSettings();
     else if (text === "restart") handlers.onRestart();
@@ -248,12 +275,14 @@ async function launch(
     // The host compiles C# on first start, and a loaded machine can take seconds before the
     // form is shown: a slow tray is not a missing one.
     const timer = setTimeout(() => {
+      trace("tray.timeout");
       child.kill();
       reject(new Error("Трей не ответил"));
     }, 20_000);
     const onLine = (line: string) => {
       if (line.trim() !== "ready") return;
       clearTimeout(timer);
+      trace("tray.ready");
       lines.off("line", onLine);
       resolve();
     };
@@ -287,6 +316,7 @@ async function launch(
                 resolve(result);
               },
             });
+            trace("tray.configure");
             input.write(spec ? `hotkey ${id} ${spec.mod} ${spec.vk}\n` : `hotkey ${id} clear\n`);
           }),
       );
@@ -299,6 +329,7 @@ async function launch(
     async stop() {
       if (stopped) return;
       stopped = true;
+      trace("tray.stop");
       failPending();
       try {
         input.write("quit\n");

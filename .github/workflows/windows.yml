@@ -6,6 +6,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      native_trace:
+        description: Trace native startup before and after the main suite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,6 +49,18 @@ jobs:
         run: vp install --frozen-lockfile
       - name: Architecture
         run: vp run architecture
+      - name: Trace desktop before other tests
+        id: baseline
+        if: inputs.native_trace
+        continue-on-error: true
+        run: |
+          $env:PROJECTOR_WINDOWS_TRACE = "$env:RUNNER_TEMP/native-trace/before"
+          New-Item -ItemType Directory -Force $env:PROJECTOR_WINDOWS_TRACE
+          ./tests/fixtures/windows-snapshot.ps1
+          vp test run --reporter=verbose --no-file-parallelism packages/core/tests/windows-shell.test.mjs packages/core/tests/windows-desktop.test.mjs
+          $status = $LASTEXITCODE
+          ./tests/fixtures/windows-snapshot.ps1 -After
+          exit $status
       - name: Tests
         timeout-minutes: 15
         run: >-
@@ -52,7 +69,23 @@ jobs:
           --exclude packages/core/tests/windows-desktop.test.mjs
       # Both suites use the real desktop and compile Win32 helpers with PowerShell.
       - name: Windows desktop, tray and global hotkey
-        run: >-
-          vp test run --no-file-parallelism
-          packages/core/tests/windows-shell.test.mjs
-          packages/core/tests/windows-desktop.test.mjs
+        if: success() || (!cancelled() && inputs.native_trace)
+        run: |
+          if ('${{ inputs.native_trace }}' -eq 'true') {
+            $env:PROJECTOR_WINDOWS_TRACE = "$env:RUNNER_TEMP/native-trace/after"
+            New-Item -ItemType Directory -Force $env:PROJECTOR_WINDOWS_TRACE
+            ./tests/fixtures/windows-snapshot.ps1
+          }
+          vp test run --no-file-parallelism packages/core/tests/windows-shell.test.mjs packages/core/tests/windows-desktop.test.mjs
+          $status = $LASTEXITCODE
+          if ($env:PROJECTOR_WINDOWS_TRACE) { ./tests/fixtures/windows-snapshot.ps1 -After }
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.native_trace
+        with:
+          name: windows-native-trace
+          path: ${{ runner.temp }}/native-trace
+          if-no-files-found: error
+      - name: Check baseline result
+        if: always() && steps.baseline.outcome == 'failure'
+        run: throw "Desktop baseline failed"

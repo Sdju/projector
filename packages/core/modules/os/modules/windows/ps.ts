@@ -1,6 +1,8 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
 
+import { trace, tracePrelude } from "./trace.ts";
+
 const execute = promisify(execFile);
 
 export function decodeOutput(buffer: Buffer): string {
@@ -19,6 +21,7 @@ export function decodeOutput(buffer: Buffer): string {
 function script(body: string): string[] {
   const encoded = Buffer.from(
     [
+      process.env.PROJECTOR_WINDOWS_TRACE ? tracePrelude : "",
       "$ProgressPreference = 'SilentlyContinue'",
       "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false",
       body,
@@ -48,6 +51,7 @@ export function runPowerShell(
 ) {
   const args = script(body);
   if (options.sta) args.unshift("-STA");
+  trace("exec.begin");
   const running = execute("powershell.exe", args, {
     timeout: options.timeout ?? 15000,
     maxBuffer: options.maxBuffer ?? 4 * 1024 * 1024,
@@ -55,6 +59,7 @@ export function runPowerShell(
     encoding: "buffer",
     env: options.env ? { ...process.env, ...options.env } : process.env,
   });
+  track(running.child);
   running.child.stdin?.on("error", () => undefined);
   running.child.stdin?.end(options.input ?? "");
   return running.then(({ stdout, stderr }) => ({
@@ -63,17 +68,27 @@ export function runPowerShell(
   }));
 }
 
+function track(child: ChildProcess) {
+  if (!process.env.PROJECTOR_WINDOWS_TRACE) return;
+  const pid = child.pid;
+  trace(`spawned ${pid}`);
+  child.once("close", (code, signal) => trace(`closed ${pid} ${code ?? signal}`));
+}
+
 export function spawnPowerShell(
   body: string,
   options: { sta?: boolean; env?: NodeJS.ProcessEnv } = {},
 ): ChildProcess {
   const args = script(body);
   if (options.sta) args.unshift("-STA");
-  return spawn("powershell.exe", args, {
+  trace("spawn.begin");
+  const child = spawn("powershell.exe", args, {
     windowsHide: true,
     stdio: ["pipe", "pipe", "pipe"],
     env: { ...process.env, ...options.env },
   });
+  track(child);
+  return child;
 }
 
 export function runPowerShellSync(
