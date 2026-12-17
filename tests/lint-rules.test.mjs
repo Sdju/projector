@@ -144,10 +144,18 @@ test("Vue style blocks with src are reported, inline styles stay clean", () => {
     STYLE_SRC_RULE,
   );
   expect(reported).toHaveLength(3);
-  expect(reported.map((item) => item.message)).toEqual([
-    expect.stringContaining("./external.css"),
-    expect.stringContaining("./a.css"),
-    expect.stringContaining("./b.css"),
-  ]);
-  for (const item of reported) expect(item.filename).toMatch(/External\.vue|TwoSources\.vue/);
+  expect(reported).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        filename: expect.stringMatching(/External\.vue$/),
+        message: expect.stringContaining("./external.css"),
+      }),
+      ...["./a.css", "./b.css"].map((src) =>
+        expect.objectContaining({
+          filename: expect.stringMatching(/TwoSources\.vue$/),
+          message: expect.stringContaining(src),
+        }),
+      ),
+    ]),
+  );
 });

@@ -2,9 +2,7 @@ import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { mkdtemp, mkdir, writeFile, readFile, stat, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import childProcess from "node:child_process";
-import { syncBuiltinESMExports } from "node:module";
-import { setTimeout as sleep } from "node:timers/promises";
+import { mockGitClone } from "./fixtures/git-clone.mjs";
 
 // Never touch the real OS keyring from tests.
 process.env.PROJECTOR_SECRET_STORE = "file";
@@ -33,7 +31,7 @@ async function configureGitlab(root, { enabled = true, url, token = secret } = {
 
 function apiFetch(host, projects, requests = []) {
   return async (url, init) => {
-    const address = String(url);
+    const address = url instanceof Request ? url.url : String(url);
     expect(address.startsWith(`${host}/api/v4/`), address).toBe(true);
     expect(init.redirect).toBe("error");
     const path = address.slice(`${host}/api/v4`.length);
@@ -48,33 +46,12 @@ function cloneProject(path, url) {
   return { path_with_namespace: path, http_url_to_repo: url };
 }
 
-function mockGitClone(onClone) {
-  const nativeExec = childProcess.execFile;
-  childProcess.execFile = (command, args, options, callback) => {
-    if (command !== "git") return nativeExec(command, args, options, callback);
-    const result = onClone(args, options);
-    if (result) return result;
-    void (async () => {
-      await mkdir(args.at(-1), { recursive: true });
-      await writeFile(join(args.at(-1), "README.md"), "fixture");
-      callback(null, "", "");
-    })().catch(callback);
-    return { on() {} };
-  };
-  syncBuiltinESMExports();
-  onTestFinished(() => {
-    childProcess.execFile = nativeExec;
-    syncBuiltinESMExports();
+function mockSuccessfulClone(check) {
+  mockGitClone(async (args, options) => {
+    check(args, options);
+    await mkdir(args.at(-1), { recursive: true });
+    await writeFile(join(args.at(-1), "README.md"), "fixture");
   });
-}
-
-async function waitFor(check) {
-  for (let i = 0; i < 200; i++) {
-    const value = check();
-    if (value) return value;
-    await sleep(5);
-  }
-  throw new Error("condition did not settle");
 }
 
 test("gitlabCloneTarget resolves relative, canonical, gl:/ and link forms on allowed hosts", async () => {
@@ -128,7 +105,7 @@ test("a local GitLab clone registers the project and honours the selected folder
     ),
   );
   const clones = [];
-  mockGitClone((args, options) => {
+  mockSuccessfulClone((args, options) => {
     expect(args.includes("credential.helper=")).toBe(true);
     expect(args.includes("core.hooksPath=/dev/null")).toBe(true);
     expect(args.includes("http.followRedirects=false")).toBe(true);
@@ -172,7 +149,7 @@ test("a public gitlab.com project clones anonymously without PRIVATE-TOKEN", asy
   const host = "https://gitlab.com";
   const requests = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-    const address = String(url);
+    const address = url instanceof Request ? url.url : String(url);
     expect(address.startsWith(`${host}/api/v4/`), address).toBe(true);
     const path = address.slice(`${host}/api/v4`.length);
     requests.push({ path, headers: init.headers });
@@ -181,7 +158,7 @@ test("a public gitlab.com project clones anonymously without PRIVATE-TOKEN", asy
       return Response.json(cloneProject("team/public", `${host}/team/public.git`));
     return Response.json({}, { status: 404 });
   });
-  mockGitClone((args, options) => {
+  mockSuccessfulClone((args, options) => {
     expect(options.env.PROJECTOR_GITLAB_TOKEN).toBe("");
     expect(!JSON.stringify(args).includes(secret)).toBe(true);
   });
@@ -276,20 +253,16 @@ test("a GitLab clone job reports cloning and stays cancelled", async () => {
       ),
     }),
   );
-  let cloneOptions;
-  const nativeExec = childProcess.execFile;
-  // Never finish the git call: the job is cancelled while it is still running.
-  childProcess.execFile = (command, args, options, callback) => {
-    if (command !== "git") return nativeExec(command, args, options, callback);
-    cloneOptions = options;
-    options.signal.addEventListener("abort", () => callback(new Error("aborted")), { once: true });
-    return { on() {} };
-  };
-  syncBuiltinESMExports();
-  onTestFinished(() => {
-    childProcess.execFile = nativeExec;
-    syncBuiltinESMExports();
-  });
+  const started = Promise.withResolvers();
+  mockGitClone(
+    (_args, options) =>
+      new Promise((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(new Error("aborted")), {
+          once: true,
+        });
+        started.resolve(options);
+      }),
+  );
   const { startCloneJob, cloneJob, cancelCloneJob } =
     await import("../modules/git-import/index.ts");
   const { cloneGitlabProject } = await import("../modules/gitlab/index.ts");
@@ -298,14 +271,12 @@ test("a GitLab clone job reports cloning and stays cancelled", async () => {
     cloneGitlabProject,
   );
   expect(job.phase).toBe("queued");
-  await waitFor(() => cloneJob(job.id).phase === "cloning");
+  const cloneOptions = await started.promise;
+  expect(cloneJob(job.id).phase).toBe("cloning");
   expect(cloneJob(job.id).message).toBe("Клонирую репозиторий");
-  await waitFor(() => cloneOptions);
   expect(cloneOptions.env.PROJECTOR_GITLAB_TOKEN).toBe(secret);
   cancelCloneJob(job.id);
-  const cancelled = await waitFor(() =>
-    ["cancelled", "error"].includes(cloneJob(job.id).phase) ? cloneJob(job.id) : null,
-  );
-  expect(cancelled.phase).toBe("cancelled");
-  expect(cancelled.project).toBe(undefined);
+  expect(cloneOptions.signal.aborted).toBe(true);
+  await expect.poll(() => cloneJob(job.id).phase).toBe("cancelled");
+  expect(cloneJob(job.id).project).toBeUndefined();
 });

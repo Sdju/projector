@@ -1,12 +1,11 @@
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { expectPrivate } from "../../../tests/fixtures/private.mjs";
-import { mkdtemp, mkdir, writeFile, readFile, stat, access, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, access, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import childProcess from "node:child_process";
-import { syncBuiltinESMExports } from "node:module";
+import { mockGitClone } from "./fixtures/git-clone.mjs";
 
 // Never touch the real OS keyring from tests.
 process.env.PROJECTOR_SECRET_STORE = "file";
@@ -25,7 +24,7 @@ test("GitHub integration persists authorization and imports authenticated reposi
   const oauthRequests = [];
   vi.spyOn(Date, "now").mockImplementation(() => clock);
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-    const address = String(url);
+    const address = url instanceof Request ? url.url : String(url);
     if (address.startsWith("https://github.com/login/")) {
       oauthRequests.push(Object.fromEntries(init.body));
       if (address.endsWith("device/code"))
@@ -65,10 +64,8 @@ test("GitHub integration persists authorization and imports authenticated reposi
     }
     return nativeFetch(url, init);
   });
-  const nativeExec = childProcess.execFile;
   let clones = 0;
-  childProcess.execFile = (command, args, options, callback) => {
-    if (command !== "git") return nativeExec(command, args, options, callback);
+  mockGitClone(async (args, options) => {
     clones++;
     expect(args.includes("credential.helper=")).toBeTruthy();
     expect(args.includes("core.hooksPath=/dev/null")).toBeTruthy();
@@ -76,28 +73,22 @@ test("GitHub integration persists authorization and imports authenticated reposi
     expect(!JSON.stringify(args).includes(secret)).toBeTruthy();
     expect(options.env.PROJECTOR_GITHUB_TOKEN).toBe(expectedToken);
     expect(options.env.GIT_TERMINAL_PROMPT).toBe("0");
-    void (async () => {
-      const helper = await readFile(options.env.GIT_ASKPASS, "utf8");
-      expect(helper.includes("PROJECTOR_GITHUB_TOKEN")).toBeTruthy();
-      const repo = args.at(-2);
-      if (repo.endsWith("/failure.git")) {
-        callback(new Error(secret));
-        return;
-      }
-      const destination = args.at(-1);
-      await mkdir(destination, { recursive: true });
-      if (!repo.endsWith("/plain.git")) {
-        await writeFile(
-          join(destination, "package.json"),
-          JSON.stringify({ name: "imported-app", scripts: { dev: "vite", build: "vite build" } }),
-        );
-        await writeFile(join(destination, "pnpm-lock.yaml"), "");
-      }
-      callback(null, "", "");
-    })().catch(callback);
-    return { on() {} };
-  };
-  syncBuiltinESMExports();
+    const helper = await readFile(options.env.GIT_ASKPASS, "utf8");
+    expect(helper.includes("PROJECTOR_GITHUB_TOKEN")).toBeTruthy();
+    const repo = args.at(-2);
+    if (repo.endsWith("/failure.git")) {
+      throw new Error(secret);
+    }
+    const destination = args.at(-1);
+    await mkdir(destination, { recursive: true });
+    if (!repo.endsWith("/plain.git")) {
+      await writeFile(
+        join(destination, "package.json"),
+        JSON.stringify({ name: "imported-app", scripts: { dev: "vite", build: "vite build" } }),
+      );
+      await writeFile(join(destination, "pnpm-lock.yaml"), "");
+    }
+  });
   const { handleApi } = await import("../app/api.ts");
   const server = createServer((req, res) => {
     void handleApi(req, res);
@@ -107,8 +98,6 @@ test("GitHub integration persists authorization and imports authenticated reposi
   onTestFinished(async () => {
     server.close();
     vi.restoreAllMocks();
-    childProcess.execFile = nativeExec;
-    syncBuiltinESMExports();
     await rm(root, { recursive: true, force: true });
   });
   const base = `http://127.0.0.1:${server.address().port}`;

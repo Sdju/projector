@@ -1,11 +1,10 @@
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
-import { mkdtemp, mkdir, writeFile, rm, access } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import childProcess from "node:child_process";
-import { syncBuiltinESMExports } from "node:module";
+import { mockGitClone } from "./fixtures/git-clone.mjs";
 
 process.env.PROJECTOR_SECRET_STORE = "file";
 
@@ -17,7 +16,7 @@ test("GitLab integration connects with a token, searches and imports nested proj
   const host = "https://git.example.com";
   const nativeFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-    const address = String(url);
+    const address = url instanceof Request ? url.url : String(url);
     if (!address.startsWith(`${host}/api/v4/`)) return nativeFetch(url, init);
     expect(init.redirect).toBe("error");
     const path = address.slice(`${host}/api/v4`.length);
@@ -42,25 +41,18 @@ test("GitLab integration connects with a token, searches and imports nested proj
       });
     return Response.json({}, { status: 404 });
   });
-  const nativeExec = childProcess.execFile;
   const clones = [];
-  childProcess.execFile = (command, args, options, callback) => {
-    if (command !== "git") return nativeExec(command, args, options, callback);
+  mockGitClone(async (args, options) => {
     clones.push(args.at(-2));
     expect(args.includes("core.hooksPath=/dev/null")).toBeTruthy();
     expect(!JSON.stringify(args).includes(secret)).toBeTruthy();
     expect(options.env.PROJECTOR_GITLAB_TOKEN).toBe(secret);
-    void (async () => {
-      await mkdir(args.at(-1), { recursive: true });
-      await writeFile(
-        join(args.at(-1), "package.json"),
-        JSON.stringify({ name: "app", scripts: { dev: "vite" } }),
-      );
-      callback(null, "", "");
-    })().catch(callback);
-    return { on() {} };
-  };
-  syncBuiltinESMExports();
+    await mkdir(args.at(-1), { recursive: true });
+    await writeFile(
+      join(args.at(-1), "package.json"),
+      JSON.stringify({ name: "app", scripts: { dev: "vite" } }),
+    );
+  });
   const { handleApi } = await import("../app/api.ts");
   const server = createServer((req, res) => void handleApi(req, res));
   server.listen(0, "127.0.0.1");
@@ -68,8 +60,6 @@ test("GitLab integration connects with a token, searches and imports nested proj
   onTestFinished(async () => {
     server.close();
     vi.restoreAllMocks();
-    childProcess.execFile = nativeExec;
-    syncBuiltinESMExports();
     await rm(root, { recursive: true, force: true });
   });
   const base = `http://127.0.0.1:${server.address().port}`;

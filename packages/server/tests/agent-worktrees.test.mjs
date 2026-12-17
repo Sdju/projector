@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 const root = await realpath(await mkdtemp(join(tmpdir(), "projector-worktrees-")));
 process.env.XDG_DATA_HOME = join(root, "data");
@@ -265,22 +265,21 @@ test("an external worktree folder can be removed without deleting its branch", a
   const folder = join(root, "external-copy");
   git(main, "worktree", "add", "-q", "-b", "external-topic", folder);
   await writeFile(join(folder, "local.txt"), "unsaved");
-  const row = (await inventory("external-remove", main)).find((item) => item.path === folder);
+  // Git for Windows reports forward slashes. Pass the inventory path back as the UI does.
+  const findCopy = async () =>
+    (await inventory("external-remove", main)).find((item) => relative(folder, item.path) === "");
+  const row = await findCopy();
   expect(row).toMatchObject({ external: "Внешнее дерево", remove: true });
 
-  await manageCopy("external-remove", main, "", "remove", "", "", folder);
+  await manageCopy("external-remove", main, "", "remove", "", "", row.path);
   expect(existsSync(folder)).toBe(false);
   expect(git(main, "branch", "--list", "external-topic")).toBe("external-topic");
-  expect((await inventory("external-remove", main)).some((item) => item.path === folder)).toBe(
-    false,
-  );
+  expect(await findCopy()).toBeUndefined();
 
   git(main, "worktree", "add", "-q", folder);
   await rm(folder, { recursive: true, force: true });
-  const stale = (await inventory("external-remove", main)).find((item) => item.path === folder);
+  const stale = await findCopy();
   expect(stale).toMatchObject({ prunable: true, remove: true });
-  await manageCopy("external-remove", main, "", "remove", "", "", folder);
-  expect((await inventory("external-remove", main)).some((item) => item.path === folder)).toBe(
-    false,
-  );
+  await manageCopy("external-remove", main, "", "remove", "", "", stale.path);
+  expect(await findCopy()).toBeUndefined();
 });
