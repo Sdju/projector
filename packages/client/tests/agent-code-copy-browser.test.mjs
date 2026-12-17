@@ -91,6 +91,7 @@ test.concurrent(
       return { x: r.x + 12, y: r.y + 12 };
     })()`);
     await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...hoverPoint });
+    await wait('Number(getComputedStyle(document.querySelector(".md-code-copy")).opacity) === 1');
     expect(
       Number(
         await browser.evaluate('getComputedStyle(document.querySelector(".md-code-copy")).opacity'),

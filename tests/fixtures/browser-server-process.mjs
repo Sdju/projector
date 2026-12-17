@@ -66,6 +66,9 @@ const fixture = {
 const server = await createServer({
   ...loaded.config,
   configFile: false,
+  // Fixture pages live in memory and reference virtual /@id/ HTML proxies; bundledDev serves them
+  // as an SPA fallback instead of modules, so browser fixtures use the regular dev pipeline.
+  experimental: { ...loaded.config.experimental, bundledDev: false },
   // API/PTY state and whole-repository FEOD checks belong to the app and the separate gate.
   plugins: [
     ...loaded.config.plugins.filter(

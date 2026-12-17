@@ -33,6 +33,8 @@ export async function createChromiumProcess(directory) {
       "--no-sandbox",
       "--disable-gpu",
       "--disable-dev-shm-usage",
+      // Headless Chromium otherwise reports (hover: none); desktop UI fixtures target a mouse.
+      "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
       "--no-first-run",
       "--no-default-browser-check",
       "--remote-debugging-port=0",
@@ -138,7 +140,14 @@ export async function createChromiumProcess(directory) {
           if (message.method === "Log.entryAdded" && message.params.entry.level === "error")
             errors.push(message.params.entry);
         });
-        const call = (method, params) => send(method, params, sessionId);
+        const call = (method, params) =>
+          send(
+            method,
+            method === "Input.dispatchMouseEvent" && params
+              ? { pointerType: "mouse", ...params }
+              : params,
+            sessionId,
+          );
         await call("Runtime.enable");
         await call("Page.enable");
         await call("Log.enable");

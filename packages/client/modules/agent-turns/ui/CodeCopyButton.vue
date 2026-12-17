@@ -59,8 +59,8 @@ onBeforeUnmount(() => clearTimeout(timer));
     opacity 120ms ease,
     color 120ms ease;
 }
-:global(.md-code:hover) .md-code-copy,
-:global(.md-code:focus-within) .md-code-copy,
+:global(.md-code:hover .md-code-copy),
+:global(.md-code:focus-within .md-code-copy),
 .md-code-copy:focus-visible,
 .md-code-copy.copied {
   opacity: 1;
