@@ -46,6 +46,7 @@ import { routes as agentJudgeRoutes } from "../routes/api/agent-judge.ts";
 import { routes as agentRolesRoutes } from "../routes/api/agent-roles.ts";
 import { routes as agentBotsRoutes } from "../routes/api/agent-bots.ts";
 import { routes as agentBotWorkRoutes } from "../routes/api/agent-bot-work.ts";
+import { routes as agentBotGroupsRoutes } from "../routes/api/agent-bot-groups.ts";
 import { routes as agentRoutersRoutes } from "../routes/api/agent-routers.ts";
 import { routes as agentListenerRoutes } from "../routes/api/agent-listener.ts";
 import { routes as agentProjectRolesRoutes } from "../routes/api/agent-project-roles.ts";
@@ -140,6 +141,7 @@ const dispatch = createRouteDispatcher([
   ...agentRolesRoutes,
   ...agentBotsRoutes,
   ...agentBotWorkRoutes,
+  ...agentBotGroupsRoutes,
   ...agentRoutersRoutes,
   ...agentListenerRoutes,
   ...agentProjectRolesRoutes,

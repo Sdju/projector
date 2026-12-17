@@ -103,6 +103,47 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS bot_items_bot ON bot_items (bot_id, updated_at DESC);
   CREATE INDEX IF NOT EXISTS bot_items_status ON bot_items (status, updated_at DESC);
+
+  CREATE TABLE IF NOT EXISTS bot_groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    project_id TEXT NOT NULL DEFAULT '',
+    members TEXT NOT NULL,
+    reply_mode TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bot_groups_updated ON bot_groups (updated_at DESC);
+
+  CREATE TABLE IF NOT EXISTS bot_group_messages (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    group_id TEXT NOT NULL,
+    author TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bot_group_messages_room ON bot_group_messages (group_id, sequence);
+
+  CREATE TABLE IF NOT EXISTS bot_group_turns (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    bot_name TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    run_id TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    ended_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS bot_group_turns_message ON bot_group_turns (message_id, created_at);
+  CREATE INDEX IF NOT EXISTS bot_group_turns_group ON bot_group_turns (group_id, status);
 `;
 
 export function routineDatabase(): DatabaseSync {

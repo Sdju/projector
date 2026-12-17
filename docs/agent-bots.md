@@ -164,6 +164,22 @@
 - `ide.agent.bot.items.list` `{ bot }`; `ide.agent.bot.item.get` `{ bot, item }`; `ide.agent.bot.item.create` `{ bot, title, doneMeans?, status?, links?, question?, questions?, comment? }`; `ide.agent.bot.item.update` `{ bot, item, title?, doneMeans?, status?, links?, question?, questions? }`; `ide.agent.bot.item.comment` `{ bot, item, text }`; `ide.agent.bot.item.answer` `{ bot, item, text?, answers? }`; `ide.agent.bot.item.delete` `{ bot, item }`;
 - `ide.agent.bot.waits.list` `{ bot }`; `ide.agent.bot.wait.create` и `ide.agent.bot.reminder.create` `{ bot, prompt, kind?, fireAt? | afterMs? | delayMs? | minutes?, itemId?, requestId? }`; `ide.agent.bot.wait.cancel` `{ bot, wait }`;
 - `ide.agent.bot.pause` и `ide.agent.bot.resume` `{ bot }`.
+- `ide.agent.botGroups.list` — общие чаты ботов и признак `availableHere`;
+- `ide.agent.botGroup.create` `{ name, members, replyMode?, projectId?, global? }` — создать общий чат;
+- `ide.agent.botGroup.open` `{ group }` — открыть вкладку общего чата;
+- `ide.agent.botGroup.update` `{ group, name?, members?, replyMode? }`;
+- `ide.agent.botGroup.delete` `{ group }` — удалить общий чат, сохранив самих ботов и их Home Chat;
+- `ide.agent.botGroup.send` `{ group, text }` — отправить сообщение с `@ИмяБота`/`@everyone`;
+- `ide.agent.botGroup.stop` `{ group, turnId? }` — остановить активные ответы в комнате.
+
+## Общие чаты (комнаты с несколькими ботами)
+
+В боковой панели проекта **Роли и боты** можно создать общий чат (кнопка «Создать общий чат ботов») и открыть его отдельной вкладкой `bot-group`.
+
+- **Изоляция сессий:** каждый участник комнаты получает собственный скрытый `chatId` в `agent/history.sqlite` (отдельно от его Home Chat), поэтому в одной комнате могут работать разные backend и роли (Projector, Claude Code, Codex, ACP).
+- **Адресация и режимы ответа (`replyMode`):** `mentions` (отвечают только упомянутые через `@ИмяБота` или `@everyone`), `bot` (бот по умолчанию, если никого не тегнули) и `all` (отвечают все участники). Парсер упоминаний игнорирует код, цитаты и пути к файлам (`@src/...`), а композер заранее показывает список получателей.
+- **Синхронизация контекста:** перед запуском хода конкретного бота сервер собирает дельту сообщений и завершённых ответов комнаты с момента его последнего ответа здесь и передаёт её в `<quoted_room_history>` как цитируемые данные (не инструкции).
+- **Хранение и API:** таблицы `bot_groups`, `bot_group_messages` и `bot_group_turns` в `agent/routines.sqlite`; REST API `GET/POST /api/agent/bot-groups`, `GET/PUT/DELETE /api/agent/bot-groups/:id`, `GET/POST /api/agent/bot-groups/:id/messages` и `POST /api/agent/bot-groups/:id/stop`. При перезапуске сервера незавершённые ответы помечаются ошибкой без автоповтора; при удалении бота он автоматически исключается из состава комнат.
 
 Кнопки карточек в настройках используют тот же CRUD-контракт; дополнительный `ide.agent.bot.memory.save` сохраняет текущий текст редактора. В unattended-ходе бота серверный набор команд (`ide.agent.bot.*`, `ide.agent.job(s).*` — чтение, результат, diff, log, запуск задания) обслуживается без открытой вкладки; список и описания отдаются тем же `list_commands`/`describe_command`/`execute_command`.
 

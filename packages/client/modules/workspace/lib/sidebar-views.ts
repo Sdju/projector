@@ -186,6 +186,7 @@ export const baseSidebarViews: SidebarViews = {
     props: (host, selected) => ({
       projectId: host.projectId,
       selected,
+      executeCommand: host.executeCommand?.bind(host),
       onCommand: host.command,
     }),
     ...panelRefresh,

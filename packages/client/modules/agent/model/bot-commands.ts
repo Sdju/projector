@@ -18,6 +18,7 @@ import { appSettingsSection } from "../../settings/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 import { registerBotRoutineCommands } from "./bot-routine-commands.ts";
+import { registerBotGroupCommands } from "./bot-group-commands.ts";
 
 interface BotCommands {
   executeCommand(id: string, args?: unknown, options?: { scope?: string }): Promise<unknown>;
@@ -233,4 +234,5 @@ export function registerBotCommands(
     },
   );
   registerBotRoutineCommands(register, find);
+  registerBotGroupCommands(register, projectId, api);
 }

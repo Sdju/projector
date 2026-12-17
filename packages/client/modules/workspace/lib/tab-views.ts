@@ -52,6 +52,7 @@ import { PluginContributionMount, pluginTabKind, runtimeTabs } from "../../plugi
 import { MediaPanel } from "../../media/index.ts";
 import { workflowTabViews } from "./workflow-tab-views.ts";
 import { AgentTrajectoryTab } from "../../agent-trajectory/index.ts";
+import { botGroupTabViews } from "./bot-group-tab-views.ts";
 
 /** How a tab kind is drawn; the owner of the kind supplies it, the workspace only mounts it. */
 export interface TabView {
@@ -261,6 +262,7 @@ export function baseTabViews(): TabViews {
         onOpenFile: (path: string) => host.openFile(path),
       }),
     },
+    ...botGroupTabViews,
     ...Object.fromEntries(
       clientAgents()
         .filter((agent) => !agent.builtin)

@@ -26,6 +26,7 @@ import {
   listBotRoutines,
   moveBotItemRecords,
   pauseBotRoutine,
+  removeBotFromGroupsWithStop,
   resumeBotRoutine,
   runBotRoutineNow,
   updateBotRoutine,
@@ -177,6 +178,7 @@ export const routes: RouteDefinition[] = [
       await botById(id);
       deleteBotRoutines(id);
       deleteBotWork(id);
+      await removeBotFromGroupsWithStop(id);
       await deleteBot(id);
       json(res, 200, { bots: await listBots() });
     },

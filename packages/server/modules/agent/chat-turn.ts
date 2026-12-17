@@ -35,6 +35,8 @@ export interface HeadlessChatTurnInput {
   permissionMode?: AgentPermissionMode;
   /** The source note shown in the chat instead of pretending the user typed the prompt. */
   auto?: { id: string; title: string };
+  /** Keep the chat out of the project's recent chat index (e.g. hidden per-room bot sessions). */
+  hidden?: boolean;
   /** The server serves the safe bot command subset for this headless turn. */
   serverCommands?: boolean;
   commands?: (request: import("./command-bridge.ts").CommandRequest) => Promise<unknown>;
@@ -120,7 +122,7 @@ export async function runHeadlessChatTurn(
       await writeAgentHistory(
         chat,
         [...saved, userTurn, assistantTurn],
-        { project: projectId, backend },
+        input.hidden ? undefined : { project: projectId, backend },
         undefined,
         undefined,
         storedRole ?? undefined,

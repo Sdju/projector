@@ -42,6 +42,7 @@ import {
   recoverInterruptedWakes,
 } from "./runner.ts";
 import { hotState } from "../hot-state/index.ts";
+import { recoverInterruptedGroupTurns, setBotGroupPrepare } from "./group-runner.ts";
 import { enqueueJobFinishedWake, jobWakeKey } from "./job-wakes.ts";
 import {
   materializeDueWakes,
@@ -365,12 +366,14 @@ export async function waitForRoutineRuns(): Promise<void> {
 /** Starts recovery once and then the periodic scheduler; a second call (HMR) keeps the running timer. */
 export function startBotRoutines(prepare?: PrepareAgent, tickMs = TICK_MS): void {
   runtime.prepare = prepare;
+  setBotGroupPrepare(prepare);
   ensureJobWatcher();
   if (runtime.timer !== undefined) return;
   const active = new Set(runtime.active.keys());
   void Promise.all([
     recoverInterruptedRoutineRuns(Date.now(), active),
     recoverInterruptedWakes(Date.now(), active),
+    recoverInterruptedGroupTurns(Date.now()),
   ])
     .catch(() => {})
     .then(() => tickRoutines())

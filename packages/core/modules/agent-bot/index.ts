@@ -50,6 +50,27 @@ export {
   type BotWaitStatus,
   type BotWakeActivity,
 } from "./wait.ts";
+export {
+  BOT_GROUP_ID,
+  BOT_GROUP_LIMITS,
+  buildBotGroupContext,
+  groupAllowsProject,
+  isBotGroupTurnActive,
+  normalizeBotGroupName,
+  normalizeBotGroupReplyMode,
+  parseBotGroupMentions,
+  previewBotGroupDraftAudience,
+  resolveBotGroupAudience,
+  type BotGroup,
+  type BotGroupAudienceResult,
+  type BotGroupAuthor,
+  type BotGroupMember,
+  type BotGroupMention,
+  type BotGroupMessage,
+  type BotGroupReplyMode,
+  type BotGroupTurn,
+  type BotGroupTurnStatus,
+} from "./group.ts";
 
 export const BOT_ID = /^bot-[a-f0-9]{12}$/;
 export const BOT_LIMITS = {

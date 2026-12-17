@@ -75,3 +75,32 @@ export {
   waitForRoutineRuns,
 } from "./scheduler.ts";
 export { syncFinishedJobWakes } from "./wake-scheduler.ts";
+export {
+  activeBotGroupTurnRecords,
+  appendBotGroupMessage,
+  createBotGroupRecord,
+  deleteBotGroupRecord,
+  listBotGroupMessages,
+  listBotGroupRecords,
+  readBotGroupMessage,
+  readBotGroupRecord,
+  removeBotFromGroupRecords,
+  updateBotGroupRecord,
+  updateBotGroupTurn,
+  type CreateBotGroupInput,
+  type NewGroupTurnInput,
+  type UpdateBotGroupInput,
+} from "./groups.ts";
+export {
+  BotGroupError,
+  buildGroupTurnPrompt,
+  deleteBotGroupWithStop,
+  recoverInterruptedGroupTurns,
+  removeBotFromGroupsWithStop,
+  sendBotGroupMessage,
+  setBotGroupPrepare,
+  stopBotGroupTurns,
+  updateBotGroupWithStop,
+  waitForGroupTurns,
+  type SendBotGroupMessageInput,
+} from "./group-runner.ts";

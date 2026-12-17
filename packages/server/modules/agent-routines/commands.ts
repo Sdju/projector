@@ -1,3 +1,4 @@
+import { botAllowsProject } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { readBot } from "../agent-bots/index.ts";
 import { COMMANDS } from "./command-catalog.ts";
 import type { BotCommandSpec } from "./command-types.ts";
@@ -41,7 +42,9 @@ export function createBotServerCommands(
   });
   return async (request) => {
     const bot = await readBot(context.botId);
-    if (!bot || (bot.projectId ?? "") !== context.projectId) throw new Error("Бот не найден");
+    if (!bot || !botAllowsProject(bot, context.projectId || undefined)) {
+      throw new Error("Бот не найден");
+    }
     const scopeContext = {
       surface: context.projectId ? "project" : "bot",
       projectId: context.projectId,

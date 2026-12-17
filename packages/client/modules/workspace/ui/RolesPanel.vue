@@ -13,11 +13,16 @@ import {
   forgetChat,
   type AgentRecentChat,
 } from "../../agent-core/index.ts";
-import { loadBots } from "../../agent-bots/index.ts";
+import { agentBotGroupsCatalog, loadBotGroups, loadBots } from "../../agent-bots/index.ts";
 import { loadChatRoles, RoleAvatar, type ChatRoleListItem } from "../../agent-roles/index.ts";
-import { botAllowsProject, type AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
+import {
+  botAllowsProject,
+  groupAllowsProject,
+  type AgentBot,
+} from "@ai-projector/core/modules/agent-bot/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
 import { buildRolePanelGroups, type DeletedRoleGroup } from "../lib/roles-panel.ts";
+import RoleBotGroupsSection from "./RoleBotGroupsSection.vue";
 import RoleBotHomeList from "./RoleBotHomeList.vue";
 import RoleBotRow from "./RoleBotRow.vue";
 import RoleChatList from "./RoleChatList.vue";
@@ -26,6 +31,7 @@ import DeletedRoleGroupView from "./DeletedRoleGroup.vue";
 const props = defineProps<{
   projectId: string;
   selected: boolean;
+  executeCommand?: (id: string, args?: unknown) => Promise<unknown>;
 }>();
 const emit = defineEmits<{ command: [id: string, args?: unknown] }>();
 
@@ -51,6 +57,7 @@ async function refresh() {
       loadChatRoles(props.projectId),
       fetchRecentChats(props.projectId, undefined, { limit: 200 }),
       loadBots(true).catch(() => [] as AgentBot[]),
+      loadBotGroups(true).catch(() => []),
     ]);
     roles.value = loadedRoles;
     recentChats.value = loadedChats;
@@ -87,19 +94,29 @@ const botEntries = computed(() => sections.value.botEntries);
 const roleEntries = computed(() => sections.value.roleEntries);
 const deletedRoleGroups = computed(() => sections.value.deletedRoleGroups);
 const plainChats = computed(() => sections.value.plainChats);
-const totalCount = computed(() => botEntries.value.length + roleEntries.value.length);
+const projectGroups = computed(() =>
+  agentBotGroupsCatalog.value.filter((g) => groupAllowsProject(g, props.projectId)),
+);
+const totalCount = computed(() => {
+  const groups = needle.value
+    ? projectGroups.value.filter((g) => g.name.toLocaleLowerCase().includes(needle.value)).length
+    : projectGroups.value.length;
+  return groups + botEntries.value.length + roleEntries.value.length;
+});
+const isEmpty = computed(
+  () =>
+    !projectGroups.value.length &&
+    !botEntries.value.length &&
+    !roles.value.length &&
+    !deletedRoleGroups.value.length &&
+    !plainChats.value.length,
+);
 
-function isExpanded(key: string, defaultOpen = false): boolean {
-  if (needle.value) return true;
-  return expanded.value[key] ?? defaultOpen;
-}
-
-function toggleGroup(key: string, defaultOpen = false) {
-  expanded.value = {
-    ...expanded.value,
-    [key]: !isExpanded(key, defaultOpen),
-  };
-}
+const isExpanded = (key: string, defaultOpen = false) =>
+  needle.value ? true : (expanded.value[key] ?? defaultOpen);
+const toggleGroup = (key: string, defaultOpen = false) => {
+  expanded.value = { ...expanded.value, [key]: !isExpanded(key, defaultOpen) };
+};
 
 const isRoleOpen = (entry: (typeof roleEntries.value)[number]) =>
   isExpanded(entry.role.id, entry.totalChats > 0 || entry.bots.length > 0);
@@ -107,6 +124,8 @@ const toggleRole = (entry: (typeof roleEntries.value)[number]) =>
   toggleGroup(entry.role.id, entry.totalChats > 0 || entry.bots.length > 0);
 const openBotHome = (botId: string) => emit("command", "ide.agent.bot.open", { bot: botId });
 const editBot = (botId: string) => emit("command", "ide.agent.bot.edit", { bot: botId });
+const openBotGroup = (groupId: string) =>
+  emit("command", "ide.agent.botGroup.open", { group: groupId });
 const openRoleChat = (roleId: string) => emit("command", "ide.agent.role.open", { role: roleId });
 const editRole = (roleId: string) => emit("command", "ide.agent.role.edit", { role: roleId });
 
@@ -176,12 +195,7 @@ defineExpose({ refresh, refreshing: loading });
         Загружаю роли и ботов…
       </UiLoader>
 
-      <div
-        v-else-if="
-          !botEntries.length && !roles.length && !deletedRoleGroups.length && !plainChats.length
-        "
-        class="empty"
-      >
+      <div v-else-if="isEmpty" class="empty">
         <p>
           Ролей и ботов пока нет. Создайте роль для чатов или постоянного бота с памятью и
           расписаниями.
@@ -192,6 +206,14 @@ defineExpose({ refresh, refreshing: loading });
       </div>
 
       <template v-else>
+        <RoleBotGroupsSection
+          :project-id="projectId"
+          :bots="bots"
+          :query="query"
+          :execute-command="executeCommand"
+          @open="openBotGroup"
+        />
+
         <RoleBotRow
           v-for="entry in botEntries"
           :key="entry.bot.id"

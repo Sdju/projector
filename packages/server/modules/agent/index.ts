@@ -158,6 +158,7 @@ export {
   chatMetaOf,
   chatTitle,
   closeHistoryStore,
+  deleteHistory,
   readChatFeatures,
   type ChatIndex,
 } from "./history-store.ts";

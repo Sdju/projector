@@ -111,6 +111,22 @@ export const baseTabTypes = [
     hint: () => "Данные передаёт агент или файл .trajectory.json",
     preview: false,
   }),
+  defineTab<{ groupId: string; title?: string }>({
+    id: "bot-group",
+    key: ({ groupId }) => `bot-group:${groupId}`,
+    path: ({ title }) => title || "Общий чат",
+    title: ({ title }) => title || "Общий чат ботов",
+    subtitle: "общий чат ботов",
+    hint: () => "Комната с несколькими ботами",
+    preview: false,
+    command: {
+      id: "ide.workbench.botGroup.open",
+      title: "Открыть вкладку общего чата ботов",
+      description: "Открывает или фокусирует вкладку общего чата ботов по groupId.",
+      arguments: { groupId: "ID общего чата ботов" },
+      optional: { title: "Заголовок вкладки" },
+    },
+  }),
   singletonTab("review", "review:changes", "Ревью", "Ревью изменений", {
     subtitle: "замечания к diff",
     read: (_params, content) => ({
