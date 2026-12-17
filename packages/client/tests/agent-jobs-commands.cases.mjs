@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { registerBuiltinClientAgents } from "../app/agents.ts";
+import { activateChat, registerChat } from "../modules/agent-core/index.ts";
 import { registerJobCommands } from "../modules/agent/model/job-commands.ts";
 
 registerBuiltinClientAgents();
@@ -49,6 +50,55 @@ test("start sends the task of the project to the API and reports the job", async
     task: "fix it",
     isolate: true,
   });
+});
+
+test("start belongs to the current chat even when its agent is external", async () => {
+  const chat = {
+    key: "kimi:p1:parent",
+    projectId: "p1",
+    backend: "kimi",
+    visible: () => true,
+    busy: () => false,
+  };
+  const unregister = registerChat(chat);
+  activateChat(chat);
+  const fetchMock = vi.fn(async () => reply({ job: job({ status: "queued" }) }));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    await commands.get("ide.agent.job.start").run({ agent: "kimi", task: "fix it" });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init.body).origin).toBe(chat.key);
+  } finally {
+    unregister();
+  }
+});
+
+test("start belongs to the chat in the middle of a turn, not the one the user looks at", async () => {
+  const caller = {
+    key: "projector:p1:caller",
+    projectId: "p1",
+    backend: "projector",
+    visible: () => false,
+    busy: () => true,
+  };
+  const viewed = {
+    key: "kimi:p1:viewed",
+    projectId: "p1",
+    backend: "kimi",
+    visible: () => true,
+    busy: () => false,
+  };
+  const unregister = [registerChat(caller), registerChat(viewed)];
+  activateChat(viewed);
+  const fetchMock = vi.fn(async () => reply({ job: job({ status: "queued" }) }));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    await commands.get("ide.agent.job.start").run({ agent: "kimi", task: "fix it" });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init.body).origin).toBe(caller.key);
+  } finally {
+    for (const drop of unregister) drop();
+  }
 });
 
 test("start can use a chat role instead of an agent", async () => {

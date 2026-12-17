@@ -38,7 +38,7 @@ export function useChatFeatures(
   const jobsState = useChatJobs({
     projectId: props.projectId,
     chat: chatKey,
-    enabled: () => !plain.value,
+    continueJobs: () => !plain.value,
     send: (text, options) => send(text, undefined, options),
     permissions,
     questions,

@@ -33,7 +33,6 @@ import {
 } from "../../agents-integration/catalog/index.ts";
 import { loadChatRoles } from "../../agent-roles/index.ts";
 import { chatsOf } from "../../agent-core/index.ts";
-import { isBuiltinAgent } from "../../agent-core/index.ts";
 import { useJobTabRequests } from "../../agent-core/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 
@@ -88,13 +87,15 @@ export function registerJobCommands(
         agent = clientAgentByBackend(name) ?? clientAgentOf(name);
         if (!agent || agent.builtin) throw new Error(`agent: ${agentIds()}`);
       }
+      // The command does not know its caller: the chat in the middle of a turn is the one asking.
+      const chats = chatsOf(projectId);
       const job = await startJob({
         projectId,
         backend: agent?.backend ?? "",
         role: roleId || undefined,
         task: text(options, "task"),
         isolate,
-        origin: chatsOf(projectId).find((chat) => isBuiltinAgent(chat.backend))?.key,
+        origin: (chats.find((chat) => chat.busy()) ?? chats[0])?.key,
       });
       return describe(job);
     },

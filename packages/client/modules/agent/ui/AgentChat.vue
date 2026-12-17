@@ -370,7 +370,6 @@ const {
       :editing="editing"
       :away="away"
       :busy="busy"
-      :plain="plain"
       :jobs="jobsState.jobs"
       :has-requests="jobsState.hasRequests"
       :permissions="permissions"

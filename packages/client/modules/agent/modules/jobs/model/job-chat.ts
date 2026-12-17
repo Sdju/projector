@@ -5,8 +5,8 @@ import { resolveJobTitle } from "./job-titles.ts";
 import { continuationPrompt, continued, useProjectJobs } from "./project-jobs.ts";
 
 interface Options {
-  /** Only the built-in Projector chat shows and continues jobs. */
-  enabled: () => boolean;
+  /** Only chats with Projector tools automatically continue after a job. */
+  continueJobs: () => boolean;
   /** The key of this chat: only a job it started continues it. */
   chat: string;
   send: (text: string, options?: { auto?: string; autoTitle?: string }) => Promise<void>;
@@ -48,23 +48,19 @@ export function shouldContinue(
 }
 
 /**
- * What a Projector chat does with the background jobs of its project: shows them, opens them and
- * continues the conversation when a job it started has finished.
+ * What a chat does with the background jobs of its project: shows them, opens them and, when it
+ * has Projector tools, continues the conversation when a job it started has finished.
  */
 export function useJobChat(projectId: string, options: Options) {
   const api = useIdeCommands().api;
   const since = Date.now();
-  const { jobs, refresh } = useProjectJobs(
-    projectId,
-    (job, before) => {
-      if (!options.enabled() || !shouldContinue(job, before, options.chat, since)) return;
-      if (continued.has(job.id) || marked(job.id)) return;
-      continued.add(job.id);
-      mark(job.id);
-      void continueAfter(job);
-    },
-    options.enabled,
-  );
+  const { jobs, refresh } = useProjectJobs(projectId, (job, before) => {
+    if (!options.continueJobs() || !shouldContinue(job, before, options.chat, since)) return;
+    if (continued.has(job.id) || marked(job.id)) return;
+    continued.add(job.id);
+    mark(job.id);
+    void continueAfter(job);
+  });
 
   async function continueAfter(job: AgentJobView): Promise<void> {
     try {

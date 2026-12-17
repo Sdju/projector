@@ -1,4 +1,4 @@
-import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
+import { computed, getCurrentScope, onScopeDispose } from "vue";
 import type { AgentJobView } from "../../../../agent-core/index.ts";
 import { jobShortTitle } from "../lib/job-name.ts";
 import { useJobsFeed } from "./jobs-feed.ts";
@@ -29,15 +29,7 @@ export function continuationPrompt(job: AgentJobView, name = jobShortTitle(job.t
 export function useProjectJobs(
   projectId: string,
   onChange?: (job: AgentJobView, before?: AgentJobView) => void,
-  enabled: () => boolean = () => true,
 ) {
-  if (!enabled())
-    return {
-      jobs: ref<AgentJobView[]>([]),
-      error: ref(""),
-      refresh: async () => {},
-    };
-
   const feed = useJobsFeed();
   const previous = new Map<string, AgentJobView>();
   const jobs = computed(() => feed.jobs.value.filter((job) => job.projectId === projectId));
@@ -57,7 +49,7 @@ export function useProjectJobs(
   if (getCurrentScope()) onScopeDispose(stop);
 
   async function refresh(): Promise<void> {
-    if (enabled()) await feed.refresh();
+    await feed.refresh();
   }
 
   return { jobs, error: feed.error, refresh };

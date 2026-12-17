@@ -25,7 +25,6 @@ defineProps<{
   editing?: string;
   away: boolean;
   busy: boolean;
-  plain: boolean;
   jobs: AgentJobView[];
   hasRequests: boolean;
   permissions: AgentPermission[];
@@ -102,7 +101,7 @@ const emit = defineEmits<{
       />
       <AgentSecrets :requests="secrets" @answer="(id, value) => emit('answerSecret', id, value)" />
       <AgentSecretShow :items="secretShows" @dismiss="(id) => emit('dismissSecret', id)" />
-      <AgentJobRequests v-if="!plain" :jobs="jobs" @answered="emit('jobsAnswered')" />
+      <AgentJobRequests :jobs="jobs" @answered="emit('jobsAnswered')" />
     </div>
     <AgentRewind
       v-if="rewinding && !zenMode"
