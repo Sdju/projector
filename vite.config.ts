@@ -124,6 +124,7 @@ export default defineConfig({
       "packages/*/tests/**/*.{test,cases}.mjs",
       "plugins/*/tests/**/*.{test,cases}.mjs",
     ],
+    globalSetup: ["tests/global-setup.mjs"],
     setupFiles: ["tests/setup.mjs"],
     pool: "forks",
     // Browser tests start Vite and Chromium. Spread files across workers on larger machines,

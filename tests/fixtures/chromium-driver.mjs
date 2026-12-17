@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import WebSocket from "ws";
 
 export const chromium = [
   process.env.CHROMIUM_BIN,
@@ -37,83 +36,70 @@ export async function createChromiumProcess(directory) {
       "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
       "--no-first-run",
       "--no-default-browser-check",
-      "--remote-debugging-port=0",
+      // Chromium exits on EOF even if the worker is killed before its cleanup hooks run.
+      "--remote-debugging-pipe",
       `--user-data-dir=${join(directory, `chromium-${randomUUID()}`)}`,
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] },
   );
-  const exited = new Promise((resolve) => child.once("exit", resolve));
+  const [, , diagnostics, input, output] = child.stdio;
+  const exited = new Promise((resolve) => child.once("close", resolve));
   let stderr = "";
-  let socket;
-  const close = async () => {
-    socket?.close();
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGTERM");
-      const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
-      await exited;
-      clearTimeout(timer);
+  diagnostics.setEncoding("utf8").on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-3000);
+  });
+  const pending = new Map();
+  const pages = new Map();
+  let failure;
+  function disconnect(error) {
+    failure ??= error;
+    for (const request of pending.values()) {
+      clearTimeout(request.timer);
+      request.reject(failure);
     }
+    pending.clear();
+  }
+  child.once("error", disconnect);
+  input.on("error", disconnect);
+  output.on("error", disconnect);
+  output.once("close", () => disconnect(new Error(`Chromium disconnected: ${stderr}`)));
+  const close = async () => {
+    input.end();
+    const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+    await exited;
+    clearTimeout(timer);
   };
   try {
-    const address = await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`Chromium startup timed out: ${stderr.slice(-2000)}`)),
-        15000,
-      );
-      child.once("error", (error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
-      child.once("exit", () => {
-        clearTimeout(timer);
-        reject(new Error(`Chromium exited: ${stderr.slice(-2000)}`));
-      });
-      child.stderr.on("data", (chunk) => {
-        stderr += chunk;
-        const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
-        if (match) {
-          clearTimeout(timer);
-          resolve(match[1]);
-        }
-      });
-    });
-    socket = new WebSocket(address);
-    await new Promise((resolve, reject) => {
-      socket.once("open", resolve);
-      socket.once("error", reject);
-    });
     let nextId = 0;
-    const pending = new Map();
-    const pages = new Map();
-    socket.on("message", (data, isBinary) => {
-      if (isBinary || !Buffer.isBuffer(data)) return;
-      const message = JSON.parse(data.toString());
-      pages.get(message.sessionId)?.(message);
-      const request = pending.get(message.id);
-      if (!request) return;
-      pending.delete(message.id);
-      clearTimeout(request.timer);
-      if (message.error) request.reject(new Error(JSON.stringify(message.error)));
-      else request.resolve(message.result);
-    });
-    socket.on("close", () => {
-      for (const request of pending.values()) {
+    // CDP pipe messages are NUL-delimited JSON, possibly split across UTF-8 chunks.
+    let buffer = "";
+    output.setEncoding("utf8").on("data", (chunk) => {
+      const frames = (buffer + chunk).split("\0");
+      buffer = frames.pop();
+      for (const frame of frames) {
+        const message = JSON.parse(frame);
+        pages.get(message.sessionId)?.(message);
+        const request = pending.get(message.id);
+        if (!request) continue;
+        pending.delete(message.id);
         clearTimeout(request.timer);
-        request.reject(new Error("CDP disconnected"));
+        if (message.error) request.reject(new Error(JSON.stringify(message.error)));
+        else request.resolve(message.result);
       }
-      pending.clear();
     });
     const send = (method, params = {}, sessionId) =>
       new Promise((resolve, reject) => {
+        if (failure) return reject(failure);
         const id = ++nextId;
         const timer = setTimeout(() => {
           pending.delete(id);
           reject(new Error(`CDP timeout: ${method}`));
         }, 15000);
         pending.set(id, { resolve, reject, timer });
-        socket.send(JSON.stringify({ id, method, params, sessionId }));
+        input.write(JSON.stringify({ id, method, params, sessionId }) + "\0");
       });
+    await send("Browser.getVersion");
     async function createPage({ isolated = true } = {}) {
       const browserContextId = isolated
         ? (await send("Target.createBrowserContext")).browserContextId
@@ -121,7 +107,7 @@ export async function createChromiumProcess(directory) {
       let sessionId;
       const dispose = async () => {
         pages.delete(sessionId);
-        if (browserContextId && socket.readyState === WebSocket.OPEN)
+        if (browserContextId && !failure && input.writable)
           await send("Target.disposeBrowserContext", { browserContextId });
       };
       try {
@@ -291,10 +277,11 @@ export async function createChromiumProcess(directory) {
       }
     }
     return {
+      pid: child.pid,
       createPage,
       close,
       get running() {
-        return socket.readyState === WebSocket.OPEN;
+        return !failure && input.writable;
       },
     };
   } catch (error) {
