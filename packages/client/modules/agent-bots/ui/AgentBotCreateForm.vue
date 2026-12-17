@@ -27,7 +27,7 @@ const agentBackend = ref("projector");
 const projectId = ref("");
 
 const canCreate = computed(() => {
-  if (props.busy || !name.value.trim() || !projectId.value) return false;
+  if (props.busy || !name.value.trim()) return false;
   return mode.value === "role" ? Boolean(role.value) : Boolean(agentBackend.value);
 });
 
@@ -101,9 +101,9 @@ function submit() {
         </option>
       </UiControl>
     </UiField>
-    <UiField v-slot="{ control }" label="основной проект">
+    <UiField v-slot="{ control }" label="область работы">
       <UiControl v-bind="control" as="select" v-model="projectId">
-        <option value="" disabled>Выберите проект</option>
+        <option value="">Все проекты (универсальный)</option>
         <option v-for="project in projects" :key="project.id" :value="project.id">
           {{ project.name }}
         </option>

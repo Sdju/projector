@@ -65,7 +65,11 @@ export async function runHostedAgent(
       injections.delete(message.id);
     } else if (message.method && message.id !== undefined) {
       const id = String(message.id);
-      if (message.method === "command-request" && options.serverCommands && options.commands) {
+      if (
+        message.method === "command-request" &&
+        (options.serverCommands || options.commandOverlay) &&
+        options.commands
+      ) {
         void Promise.resolve()
           .then(() => options.commands!(message.params as CommandRequest))
           .then(

@@ -1,4 +1,5 @@
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
+import { botAllowsProject } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { readBot } from "../agent-bots/index.ts";
 import { insertWake, readWakeByKey, type WakeRecord } from "./wakes.ts";
 
@@ -47,7 +48,7 @@ export async function enqueueJobFinishedWake(
   if (!job.botId) return undefined;
   if (job.status !== "done" && job.status !== "error") return undefined;
   const bot = await readBot(job.botId);
-  if (!bot || bot.projectId !== job.projectId) return undefined;
+  if (!bot || !botAllowsProject(bot, job.projectId)) return undefined;
   const key = jobWakeKey(job);
   const existing = readWakeByKey(key);
   if (existing) return existing;

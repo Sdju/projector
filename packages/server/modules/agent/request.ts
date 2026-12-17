@@ -5,7 +5,7 @@ import { worktreeCwd, createWorktree } from "./worktrees.ts";
 import { asString } from "../transport/index.ts";
 import { normalizeJudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
 import { normalizeRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
-import { verifiedBotRole } from "../agent-bots/index.ts";
+import { ensureBotWorkspace, verifiedBotRole } from "../agent-bots/index.ts";
 
 import type { MessagePart } from "./index.ts";
 import type { AgentHistoryTool, AgentHistoryTurn } from "../providers/index.ts";
@@ -113,6 +113,8 @@ export async function requestFrom(body: Record<string, unknown>) {
         return [{ role, content, ...(tools.length ? { tools } : {}) }];
       })
     : [];
+  const role = await verifiedBotRole(normalizeRoleSnapshot(body.role), projectId || undefined);
+  if (!folder && role?.botId) folder = await ensureBotWorkspace(role.botId);
   const request = {
     message,
     parts: partsFrom(body.parts),
@@ -120,7 +122,7 @@ export async function requestFrom(body: Record<string, unknown>) {
     backend,
     permissionMode: asString(body.permissionMode) || undefined,
     selection: selectionFrom(body.selection),
-    role: await verifiedBotRole(normalizeRoleSnapshot(body.role), projectId || undefined),
+    role,
     routerId: asString(body.routerId) || undefined,
     sessionId: asString(body.sessionId) || undefined,
     messageId: asString(body.messageId) || undefined,

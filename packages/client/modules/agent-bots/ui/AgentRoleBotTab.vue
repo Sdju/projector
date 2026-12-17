@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, onMounted, ref, useId, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import {
   roleDisplayName,
@@ -16,7 +16,7 @@ import UiInline from "../../../common/ui/UiInline.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
-import { projectRoute, useProjects } from "../../project/index.ts";
+import { useProjects } from "../../project/index.ts";
 import {
   createBot as createBotApi,
   deleteBot as deleteBotApi,
@@ -25,7 +25,7 @@ import {
   updateBot as updateBotApi,
   writeBotMemory,
 } from "../api/bots.ts";
-import { agentBotsCatalog, applyBots, loadBots } from "../model/bots.ts";
+import { agentBotsCatalog, applyBots, botHomeLocation, loadBots } from "../model/bots.ts";
 import { registerBotSettingsCommands } from "../model/bot-settings-commands.ts";
 import AgentBotItems from "./AgentBotItems.vue";
 import AgentBotMemoryCard from "./AgentBotMemoryCard.vue";
@@ -38,6 +38,7 @@ const props = defineProps<{
   saveRole?: () => Promise<boolean>;
 }>();
 
+const route = useRoute();
 const router = useRouter();
 const { projects, load: loadProjects } = useProjects();
 const allBots = agentBotsCatalog;
@@ -46,17 +47,33 @@ const selectedId = ref(props.botId ?? "");
 const selected = computed(
   () => roleBots.value.find((bot) => bot.id === selectedId.value) ?? roleBots.value[0],
 );
-const addingProject = ref(false);
-const projectId = ref("");
+const addingInstance = ref(false);
+/** Empty string means a universal (project-independent) bot. */
+const createProjectId = ref("");
+const scopeProjectId = ref("");
 const memory = ref("");
 const memoryDraft = ref("");
 const busy = ref("");
 const error = ref("");
 
-const projectOf = (id: string) => projects.value.find((project) => project.id === id);
+const projectOf = (id?: string) =>
+  id ? projects.value.find((project) => project.id === id) : undefined;
+const scopeLabelOf = (bot: AgentBot) =>
+  bot.projectId ? (projectOf(bot.projectId)?.name ?? bot.projectId) : "Все проекты";
 const availableProjects = computed(() => {
-  const used = new Set(roleBots.value.map((bot) => bot.projectId));
+  const used = new Set(roleBots.value.map((bot) => bot.projectId).filter(Boolean));
   return projects.value.filter((project) => !used.has(project.id));
+});
+const hasGlobalBot = computed(() => roleBots.value.some((bot) => !bot.projectId));
+/** Scopes the selected bot can move to: those no other bot of this role holds. */
+const scopeProjects = computed(() => {
+  const used = new Set(
+    roleBots.value.filter((bot) => bot.id !== selected.value?.id).map((bot) => bot.projectId),
+  );
+  return {
+    global: !used.has(undefined),
+    projects: projects.value.filter((project) => !used.has(project.id)),
+  };
 });
 
 const commands = useCommandScope(`agent-role-bot-tab:${useId()}`, () => ({
@@ -78,28 +95,32 @@ async function perform<T>(key: string, action: () => Promise<T>): Promise<T> {
   }
 }
 
-async function enableBot(targetProjectId?: string, explicitName?: string) {
-  const target = (targetProjectId ?? projectId.value).trim();
-  if (!target) {
-    error.value = "Выберите проект для бота";
-    return undefined;
-  }
+async function enableBot(targetProjectId?: string) {
+  const target = (targetProjectId ?? createProjectId.value).trim();
   if (props.saveRole) {
     const saved = await props.saveRole();
     if (!saved) return undefined;
-    await nextTick();
   }
   return perform("create", async () => {
     const data = await createBotApi({
-      name: explicitName?.trim() || roleDisplayName(props.role),
+      name: roleDisplayName(props.role),
       role: props.role.id,
-      projectId: target,
+      ...(target ? { projectId: target } : {}),
     });
     applyBots(data.bots);
     selectedId.value = data.bot.id;
-    addingProject.value = false;
+    addingInstance.value = false;
     return data.bot;
   });
+}
+
+async function saveScope(bot: AgentBot) {
+  const nextProject = scopeProjectId.value.trim();
+  if ((bot.projectId ?? "") === nextProject) return;
+  await perform(bot.id, async () => {
+    const data = await updateBotApi(bot.id, { projectId: nextProject || null });
+    applyBots(data.bots);
+  }).catch(() => undefined);
 }
 
 async function setPaused(bot: AgentBot, paused: boolean) {
@@ -114,7 +135,7 @@ async function disableBot(bot: AgentBot) {
   const confirmed = await confirmDialog({
     title: `Выключить режим бота для «${bot.name}»?`,
     message:
-      "Расписания, обязательства, ожидания и память бота будут удалены. Сама роль и история чатов сохранятся.",
+      "Расписания, обязательства, ожидания и память бота будут удалены. Сама роль, история чатов и рабочий каталог бота сохранятся.",
     confirmLabel: "Выключить",
     tone: "danger",
   });
@@ -126,9 +147,16 @@ async function disableBot(bot: AgentBot) {
 }
 
 async function openHome(bot: AgentBot) {
-  const project = projectOf(bot.projectId);
-  if (!project) throw new Error("Проект бота не найден");
-  await router.push({ path: projectRoute(project.path), query: { bot: bot.id } });
+  const location = botHomeLocation(
+    bot,
+    projects.value,
+    route.name === "project" ? route : undefined,
+  );
+  if (!location)
+    throw new Error(
+      bot.projectId ? "Проект бота не найден" : "Сначала добавьте проект в Projector",
+    );
+  await router.push(location);
 }
 
 async function loadMemory(bot: AgentBot) {
@@ -161,29 +189,8 @@ registerBotSettingsCommands(commands.scope, {
   busy,
   list: () => perform("list", () => loadBots(true)),
   create: async (args) => {
-    const target = typeof args.projectId === "string" ? args.projectId : projectId.value;
-    const explicitRole = typeof args.role === "string" ? args.role.trim() : "";
-    const explicitAgent = typeof args.agent === "string" ? args.agent.trim() : "";
-    const explicitName = typeof args.name === "string" ? args.name.trim() : "";
-    if ((explicitRole && explicitRole !== props.role.id) || (!explicitRole && explicitAgent)) {
-      return perform("create", async () => {
-        const payload = explicitRole
-          ? {
-              name: explicitName || roleDisplayName(props.role),
-              role: explicitRole,
-              projectId: target,
-            }
-          : {
-              name: explicitName || roleDisplayName(props.role),
-              agent: explicitAgent,
-              projectId: target,
-            };
-        const data = await createBotApi(payload);
-        applyBots(data.bots);
-        return data.bot;
-      });
-    }
-    const created = await enableBot(target, explicitName || undefined);
+    const target = typeof args.projectId === "string" ? args.projectId : createProjectId.value;
+    const created = await enableBot(target);
     if (!created) throw new Error("Не удалось включить режим бота");
     return created;
   },
@@ -205,21 +212,13 @@ watch(
   (id) => {
     if (id) selectedId.value = id;
   },
-);
-
-watch(
-  availableProjects,
-  (list) => {
-    if (!list.some((item) => item.id === projectId.value)) {
-      projectId.value = list[0]?.id ?? "";
-    }
-  },
   { immediate: true },
 );
 
 watch(
   selected,
   (bot) => {
+    scopeProjectId.value = bot?.projectId ?? "";
     memory.value = "";
     memoryDraft.value = "";
     if (bot) void loadMemory(bot).catch(() => undefined);
@@ -242,27 +241,27 @@ onMounted(() => {
       <div class="enable-copy">
         <h5>Режим бота выключен</h5>
         <p>
-          Включите режим бота для этой роли — у неё появится постоянный Home Chat в выбранном
-          проекте, память, расписания, обязательства и ожидания. Правки профиля, промпта, модели и
-          инструментов роли будут автоматически применяться к боту.
+          Включите режим бота для этой роли — у неё появится постоянный Home Chat, память,
+          расписания, обязательства и ожидания. По умолчанию бот универсальный и может работать с
+          любыми проектами, но при желании его можно ограничить одним проектом.
         </p>
       </div>
-      <UiField v-if="projects.length" v-slot="{ control }" label="основной проект">
-        <UiControl v-bind="control" as="select" v-model="projectId" :disabled="!!busy">
+      <UiField v-slot="{ control }" label="область работы">
+        <UiControl v-bind="control" as="select" v-model="createProjectId" :disabled="!!busy">
+          <option value="">Все проекты (универсальный бот)</option>
           <option v-for="project in projects" :key="project.id" :value="project.id">
-            {{ project.name }}
+            Проект: {{ project.name }}
           </option>
         </UiControl>
       </UiField>
-      <UiHint v-else>Сначала добавьте хотя бы один проект в Projector.</UiHint>
       <UiInline justify="normal">
         <UiButton
           appearance="solid"
           size="sm"
           :busy="busy === 'create'"
-          :disabled="!!busy || !projectId"
+          :disabled="!!busy"
           data-command="ide.agent.bot.create"
-          @click="commands.run('ide.agent.bot.create', { projectId })"
+          @click="enableBot()"
         >
           <ProjectorIcon name="bot" class="btn-icon" aria-hidden="true" />
           Включить режим бота
@@ -271,42 +270,42 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <div v-if="roleBots.length > 1 || addingProject" class="project-switcher">
-        <div class="project-pills" role="group" aria-label="Проекты бота">
+      <div v-if="roleBots.length > 1 || addingInstance" class="project-switcher">
+        <div class="project-pills" role="group" aria-label="Экземпляры бота">
           <UiButton
             v-for="bot in roleBots"
             :key="bot.id"
             size="sm"
-            :appearance="selected.id === bot.id && !addingProject ? 'solid' : 'outline'"
+            :appearance="selected.id === bot.id && !addingInstance ? 'solid' : 'outline'"
             @click="
               selectedId = bot.id;
-              addingProject = false;
+              addingInstance = false;
             "
           >
-            {{ projectOf(bot.projectId)?.name ?? bot.projectId }}
+            {{ scopeLabelOf(bot) }}
           </UiButton>
           <UiButton
-            v-if="availableProjects.length"
+            v-if="!hasGlobalBot || availableProjects.length"
             size="sm"
-            :appearance="addingProject ? 'solid' : 'quiet'"
-            @click="addingProject = !addingProject"
+            :appearance="addingInstance ? 'solid' : 'quiet'"
+            @click="addingInstance = !addingInstance"
           >
-            + Ещё проект
+            + Ещё
           </UiButton>
         </div>
-        <div v-if="addingProject" class="add-project-row">
-          <UiControl as="select" v-model="projectId" :disabled="!!busy">
+        <div v-if="addingInstance" class="add-project-row">
+          <UiControl as="select" v-model="createProjectId" :disabled="!!busy">
+            <option v-if="!hasGlobalBot" value="">Все проекты (универсальный)</option>
             <option v-for="project in availableProjects" :key="project.id" :value="project.id">
-              {{ project.name }}
+              Проект: {{ project.name }}
             </option>
           </UiControl>
           <UiButton
             appearance="solid"
             size="sm"
             :busy="busy === 'create'"
-            :disabled="!!busy || !projectId"
-            data-command="ide.agent.bot.create"
-            @click="commands.run('ide.agent.bot.create', { projectId })"
+            :disabled="!!busy || (hasGlobalBot && !createProjectId)"
+            @click="enableBot()"
           >
             Подключить
           </UiButton>
@@ -316,9 +315,10 @@ onMounted(() => {
       <div class="bot-status-bar">
         <div class="bot-status-info">
           <span class="status-project">
-            Проект: <strong>{{ projectOf(selected.projectId)?.name ?? selected.projectId }}</strong>
+            {{ selected.projectId ? "Проект:" : "Область:" }}
+            <strong>{{ scopeLabelOf(selected) }}</strong>
           </span>
-          <UiBadge tone="neutral">бот активен</UiBadge>
+          <UiBadge tone="neutral">{{ selected.projectId ? "проектный" : "универсальный" }}</UiBadge>
           <UiBadge v-if="selected.paused" tone="warning">на паузе</UiBadge>
         </div>
         <UiInline justify="normal" :gap="2">
@@ -343,26 +343,46 @@ onMounted(() => {
             {{ selected.paused ? "Возобновить" : "Пауза" }}
           </UiButton>
           <UiButton
-            v-if="roleBots.length === 1 && availableProjects.length"
+            v-if="roleBots.length === 1 && (!hasGlobalBot || availableProjects.length)"
             size="sm"
             appearance="quiet"
             :disabled="!!busy"
-            title="Подключить бота этой роли ещё в один проект"
-            @click="addingProject = true"
+            title="Добавить отдельный экземпляр бота для проекта"
+            @click="addingInstance = true"
           >
             + Проект
           </UiButton>
-          <UiButton
-            size="sm"
-            tone="danger"
-            :disabled="!!busy"
-            data-command="ide.agent.bot.delete"
-            @click="commands.run('ide.agent.bot.delete', { bot: selected.id })"
-          >
+          <UiButton size="sm" tone="danger" :disabled="!!busy" @click="disableBot(selected)">
             Выключить бота
           </UiButton>
         </UiInline>
       </div>
+
+      <div class="scope-row">
+        <UiField v-slot="{ control }" label="привязка к проекту">
+          <UiControl v-bind="control" as="select" v-model="scopeProjectId" :disabled="!!busy">
+            <option value="" :disabled="!scopeProjects.global">
+              Все проекты (универсальный бот)
+            </option>
+            <option v-for="project in scopeProjects.projects" :key="project.id" :value="project.id">
+              {{ project.name }}
+            </option>
+          </UiControl>
+        </UiField>
+        <UiButton
+          v-if="(selected.projectId ?? '') !== scopeProjectId"
+          size="sm"
+          appearance="solid"
+          :disabled="!!busy"
+          @click="saveScope(selected)"
+        >
+          Применить область
+        </UiButton>
+      </div>
+      <UiHint v-if="(selected.projectId ?? '') !== scopeProjectId">
+        История Home Chat и обязательства перейдут в новую область, а сессия внешнего агента
+        начнётся заново: у неё сменится рабочая папка.
+      </UiHint>
 
       <AgentBotRoutines :bot="selected" />
       <AgentBotItems :bot="selected" />
@@ -434,6 +454,12 @@ onMounted(() => {
 .status-project strong {
   color: var(--text);
   font-weight: 600;
+}
+.scope-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
 }
 .project-switcher {
   display: grid;

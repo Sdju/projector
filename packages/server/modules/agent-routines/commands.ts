@@ -14,6 +14,18 @@ const argsOf = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+/** A universal bot's catalog served by the server in its interactive Home Chat. */
+export function botCommandOverlay(
+  botId: string,
+  chat: string,
+): import("../agent/index.ts").CommandOverlay {
+  const scope = `bot:${botId}`;
+  return {
+    scopes: new Set([scope]),
+    commands: createBotServerCommands({ botId, projectId: "", chat, scope }),
+  };
+}
+
 export function createBotServerCommands(
   context: BotCommandContext,
 ): (request: import("../agent/index.ts").CommandRequest) => Promise<unknown> {
@@ -29,9 +41,9 @@ export function createBotServerCommands(
   });
   return async (request) => {
     const bot = await readBot(context.botId);
-    if (!bot || bot.projectId !== context.projectId) throw new Error("Бот не найден");
+    if (!bot || (bot.projectId ?? "") !== context.projectId) throw new Error("Бот не найден");
     const scopeContext = {
-      surface: "project",
+      surface: context.projectId ? "project" : "bot",
       projectId: context.projectId,
       botId: context.botId,
     };

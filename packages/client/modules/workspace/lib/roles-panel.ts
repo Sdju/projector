@@ -19,6 +19,7 @@ export interface RolePanelEntry {
   role: ChatRoleListItem;
   agent: ReturnType<typeof clientAgentByBackend>;
   title: string;
+  bots: BotPanelEntry[];
   chats: AgentRecentChat[];
   totalChats: number;
 }
@@ -74,7 +75,7 @@ export function buildRolePanelGroups(
     }
   }
 
-  const botEntries = bots.flatMap((bot): BotPanelEntry[] => {
+  const allBotEntries = bots.flatMap((bot): BotPanelEntry[] => {
     const agent = clientAgentByBackend(bot.agent);
     const allChats = chatsByBot.get(bot.id) ?? [];
     const homeChat = allChats.find((chat) => chat.chat === bot.homeChatId) ?? allChats[0];
@@ -90,14 +91,26 @@ export function buildRolePanelGroups(
     return [{ bot, agent, homeChat, chats, totalChats: allChats.length }];
   });
 
+  const activeIds = new Set(roles.map((role) => role.id));
+  const botsByRole = new Map<string, BotPanelEntry[]>();
+  const botEntries: BotPanelEntry[] = [];
+  for (const entry of allBotEntries) {
+    if (activeIds.has(entry.bot.role.roleId)) {
+      const list = botsByRole.get(entry.bot.role.roleId) ?? [];
+      list.push(entry);
+      botsByRole.set(entry.bot.role.roleId, list);
+    } else {
+      botEntries.push(entry);
+    }
+  }
+
   const byRole = chatsByRole(nonBotChats);
-  const botRoleIds = new Set(bots.map((bot) => bot.role.roleId));
 
   const roleEntries = roles.flatMap((role): RolePanelEntry[] => {
     const agent = clientAgentByBackend(role.agent);
     const title = roleDisplayName(role);
     const allChats = byRole.get(role.id) ?? [];
-    if (botRoleIds.has(role.id) && allChats.length === 0) return [];
+    const linkedBots = botsByRole.get(role.id) ?? [];
     const roleMatches =
       !q ||
       title.toLocaleLowerCase().includes(q) ||
@@ -107,11 +120,11 @@ export function buildRolePanelGroups(
       q && !roleMatches
         ? allChats.filter((chat) => chat.title.toLocaleLowerCase().includes(q))
         : allChats;
-    if (!roleMatches && chats.length === 0) return [];
-    return [{ role, agent, title, chats, totalChats: allChats.length }];
+    // `linkedBots` already passed the query: a matching bot keeps its role group visible.
+    if (!roleMatches && chats.length === 0 && linkedBots.length === 0) return [];
+    return [{ role, agent, title, bots: linkedBots, chats, totalChats: allChats.length }];
   });
 
-  const activeIds = new Set(roles.map((role) => role.id));
   const deleted = new Map<string, DeletedRoleGroup>();
   for (const chat of nonBotChats) {
     if (!chat.role || activeIds.has(chat.role.roleId)) continue;

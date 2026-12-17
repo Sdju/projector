@@ -16,7 +16,8 @@ export function inboxBotItem(
   item: BotItem,
   projects: readonly InboxProject[] = [],
 ): InboxItem {
-  const project = projectOf(projects, item.projectId);
+  // A universal bot's Home Chat opens as a tab of any project's workspace.
+  const project = item.projectId ? projectOf(projects, item.projectId) : projects[0];
   const status = ITEM_STATUS[item.status];
   const category: InboxCategory =
     item.status === "needs-user"
@@ -35,7 +36,7 @@ export function inboxBotItem(
     sourceBase: source.base,
     projectId: item.projectId,
     projectPath: project?.path,
-    projectName: project?.name ?? item.projectId,
+    projectName: item.projectId ? (project?.name ?? item.projectId) : "Универсальный бот",
     backend: "projector",
     agent: item.botName || "Бот",
     topic: item.title,

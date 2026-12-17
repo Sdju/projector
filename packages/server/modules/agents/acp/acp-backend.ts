@@ -185,8 +185,9 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
       .filter(Boolean)
       .join("\n\n");
     const extraMcp = [
-      ...(options.projectId && ideEnabled
-        ? [acpIdeMcpServer(options.projectId, options.run?.id)]
+      // A universal bot has no project: the server answers its commands by the run id.
+      ...((options.projectId || (options.role?.botId && options.run?.id)) && ideEnabled
+        ? [acpIdeMcpServer(options.projectId ?? "", options.run?.id)]
         : []),
       ...(options.role?.mcp !== undefined
         ? await userMcpServers(

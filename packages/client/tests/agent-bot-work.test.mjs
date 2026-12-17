@@ -97,6 +97,13 @@ test("a bot item needs-user becomes an inbox row that answers from the work cent
   expect(inboxNotices(known, [done], false)).toMatchObject([
     { title: "Работник завершил обязательство", body: "Вливать?" },
   ]);
+
+  const globalItem = inboxBotItem(source(), item({ projectId: "" }), [project]);
+  expect(globalItem.projectName).toBe("Универсальный бот");
+  expect(inboxHref(globalItem, [source()])).toMatch(/\?bot=bot-/);
+  expect(inboxHref(inboxBotItem(source(), item({ projectId: "" }), []), [source()])).toBe(
+    undefined,
+  );
 });
 
 test("bot work commands cover items, waits, answers and pause with model descriptions", async () => {

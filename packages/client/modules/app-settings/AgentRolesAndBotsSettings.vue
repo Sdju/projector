@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import UiBadge from "../../common/ui/UiBadge.vue";
 import UiButton from "../../common/ui/UiButton.vue";
@@ -10,6 +10,7 @@ import {
   AgentBotSettings,
   AgentRoleBotTab,
   agentBotsCatalog,
+  botHomeLocation,
   loadBots,
 } from "../agent-bots/index.ts";
 import {
@@ -19,7 +20,7 @@ import {
   loadAgentRoles,
 } from "../agent-roles/index.ts";
 import { clientAgentByBackend } from "../agents-integration/catalog/index.ts";
-import { projectRoute, useProjects } from "../project/index.ts";
+import { useProjects } from "../project/index.ts";
 
 const props = defineProps<{
   roleId?: string;
@@ -28,6 +29,7 @@ const props = defineProps<{
   onOpenBot?: (id?: string) => void;
 }>();
 
+const route = useRoute();
 const router = useRouter();
 const { projects, load: loadProjects } = useProjects();
 const bots = agentBotsCatalog;
@@ -37,16 +39,19 @@ const chatRoleIds = computed(
     new Set(agentRolesCatalog.value.filter((role) => role.kind === "chat").map((role) => role.id)),
 );
 
-const projectOf = (id: string) => projects.value.find((project) => project.id === id);
+const projectOf = (id?: string) =>
+  id ? projects.value.find((project) => project.id === id) : undefined;
+const scopeLabelOf = (bot: AgentBot) =>
+  bot.projectId ? (projectOf(bot.projectId)?.name ?? bot.projectId) : "Все проекты";
 const agentOf = (backend: string) => clientAgentByBackend(backend);
 
-function projectsCountLabel(count: number): string {
+function botsCountLabel(count: number): string {
   const mod100 = count % 100;
   const mod10 = count % 10;
-  if (mod100 >= 11 && mod100 <= 14) return `${count} проектов`;
-  if (mod10 === 1) return `${count} проект`;
-  if (mod10 >= 2 && mod10 <= 4) return `${count} проекта`;
-  return `${count} проектов`;
+  if (mod100 >= 11 && mod100 <= 14) return `${count} ботов`;
+  if (mod10 === 1) return `${count} бот`;
+  if (mod10 >= 2 && mod10 <= 4) return `${count} бота`;
+  return `${count} ботов`;
 }
 
 const botByRole = computed(() => {
@@ -54,14 +59,14 @@ const botByRole = computed(() => {
   for (const bot of bots.value) {
     const roleId = bot.role.roleId;
     if (!chatRoleIds.value.has(roleId)) continue;
-    const projectName = projectOf(bot.projectId)?.name ?? bot.projectId;
+    const projectName = scopeLabelOf(bot);
     const prev = map[roleId];
     if (!prev) {
       map[roleId] = { paused: Boolean(bot.paused), projectName, count: 1 };
     } else {
       prev.count += 1;
       prev.paused = Boolean(prev.paused && bot.paused);
-      prev.projectName = projectsCountLabel(prev.count);
+      prev.projectName = botsCountLabel(prev.count);
     }
   }
   return map;
@@ -99,7 +104,8 @@ const commands = useCommandScope(`agent-roles-bots-overview:${useId()}`, () => (
 commands.scope.registerCommand({
   id: "ide.agent.bot.open",
   title: "Открыть Home Chat бота",
-  description: "Переходит в основной проект бота и открывает его постоянный Home Chat.",
+  description:
+    "Открывает постоянный Home Chat бота: в его проекте, а у универсального бота — в открытом или первом проекте.",
   arguments: { bot: "ID бота" },
   run: async (value) => {
     const id = commandArgs(value).bot;
@@ -118,9 +124,12 @@ function refreshBots() {
 }
 
 async function openBotHome(bot: AgentBot) {
-  const project = projectOf(bot.projectId);
-  if (!project) return;
-  await router.push({ path: projectRoute(project.path), query: { bot: bot.id } });
+  const location = botHomeLocation(
+    bot,
+    projects.value,
+    route.name === "project" ? route : undefined,
+  );
+  if (location) await router.push(location);
 }
 
 onMounted(() => {
@@ -180,7 +189,7 @@ onMounted(() => {
                 <UiBadge v-if="bot.paused" tone="warning">пауза</UiBadge>
               </span>
               <span class="tile-sub">
-                {{ projectOf(bot.projectId)?.name ?? bot.projectId }} ·
+                {{ scopeLabelOf(bot) }} ·
                 {{ agentOf(bot.agent)?.title ?? bot.agent }}
               </span>
             </span>

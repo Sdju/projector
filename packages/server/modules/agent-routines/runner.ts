@@ -17,7 +17,7 @@ import {
   type HeadlessChatTurnResult,
 } from "../agent/index.ts";
 import { resolveOptionalRoute } from "../agent-routers/index.ts";
-import { readBot } from "../agent-bots/index.ts";
+import { ensureBotWorkspace, readBot } from "../agent-bots/index.ts";
 import { loadProjects } from "../projects/index.ts";
 import { createBotServerCommands } from "./commands.ts";
 import { readRoutineRecord, patchRoutine } from "./routines.ts";
@@ -29,7 +29,7 @@ type PrepareAgent = (backend: string) => Promise<void>;
 const RESTART_MESSAGE = "Выполнение прервано перезапуском сервера";
 
 export function botRoutineChatKey(bot: AgentBot, backend = bot.agent): string {
-  return `${backend}:${bot.projectId}:${bot.homeChatId}`;
+  return `${backend}:${bot.projectId ?? ""}:${bot.homeChatId}`;
 }
 
 export function markSkippedOrMissed(
@@ -162,14 +162,21 @@ async function runBotTurn(options: {
   }) => Promise<void> | void;
 }): Promise<HeadlessChatTurnResult> {
   const { bot, prompt, auto, prepare, onChatKey, onTurnIds } = options;
-  const project = (await loadProjects()).find((item) => item.id === bot.projectId);
-  if (!project) throw new Error("Проект бота не найден");
-  if (!(await stat(project.path)).isDirectory()) throw new Error("Папка проекта не найдена");
+  const projectId = bot.projectId ?? "";
+  let cwd: string;
+  if (projectId) {
+    const project = (await loadProjects()).find((item) => item.id === projectId);
+    if (!project) throw new Error("Проект бота не найден");
+    if (!(await stat(project.path)).isDirectory()) throw new Error("Папка проекта не найдена");
+    cwd = project.path;
+  } else {
+    cwd = await ensureBotWorkspace(bot.id);
+  }
   const role = { ...bot.role, selection: { ...bot.role.selection } };
   const routed = await resolveOptionalRoute(role.routerId, {
     message: prompt,
     roleId: role.roleId,
-    projectId: bot.projectId,
+    projectId: projectId || undefined,
   });
   const backend = routed?.backend || bot.agent;
   const chatId = botRoutineChatKey(bot, backend);
@@ -182,15 +189,15 @@ async function runBotTurn(options: {
   const selection: AgentSelection = role.selection;
   const commands = createBotServerCommands({
     botId: bot.id,
-    projectId: bot.projectId,
+    projectId,
     chat: chatId,
-    scope: `editor:${bot.projectId}`,
+    scope: projectId ? `editor:${projectId}` : `bot:${bot.id}`,
   });
   return runHeadlessChatTurn({
     chat: chatId,
     backend,
-    projectId: bot.projectId,
-    cwd: project.path,
+    projectId,
+    cwd,
     message: prompt,
     role,
     selection,

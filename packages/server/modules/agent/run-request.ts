@@ -19,6 +19,11 @@ import {
 import { clearRecentRunForChat, setRecentRunResume } from "./recent-runs.ts";
 import { trackEventStream } from "./event-streams.ts";
 import { requestFrom } from "./request.ts";
+import {
+  registerRunCommandOverlay,
+  withCommandOverlay,
+  type CommandOverlay,
+} from "./run-commands.ts";
 import { failureFromError } from "./failure.ts";
 import { collectRunResult } from "./run-result.ts";
 import { abortChatResume } from "./chat-resume.ts";
@@ -38,9 +43,12 @@ import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../
 export async function handleAgentRun({
   res,
   body,
+  botCommands,
 }: {
   res: ServerResponse;
   body: Record<string, unknown>;
+  /** The server-side catalog of a universal bot, whose Home Chat has no project page to ask. */
+  botCommands?: (botId: string, chat: string) => CommandOverlay;
 }): Promise<void> {
   // A page with its own events stream asks for the answer there: the request returns at once and
   // holds no connection (a browser allows few per origin for all its tabs). Others get an SSE body.
@@ -200,12 +208,21 @@ export async function handleAgentRun({
         context: judgeContext,
       })
     : approval;
+  // A bot role survives `requestFrom` only when the bot exists; without a project it is universal.
+  const overlay =
+    botCommands && !request.projectId && request.role?.botId
+      ? botCommands(request.role.botId, request.chat ?? "")
+      : undefined;
+  const pageCommands =
+    body.commandBridge === true ? createCommandBridge(emit, abort.signal) : undefined;
+  const unregisterOverlay = overlay && run ? registerRunCommandOverlay(run.id, overlay) : undefined;
   try {
     await runAgent({
       ...request,
       backend,
       run,
-      commands: body.commandBridge === true ? createCommandBridge(emit, abort.signal) : undefined,
+      commands: overlay ? withCommandOverlay(overlay, pageCommands) : pageCommands,
+      ...(overlay ? { commandOverlay: true } : {}),
       approve,
       ask:
         body.approvals === true
@@ -218,6 +235,8 @@ export async function handleAgentRun({
   } catch (error) {
     const info = failureFromError(error);
     emit("error", { error: info.message, failure: info });
+  } finally {
+    unregisterOverlay?.();
   }
   await images?.finish();
   driver?.finish();

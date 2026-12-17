@@ -16,7 +16,7 @@ import {
   writeBotMemory,
 } from "../../modules/agent-bots/index.ts";
 import { readAgentRole } from "../../modules/agent-roles/index.ts";
-import { isAgentBackend } from "../../modules/agent/index.ts";
+import { isAgentBackend, moveProjectChat } from "../../modules/agent/index.ts";
 import {
   createBotRoutine,
   deleteBotRoutine,
@@ -24,6 +24,7 @@ import {
   deleteBotWork,
   listBotActivity,
   listBotRoutines,
+  moveBotItemRecords,
   pauseBotRoutine,
   resumeBotRoutine,
   runBotRoutineNow,
@@ -84,11 +85,11 @@ export const routes: RouteDefinition[] = [
       const body = await readBody(req);
       const projectId = asString(body.projectId);
       const roleId = asString(body.role);
-      await assertProject(projectId);
+      if (projectId) await assertProject(projectId);
       let agent: string;
       let snapshot: AgentRoleSnapshot;
       if (roleId) {
-        const role = await readAgentRole(roleId, projectId);
+        const role = await readAgentRole(roleId, projectId || undefined);
         if (!role || role.kind !== "chat") throw new HttpError(400, "Chat-роль не найдена");
         agent = role.agent;
         snapshot = snapshotOfRole(role);
@@ -109,7 +110,9 @@ export const routes: RouteDefinition[] = [
         if (!normalized) throw new HttpError(400, "Некорректная конфигурация роли бота");
         snapshot = normalized;
       }
-      const bot = await createBot(body.name, agent, projectId, snapshot);
+      const bot = await createBot(body.name, agent, projectId || undefined, snapshot, {
+        allowedProjects: body.allowedProjects,
+      });
       json(res, 201, { bot, bots: await listBots() });
     },
   },
@@ -119,19 +122,49 @@ export const routes: RouteDefinition[] = [
     handler: async ({ req, res, params }) => {
       pageOnly(req, true);
       const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
+      const previous = await botById(id);
       const body = await readBody(req);
       if (body.agent !== undefined) {
         const nextAgent = asString(body.agent);
         if (!nextAgent || !isAgentBackend(nextAgent))
           throw new HttpError(400, `Неизвестный агент: ${nextAgent || "пусто"}`);
       }
+      if (
+        body.projectId !== undefined &&
+        body.projectId !== null &&
+        typeof body.projectId !== "string"
+      )
+        throw new HttpError(400, "projectId: id проекта или null для универсального бота");
+      const projectId = body.projectId === undefined ? undefined : asString(body.projectId).trim();
+      if (projectId) await assertProject(projectId);
+      let { role, agent } = body;
+      // A project role is trusted only inside its project: a universal bot takes the global role.
+      if (projectId === "" && previous.projectId && previous.role.roleId !== previous.id) {
+        const catalog = await readAgentRole(previous.role.roleId, undefined);
+        if (!catalog || catalog.kind !== "chat")
+          throw new HttpError(
+            400,
+            "Роль проекта нельзя сделать универсальной: нужна глобальная chat-роль с тем же id",
+          );
+        const snapshot = snapshotOfRole(catalog);
+        delete snapshot.displayName;
+        role = snapshot;
+        agent = catalog.agent;
+      }
       const bot = await updateBot(id, {
         name: body.name,
         paused: body.paused,
-        agent: body.agent,
-        role: body.role,
+        agent,
+        role,
+        projectId,
+        allowedProjects: body.allowedProjects,
       });
+      const from = previous.projectId ?? "";
+      const to = bot.projectId ?? "";
+      if (from !== to) {
+        moveProjectChat(bot.homeChatId, from, to);
+        moveBotItemRecords(bot.id, to);
+      }
       json(res, 200, { bot, bots: await listBots() });
     },
   },

@@ -58,7 +58,7 @@ function itemOf(row: ItemRow): BotItem | undefined {
   if (!BOT_ITEM_ID.test(row.id)) return undefined;
   const status = normalizeBotItemStatus(row.status);
   const title = normalizeBotItemTitle(row.title);
-  if (!status || !title || !row.bot_id || !row.project_id) return undefined;
+  if (!status || !title || !row.bot_id || typeof row.project_id !== "string") return undefined;
   return {
     id: row.id,
     botId: row.bot_id,
@@ -289,6 +289,12 @@ export function deleteBotItemRecord(botId: string, id: string): void {
     .prepare("DELETE FROM bot_items WHERE id = ? AND bot_id = ?")
     .run(id, botId);
   if (!result.changes) throw new Error("Обязательство не найдено");
+}
+
+export function moveBotItemRecords(botId: string, projectId: string): void {
+  routineDatabase()
+    .prepare("UPDATE bot_items SET project_id = ? WHERE bot_id = ?")
+    .run(projectId, botId);
 }
 
 export function deleteBotItemRecords(botId: string): void {

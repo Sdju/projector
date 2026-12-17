@@ -40,13 +40,20 @@ export async function projectorSystem(
   const projectWidgetsText = context.projectWidgets.length
     ? widgetCatalog.extraGuide(context.projectWidgets)
     : "";
-  const projectSection = [options.cwd ? `Текущий проект: ${options.cwd}` : "", project.trim()]
+  const universal = !!options.role?.botId && !options.projectId;
+  const cwdLabel = universal ? "Рабочий каталог бота" : "Текущий проект";
+  const projectSection = [options.cwd ? `${cwdLabel}: ${options.cwd}` : "", project.trim()]
     .filter(Boolean)
     .join("\n\n");
   const mcpText = mcpSection(context.mcp);
-  const botText = options.serverCommands
-    ? "\n\nЭто фоновое пробуждение постоянного бота. Веди обязательства через ide.agent.bot.item.*, одноразовые ожидания — через ide.agent.bot.wait.*, длинные задачи делегируй существующим заданиям ide.agent.job.start и проверяй итог через ide.agent.job.result и ide.agent.job.diff. Внешние writes, merge, удаление и секреты без подтверждения пользователя не выполняй; в Home Chat верни краткий итог."
+  const universalText = universal
+    ? " Ты универсальный бот без своего проекта: доступные проекты возвращает ide.projects.list, задание в проекте запускает ide.agent.job.start с projectId."
     : "";
+  const botText = options.serverCommands
+    ? `\n\nЭто фоновое пробуждение постоянного бота. Веди обязательства через ide.agent.bot.item.*, одноразовые ожидания — через ide.agent.bot.wait.*, длинные задачи делегируй существующим заданиям ide.agent.job.start и проверяй итог через ide.agent.job.result и ide.agent.job.diff.${universalText} Внешние writes, merge, удаление и секреты без подтверждения пользователя не выполняй; в Home Chat верни краткий итог.`
+    : universalText
+      ? `\n\n${universalText.trim()}`
+      : "";
   if (!options.role?.template || !options.role.prompt?.trim())
     return (
       buildSystemPrompt([featuresText, projectWidgetsText].filter(Boolean).join("\n\n")) +

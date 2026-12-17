@@ -45,6 +45,8 @@ export {
   updateBotItemService,
   type BotWaitInput,
 } from "./bot-work.ts";
+export { moveBotItemRecords } from "./items.ts";
+export { botCommandOverlay } from "./commands.ts";
 export { jobWakeKey, jobWakePrompt } from "./job-wakes.ts";
 export {
   activityOfWake,

@@ -23,7 +23,7 @@ const REQUEST_TIMEOUT_MS = 3 * 60 * 60_000;
 const described = new Set<string>();
 
 async function bridge(request: AgentCommandCall): Promise<unknown> {
-  if (!projectId) throw new Error("MCP-сервер запущен вне чата Projector");
+  if (!projectId && !runId) throw new Error("MCP-сервер запущен вне чата Projector");
   if (!tokenFile) throw new Error("MCP-серверу не передан ключ Projector");
   const token = (await readFile(tokenFile, "utf8")).trim();
   const response = await fetch(`${url}/api/ide/command-request`, {

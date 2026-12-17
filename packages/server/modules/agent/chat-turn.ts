@@ -9,6 +9,7 @@ import { readChatFeatures } from "./history-store.ts";
 import { readChatJudge } from "./judge-store.ts";
 import { readChatRole } from "./role-store.ts";
 import { collectRunResult } from "./run-result.ts";
+import { registerRunCommandOverlay } from "./run-commands.ts";
 import { runAgent, agentNeedsClientHistory } from "./registry.ts";
 import {
   historyFrom,
@@ -208,11 +209,18 @@ export async function runHeadlessChatTurn(
     abort: input.signal,
     emit,
   };
+  // Without a project no page serves the built-in MCP process of an external agent.
+  const unregisterOverlay =
+    input.commands && !projectId
+      ? registerRunCommandOverlay(runId, { scopes: new Set(), commands: input.commands })
+      : undefined;
   try {
     await runAgent(options);
   } catch (error) {
     result.fail(error);
     lastError ??= error instanceof Error ? error.message : "Ошибка агента";
+  } finally {
+    unregisterOverlay?.();
   }
 
   const answer = (finalText ?? collected).trim();

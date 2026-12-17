@@ -1,11 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   BOT_ID,
   BOT_LIMITS,
+  botAllowsProject,
   normalizeAgentBot,
+  normalizeAllowedProjects,
   normalizeBotName,
   type AgentBot,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
@@ -25,6 +27,13 @@ function botDir(id: string): string {
   return join(dataDir(), "agent", "bots", id);
 }
 const memoryFile = (id: string) => join(botDir(id), "MEMORY.md");
+export const botWorkspaceDir = (id: string) => join(botDir(id), "workspace");
+
+export async function ensureBotWorkspace(id: string): Promise<string> {
+  const dir = botWorkspaceDir(id);
+  await mkdir(dir, { recursive: true });
+  return dir;
+}
 
 interface StoredBots {
   version: 1;
@@ -61,18 +70,38 @@ export async function readBot(id: string): Promise<AgentBot | undefined> {
   return (await readState()).bots.find((bot) => bot.id === id);
 }
 
+/** A bot moves only to a scope where its catalog role has no bot yet. */
+function assertScopeFree(bots: AgentBot[], bot: Pick<AgentBot, "id" | "role" | "projectId">) {
+  if (bot.role.roleId === bot.id) return;
+  const scope = bot.projectId ?? "";
+  const taken = bots.some(
+    (other) =>
+      other.id !== bot.id &&
+      other.role.roleId === bot.role.roleId &&
+      (other.projectId ?? "") === scope,
+  );
+  if (taken)
+    throw new Error(
+      scope ? "У этой роли уже есть бот в этом проекте" : "У этой роли уже есть универсальный бот",
+    );
+}
+
 export async function createBot(
   nameValue: unknown,
   agent: string,
-  projectId: string,
+  projectId: string | undefined,
   role: AgentRoleSnapshot,
+  options?: { allowedProjects?: unknown },
 ): Promise<AgentBot> {
   const name = normalizeBotName(nameValue);
   if (!name) throw new Error("Укажите название бота");
   const cleanAgent = agent.trim().slice(0, ROLE_LIMITS.agent);
   if (!cleanAgent) throw new Error("Укажите агента бота");
-  if (!projectId.trim() || projectId.length > BOT_LIMITS.projectId)
-    throw new Error("Укажите проект бота");
+  const cleanProject = typeof projectId === "string" ? projectId.trim() : "";
+  if (cleanProject.length > BOT_LIMITS.projectId) throw new Error("Некорректный проект бота");
+  const allowedProjects = !cleanProject
+    ? normalizeAllowedProjects(options?.allowedProjects)
+    : undefined;
   return withFileLock(botsFile(), async () => {
     const state = await readState();
     const id = `bot-${randomBytes(6).toString("hex")}`;
@@ -90,7 +119,8 @@ export async function createBot(
       id,
       name,
       agent: cleanAgent,
-      projectId,
+      ...(cleanProject ? { projectId: cleanProject } : {}),
+      ...(allowedProjects ? { allowedProjects } : {}),
       homeChatId: randomUUID(),
       role: normalizedRole,
       createdAt: now,
@@ -107,6 +137,8 @@ export interface UpdateBotInput {
   paused?: unknown;
   agent?: unknown;
   role?: unknown;
+  projectId?: unknown;
+  allowedProjects?: unknown;
 }
 
 export async function updateBot(id: string, input: UpdateBotInput): Promise<AgentBot> {
@@ -123,6 +155,26 @@ export async function updateBot(id: string, input: UpdateBotInput): Promise<Agen
         typeof input.agent === "string" ? input.agent.trim().slice(0, ROLE_LIMITS.agent) : "";
       if (!nextAgent) throw new Error("Укажите агента бота");
       bot.agent = nextAgent;
+    }
+    if (input.projectId !== undefined) {
+      const nextProject = typeof input.projectId === "string" ? input.projectId.trim() : "";
+      if (nextProject.length > BOT_LIMITS.projectId) throw new Error("Некорректный проект бота");
+      if (nextProject) {
+        bot.projectId = nextProject;
+        delete bot.allowedProjects;
+      } else {
+        delete bot.projectId;
+      }
+      assertScopeFree(state.bots, bot);
+    }
+    if (input.allowedProjects !== undefined && !bot.projectId) {
+      if (input.allowedProjects === null) {
+        delete bot.allowedProjects;
+      } else {
+        const nextAllowed = normalizeAllowedProjects(input.allowedProjects);
+        if (!nextAllowed) throw new Error("allowedProjects должен быть массивом id проектов");
+        bot.allowedProjects = nextAllowed;
+      }
     }
     bot.name = name;
     if (input.role !== undefined) {
@@ -175,7 +227,7 @@ export async function syncBotsForRole(
     const shadowedCache = new Map<string, boolean>();
     for (const bot of state.bots) {
       if (bot.role.roleId !== role.id) continue;
-      if (options.isShadowedInProject) {
+      if (options.isShadowedInProject && bot.projectId) {
         let shadowed = shadowedCache.get(bot.projectId);
         if (shadowed === undefined) {
           shadowed = Boolean(await options.isShadowedInProject(bot.projectId));
@@ -205,6 +257,23 @@ export async function syncBotsForRole(
   });
 }
 
+/** Everything but `workspace/`: the files a universal bot made there belong to the user. */
+async function removeBotFiles(dir: string): Promise<void> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  if (!names.includes("workspace")) return rm(dir, { recursive: true, force: true });
+  await Promise.all(
+    names
+      .filter((name) => name !== "workspace")
+      .map((name) => rm(join(dir, name), { recursive: true, force: true })),
+  );
+}
+
 export async function deleteBot(id: string): Promise<void> {
   const dir = botDir(id);
   return withFileLock(botsFile(), async () => {
@@ -213,7 +282,7 @@ export async function deleteBot(id: string): Promise<void> {
     state.bots = state.bots.filter((bot) => bot.id !== id);
     await writeState(state);
     // Under the memory lock so a write that already passed its bot check cannot outlive the bot.
-    await withFileLock(memoryFile(id), () => rm(dir, { recursive: true, force: true }));
+    await withFileLock(memoryFile(id), () => removeBotFiles(dir));
   });
 }
 
@@ -266,14 +335,14 @@ export async function forgetBotMemory(id: string, value: unknown): Promise<strin
   });
 }
 
-/** The role with `botId` kept only when that bot exists and belongs to `projectId`. */
+/** The role with `botId` kept only when that bot exists and is allowed in `projectId`. */
 export async function verifiedBotRole<T extends { botId?: string }>(
   role: T | undefined,
   projectId: string | undefined,
 ): Promise<T | undefined> {
   if (!role?.botId) return role;
   const bot = await readBot(role.botId);
-  if (bot && bot.projectId === projectId) return role;
+  if (bot && botAllowsProject(bot, projectId)) return role;
   const { botId: _, ...rest } = role;
   return rest as T;
 }

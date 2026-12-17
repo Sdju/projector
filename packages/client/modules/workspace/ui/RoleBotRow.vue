@@ -29,7 +29,7 @@ const emit = defineEmits<{ open: [botId: string]; edit: [botId: string] }>();
         <span class="bot-copy">
           <span class="bot-name-row">
             <span class="bot-name">{{ entry.bot.name }}</span>
-            <UiBadge tone="neutral">бот</UiBadge>
+            <UiBadge tone="neutral">{{ entry.bot.projectId ? "бот" : "бот · все" }}</UiBadge>
             <UiBadge v-if="entry.bot.paused" tone="warning">пауза</UiBadge>
           </span>
           <span class="bot-meta">

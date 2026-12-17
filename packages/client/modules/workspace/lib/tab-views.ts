@@ -76,7 +76,7 @@ const agentChat = (backend?: string): TabView => ({
   component: AgentChat,
   keepAlive: true,
   props: (tab, host) => ({
-    projectId: host.projectId,
+    projectId: tab.params?.global === "1" ? "" : host.projectId,
     backend: backend ?? tab.params?.backend,
     chatId: tab.params?.chatId,
     worktree: tab.params?.worktree,

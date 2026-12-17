@@ -139,8 +139,9 @@ function openInboxTarget() {
   if (bot) {
     void (async () => {
       const record = await readBot(bot);
-      if (record.projectId !== projectId.value) throw new Error("Бот принадлежит другому проекту");
-      const target = await botHomeTarget(record, projectId.value);
+      if (record.projectId && record.projectId !== projectId.value)
+        throw new Error("Бот принадлежит другому проекту");
+      const target = await botHomeTarget(record, record.projectId ?? "");
       workspace.value?.openTab(target.tab, target.params, { preview: false });
     })()
       .catch((error) => {

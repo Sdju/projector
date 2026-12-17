@@ -7,7 +7,11 @@ import {
   requestIdeCommand,
 } from "../../../modules/ide/index.ts";
 import type { AgentCommandCall } from "@ai-projector/core/modules/ide/index.ts";
-import { approveAgentMcpCommand } from "../../../modules/agent/index.ts";
+import {
+  approveAgentMcpCommand,
+  runCommandOverlay,
+  withCommandOverlay,
+} from "../../../modules/agent/index.ts";
 import {
   asString,
   json,
@@ -47,10 +51,16 @@ export const routes: RouteDefinition[] = [
       if (!(await ideMcpTokenMatches(token))) throw new HttpError(403, "Неверный ключ MCP");
       const body = await readBody(req);
       const projectId = asString(body.projectId);
-      if (!projectId) throw new HttpError(400, "Укажите projectId");
-      const session = asString(body.session) || projectId;
       const request = commandCall(body.request);
       const runId = asString(body.runId);
+      const overlay = !projectId && runId ? runCommandOverlay(runId) : undefined;
+      if (overlay) {
+        if (request.operation === "execute") await approveAgentMcpCommand(runId, "", request);
+        json(res, 200, { output: await withCommandOverlay(overlay)(request) });
+        return;
+      }
+      if (!projectId) throw new HttpError(400, "Укажите projectId");
+      const session = asString(body.session) || projectId;
       const approved =
         runId && request.operation === "execute"
           ? await approveAgentMcpCommand(runId, projectId, request)

@@ -9,12 +9,12 @@ import UiHint from "../../../common/ui/UiHint.vue";
 import UiInline from "../../../common/ui/UiInline.vue";
 import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
 import { computed, onMounted, ref, useId, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { useCommandScope } from "../../../common/utilities/commands.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import { RoleAvatar, loadAgentRoles, useAgentRoleSettings } from "../../agent-roles/index.ts";
-import { projectRoute, useProjects } from "../../project/index.ts";
+import { useProjects } from "../../project/index.ts";
 import {
   createBot as createBotApi,
   deleteBot as deleteBotApi,
@@ -25,7 +25,7 @@ import {
   type CreateBotInput,
   type UpdateBotInput,
 } from "../api/bots.ts";
-import { agentBotsCatalog, applyBots, loadBots } from "../model/bots.ts";
+import { agentBotsCatalog, applyBots, botHomeLocation, loadBots } from "../model/bots.ts";
 import { registerBotSettingsCommands } from "../model/bot-settings-commands.ts";
 import AgentBotCreateForm from "./AgentBotCreateForm.vue";
 import AgentBotItems from "./AgentBotItems.vue";
@@ -43,6 +43,7 @@ const props = defineProps<{
   initialRoleId?: string;
   initialCreating?: boolean;
 }>();
+const route = useRoute();
 const router = useRouter();
 const localId = ref("");
 const activeId = computed(() => (props.onOpen ? (props.botId ?? "") : localId.value));
@@ -63,7 +64,10 @@ const commands = useCommandScope(`agent-bots-settings:${useId()}`, () => ({
   bots: bots.value.length,
 }));
 const activate = () => commands.scope.activate();
-const projectOf = (id: string) => projects.value.find((project) => project.id === id);
+const projectOf = (id?: string) =>
+  id ? projects.value.find((project) => project.id === id) : undefined;
+const scopeLabelOf = (bot: AgentBot) =>
+  bot.projectId ? (projectOf(bot.projectId)?.name ?? bot.projectId) : "Все проекты";
 
 function open(id?: string) {
   if (props.onOpen) props.onOpen(id);
@@ -88,11 +92,11 @@ async function create(args: Record<string, unknown> = {}) {
   const project = typeof args.projectId === "string" ? args.projectId : "";
   const payload: CreateBotInput =
     typeof args.role === "string" && args.role
-      ? { name: botName, role: args.role, projectId: project }
+      ? { name: botName, role: args.role, ...(project ? { projectId: project } : {}) }
       : {
           name: botName,
           agent: typeof args.agent === "string" ? args.agent : "projector",
-          projectId: project,
+          ...(project ? { projectId: project } : {}),
         };
   return perform("new", async () => {
     const data = await createBotApi(payload);
@@ -131,7 +135,7 @@ async function remove(bot: AgentBot) {
   const confirmed = await confirmDialog({
     title: `Удалить бота «${bot.name}»?`,
     message:
-      "Расписания, обязательства, ожидания и память бота будут удалены. Сохранённые чаты останутся в истории проекта.",
+      "Расписания, обязательства, ожидания и память бота будут удалены. Сохранённые чаты и рабочий каталог бота останутся.",
     confirmLabel: "Удалить",
     tone: "danger",
   });
@@ -143,9 +147,16 @@ async function remove(bot: AgentBot) {
 }
 
 async function openHome(bot: AgentBot) {
-  const project = projectOf(bot.projectId);
-  if (!project) throw new Error("Проект бота не найден");
-  await router.push({ path: projectRoute(project.path), query: { bot: bot.id } });
+  const location = botHomeLocation(
+    bot,
+    projects.value,
+    route.name === "project" ? route : undefined,
+  );
+  if (!location)
+    throw new Error(
+      bot.projectId ? "Проект бота не найден" : "Сначала добавьте проект в Projector",
+    );
+  await router.push(location);
 }
 
 async function loadMemory(bot: AgentBot) {
@@ -236,7 +247,7 @@ onMounted(() => {
               <UiBadge tone="neutral">бот</UiBadge>
               <UiBadge v-if="selected.paused" tone="warning">на паузе</UiBadge>
             </div>
-            <p>{{ projectOf(selected.projectId)?.name ?? selected.projectId }}</p>
+            <p>{{ scopeLabelOf(selected) }}</p>
           </div>
         </div>
         <UiInline justify="normal">
@@ -356,7 +367,7 @@ onMounted(() => {
             <RoleAvatar :avatar="bot.role.avatar" :name="bot.name" fallback-icon="bot" :size="32" />
             <span>
               <strong>{{ bot.name }}</strong>
-              <small>{{ projectOf(bot.projectId)?.name ?? bot.projectId }}</small>
+              <small>{{ scopeLabelOf(bot) }}</small>
             </span>
           </button>
           <UiButton size="sm" @click="commands.run('ide.agent.bot.open', { bot: bot.id })"

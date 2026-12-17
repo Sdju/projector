@@ -6,6 +6,7 @@ export { default as AgentBotWaits } from "./ui/AgentBotWaits.vue";
 export {
   agentBotsCatalog,
   applyBots,
+  botHomeLocation,
   botHomeTarget,
   botOf,
   botSection,

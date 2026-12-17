@@ -4,14 +4,21 @@ import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/in
 export type BotRoleConfig = Partial<Omit<AgentRoleSnapshot, "roleId" | "botId" | "name">>;
 
 export type CreateBotInput =
-  | { name: string; projectId: string; role: string }
-  | ({ name: string; projectId: string; agent: string } & BotRoleConfig);
+  | { name: string; projectId?: string; allowedProjects?: string[]; role: string }
+  | ({
+      name: string;
+      projectId?: string;
+      allowedProjects?: string[];
+      agent: string;
+    } & BotRoleConfig);
 
 export interface UpdateBotInput {
   name?: string;
   paused?: boolean;
   agent?: string;
   role?: BotRoleConfig;
+  projectId?: string | null;
+  allowedProjects?: string[] | null;
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {

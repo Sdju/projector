@@ -1,4 +1,6 @@
-import { listBots } from "../agent-bots/index.ts";
+import { botAllowsProject } from "@ai-projector/core/modules/agent-bot/index.ts";
+import { listBots, readBot } from "../agent-bots/index.ts";
+import { loadProjects } from "../projects/index.ts";
 import {
   answerBotItemService,
   cancelBotWaitService,
@@ -30,20 +32,44 @@ const cmd = (
 
 export const COMMANDS: BotCommandSpec[] = [
   cmd(
+    "ide.projects.list",
+    "Доступные проекты",
+    "Возвращает проекты Projector, с которыми этот бот может работать (id, name, path).",
+    async (_args, context) => {
+      const bot = await readBot(context.botId);
+      if (!bot) throw new Error("Бот не найден");
+      const projects = (await loadProjects())
+        .filter((project) => botAllowsProject(bot, project.id))
+        .map(({ id, name, path }) => ({ id, name, path }));
+      return { projects };
+    },
+  ),
+  cmd(
     "ide.agent.bots.list",
-    "Боты текущего проекта",
-    "Возвращает постоянных ботов проекта: id, имя, проект и Home Chat.",
-    async (_args, context) => ({
-      bots: (await listBots())
-        .filter((bot) => bot.projectId === context.projectId)
-        .map(({ id, name, agent, projectId, homeChatId }) => ({
-          id,
-          name,
-          agent,
-          projectId,
-          homeChatId,
-        })),
-    }),
+    "Доступные боты",
+    "Возвращает постоянных ботов: id, имя, проект и Home Chat.",
+    async (_args, context) => {
+      const current = await readBot(context.botId);
+      return {
+        bots: (await listBots())
+          .filter((bot) =>
+            context.projectId
+              ? botAllowsProject(bot, context.projectId)
+              : current
+                ? bot.id === current.id ||
+                  !bot.projectId ||
+                  botAllowsProject(current, bot.projectId)
+                : true,
+          )
+          .map(({ id, name, agent, projectId, homeChatId }) => ({
+            id,
+            name,
+            agent,
+            projectId: projectId ?? "",
+            homeChatId,
+          })),
+      };
+    },
   ),
   cmd(
     "ide.agent.bot.items.list",

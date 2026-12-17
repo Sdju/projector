@@ -70,7 +70,9 @@ export async function readBotItemService(botId: string, itemId: string): Promise
 }
 
 export const createBotItemService = (botId: string, input: BotItemCreateInput): Promise<BotItem> =>
-  withBotItem(botId, (bot) => createBotItemRecord(botId, bot.projectId, bot.homeChatId, input));
+  withBotItem(botId, (bot) =>
+    createBotItemRecord(botId, bot.projectId ?? "", bot.homeChatId, input),
+  );
 
 export const updateBotItemService = (
   botId: string,

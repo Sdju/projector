@@ -29,7 +29,7 @@ const bot = {
 };
 
 describe("buildRolePanelGroups", () => {
-  it("groups bot Home Chat under its bot entry without duplicating it under the source role", () => {
+  it("attaches a role's bot inside the role entry without duplicating a top-level bot row", () => {
     const chats = [
       {
         chat: "home-chat-1",
@@ -54,24 +54,35 @@ describe("buildRolePanelGroups", () => {
     ];
 
     const groups = buildRolePanelGroups([reviewerRole], chats, "", [bot]);
-    expect(groups.botEntries).toHaveLength(1);
-    expect(groups.botEntries[0].bot.id).toBe(bot.id);
-    expect(groups.botEntries[0].homeChat?.chat).toBe("home-chat-1");
+    expect(groups.botEntries).toEqual([]);
     expect(groups.roleEntries).toHaveLength(1);
+    expect(groups.roleEntries[0].bots.map((entry) => entry.bot.id)).toEqual([bot.id]);
+    expect(groups.roleEntries[0].bots[0].homeChat?.chat).toBe("home-chat-1");
     expect(groups.roleEntries[0].chats.map((c) => c.chat)).toEqual(["role-chat-1"]);
     expect(groups.deletedRoleGroups).toEqual([]);
     expect(groups.plainChats.map((c) => c.chat)).toEqual(["plain-chat-1"]);
   });
 
-  it("filters bots by query", () => {
-    const groups = buildRolePanelGroups([reviewerRole], [], "релиз", [bot]);
-    expect(groups.botEntries.map((entry) => entry.bot.id)).toEqual([bot.id]);
-    expect(groups.roleEntries).toEqual([]);
-  });
+  it("filters role-linked bots by query and keeps orphan bots at the top level", () => {
+    const orphan = {
+      ...bot,
+      id: "bot-111111111111",
+      name: "Сирота",
+      role: {
+        ...bot.role,
+        name: "Сирота",
+        displayName: "Сирота",
+        roleId: "deleted-role",
+        botId: "bot-111111111111",
+      },
+    };
+    const groups = buildRolePanelGroups([reviewerRole], [], "релиз", [bot, orphan]);
+    expect(groups.botEntries).toEqual([]);
+    expect(groups.roleEntries).toHaveLength(1);
+    expect(groups.roleEntries[0].bots.map((entry) => entry.bot.id)).toEqual([bot.id]);
 
-  it("hides duplicate empty role entry when the role has a bot in the same project", () => {
-    const groups = buildRolePanelGroups([reviewerRole], [], "", [bot]);
-    expect(groups.botEntries.map((entry) => entry.bot.id)).toEqual([bot.id]);
-    expect(groups.roleEntries).toEqual([]);
+    const all = buildRolePanelGroups([reviewerRole], [], "", [bot, orphan]);
+    expect(all.botEntries.map((entry) => entry.bot.id)).toEqual([orphan.id]);
+    expect(all.roleEntries[0].bots.map((entry) => entry.bot.id)).toEqual([bot.id]);
   });
 });

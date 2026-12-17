@@ -123,6 +123,8 @@ export interface AgentRunOptions {
   commands?: (request: CommandRequest) => Promise<unknown>;
   /** The server itself serves the bot command subset for an unattended bot turn. */
   serverCommands?: boolean;
+  /** `commands` puts the server's own catalog ahead of the page (a universal bot's Home Chat). */
+  commandOverlay?: boolean;
   /** Asks the user before a sensitive tool runs; absent when the client cannot show a prompt. */
   approve?: (request: ApprovalRequest) => Promise<ApprovalAnswer>;
   /** Puts a question to the user; absent when the client cannot show one. */

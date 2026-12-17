@@ -52,13 +52,21 @@ export {
 } from "./wait.ts";
 
 export const BOT_ID = /^bot-[a-f0-9]{12}$/;
-export const BOT_LIMITS = { name: 80, projectId: 256, memory: 6_000 } as const;
+export const BOT_LIMITS = {
+  name: 80,
+  projectId: 256,
+  allowedProjects: 100,
+  memory: 6_000,
+} as const;
 
 export interface AgentBot {
   id: string;
   name: string;
   agent: string;
-  projectId: string;
+  /** Optional primary project; omitted for universal (project-independent) bots. */
+  projectId?: string;
+  /** Optional allowlist of project ids for a universal bot; omitted means all projects. */
+  allowedProjects?: string[];
   homeChatId: string;
   role: AgentRoleSnapshot;
   /** No new automatic wakes (routines and job/item events) while paused; running work continues. */
@@ -67,12 +75,42 @@ export interface AgentBot {
   updatedAt: number;
 }
 
+export function isGlobalBot(bot: Pick<AgentBot, "projectId">): boolean {
+  return !bot.projectId;
+}
+
+export function botAllowsProject(
+  bot: Pick<AgentBot, "projectId" | "allowedProjects">,
+  projectId: string | undefined,
+): boolean {
+  if (bot.projectId) return Boolean(projectId) && bot.projectId === projectId;
+  if (!projectId) return true;
+  if (!bot.allowedProjects) return true;
+  return bot.allowedProjects.includes(projectId);
+}
+
+export function normalizeAllowedProjects(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim();
+    if (!clean || clean.length > BOT_LIMITS.projectId || seen.has(clean)) continue;
+    seen.add(clean);
+    list.push(clean);
+    if (list.length >= BOT_LIMITS.allowedProjects) break;
+  }
+  return list;
+}
+
 export function normalizeAgentBot(value: unknown): AgentBot | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const row = value as Record<string, unknown>;
   const id = typeof row.id === "string" ? row.id : "";
   const name = typeof row.name === "string" ? row.name.trim().slice(0, BOT_LIMITS.name) : "";
   const projectId = typeof row.projectId === "string" ? row.projectId.trim() : "";
+  const allowedProjects = !projectId ? normalizeAllowedProjects(row.allowedProjects) : undefined;
   const agent = typeof row.agent === "string" ? row.agent.trim() : "";
   const homeChatId = typeof row.homeChatId === "string" ? row.homeChatId.trim() : "";
   const role = normalizeRoleSnapshot(row.role);
@@ -80,7 +118,6 @@ export function normalizeAgentBot(value: unknown): AgentBot | undefined {
     !BOT_ID.test(id) ||
     !name ||
     !agent ||
-    !projectId ||
     projectId.length > BOT_LIMITS.projectId ||
     !homeChatId ||
     homeChatId.length > 100 ||
@@ -96,7 +133,8 @@ export function normalizeAgentBot(value: unknown): AgentBot | undefined {
     id,
     name,
     agent,
-    projectId,
+    ...(projectId ? { projectId } : {}),
+    ...(allowedProjects ? { allowedProjects } : {}),
     homeChatId,
     role,
     ...(row.paused === true ? { paused: true } : {}),

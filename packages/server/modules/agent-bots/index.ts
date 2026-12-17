@@ -1,8 +1,10 @@
 export {
   botMemorySection,
+  botWorkspaceDir,
   botsFile,
   createBot,
   deleteBot,
+  ensureBotWorkspace,
   forgetBotMemory,
   listBots,
   readBot,

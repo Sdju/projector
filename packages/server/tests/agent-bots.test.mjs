@@ -1,13 +1,15 @@
 import "../../../tests/helpers/builtins.mjs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { botAllowsProject, isGlobalBot } from "../../core/modules/agent-bot/index.ts";
 import { normalizeRoleSnapshot } from "../../core/modules/agent-role/index.ts";
 import {
   botMemorySection,
   createBot,
   deleteBot,
+  ensureBotWorkspace,
   forgetBotMemory,
   listBots,
   readBotMemory,
@@ -225,5 +227,33 @@ describe("agent bots", () => {
         prompt: "Проверяй diff.",
       },
     });
+  });
+
+  it("supports universal bots without projectId, workspace creation, and project allowlists", async () => {
+    const universal = await createBot("Координатор", "projector", undefined, snapshot());
+    expect(universal.projectId).toBeUndefined();
+    expect(isGlobalBot(universal)).toBe(true);
+    expect(botAllowsProject(universal, undefined)).toBe(true);
+    expect(botAllowsProject(universal, "project-1")).toBe(true);
+    expect(botAllowsProject(universal, "project-2")).toBe(true);
+    expect((await verifiedBotRole(universal.role, undefined))?.botId).toBe(universal.id);
+    expect((await verifiedBotRole(universal.role, "project-1"))?.botId).toBe(universal.id);
+
+    const workspace = await ensureBotWorkspace(universal.id);
+    expect((await stat(workspace)).isDirectory()).toBe(true);
+
+    const restricted = await updateBot(universal.id, { allowedProjects: ["project-1"] });
+    expect(botAllowsProject(restricted, "project-1")).toBe(true);
+    expect(botAllowsProject(restricted, "project-2")).toBe(false);
+    expect((await verifiedBotRole(restricted.role, "project-2"))?.botId).toBeUndefined();
+
+    const scoped = await updateBot(universal.id, { projectId: "project-1" });
+    expect(scoped.projectId).toBe("project-1");
+    expect(scoped.allowedProjects).toBeUndefined();
+    expect(isGlobalBot(scoped)).toBe(false);
+
+    const globalAgain = await updateBot(universal.id, { projectId: null });
+    expect(globalAgain.projectId).toBeUndefined();
+    expect(isGlobalBot(globalAgain)).toBe(true);
   });
 });

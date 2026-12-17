@@ -1,4 +1,5 @@
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
+import { botAllowsProject } from "@ai-projector/core/modules/agent-bot/index.ts";
 import {
   isAgentAvailable,
   isHostedAgent,
@@ -13,6 +14,7 @@ import {
 import { readAgentRole } from "../agent-roles/index.ts";
 import { resolveOptionalRoute } from "../agent-routers/index.ts";
 import { readBot } from "../agent-bots/index.ts";
+import { loadProjects } from "../projects/index.ts";
 import { updateBotItemService } from "./bot-work.ts";
 import { str, type BotCommandSpec } from "./command-types.ts";
 import { readBotItem } from "./items.ts";
@@ -22,14 +24,22 @@ async function startBotJob(
   args: Record<string, unknown>,
 ): Promise<AgentJob> {
   const bot = await readBot(context.botId);
-  if (!bot || bot.projectId !== context.projectId) throw new Error("Бот не найден");
+  if (!bot || (bot.projectId ?? "") !== context.projectId) throw new Error("Бот не найден");
+  const requested = str(args.projectId);
+  if (bot.projectId && requested && requested !== bot.projectId)
+    throw new Error("У бота нет доступа к указанному проекту");
+  const targetProject = bot.projectId || requested;
+  if (!targetProject)
+    throw new Error("projectId: укажите проект (список возвращает ide.projects.list)");
+  if (!botAllowsProject(bot, targetProject))
+    throw new Error("У бота нет доступа к указанному проекту");
   const task = str(args.task);
   const roleId = str(args.role);
-  const role = roleId ? await readAgentRole(roleId, bot.projectId) : undefined;
+  const role = roleId ? await readAgentRole(roleId, targetProject) : undefined;
   if (roleId && !role) throw new Error(`Неизвестная или недоверенная роль: ${roleId}`);
-  const catalog = listAgentBackends(bot.projectId);
+  const catalog = listAgentBackends(targetProject);
   const routed = await resolveOptionalRoute(role?.routerId, {
-    projectId: bot.projectId,
+    projectId: targetProject,
     message: task,
     roleId,
     allowedBackends: catalog
@@ -39,13 +49,13 @@ async function startBotJob(
   const itemId = str(args.itemId) || str(args.item) || undefined;
   if (itemId && !readBotItem(itemId, bot.id)) throw new Error("Обязательство не найдено");
   const job = await launchProjectJob({
-    projectId: bot.projectId,
+    projectId: targetProject,
     backend: str(args.agent),
     task,
     role,
     routed,
     isolate: args.isolate === true,
-    origin: `${bot.agent}:${bot.projectId}:${bot.homeChatId}`,
+    origin: `${bot.agent}:${bot.projectId ?? ""}:${bot.homeChatId}`,
     botId: bot.id,
     itemId,
     unattended: false,
@@ -70,9 +80,11 @@ async function jobForBot(
 ) {
   const id = str(args.job);
   if (!id) throw new Error("job: идентификатор задания");
+  const bot = await readBot(context.botId);
+  if (!bot) throw new Error("Бот не найден");
   const found = await readJob(id);
   if (!found) throw new Error("Задание не найдено");
-  if (found.job.projectId !== context.projectId)
+  if (!botAllowsProject(bot, found.job.projectId))
     throw new Error("Задание принадлежит другому проекту");
   return found;
 }
@@ -108,9 +120,23 @@ const toolCalls = (journal: { at: number; event: string; data: unknown }[], tail
 export const jobCommandSpecs: BotCommandSpec[] = [
   {
     id: "ide.agent.jobs.list",
-    title: "Фоновые задания проекта",
-    description: "Возвращает фоновые задания проекта бота: статус, запросы, файлы и начало итога.",
-    run: async (_args, context) => listJobs(context.projectId),
+    title: "Фоновые задания",
+    description:
+      "Возвращает фоновые задания доступных боту проектов (или указанного projectId): статус, запросы, файлы и начало итога.",
+    arguments: { projectId: "ID проекта (опционально для универсального бота)" },
+    run: async (args, context) => {
+      const bot = await readBot(context.botId);
+      if (!bot) throw new Error("Бот не найден");
+      const requested = str(args.projectId);
+      if (requested && !botAllowsProject(bot, requested))
+        throw new Error("У бота нет доступа к указанному проекту");
+      if (bot.projectId || requested) return listJobs(bot.projectId || requested);
+      const projects = (await loadProjects()).filter((project) =>
+        botAllowsProject(bot, project.id),
+      );
+      const lists = await Promise.all(projects.map((project) => listJobs(project.id)));
+      return lists.flat();
+    },
   },
   {
     id: "ide.agent.job.result",
@@ -121,11 +147,13 @@ export const jobCommandSpecs: BotCommandSpec[] = [
     run: async (args, context) => {
       const id = str(args.job);
       const wait = Math.min(Math.max(Number(args.wait) || 0, 0), 45);
+      const bot = await readBot(context.botId);
+      if (!bot) throw new Error("Бот не найден");
       const found =
         wait > 0
           ? await waitForJob(id, Number(args.rev) || 0, wait)
           : await jobForBot(context, args);
-      if (!found || found.job.projectId !== context.projectId)
+      if (!found || !botAllowsProject(bot, found.job.projectId))
         throw new Error("Задание не найдено");
       return { ...found.job, resultPreview: answerPreview(found.job.result, 300) };
     },
@@ -168,6 +196,7 @@ export const jobCommandSpecs: BotCommandSpec[] = [
     arguments: {
       task: "Полное задание агенту",
       agent: "ID внешнего агента",
+      projectId: "ID проекта (обязателен для универсального бота; список даёт ide.projects.list)",
       role: "ID chat-роли проекта",
       isolate: "true — изолированная git-копия",
       itemId: "Связанное обязательство",

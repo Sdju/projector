@@ -15,9 +15,10 @@ import {
 } from "../../agent-core/index.ts";
 import { loadBots } from "../../agent-bots/index.ts";
 import { loadChatRoles, RoleAvatar, type ChatRoleListItem } from "../../agent-roles/index.ts";
-import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
+import { botAllowsProject, type AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
 import { buildRolePanelGroups } from "../lib/roles-panel.ts";
+import RoleBotHomeList from "./RoleBotHomeList.vue";
 import RoleBotRow from "./RoleBotRow.vue";
 import RoleChatList from "./RoleChatList.vue";
 
@@ -52,7 +53,7 @@ async function refresh() {
     ]);
     roles.value = loadedRoles;
     recentChats.value = loadedChats;
-    bots.value = loadedBots.filter((bot) => bot.projectId === props.projectId);
+    bots.value = loadedBots.filter((bot) => botAllowsProject(bot, props.projectId));
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Не удалось загрузить роли";
   } finally {
@@ -99,21 +100,14 @@ function toggleGroup(key: string, defaultOpen = false) {
   };
 }
 
-function openBotHome(botId: string) {
-  emit("command", "ide.agent.bot.open", { bot: botId });
-}
-
-function editBot(botId: string) {
-  emit("command", "ide.agent.bot.edit", { bot: botId });
-}
-
-function openRoleChat(roleId: string) {
-  emit("command", "ide.agent.role.open", { role: roleId });
-}
-
-function editRole(roleId: string) {
-  emit("command", "ide.agent.role.edit", { role: roleId });
-}
+const isRoleOpen = (entry: (typeof roleEntries.value)[number]) =>
+  isExpanded(entry.role.id, entry.totalChats > 0 || entry.bots.length > 0);
+const toggleRole = (entry: (typeof roleEntries.value)[number]) =>
+  toggleGroup(entry.role.id, entry.totalChats > 0 || entry.bots.length > 0);
+const openBotHome = (botId: string) => emit("command", "ide.agent.bot.open", { bot: botId });
+const editBot = (botId: string) => emit("command", "ide.agent.bot.edit", { bot: botId });
+const openRoleChat = (roleId: string) => emit("command", "ide.agent.role.open", { role: roleId });
+const editRole = (roleId: string) => emit("command", "ide.agent.role.edit", { role: roleId });
 
 function openRoleSettings() {
   appSettingsSection.value = "agent-roles";
@@ -199,13 +193,11 @@ defineExpose({ refresh, refreshing: loading });
             <button
               type="button"
               class="role-toggle"
-              :aria-expanded="isExpanded(entry.role.id, entry.totalChats > 0)"
-              @click="toggleGroup(entry.role.id, entry.totalChats > 0)"
+              :aria-expanded="isRoleOpen(entry)"
+              @click="toggleRole(entry)"
             >
               <ProjectorIcon
-                :name="
-                  isExpanded(entry.role.id, entry.totalChats > 0) ? 'chevron-down' : 'chevron-right'
-                "
+                :name="isRoleOpen(entry) ? 'chevron-down' : 'chevron-right'"
                 class="chev"
                 aria-hidden="true"
               />
@@ -218,6 +210,15 @@ defineExpose({ refresh, refreshing: loading });
               <span class="role-copy">
                 <span class="role-name-row">
                   <span class="role-name">{{ entry.title }}</span>
+                  <UiBadge v-if="entry.bots.length" tone="neutral">
+                    {{ entry.bots.some((item) => !item.bot.projectId) ? "бот · все" : "бот" }}
+                  </UiBadge>
+                  <UiBadge
+                    v-if="entry.bots.length && entry.bots.every((item) => item.bot.paused)"
+                    tone="warning"
+                  >
+                    пауза
+                  </UiBadge>
                   <UiBadge v-if="entry.role.source === 'project'" tone="neutral">проект</UiBadge>
                 </span>
                 <span class="role-meta">
@@ -241,8 +242,8 @@ defineExpose({ refresh, refreshing: loading });
               <button
                 type="button"
                 class="mini-btn"
-                :title="`Настроить роль «${entry.title}»`"
-                :aria-label="`Настроить роль «${entry.title}»`"
+                :title="`Настроить «${entry.title}»`"
+                :aria-label="`Настроить «${entry.title}»`"
                 data-command="ide.agent.role.edit"
                 @click="editRole(entry.role.id)"
               >
@@ -251,15 +252,18 @@ defineExpose({ refresh, refreshing: loading });
             </div>
           </div>
 
-          <RoleChatList
-            v-if="isExpanded(entry.role.id, entry.totalChats > 0)"
-            :chats="entry.chats"
-            :show-start="!entry.chats.length"
-            :start-disabled="!entry.agent && !entry.role.routerId"
-            @open="openRecent"
-            @remove="removeRecent"
-            @start="openRoleChat(entry.role.id)"
-          />
+          <template v-if="isRoleOpen(entry)">
+            <RoleBotHomeList :bots="entry.bots" @open="openBotHome" />
+
+            <RoleChatList
+              :chats="entry.chats"
+              :show-start="!entry.chats.length && !entry.bots.length"
+              :start-disabled="!entry.agent && !entry.role.routerId"
+              @open="openRecent"
+              @remove="removeRecent"
+              @start="openRoleChat(entry.role.id)"
+            />
+          </template>
         </section>
 
         <section
