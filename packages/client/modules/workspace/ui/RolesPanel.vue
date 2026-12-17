@@ -13,9 +13,12 @@ import {
   forgetChat,
   type AgentRecentChat,
 } from "../../agent-core/index.ts";
+import { loadBots } from "../../agent-bots/index.ts";
 import { loadChatRoles, RoleAvatar, type ChatRoleListItem } from "../../agent-roles/index.ts";
+import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
 import { buildRolePanelGroups } from "../lib/roles-panel.ts";
+import RoleBotRow from "./RoleBotRow.vue";
 import RoleChatList from "./RoleChatList.vue";
 
 const props = defineProps<{
@@ -25,6 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{ command: [id: string, args?: unknown] }>();
 
 const roles = ref<ChatRoleListItem[]>([]);
+const bots = ref<AgentBot[]>([]);
 const recentChats = ref<AgentRecentChat[]>([]);
 const loading = ref(false);
 const error = ref("");
@@ -34,18 +38,21 @@ const expanded = ref<Record<string, boolean>>({});
 async function refresh() {
   if (!props.projectId) {
     roles.value = [];
+    bots.value = [];
     recentChats.value = [];
     return;
   }
   loading.value = true;
   error.value = "";
   try {
-    const [loadedRoles, loadedChats] = await Promise.all([
+    const [loadedRoles, loadedChats, loadedBots] = await Promise.all([
       loadChatRoles(props.projectId),
       fetchRecentChats(props.projectId, undefined, { limit: 200 }),
+      loadBots(true).catch(() => [] as AgentBot[]),
     ]);
     roles.value = loadedRoles;
     recentChats.value = loadedChats;
+    bots.value = loadedBots.filter((bot) => bot.projectId === props.projectId);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Не удалось загрузить роли";
   } finally {
@@ -71,10 +78,14 @@ onMounted(() => {
 });
 
 const needle = computed(() => query.value.trim().toLocaleLowerCase());
-const sections = computed(() => buildRolePanelGroups(roles.value, recentChats.value, query.value));
+const sections = computed(() =>
+  buildRolePanelGroups(roles.value, recentChats.value, query.value, bots.value),
+);
+const botEntries = computed(() => sections.value.botEntries);
 const roleEntries = computed(() => sections.value.roleEntries);
 const deletedRoleGroups = computed(() => sections.value.deletedRoleGroups);
 const plainChats = computed(() => sections.value.plainChats);
+const totalCount = computed(() => botEntries.value.length + roleEntries.value.length);
 
 function isExpanded(key: string, defaultOpen = false): boolean {
   if (needle.value) return true;
@@ -86,6 +97,14 @@ function toggleGroup(key: string, defaultOpen = false) {
     ...expanded.value,
     [key]: !isExpanded(key, defaultOpen),
   };
+}
+
+function openBotHome(botId: string) {
+  emit("command", "ide.agent.bot.open", { bot: botId });
+}
+
+function editBot(botId: string) {
+  emit("command", "ide.agent.bot.edit", { bot: botId });
 }
 
 function openRoleChat(roleId: string) {
@@ -121,13 +140,13 @@ defineExpose({ refresh, refreshing: loading });
 
 <template>
   <div class="roles-panel">
-    <UiSidebarHeader title="Роли" :count="roles.length || undefined">
+    <UiSidebarHeader title="Роли и боты" :count="totalCount || undefined">
       <template #actions>
         <UiButton
           shape="icon"
           size="sm"
-          title="Настройки ролей"
-          aria-label="Настройки ролей"
+          title="Настройки ролей и ботов"
+          aria-label="Настройки ролей и ботов"
           @click="openRoleSettings"
         >
           <ProjectorIcon name="settings" aria-hidden="true" />
@@ -136,10 +155,10 @@ defineExpose({ refresh, refreshing: loading });
     </UiSidebarHeader>
 
     <UiSidebarSearch
-      v-if="roles.length > 3 || recentChats.length > 5"
+      v-if="totalCount > 3 || recentChats.length > 5"
       v-model="query"
-      placeholder="Поиск ролей и чатов…"
-      aria-label="Поиск ролей и чатов"
+      placeholder="Поиск ролей, ботов и чатов…"
+      aria-label="Поиск ролей, ботов и чатов"
     />
 
     <UiMessage v-if="error" tone="danger" size="xs" flush class="error-box" role="alert">
@@ -147,22 +166,34 @@ defineExpose({ refresh, refreshing: loading });
     </UiMessage>
 
     <div class="body">
-      <UiLoader v-if="loading && !roles.length && !recentChats.length" size="sm" align="center">
-        Загружаю роли…
+      <UiLoader v-if="loading && !totalCount && !recentChats.length" size="sm" align="center">
+        Загружаю роли и ботов…
       </UiLoader>
 
       <div
-        v-else-if="!roles.length && !deletedRoleGroups.length && !plainChats.length"
+        v-else-if="
+          !botEntries.length && !roles.length && !deletedRoleGroups.length && !plainChats.length
+        "
         class="empty"
       >
         <p>
-          Ролей пока нет. Создайте роль с именем, аватаром и промптом, чтобы вести отдельные списки
-          чатов.
+          Ролей и ботов пока нет. Создайте роль для чатов или постоянного бота с памятью и
+          расписаниями.
         </p>
-        <UiButton appearance="solid" size="sm" @click="openRoleSettings"> Настроить роли </UiButton>
+        <UiButton appearance="solid" size="sm" @click="openRoleSettings">
+          Настроить роли и ботов
+        </UiButton>
       </div>
 
       <template v-else>
+        <RoleBotRow
+          v-for="entry in botEntries"
+          :key="entry.bot.id"
+          :entry="entry"
+          @open="openBotHome"
+          @edit="editBot"
+        />
+
         <section v-for="entry in roleEntries" :key="entry.role.id" class="role-group">
           <div class="role-row">
             <button

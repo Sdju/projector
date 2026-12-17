@@ -2,6 +2,7 @@ import {
   createChatRole,
   deleteChatRole,
   readAgentRole,
+  readProjectAgentRole,
   readRoleAvatar,
   reorderChatRoles,
   resetServiceRole,
@@ -12,11 +13,12 @@ import {
   saveServiceRole,
 } from "../../modules/agent-roles/index.ts";
 import { isAgentBackend } from "../../modules/agent/index.ts";
+import { syncBotsForRole } from "../../modules/agent-bots/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { asString, json, readBody } from "../../modules/transport/index.ts";
 import type { RouteDefinition } from "../../modules/transport/index.ts";
-import { isServiceRoleId } from "@ai-projector/core/modules/agent-role/index.ts";
+import { isServiceRoleId, roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 
 const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
   if (!accessAllowed(req, change))
@@ -129,14 +131,19 @@ export const routes: RouteDefinition[] = [
           json(res, 200, await saveServiceRole(id, selection, body.prompt));
         } else {
           const saved = await readAgentRole(id);
-          json(
-            res,
-            200,
-            await saveChatRole(
-              id,
-              chatRoleFrom(body, saved?.kind === "chat" ? saved.agent : undefined),
-            ),
+          const result = await saveChatRole(
+            id,
+            chatRoleFrom(body, saved?.kind === "chat" ? saved.agent : undefined),
           );
+          const updatedRole = result.roles.find((role) => role.id === id && role.kind === "chat");
+          if (updatedRole) {
+            await syncBotsForRole(updatedRole, {
+              previousDisplayName: saved?.kind === "chat" ? roleDisplayName(saved) : undefined,
+              isShadowedInProject: async (projectId) =>
+                Boolean(await readProjectAgentRole(projectId, id)),
+            });
+          }
+          json(res, 200, result);
         }
       } catch (error) {
         if (error instanceof HttpError) throw error;

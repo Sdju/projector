@@ -39,6 +39,11 @@ const props = defineProps<{
   controlsFor: (agent: string) => Promise<RoleControl[]>;
   resourcesFor: () => Promise<RoleResources>;
   busy: boolean;
+  botTab?: boolean;
+  botActive?: boolean;
+  botPaused?: boolean;
+  initialTab?: "profile" | "prompt" | "agent" | "resources" | "bot";
+  saveRole?: (value: Partial<AgentRole>) => Promise<boolean>;
 }>();
 const emit = defineEmits<{
   save: [value: Partial<AgentRole>];
@@ -46,9 +51,11 @@ const emit = defineEmits<{
   remove: [];
 }>();
 
-type EditorTab = "profile" | "prompt" | "agent" | "resources";
+type EditorTab = "profile" | "prompt" | "agent" | "resources" | "bot";
 
-const activeTab = ref<EditorTab>("profile");
+const activeTab = ref<EditorTab>(
+  props.initialTab === "bot" && !props.botTab ? "profile" : (props.initialTab ?? "profile"),
+);
 const draft = reactive(createRoleDraft());
 const controls = ref<RoleControl[]>([]);
 const routers = ref<AgentRouter[]>([]);
@@ -113,6 +120,14 @@ watch(
 watch(focusedRoleId, (id) => {
   if (id === props.role.id) void revealFocusedRole(id);
 });
+watch(
+  () => props.initialTab,
+  (tab) => {
+    if (!tab) return;
+    if (tab === "bot" && !props.botTab) return;
+    activeTab.value = tab;
+  },
+);
 onMounted(() => {
   void loadResources();
   void loadAgentRouters()
@@ -130,6 +145,19 @@ function save() {
     return;
   }
   emit("save", payloadOfDraft(draft));
+}
+
+async function saveIfDirty(): Promise<boolean> {
+  if (!dirty.value) return true;
+  if (!draft.name.trim()) {
+    error.value = "Укажите название роли";
+    activeTab.value = "profile";
+    return false;
+  }
+  const payload = payloadOfDraft(draft);
+  if (props.saveRole) return props.saveRole(payload);
+  emit("save", payload);
+  return true;
 }
 
 function duplicate() {
@@ -169,6 +197,8 @@ async function remove() {
         <div class="identity-copy">
           <div class="title-row">
             <h4>{{ draft.name.trim() || role.name }}</h4>
+            <UiBadge v-if="botActive" tone="neutral">бот</UiBadge>
+            <UiBadge v-if="botPaused" tone="warning">на паузе</UiBadge>
             <UiBadge v-if="dirty" tone="warning">Не сохранено</UiBadge>
             <UiBadge v-if="role.builtin" tone="neutral">встроенная</UiBadge>
           </div>
@@ -257,6 +287,18 @@ async function remove() {
         Навыки и MCP
         <span v-if="resourceSummary" class="tab-meta">{{ resourceSummary }}</span>
       </button>
+      <button
+        v-if="botTab"
+        type="button"
+        role="tab"
+        class="tab"
+        :aria-selected="activeTab === 'bot'"
+        :class="{ active: activeTab === 'bot' }"
+        @click="activeTab = 'bot'"
+      >
+        Бот
+        <span v-if="botActive" class="tab-dot" aria-hidden="true" />
+      </button>
     </nav>
 
     <div v-if="activeTab === 'profile'" class="tab-pane">
@@ -281,7 +323,7 @@ async function remove() {
         :busy="busy"
       />
     </div>
-    <div v-else class="tab-pane">
+    <div v-else-if="activeTab === 'resources'" class="tab-pane">
       <AgentRoleResourcesTab
         :draft="draft"
         :resources="resources"
@@ -289,12 +331,21 @@ async function remove() {
         :busy="busy"
       />
     </div>
+    <div v-else-if="activeTab === 'bot' && botTab" class="tab-pane">
+      <slot name="bot-tab" :role="role" :save-role="saveIfDirty" />
+    </div>
 
     <UiMessage v-if="error" tone="danger" size="xs" flush role="alert">{{ error }}</UiMessage>
 
     <UiHint class="footer-hint">
-      Роль применяется при создании нового чата и сохраняется снимком — правка роли не меняет уже
-      начатые чаты.
+      <template v-if="botActive">
+        Для обычных чатов роль применяется снимком при создании чата. Правки этой роли автоматически
+        обновляют привязанного бота.
+      </template>
+      <template v-else>
+        Роль применяется при создании нового чата и сохраняется снимком — правка роли не меняет уже
+        начатые чаты.
+      </template>
     </UiHint>
   </UiCard>
 </template>

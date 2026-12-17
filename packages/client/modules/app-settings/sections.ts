@@ -19,11 +19,10 @@ import {
   AgentMemorySettings,
   AgentJudgeSettings,
 } from "../agent/index.ts";
-import { AgentRoleSettings } from "../agent-roles/index.ts";
-import { AgentBotSettings } from "../agent-bots/index.ts";
 import { AgentRouterSettings } from "../agent-routers/index.ts";
 import { AgentPresetsSettings } from "../agent-presets/index.ts";
 import { type SettingsSection } from "../settings/index.ts";
+import AgentRolesAndBotsSettings from "./AgentRolesAndBotsSettings.vue";
 
 export const settingsSections: SettingsSection[] = [
   {
@@ -192,23 +191,14 @@ export const settingsSections: SettingsSection[] = [
   },
   {
     id: "agent-roles",
-    title: "Роли агентов",
+    title: "Роли и боты",
     group: "Агент",
     icon: "sparkles",
     description:
-      "Служебные роли, Listener и пресеты чатов: агент, модель, контекст распознавания и настройки.",
+      "Роли чатов, постоянные боты с Home Chat, памятью и расписаниями, а также служебные роли.",
     keywords:
-      "роли agent roles doctor lens judge listener доктор линза судья модель служебные внутренние вызовы chat роль чата пресет preset распознавание речь диктовка медиа speech transcribe контекст словарь",
-    component: AgentRoleSettings,
-  },
-  {
-    id: "agent-bots",
-    title: "Боты",
-    group: "Агент",
-    icon: "bot",
-    description: "Постоянные сотрудники на chat-ролях, с Home Chat и собственной памятью.",
-    keywords: "боты постоянный сотрудник coworker home chat память боты ассистент",
-    component: AgentBotSettings,
+      "роли agent roles боты постоянный сотрудник coworker home chat память ассистент расписания doctor lens judge listener доктор линза судья модель служебные внутренние вызовы chat роль чата пресет preset распознавание речь диктовка медиа speech transcribe контекст словарь",
+    component: AgentRolesAndBotsSettings,
   },
   {
     id: "agent-routers",

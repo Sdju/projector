@@ -1,3 +1,4 @@
+import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import type { AgentRecentChat } from "../../agent-core/index.ts";
 import type { ChatRoleListItem } from "../../agent-roles/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
@@ -5,6 +6,14 @@ import {
   roleDisplayName,
   type AgentRoleAvatar,
 } from "@ai-projector/core/modules/agent-role/index.ts";
+
+export interface BotPanelEntry {
+  bot: AgentBot;
+  agent: ReturnType<typeof clientAgentByBackend>;
+  homeChat?: AgentRecentChat;
+  chats: AgentRecentChat[];
+  totalChats: number;
+}
 
 export interface RolePanelEntry {
   role: ChatRoleListItem;
@@ -23,6 +32,7 @@ export interface DeletedRoleGroup {
 }
 
 export interface RolePanelGroups {
+  botEntries: BotPanelEntry[];
   roleEntries: RolePanelEntry[];
   deletedRoleGroups: DeletedRoleGroup[];
   plainChats: AgentRecentChat[];
@@ -39,19 +49,55 @@ function chatsByRole(chats: readonly AgentRecentChat[]): Map<string, AgentRecent
   return map;
 }
 
-/** Role groups, deleted-role history and chats without a role filtered by the sidebar query. */
+/** Bot groups, role groups, deleted-role history and chats without a role filtered by the sidebar query. */
 export function buildRolePanelGroups(
   roles: readonly ChatRoleListItem[],
   recentChats: readonly AgentRecentChat[],
   query: string,
+  bots: readonly AgentBot[] = [],
 ): RolePanelGroups {
-  const byRole = chatsByRole(recentChats);
   const q = query.trim().toLocaleLowerCase();
+  const botById = new Map(bots.map((bot) => [bot.id, bot]));
+  const botByHomeChat = new Map(bots.map((bot) => [bot.homeChatId, bot]));
+  const chatsByBot = new Map<string, AgentRecentChat[]>();
+  const nonBotChats: AgentRecentChat[] = [];
+
+  for (const chat of recentChats) {
+    const owner =
+      (chat.role?.botId ? botById.get(chat.role.botId) : undefined) ?? botByHomeChat.get(chat.chat);
+    if (owner) {
+      const list = chatsByBot.get(owner.id) ?? [];
+      list.push(chat);
+      chatsByBot.set(owner.id, list);
+    } else {
+      nonBotChats.push(chat);
+    }
+  }
+
+  const botEntries = bots.flatMap((bot): BotPanelEntry[] => {
+    const agent = clientAgentByBackend(bot.agent);
+    const allChats = chatsByBot.get(bot.id) ?? [];
+    const homeChat = allChats.find((chat) => chat.chat === bot.homeChatId) ?? allChats[0];
+    const botMatches =
+      !q ||
+      bot.name.toLocaleLowerCase().includes(q) ||
+      bot.role.name.toLocaleLowerCase().includes(q);
+    const chats =
+      q && !botMatches
+        ? allChats.filter((chat) => chat.title.toLocaleLowerCase().includes(q))
+        : allChats;
+    if (!botMatches && chats.length === 0) return [];
+    return [{ bot, agent, homeChat, chats, totalChats: allChats.length }];
+  });
+
+  const byRole = chatsByRole(nonBotChats);
+  const botRoleIds = new Set(bots.map((bot) => bot.role.roleId));
 
   const roleEntries = roles.flatMap((role): RolePanelEntry[] => {
     const agent = clientAgentByBackend(role.agent);
     const title = roleDisplayName(role);
     const allChats = byRole.get(role.id) ?? [];
+    if (botRoleIds.has(role.id) && allChats.length === 0) return [];
     const roleMatches =
       !q ||
       title.toLocaleLowerCase().includes(q) ||
@@ -67,7 +113,7 @@ export function buildRolePanelGroups(
 
   const activeIds = new Set(roles.map((role) => role.id));
   const deleted = new Map<string, DeletedRoleGroup>();
-  for (const chat of recentChats) {
+  for (const chat of nonBotChats) {
     if (!chat.role || activeIds.has(chat.role.roleId)) continue;
     const existing = deleted.get(chat.role.roleId);
     if (existing) {
@@ -100,7 +146,7 @@ export function buildRolePanelGroups(
     ? plainAll.filter((chat) => chat.title.toLocaleLowerCase().includes(q))
     : plainAll;
 
-  return { roleEntries, deletedRoleGroups, plainChats };
+  return { botEntries, roleEntries, deletedRoleGroups, plainChats };
 }
 
 export function roleChatTime(iso: string, now = Date.now()): string {

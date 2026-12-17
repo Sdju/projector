@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiHint from "../../../common/ui/UiHint.vue";
 import RoleAvatar from "./RoleAvatar.vue";
@@ -11,6 +12,12 @@ import {
 import type { ListenerState } from "../api/roles.ts";
 import { SERVICE_ICONS, serviceSubtitle } from "../model/service-role.ts";
 
+export interface RoleBotSummary {
+  paused?: boolean;
+  projectName?: string;
+  count: number;
+}
+
 const props = defineProps<{
   chatRoles: AgentRoleView[];
   serviceRoles: AgentRoleView[];
@@ -19,6 +26,7 @@ const props = defineProps<{
   busy: string;
   drafts: Record<string, string>;
   listener?: ListenerState | null;
+  botByRole?: Record<string, RoleBotSummary>;
 }>();
 const emit = defineEmits<{ open: [id: string]; add: [] }>();
 
@@ -33,10 +41,10 @@ const subtitleOf = (role: AgentRoleView) =>
 <template>
   <div class="overview-head">
     <div>
-      <h3>Роли чатов</h3>
+      <h3>Роли и боты</h3>
       <p class="summary">
-        Выберите роль в навигации слева или здесь, чтобы настроить её имя, аватар, промпт, модель и
-        инструменты.
+        Выберите роль, чтобы настроить профиль, промпт, модель, инструменты и при необходимости
+        включить режим бота с Home Chat, памятью и расписаниями.
       </p>
     </div>
     <UiButton
@@ -71,7 +79,11 @@ const subtitleOf = (role: AgentRoleView) =>
         :size="34"
       />
       <span class="tile-copy">
-        <span class="tile-title">{{ roleDisplayName(role) }}</span>
+        <span class="tile-title-row">
+          <span class="tile-title">{{ roleDisplayName(role) }}</span>
+          <UiBadge v-if="botByRole?.[role.id]" tone="neutral">бот</UiBadge>
+          <UiBadge v-if="botByRole?.[role.id]?.paused" tone="warning">пауза</UiBadge>
+        </span>
         <span class="tile-sub">
           {{
             role.routerId
@@ -79,7 +91,9 @@ const subtitleOf = (role: AgentRoleView) =>
               : role.displayName && role.displayName !== role.name
                 ? `${role.name} · ${agentTitleOf(role.agent)}`
                 : agentTitleOf(role.agent)
-          }}
+          }}<template v-if="botByRole?.[role.id]?.projectName">
+            · {{ botByRole[role.id]?.projectName }}
+          </template>
         </span>
         <span v-if="role.description" class="tile-desc">{{ role.description }}</span>
       </span>
@@ -171,6 +185,12 @@ h3 {
   min-width: 0;
   display: grid;
   gap: 2px;
+}
+.tile-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 .tile-title,
 .tile-sub,

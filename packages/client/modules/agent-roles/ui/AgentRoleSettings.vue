@@ -3,7 +3,7 @@ import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
 import AgentChatRoleCard from "./AgentChatRoleCard.vue";
-import AgentRolesOverview from "./AgentRolesOverview.vue";
+import AgentRolesOverview, { type RoleBotSummary } from "./AgentRolesOverview.vue";
 import AgentServiceRoleCard from "./AgentServiceRoleCard.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import {
@@ -22,6 +22,16 @@ const props = defineProps<{
   roleId?: string;
   /** Navigates to a role page or back to the overview in SettingsSidebar. */
   onOpen?: (id?: string) => void;
+  /** Enables the "Бот" tab inside chat role cards (content supplied via #bot-tab slot). */
+  botTab?: boolean;
+  /** Bot badges indexed by chat role id. */
+  botByRole?: Record<string, RoleBotSummary>;
+  /** Initial tab to open in the chat role card. */
+  initialTab?: "profile" | "prompt" | "agent" | "resources" | "bot";
+  /** Invoked after a chat role is saved so linked bot views can refresh. */
+  onRoleSaved?: (roleId: string) => void;
+  /** Label for the back button when embedded in unified settings. */
+  backLabel?: string;
 }>();
 
 const {
@@ -118,8 +128,17 @@ async function duplicateChatRole(value: Partial<AgentRole>) {
   if (created) openRole(created.id);
 }
 
-async function saveChatRole(role: { id: string }, value: Parameters<typeof saveChat>[1]) {
-  await saveChat(role.id, value).catch(() => undefined);
+async function saveChatRole(
+  role: { id: string },
+  value: Parameters<typeof saveChat>[1],
+): Promise<boolean> {
+  try {
+    await saveChat(role.id, value);
+    props.onRoleSaved?.(role.id);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function removeChatRole(role: { id: string }) {
@@ -136,7 +155,7 @@ onMounted(() => void load().catch(() => undefined));
       <div class="crumb-row">
         <UiButton appearance="quiet" size="sm" @click="openRole(undefined)">
           <ProjectorIcon name="arrow-left" class="btn-icon" aria-hidden="true" />
-          Все роли
+          {{ backLabel || "Все роли" }}
         </UiButton>
       </div>
       <AgentChatRoleCard
@@ -146,17 +165,26 @@ onMounted(() => void load().catch(() => undefined));
         :controls-for="controlsFor"
         :resources-for="roleResources"
         :busy="busy === selectedRole.id"
+        :bot-tab="botTab"
+        :bot-active="Boolean(botByRole?.[selectedRole.id])"
+        :bot-paused="Boolean(botByRole?.[selectedRole.id]?.paused)"
+        :initial-tab="initialTab"
+        :save-role="(value) => saveChatRole(selectedRole!, value)"
         @save="(value) => saveChatRole(selectedRole!, value)"
         @duplicate="duplicateChatRole"
         @remove="removeChatRole(selectedRole!)"
-      />
+      >
+        <template #bot-tab="slotProps">
+          <slot name="bot-tab" v-bind="slotProps" />
+        </template>
+      </AgentChatRoleCard>
     </template>
 
     <template v-else-if="selectedRole && selectedRole.kind === 'service'">
       <div class="crumb-row">
         <UiButton appearance="quiet" size="sm" @click="openRole(undefined)">
           <ProjectorIcon name="arrow-left" class="btn-icon" aria-hidden="true" />
-          Все роли
+          {{ backLabel || "Все роли" }}
         </UiButton>
       </div>
       <AgentServiceRoleCard
@@ -185,6 +213,7 @@ onMounted(() => void load().catch(() => undefined));
         :busy="busy"
         :drafts="drafts"
         :listener="listener"
+        :bot-by-role="botByRole"
         @open="openRole"
         @add="addChatRole"
       />

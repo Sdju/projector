@@ -70,18 +70,30 @@ export function registerBotCommands(
       const input = commandArgs(args);
       if (typeof input.name !== "string" || !input.name.trim())
         throw new Error("name: название бота");
-      if (typeof input.role !== "string" || !input.role)
-        throw new Error("role: id chat-роли из ide.agent.roles.chat.list");
+      const roleId = typeof input.role === "string" ? input.role.trim() : "";
+      const agent = typeof input.agent === "string" ? input.agent.trim() : "";
+      if (!roleId && !agent)
+        throw new Error("role: id chat-роли из ide.agent.roles.chat.list или agent: id агента");
       const targetProject =
         typeof input.projectId === "string" && input.projectId ? input.projectId : projectId;
-      const roles = await loadChatRoles(targetProject);
-      if (!roles.some((role) => role.id === input.role))
-        throw new Error(`Chat-роль недоступна в проекте: ${input.role}`);
-      const data = await createBot({
-        name: input.name,
-        role: input.role,
-        projectId: targetProject,
-      });
+      let data;
+      if (roleId) {
+        const roles = await loadChatRoles(targetProject);
+        if (!roles.some((role) => role.id === roleId))
+          throw new Error(`Chat-роль недоступна в проекте: ${roleId}`);
+        data = await createBot({
+          name: input.name,
+          role: roleId,
+          projectId: targetProject,
+        });
+      } else {
+        data = await createBot({
+          name: input.name,
+          agent,
+          projectId: targetProject,
+          ...(typeof input.prompt === "string" ? { prompt: input.prompt } : {}),
+        });
+      }
       applyBots(data.bots);
       return data.bot;
     },
@@ -89,10 +101,12 @@ export function registerBotCommands(
     undefined,
     {
       description:
-        "Создаёт постоянного бота из chat-роли по явной просьбе пользователя. Роль фиксируется снимком. projectId необязателен: по умолчанию текущий проект. После создания откройте Home Chat командой ide.agent.bot.open.",
+        "Создаёт постоянного бота из chat-роли или напрямую по id агента (без предварительной роли) по явной просьбе пользователя. projectId необязателен: по умолчанию текущий проект. После создания откройте Home Chat командой ide.agent.bot.open.",
       arguments: {
         name: "Название бота",
-        role: "ID chat-роли из ide.agent.roles.chat.list",
+        role: "ID chat-роли из ide.agent.roles.chat.list (опционально, если указан agent)",
+        agent: "ID агента для создания бота без роли (например, projector, claude-code)",
+        prompt: "Промпт бота (при создании без роли)",
         projectId: "ID основного проекта; по умолчанию текущий",
       },
     },
@@ -151,7 +165,7 @@ export function registerBotCommands(
     undefined,
     {
       description:
-        "Открывает карточку бота в Настройки → Боты для просмотра и редактирования памяти.",
+        "Открывает настройки бота в Настройки → Роли и боты (на вкладке «Бот» карточки роли или в карточке бота без роли).",
       arguments: { bot: "ID бота" },
     },
   );

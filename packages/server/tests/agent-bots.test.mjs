@@ -11,6 +11,7 @@ import {
   forgetBotMemory,
   listBots,
   readBotMemory,
+  syncBotsForRole,
   updateBot,
   verifiedBotRole,
   writeBotMemory,
@@ -105,5 +106,124 @@ describe("agent bots", () => {
     const stranger = { ...bot.role, botId: "bot-000000000000" };
     expect(await verifiedBotRole(stranger, "project-1")).not.toHaveProperty("botId");
     expect((await verifiedBotRole(bot.role, "project-2"))?.roleId).toBe("reviewer");
+  });
+
+  it("creates standalone bots without an existing role and updates bot role configuration", async () => {
+    const bot = await createBot("С нуля", "projector", "project-1", {
+      roleId: "bot",
+      name: "С нуля",
+      selection: {},
+      prompt: "Начальный промпт",
+    });
+    expect(bot.role.roleId).toBe(bot.id);
+    expect(bot.role.botId).toBe(bot.id);
+    expect(bot.role.prompt).toBe("Начальный промпт");
+
+    const updated = await updateBot(bot.id, {
+      name: "Релиз-менеджер",
+      agent: "claude-code",
+      role: {
+        displayName: "Релиз",
+        prompt: "Проверяй теги и changelog",
+        selection: { model: "sonnet" },
+        skills: ["release"],
+        mcp: [],
+      },
+    });
+    expect(updated.name).toBe("Релиз-менеджер");
+    expect(updated.agent).toBe("claude-code");
+    expect(updated.role).toMatchObject({
+      roleId: bot.id,
+      botId: bot.id,
+      name: "Релиз-менеджер",
+      displayName: "Релиз",
+      prompt: "Проверяй теги и changelog",
+      selection: { model: "sonnet" },
+      skills: ["release"],
+      mcp: [],
+    });
+    expect(updated.homeChatId).toBe(bot.homeChatId);
+  });
+
+  it("propagates chat role edits to all bots linked to that role", async () => {
+    const bot = await createBot("Ревьюер", "projector", "project-1", snapshot());
+    const other = await createBot("Другой", "projector", "project-1", {
+      roleId: "other-role",
+      name: "Другой",
+      selection: {},
+    });
+    const count = await syncBotsForRole({
+      id: "reviewer",
+      kind: "chat",
+      name: "Старший ревьюер",
+      displayName: "Ревьюер PR",
+      agent: "claude-code",
+      selection: { model: "opus" },
+      prompt: "Новый промпт",
+      skills: ["review"],
+    });
+    expect(count).toBe(1);
+    const bots = await listBots();
+    const synced = bots.find((item) => item.id === bot.id);
+    const untouched = bots.find((item) => item.id === other.id);
+    expect(synced).toMatchObject({
+      id: bot.id,
+      homeChatId: bot.homeChatId,
+      name: "Ревьюер PR",
+      agent: "claude-code",
+      role: {
+        roleId: "reviewer",
+        botId: bot.id,
+        name: "Старший ревьюер",
+        displayName: "Ревьюер PR",
+        prompt: "Новый промпт",
+        selection: { model: "opus" },
+        skills: ["review"],
+      },
+    });
+    expect(untouched?.name).toBe("Другой");
+  });
+
+  it("preserves custom bot names and skips shadowed projects when syncing a role", async () => {
+    const custom = await createBot("Релиз-бот", "projector", "project-1", snapshot());
+    const shadowed = await createBot("Ревьюер", "projector", "project-2", snapshot());
+
+    const count = await syncBotsForRole(
+      {
+        id: "reviewer",
+        kind: "chat",
+        name: "Старший ревьюер",
+        displayName: "Ревьюер PR",
+        agent: "claude-code",
+        selection: { model: "opus" },
+        prompt: "Обновлённый промпт",
+      },
+      {
+        previousDisplayName: "Ревьюер",
+        isShadowedInProject: (projectId) => projectId === "project-2",
+      },
+    );
+
+    expect(count).toBe(1);
+    const bots = await listBots();
+    const updatedCustom = bots.find((item) => item.id === custom.id);
+    const untouchedShadowed = bots.find((item) => item.id === shadowed.id);
+    expect(updatedCustom).toMatchObject({
+      name: "Релиз-бот",
+      agent: "claude-code",
+      role: {
+        roleId: "reviewer",
+        displayName: "Релиз-бот",
+        prompt: "Обновлённый промпт",
+      },
+    });
+    expect(untouchedShadowed).toMatchObject({
+      name: "Ревьюер",
+      agent: "projector",
+      role: {
+        roleId: "reviewer",
+        prompt: "Проверяй diff.",
+      },
+    });
   });
 });

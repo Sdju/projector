@@ -1,5 +1,9 @@
 import { BOT_ID } from "@ai-projector/core/modules/agent-bot/index.ts";
-import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
+import {
+  normalizeRoleSnapshot,
+  snapshotOfRole,
+  type AgentRoleSnapshot,
+} from "@ai-projector/core/modules/agent-role/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import {
   createBot,
@@ -12,6 +16,7 @@ import {
   writeBotMemory,
 } from "../../modules/agent-bots/index.ts";
 import { readAgentRole } from "../../modules/agent-roles/index.ts";
+import { isAgentBackend } from "../../modules/agent/index.ts";
 import {
   createBotRoutine,
   deleteBotRoutine,
@@ -80,9 +85,31 @@ export const routes: RouteDefinition[] = [
       const projectId = asString(body.projectId);
       const roleId = asString(body.role);
       await assertProject(projectId);
-      const role = await readAgentRole(roleId, projectId);
-      if (!role || role.kind !== "chat") throw new HttpError(400, "Chat-роль не найдена");
-      const bot = await createBot(body.name, role.agent, projectId, snapshotOfRole(role));
+      let agent: string;
+      let snapshot: AgentRoleSnapshot;
+      if (roleId) {
+        const role = await readAgentRole(roleId, projectId);
+        if (!role || role.kind !== "chat") throw new HttpError(400, "Chat-роль не найдена");
+        agent = role.agent;
+        snapshot = snapshotOfRole(role);
+        delete snapshot.displayName;
+      } else {
+        agent = asString(body.agent);
+        if (!agent) throw new HttpError(400, "Укажите chat-роль или агента бота");
+        if (!isAgentBackend(agent)) throw new HttpError(400, `Неизвестный агент: ${String(agent)}`);
+        const rawConfig =
+          body.config && typeof body.config === "object" && !Array.isArray(body.config)
+            ? (body.config as Record<string, unknown>)
+            : body;
+        const normalized = normalizeRoleSnapshot({
+          ...rawConfig,
+          roleId: "bot",
+          name: asString(body.name) || "Бот",
+        });
+        if (!normalized) throw new HttpError(400, "Некорректная конфигурация роли бота");
+        snapshot = normalized;
+      }
+      const bot = await createBot(body.name, agent, projectId, snapshot);
       json(res, 201, { bot, bots: await listBots() });
     },
   },
@@ -94,7 +121,17 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       await botById(id);
       const body = await readBody(req);
-      const bot = await updateBot(id, { name: body.name, paused: body.paused });
+      if (body.agent !== undefined) {
+        const nextAgent = asString(body.agent);
+        if (!nextAgent || !isAgentBackend(nextAgent))
+          throw new HttpError(400, `Неизвестный агент: ${nextAgent || "пусто"}`);
+      }
+      const bot = await updateBot(id, {
+        name: body.name,
+        paused: body.paused,
+        agent: body.agent,
+        role: body.role,
+      });
       json(res, 200, { bot, bots: await listBots() });
     },
   },

@@ -1,4 +1,18 @@
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
+import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
+
+export type BotRoleConfig = Partial<Omit<AgentRoleSnapshot, "roleId" | "botId" | "name">>;
+
+export type CreateBotInput =
+  | { name: string; projectId: string; role: string }
+  | ({ name: string; projectId: string; agent: string } & BotRoleConfig);
+
+export interface UpdateBotInput {
+  name?: string;
+  paused?: boolean;
+  agent?: string;
+  role?: BotRoleConfig;
+}
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -21,17 +35,13 @@ export async function readBot(id: string): Promise<AgentBot> {
   return bot;
 }
 
-export function createBot(input: {
-  name: string;
-  role: string;
-  projectId: string;
-}): Promise<{ bot: AgentBot; bots: AgentBot[] }> {
+export function createBot(input: CreateBotInput): Promise<{ bot: AgentBot; bots: AgentBot[] }> {
   return call("/api/agent/bots", { method: "POST", body: JSON.stringify(input) });
 }
 
 export function updateBot(
   id: string,
-  input: { name?: string; paused?: boolean },
+  input: UpdateBotInput,
 ): Promise<{ bot: AgentBot; bots: AgentBot[] }> {
   return call(`/api/agent/bots/${encodeURIComponent(id)}`, {
     method: "PUT",

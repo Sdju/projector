@@ -1,6 +1,18 @@
 export { default as AgentRoleSettings } from "./ui/AgentRoleSettings.vue";
 export { default as AgentProjectRoles } from "./ui/AgentProjectRoles.vue";
 export { default as RoleAvatar } from "./ui/RoleAvatar.vue";
+export { default as AgentRoleProfileTab } from "./ui/AgentRoleProfileTab.vue";
+export { default as AgentRolePromptTab } from "./ui/AgentRolePromptTab.vue";
+export { default as AgentRoleAgentTab } from "./ui/AgentRoleAgentTab.vue";
+export { default as AgentRoleResourcesTab } from "./ui/AgentRoleResourcesTab.vue";
+export {
+  adoptRoleDraft,
+  createRoleDraft,
+  isDraftDirty,
+  payloadOfDraft,
+  resourceSummaryOf,
+  type RoleDraft,
+} from "./model/role-draft.ts";
 export {
   agentRolesCatalog,
   applyAgentRoles,

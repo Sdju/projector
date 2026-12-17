@@ -9,7 +9,14 @@ import {
   normalizeBotName,
   type AgentBot,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
+import {
+  normalizeRoleSnapshot,
+  ROLE_LIMITS,
+  roleDisplayName,
+  snapshotOfRole,
+  type AgentRole,
+  type AgentRoleSnapshot,
+} from "@ai-projector/core/modules/agent-role/index.ts";
 import { setAsideBroken, withFileLock, writeFileAtomic } from "../atomic-files/index.ts";
 
 export const botsFile = () => join(dataDir(), "agent", "bots.json");
@@ -62,20 +69,30 @@ export async function createBot(
 ): Promise<AgentBot> {
   const name = normalizeBotName(nameValue);
   if (!name) throw new Error("Укажите название бота");
-  if (!agent.trim()) throw new Error("Укажите агента бота");
+  const cleanAgent = agent.trim().slice(0, ROLE_LIMITS.agent);
+  if (!cleanAgent) throw new Error("Укажите агента бота");
   if (!projectId.trim() || projectId.length > BOT_LIMITS.projectId)
     throw new Error("Укажите проект бота");
   return withFileLock(botsFile(), async () => {
     const state = await readState();
     const id = `bot-${randomBytes(6).toString("hex")}`;
     const now = Date.now();
+    const roleId = role.roleId === "bot" || !role.roleId ? id : role.roleId;
+    const normalizedRole = normalizeRoleSnapshot({
+      ...role,
+      roleId,
+      botId: id,
+      name: role.name || name,
+      displayName: role.displayName || name,
+    });
+    if (!normalizedRole) throw new Error("Некорректная конфигурация роли бота");
     const bot: AgentBot = {
       id,
       name,
-      agent,
+      agent: cleanAgent,
       projectId,
       homeChatId: randomUUID(),
-      role: { ...role, botId: id, displayName: name },
+      role: normalizedRole,
       createdAt: now,
       updatedAt: now,
     };
@@ -85,10 +102,14 @@ export async function createBot(
   });
 }
 
-export async function updateBot(
-  id: string,
-  input: { name?: unknown; paused?: unknown },
-): Promise<AgentBot> {
+export interface UpdateBotInput {
+  name?: unknown;
+  paused?: unknown;
+  agent?: unknown;
+  role?: unknown;
+}
+
+export async function updateBot(id: string, input: UpdateBotInput): Promise<AgentBot> {
   return withFileLock(botsFile(), async () => {
     const state = await readState();
     const bot = state.bots.find((item) => item.id === id);
@@ -97,13 +118,90 @@ export async function updateBot(
     if (!name) throw new Error("Укажите название бота");
     if (input.paused !== undefined && typeof input.paused !== "boolean")
       throw new Error("paused должен быть boolean");
+    if (input.agent !== undefined) {
+      const nextAgent =
+        typeof input.agent === "string" ? input.agent.trim().slice(0, ROLE_LIMITS.agent) : "";
+      if (!nextAgent) throw new Error("Укажите агента бота");
+      bot.agent = nextAgent;
+    }
     bot.name = name;
-    bot.role = { ...bot.role, displayName: name };
+    if (input.role !== undefined) {
+      if (!input.role || typeof input.role !== "object" || Array.isArray(input.role))
+        throw new Error("Некорректная конфигурация роли бота");
+      const raw = input.role as Record<string, unknown>;
+      const nextRole = normalizeRoleSnapshot({
+        ...raw,
+        roleId: bot.role.roleId,
+        botId: id,
+        name,
+        displayName:
+          typeof raw.displayName === "string" && raw.displayName.trim() ? raw.displayName : name,
+      });
+      if (!nextRole) throw new Error("Некорректная конфигурация роли бота");
+      bot.role = nextRole;
+    } else if (input.name !== undefined) {
+      bot.role = { ...bot.role, displayName: name };
+    }
     if (input.paused === true) bot.paused = true;
     else if (input.paused === false) delete bot.paused;
     bot.updatedAt = Date.now();
     await writeState(state);
     return bot;
+  });
+}
+
+export interface SyncBotsForRoleOptions {
+  /** Previous display name of the role; custom bot names differing from it are preserved. */
+  previousDisplayName?: string;
+  /** Skips bots in projects where a trusted project-level role shadows the global role id. */
+  isShadowedInProject?: (projectId: string) => Promise<boolean> | boolean;
+}
+
+/** Propagates edits of a chat role to every bot bound to that role. */
+export async function syncBotsForRole(
+  role: AgentRole,
+  options: SyncBotsForRoleOptions = {},
+): Promise<number> {
+  if (role.kind !== "chat") return 0;
+  return withFileLock(botsFile(), async () => {
+    const state = await readState();
+    let updated = 0;
+    const now = Date.now();
+    const baseSnapshot = snapshotOfRole(role);
+    const nextName = normalizeBotName(roleDisplayName(role));
+    const prevName = options.previousDisplayName
+      ? normalizeBotName(options.previousDisplayName)
+      : "";
+    const shadowedCache = new Map<string, boolean>();
+    for (const bot of state.bots) {
+      if (bot.role.roleId !== role.id) continue;
+      if (options.isShadowedInProject) {
+        let shadowed = shadowedCache.get(bot.projectId);
+        if (shadowed === undefined) {
+          shadowed = Boolean(await options.isShadowedInProject(bot.projectId));
+          shadowedCache.set(bot.projectId, shadowed);
+        }
+        if (shadowed) continue;
+      }
+      const keepCustomName = Boolean(
+        prevName && bot.name !== prevName && bot.name !== bot.role.name,
+      );
+      const name = keepCustomName ? bot.name : nextName || bot.name;
+      const nextRole = normalizeRoleSnapshot({
+        ...baseSnapshot,
+        roleId: role.id,
+        botId: bot.id,
+        displayName: name,
+      });
+      if (!nextRole) continue;
+      bot.name = name;
+      bot.agent = role.agent;
+      bot.role = nextRole;
+      bot.updatedAt = now;
+      updated += 1;
+    }
+    if (updated > 0) await writeState(state);
+    return updated;
   });
 }
 

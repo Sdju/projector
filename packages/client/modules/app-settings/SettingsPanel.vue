@@ -34,10 +34,22 @@ const legacySections: Record<string, string> = {
   "agent-integrations": "agents",
   "agent-sessions": "agents",
   "agent-features": "agents",
+  "agent-bots": "agent-roles",
 };
-const current = computed(() => {
+const rawCurrent = computed(() => {
   const id = props.selected ?? appSettingsSection.value;
   return legacySections[id] ?? id;
+});
+const current = computed(() => {
+  const id = rawCurrent.value;
+  const targetBotId = botOf(id);
+  if (!targetBotId) return id;
+  const bot = agentBotsCatalog.value.find((item) => item.id === targetBotId);
+  if (!bot) return "agent-roles";
+  const hasRole = agentRolesCatalog.value.some(
+    (role) => role.kind === "chat" && role.id === bot.role.roleId,
+  );
+  return hasRole ? roleSection(bot.role.roleId) : botSection(bot.id);
 });
 function select(id: string) {
   if (props.selected === undefined) appSettingsSection.value = id;
@@ -68,7 +80,7 @@ const sections = computed(() =>
       return {
         ...section,
         props: {
-          providerId: providerOf(current.value),
+          providerId: providerOf(rawCurrent.value),
           onOpen: (id?: string) => select(id ? providerSection(id) : "providers"),
         },
         items: providers.value.map((item) => {
@@ -94,68 +106,74 @@ const sections = computed(() =>
         agents.find((agent) => agent.backend === backend)?.title ?? backend;
       const agentIcon = (backend: string) =>
         agents.find((agent) => agent.backend === backend)?.icon;
+      const bots = agentBotsCatalog.value;
       const chat = agentRolesCatalog.value.filter((role) => role.kind === "chat");
       const service = agentRolesCatalog.value.filter((role) => role.kind === "service");
+      const chatRoleIds = new Set(chat.map((role) => role.id));
+      const botStateByRole = new Map<string, { paused: boolean }>();
+      for (const bot of bots) {
+        if (!chatRoleIds.has(bot.role.roleId)) continue;
+        const prev = botStateByRole.get(bot.role.roleId);
+        if (!prev) botStateByRole.set(bot.role.roleId, { paused: Boolean(bot.paused) });
+        else prev.paused = prev.paused && Boolean(bot.paused);
+      }
+      const orphanBots = bots.filter((bot) => !chatRoleIds.has(bot.role.roleId));
       const ordered = [...chat, ...service];
       return {
         ...section,
-        keywords: `${section.keywords} ${ordered
+        keywords: `${section.keywords} ${bots.map((bot) => bot.name).join(" ")} ${ordered
           .map((role) => `${role.name} ${role.displayName ?? ""}`)
           .join(" ")}`,
         props: {
-          roleId: roleOf(current.value),
-          onOpen: (id?: string) => select(id ? roleSection(id) : "agent-roles"),
+          roleId: roleOf(rawCurrent.value),
+          botId: botOf(rawCurrent.value),
+          onOpenRole: (id?: string) => select(id ? roleSection(id) : "agent-roles"),
+          onOpenBot: (id?: string) => select(id ? botSection(id) : "agent-roles"),
         },
         reorder: (ids: string[]) => {
           void reorderAgentChatRoles(ids.map(roleOf).filter((id): id is string => !!id)).catch(
             () => undefined,
           );
         },
-        items: ordered.map((role) =>
-          role.kind === "service"
-            ? {
+        items: [
+          ...ordered.map((role) => {
+            if (role.kind === "service") {
+              return {
                 id: roleSection(role.id),
                 title: roleDisplayName(role),
                 icon: serviceRoleIcons[role.id] ?? "settings",
                 hint: "служебная",
                 locked: true,
-              }
-            : {
-                id: roleSection(role.id),
-                title: roleDisplayName(role),
-                badgeComponent: RoleAvatar,
-                badgeProps: {
-                  avatar: role.avatar,
-                  name: roleDisplayName(role),
-                  fallbackIcon: agentIcon(role.agent),
-                  size: 18,
-                },
-                hint: agentTitle(role.agent),
+              };
+            }
+            const linkedBot = botStateByRole.get(role.id);
+            return {
+              id: roleSection(role.id),
+              title: roleDisplayName(role),
+              badgeComponent: RoleAvatar,
+              badgeProps: {
+                avatar: role.avatar,
+                name: roleDisplayName(role),
+                fallbackIcon: agentIcon(role.agent),
+                size: 18,
               },
-        ),
-      };
-    }
-    if (section.id === "agent-bots") {
-      const agents = clientAgents();
-      return {
-        ...section,
-        keywords: `${section.keywords} ${agentBotsCatalog.value.map((bot) => bot.name).join(" ")}`,
-        props: {
-          botId: botOf(current.value),
-          onOpen: (id?: string) => select(id ? botSection(id) : "agent-bots"),
-        },
-        items: agentBotsCatalog.value.map((bot) => ({
-          id: botSection(bot.id),
-          title: bot.name,
-          badgeComponent: RoleAvatar,
-          badgeProps: {
-            avatar: bot.role.avatar,
-            name: bot.name,
-            fallbackIcon: agents.find((agent) => agent.backend === bot.agent)?.icon ?? "bot",
-            size: 18,
-          },
-          hint: agents.find((agent) => agent.backend === bot.agent)?.title ?? bot.agent,
-        })),
+              hint: linkedBot ? (linkedBot.paused ? "бот · пауза" : "бот") : agentTitle(role.agent),
+            };
+          }),
+          ...orphanBots.map((bot) => ({
+            id: botSection(bot.id),
+            title: bot.name,
+            badgeComponent: RoleAvatar,
+            badgeProps: {
+              avatar: bot.role.avatar,
+              name: bot.name,
+              fallbackIcon: agentIcon(bot.agent) ?? "bot",
+              size: 18,
+            },
+            hint: bot.paused ? "бот · пауза" : "бот",
+            locked: true,
+          })),
+        ],
       };
     }
     if (section.id === "agent-presets") {

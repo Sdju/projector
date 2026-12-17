@@ -7,6 +7,7 @@ export {
   listBots,
   readBot,
   readBotMemory,
+  syncBotsForRole,
   updateBot,
   verifiedBotRole,
   writeBotMemory,
