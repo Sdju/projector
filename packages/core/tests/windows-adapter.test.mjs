@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import { os } from "../modules/os/index.ts";
+import { explorerRevealTarget } from "../modules/os/modules/windows/windows.ts";
 
 const windows = process.platform === "win32";
 const scratch = async () => {
@@ -110,6 +111,13 @@ test.skipIf(!windows)("window operations leave the event loop responsive", async
 test.skipIf(!windows)("only http(s) addresses are opened with the default browser", () => {
   expect(() => os.windows.openBrowser("file:///C:/Windows/System32/calc.exe")).toThrow(/http/);
   expect(() => os.windows.openBrowser('" ; calc ; "')).toThrow(/http/);
+});
+
+test.skipIf(!windows)("Explorer receives a quoted /select target verbatim", () => {
+  const file = "C:\\Users\\Иван Петров\\проект, демо\\файл 1.txt";
+  expect(explorerRevealTarget(file)).toBe(`/select,"${file}"`);
+  expect(explorerRevealTarget("C:\\")).toBe('"C:\\"');
+  expect(() => explorerRevealTarget('C:\\bad"name')).toThrow(/путь/);
 });
 
 test.skipIf(!windows)("shell launch uses a real shell and bash -c runs a script", async () => {

@@ -83,9 +83,34 @@ export function openBrowser(url: string): void {
   openDefault(url);
 }
 
+/**
+ * Explorer parses its own command line: `/select,` without quoting a plain path is not
+ * recognized (it opens Documents or This PC instead). The whole argument is passed verbatim
+ * as `/select,"C:\path"`. A drive or UNC root cannot be selected in a parent, so it is opened.
+ */
+export function explorerRevealTarget(path: string): string {
+  if (/["\0]/.test(path)) throw new Error("Некорректный путь");
+  return path.endsWith("\\") ? `"${path}"` : `/select,"${path}"`;
+}
+
 /** Selects the entry in Explorer. */
 export async function revealInFileManager(path: string): Promise<void> {
-  spawnDetached("explorer.exe", [`/select,${path}`]);
+  const target = explorerRevealTarget(path);
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn("explorer.exe", [target], {
+      detached: true,
+      stdio: "ignore",
+      // hide mode is inherited through STARTUPINFO: with windowsHide Explorer opens an
+      // invisible window, even though the process starts successfully.
+      windowsHide: false,
+      windowsVerbatimArguments: true,
+    });
+    child.once("error", reject);
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
 }
 
 export function openWindow(url: string): void {
