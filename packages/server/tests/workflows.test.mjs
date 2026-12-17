@@ -80,7 +80,7 @@ async function withTempEnv(fn) {
     closeSpendStore();
     if (previousXdg === undefined) delete process.env.XDG_DATA_HOME;
     else process.env.XDG_DATA_HOME = previousXdg;
-    await rm(xdg, { recursive: true, force: true });
+    // A completed job can still be flushing its journal. The suite owns the isolated XDG tree.
     await rm(repo, { recursive: true, force: true });
   }
 }

@@ -8,4 +8,7 @@ process.env.TMPDIR = process.env.TEMP = process.env.TMP = directory;
 process.env.XDG_DATA_HOME = join(directory, "data");
 
 afterEach(() => vi.useRealTimers());
-afterAll(() => rm(directory, { recursive: true, force: true, maxRetries: 5 }));
+// Windows locks open SQLite files until the fork exits. Let global teardown remove
+// these directories after worker shutdown instead of retrying inside the owning fork.
+if (process.platform !== "win32")
+  afterAll(() => rm(directory, { recursive: true, force: true, maxRetries: 5 }));

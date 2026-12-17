@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { pluginPackageKey } from "@ai-projector/core/modules/plugins/index.ts";
+import { agentFeedResponses } from "../../../tests/fixtures/agent-feed.mjs";
 import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
 import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
@@ -90,6 +91,7 @@ test(
     const fixture = await createBrowserFixture({
       pages: { "/__plugin_workspace": html },
       responses: [
+        ...agentFeedResponses,
         {
           equals: `/api/plugins/assets/${key}/${hash}/browser.js`,
           type: "text/javascript",
@@ -198,6 +200,7 @@ test(
     const fixture = await createBrowserFixture({
       pages: { "/__plugin_workspace": html },
       responses: [
+        ...agentFeedResponses,
         { startsWith: "/api/agent/history/", type: "application/json", body: '{"turns":[]}' },
         { equals: "/api/agent/defaults", type: "application/json", body: '{"defaults":{}}' },
         {
@@ -221,6 +224,7 @@ test(
           "[...document.querySelectorAll('[role=tab]')].some(tab => tab.textContent.includes('Saved chat'))",
         ),
       ).toBe(true);
+      expect(browser.errors.filter((error) => error.exception)).toEqual([]);
     }
   },
 );

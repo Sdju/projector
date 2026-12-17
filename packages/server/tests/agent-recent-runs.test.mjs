@@ -1,7 +1,7 @@
 import "../../../tests/helpers/builtins.mjs";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vite-plus/test";
@@ -58,6 +58,7 @@ registerAgentBackend({
   },
 });
 
+const { closeRoutineStore } = await import("../modules/agent-routines/index.ts");
 const { handleApi } = await import("../app/api.ts");
 const server = createServer((req, res) => void handleApi(req, res));
 server.listen(0, "127.0.0.1");
@@ -65,9 +66,11 @@ await once(server, "listening");
 const base = `http://127.0.0.1:${server.address().port}`;
 
 afterAll(async () => {
-  server.closeAllConnections();
+  const closed = once(server, "close");
   server.close();
-  await rm(root, { recursive: true, force: true });
+  server.closeAllConnections();
+  await closed;
+  closeRoutineStore();
 });
 
 test("hasAnswerForm detects trailing forms and ignores forms followed by prose", () => {

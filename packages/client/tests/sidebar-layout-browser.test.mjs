@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { agentFeedResponses } from "../../../tests/fixtures/agent-feed.mjs";
 import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
 import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
@@ -118,6 +119,7 @@ test(
     const fixture = await createBrowserFixture({
       pages: { "/__sidebar": html },
       responses: [
+        ...agentFeedResponses,
         { equals: "/api/launcher/settings", type: "application/json", body: '{"rightPanel":true}' },
         { equals: "/api/events", type: "text/event-stream", body: "" },
         { startsWith: "/api/", type: "application/json", body: "{}" },
