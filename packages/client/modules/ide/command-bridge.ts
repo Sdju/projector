@@ -12,6 +12,7 @@ interface IdeCommandEvent {
   id: string;
   session: string;
   projectId: string;
+  approved?: boolean;
   request: AgentCommandCall;
   owner?: string;
   fallbackAt: number;
@@ -112,9 +113,10 @@ export function formatCommandArgs(
 
 /**
  * The page side of the built-in IDE MCP server: an external agent asks for a command, the page
- * that owns its MCP session claims the request, asks before a changing command and answers with
- * the live registry's result. The deadline comes from the server, so a confirmation that took too
- * long never runs the command after the agent was told the request expired.
+ * that owns its MCP session claims the request and answers with the live registry's result. A call
+ * already cleared by the agent's judged approval carries `approved`; the standalone dialog remains
+ * only for MCP processes that are not attached to a run. The deadline comes from the server, so a
+ * confirmation that took too long never runs the command after the agent was told the request expired.
  */
 export function listenIdeCommands(api: ReturnType<typeof createCommandService>): () => void {
   const controllers = new Map<string, AbortController>();
@@ -144,7 +146,12 @@ export function listenIdeCommands(api: ReturnType<typeof createCommandService>):
       if ((await claim.json()).claimed !== true || expired()) return;
 
       const request = event.request;
-      if (request.operation === "execute" && request.command && !commandIsSafe(request.command)) {
+      if (
+        !event.approved &&
+        request.operation === "execute" &&
+        request.command &&
+        !commandIsSafe(request.command)
+      ) {
         const rememberKey = `${event.projectId}\0${request.command}`;
         if (!remembered.has(rememberKey)) {
           const described = request.scope

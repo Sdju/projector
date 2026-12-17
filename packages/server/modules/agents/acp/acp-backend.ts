@@ -4,6 +4,7 @@ import {
   attachedImages,
   failureFromAcp,
   promptWithHistory,
+  registerAgentMcpApproval,
   waitRunExit,
 } from "../../agent/index.ts";
 import { featureEnabled, featurePrompt } from "../../agent-features/index.ts";
@@ -144,6 +145,19 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
   const release = await reserveAcpSession(id, options.sessionId, options.run?.id);
   let releaseNew: (() => void) | undefined;
   let keepProcess = false;
+  const releaseMcpApproval =
+    options.run && options.approve
+      ? registerAgentMcpApproval(options.run.id, {
+          approve: options.approve,
+          agent: id,
+          cwd: options.cwd,
+          projectId: options.projectId,
+          signal: options.abort,
+          trusting:
+            (options.selection?.["permission-mode"] ?? options.permissionMode) ===
+            "bypassPermissions",
+        })
+      : undefined;
   try {
     options.abort?.throwIfAborted();
     connection = await connect();
@@ -171,7 +185,9 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
       .filter(Boolean)
       .join("\n\n");
     const extraMcp = [
-      ...(options.projectId && ideEnabled ? [acpIdeMcpServer(options.projectId)] : []),
+      ...(options.projectId && ideEnabled
+        ? [acpIdeMcpServer(options.projectId, options.run?.id)]
+        : []),
       ...(options.role?.mcp !== undefined
         ? await userMcpServers(
             options.cwd,
@@ -295,6 +311,7 @@ async function run(options: AgentRunOptions, id: AgentBackendId): Promise<void> 
       if (stop && connection && program.exclusiveSession && options.run)
         await waitRunExit(options.run.id);
     } finally {
+      releaseMcpApproval?.();
       releaseNew?.();
       release();
     }

@@ -16,6 +16,8 @@ import {
 } from "../modules/ide/index.ts";
 import { ideMcpServer, acpIdeMcpServer } from "../modules/agents/ide-mcp/index.ts";
 import { sessionMcpServers } from "../modules/agents/acp/acp-backend.ts";
+import { approveAgentMcpCommand, registerAgentMcpApproval } from "../modules/agent/mcp-approval.ts";
+import { clearAgentGuards, registerAgentGuard } from "../modules/agent-guards/index.ts";
 
 const entry = fileURLToPath(new URL("../modules/agents/ide-mcp/server.ts", import.meta.url));
 let previous;
@@ -26,6 +28,7 @@ beforeEach(async () => {
   directory = process.env.XDG_DATA_HOME;
 });
 afterEach(() => {
+  clearAgentGuards("test");
   if (previous === undefined) delete process.env.XDG_DATA_HOME;
   else process.env.XDG_DATA_HOME = previous;
 });
@@ -56,7 +59,7 @@ describe("IDE MCP bridge", () => {
     expect(server.args).toEqual([entry]);
     expect(server.env.PROJECTOR_PROJECT_ID).toBe("project-1");
     expect(server.env.PROJECTOR_MCP_TOKEN_FILE).toContain("ide-mcp.token");
-    expect(acpIdeMcpServer("project-1")).toMatchObject({
+    expect(acpIdeMcpServer("project-1", "run-1")).toMatchObject({
       name: server.name,
       command: server.command,
       args: server.args,
@@ -64,6 +67,7 @@ describe("IDE MCP bridge", () => {
         { name: "PROJECTOR_MCP_URL", value: server.env.PROJECTOR_MCP_URL },
         { name: "PROJECTOR_MCP_TOKEN_FILE", value: server.env.PROJECTOR_MCP_TOKEN_FILE },
         { name: "PROJECTOR_PROJECT_ID", value: "project-1" },
+        { name: "PROJECTOR_RUN_ID", value: "run-1" },
       ],
     });
   });
@@ -86,6 +90,86 @@ describe("IDE MCP bridge", () => {
     expect(filtered).toEqual([]);
     const named = await sessionMcpServers(cwd, {}, [], ["projector-ide"]);
     expect(named.map((server) => server.name)).toEqual(["projector-ide"]);
+  });
+});
+
+describe("IDE MCP approval", () => {
+  it("uses the run's approval, remembers always and falls back to the page after the run", async () => {
+    const asked = [];
+    const release = registerAgentMcpApproval("run-1", {
+      agent: "kimi",
+      projectId: "project-1",
+      trusting: false,
+      approve: async (request) => {
+        asked.push(request);
+        return "always";
+      },
+    });
+    const call = {
+      operation: "execute",
+      command: "ide.agent.job.start",
+      scope: "project",
+      args: { task: "work" },
+    };
+    expect(await approveAgentMcpCommand("run-1", "project-1", call)).toBe(true);
+    expect(await approveAgentMcpCommand("run-1", "project-1", call)).toBe(true);
+    await approveAgentMcpCommand("run-1", "project-1", {
+      operation: "execute",
+      command: "ide.agent.jobs.list",
+      scope: "project",
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({
+      tool: "execute_command",
+      input: { command: call.command, scope: call.scope, args: call.args },
+      persistent: true,
+    });
+    await expect(approveAgentMcpCommand("run-1", "project-2", call)).rejects.toThrow(
+      "другому проекту",
+    );
+    release();
+    expect(await approveAgentMcpCommand("run-1", "project-1", call)).toBe(false);
+  });
+
+  it("applies agent guards before the approval and honours denial", async () => {
+    registerAgentGuard("test", {
+      id: "deny-job",
+      matcher: "execute_command",
+      check: () => ({ decision: "deny", reason: "jobs disabled" }),
+    });
+    let asked = 0;
+    const release = registerAgentMcpApproval("run-2", {
+      agent: "kimi",
+      trusting: false,
+      approve: async () => {
+        asked += 1;
+        return true;
+      },
+    });
+    await expect(
+      approveAgentMcpCommand("run-2", "project-1", {
+        operation: "execute",
+        command: "ide.agent.job.start",
+        scope: "project",
+      }),
+    ).rejects.toThrow("jobs disabled");
+    expect(asked).toBe(0);
+    release();
+
+    clearAgentGuards("test");
+    const denied = registerAgentMcpApproval("run-3", {
+      agent: "kimi",
+      trusting: false,
+      approve: async () => false,
+    });
+    await expect(
+      approveAgentMcpCommand("run-3", "project-1", {
+        operation: "execute",
+        command: "ide.agent.job.start",
+        scope: "project",
+      }),
+    ).rejects.toThrow("Пользователь отклонил");
+    denied();
   });
 });
 
@@ -117,6 +201,7 @@ describe("IDE MCP server", () => {
         PROJECTOR_MCP_URL: `http://127.0.0.1:${port}`,
         PROJECTOR_MCP_TOKEN_FILE: tokenFile,
         PROJECTOR_PROJECT_ID: "project-1",
+        PROJECTOR_RUN_ID: "run-1",
       },
       stderr: "ignore",
     });
@@ -156,7 +241,7 @@ describe("IDE MCP server", () => {
       expect(calls[0]).toMatchObject({
         url: "/api/ide/command-request",
         auth: "Bearer secret",
-        body: { projectId: "project-1", request: { operation: "list" } },
+        body: { projectId: "project-1", runId: "run-1", request: { operation: "list" } },
       });
       expect(calls[0].body.session).toEqual(expect.any(String));
       expect(calls[2].body.session).toBe(calls[0].body.session);

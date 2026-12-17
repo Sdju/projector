@@ -12,9 +12,12 @@ import { os } from "@ai-projector/core/modules/os/index.ts";
 const url = process.env.PROJECTOR_MCP_URL || "http://localhost:4177";
 const tokenFile = process.env.PROJECTOR_MCP_TOKEN_FILE;
 const projectId = process.env.PROJECTOR_PROJECT_ID;
+const runId = process.env.PROJECTOR_RUN_ID;
 /** This MCP process keeps one page owner for its whole life, so its tools see one workbench. */
 const session = randomUUID();
 const RESULT_CHARS = 60_000;
+/** The server bounds the wait itself; a job's approval alone may take up to two hours. */
+const REQUEST_TIMEOUT_MS = 3 * 60 * 60_000;
 
 /** Commands described in this MCP session: execution is refused until its pair was described. */
 const described = new Set<string>();
@@ -26,8 +29,8 @@ async function bridge(request: AgentCommandCall): Promise<unknown> {
   const response = await fetch(`${url}/api/ide/command-request`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ projectId, session, request }),
-    signal: AbortSignal.timeout(90_000),
+    body: JSON.stringify({ projectId, session, ...(runId ? { runId } : {}), request }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const data = (await response.json().catch(() => ({}))) as { output?: unknown; error?: string };
   if (!response.ok) throw new Error(data.error || "Projector недоступен");

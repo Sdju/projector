@@ -13,7 +13,7 @@ export interface IdeMcpServer {
 }
 
 /** The stdio MCP server every external agent can start to reach the live IDE command registry. */
-export function ideMcpServer(projectId: string): IdeMcpServer {
+export function ideMcpServer(projectId: string, runId?: string): IdeMcpServer {
   return {
     name: IDE_MCP_SERVER,
     command: process.execPath,
@@ -22,13 +22,14 @@ export function ideMcpServer(projectId: string): IdeMcpServer {
       PROJECTOR_MCP_URL: process.env.PROJECTOR_URL || appUrl(),
       PROJECTOR_MCP_TOKEN_FILE: ideMcpTokenFile(),
       PROJECTOR_PROJECT_ID: projectId,
+      ...(runId ? { PROJECTOR_RUN_ID: runId } : {}),
     },
   };
 }
 
 /** ACP passes environment variables as a list of names and values. */
-export function acpIdeMcpServer(projectId: string) {
-  const server = ideMcpServer(projectId);
+export function acpIdeMcpServer(projectId: string, runId?: string) {
+  const server = ideMcpServer(projectId, runId);
   return {
     name: server.name,
     command: server.command,

@@ -10,6 +10,7 @@ interface Pending {
   id: string;
   session: string;
   projectId: string;
+  approved?: boolean;
   request: AgentCommandCall;
   expiresAt: number;
   /** A page that does not own the MCP session may take over after this moment. */
@@ -68,6 +69,7 @@ function broadcast(entry: Pending): void {
     session: entry.session,
     projectId: entry.projectId,
     request: entry.request,
+    ...(entry.approved ? { approved: true } : {}),
     owner: entry.owner,
     fallbackAt: entry.fallbackAt,
     expiresAt: entry.expiresAt,
@@ -114,6 +116,7 @@ export function requestIdeCommand(
   session: string,
   request: AgentCommandCall,
   timeoutMs = 60_000,
+  options: { approved?: boolean } = {},
 ): Promise<unknown> {
   if (!state.off) bindIdeCommandEvents();
   const id = randomUUID();
@@ -126,6 +129,7 @@ export function requestIdeCommand(
       session,
       projectId,
       request,
+      ...(options.approved ? { approved: true } : {}),
       expiresAt: now + timeoutMs,
       fallbackAt: now + Math.min(OWNER_GRACE_MS, Math.floor(timeoutMs / 2)),
       ...(owner ? { owner } : {}),

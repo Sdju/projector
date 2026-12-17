@@ -7,6 +7,7 @@ import {
   requestIdeCommand,
 } from "../../../modules/ide/index.ts";
 import type { AgentCommandCall } from "@ai-projector/core/modules/ide/index.ts";
+import { approveAgentMcpCommand } from "../../../modules/agent/index.ts";
 import {
   asString,
   json,
@@ -48,8 +49,14 @@ export const routes: RouteDefinition[] = [
       const projectId = asString(body.projectId);
       if (!projectId) throw new HttpError(400, "Укажите projectId");
       const session = asString(body.session) || projectId;
+      const request = commandCall(body.request);
+      const runId = asString(body.runId);
+      const approved =
+        runId && request.operation === "execute"
+          ? await approveAgentMcpCommand(runId, projectId, request)
+          : false;
       json(res, 200, {
-        output: await requestIdeCommand(projectId, session, commandCall(body.request)),
+        output: await requestIdeCommand(projectId, session, request, 60_000, { approved }),
       });
     },
   },

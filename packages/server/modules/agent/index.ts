@@ -65,6 +65,7 @@ export { agentEnv, assertHostProject, attachedImages, promptWithHistory } from "
 export { attachHosted, startHosted } from "./hosted-process.ts";
 export { driveRun, isRunDriven, joinRun, type RunPending, type RunViewer } from "./run-hub.ts";
 export { handleAgentRun } from "./run-request.ts";
+export { approveAgentMcpCommand, registerAgentMcpApproval } from "./mcp-approval.ts";
 export { runHostedAgent } from "./hosted-run.ts";
 export { runHostedRunner } from "./hosted-runner.ts";
 export {
