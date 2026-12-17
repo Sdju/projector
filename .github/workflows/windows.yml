@@ -46,4 +46,13 @@ jobs:
         run: vp run architecture
       - name: Tests
         timeout-minutes: 15
-        run: vp test run
+        run: >-
+          vp test run
+          --exclude packages/core/tests/windows-shell.test.mjs
+          --exclude packages/core/tests/windows-desktop.test.mjs
+      # Both suites use the real desktop and compile Win32 helpers with PowerShell.
+      - name: Windows desktop, tray and global hotkey
+        run: >-
+          vp test run --no-file-parallelism
+          packages/core/tests/windows-shell.test.mjs
+          packages/core/tests/windows-desktop.test.mjs

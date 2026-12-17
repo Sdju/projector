@@ -87,10 +87,17 @@ test("quick open lists files without ripgrep", async () => {
   await withFilesExclude(defaultFilesExclude(), async () => {
     withoutRipgrep();
     const root = await project();
+    const exec = vi.spyOn(os.tools, "execFile");
     expect((await findProjectPaths(root, "code")).map((item) => item.path)).toStrictEqual([
       "src/code.ts",
     ]);
     expect((await findProjectPaths(root, "index")).map((item) => item.path)).toStrictEqual([]);
+    // No second Git process should keep this plain directory open after the fallback.
+    const listings = exec.mock.calls.filter(
+      ([command, args]) => command === "git" && args.includes("ls-files"),
+    );
+    expect(listings).toHaveLength(1);
+    expect(listings[0][1]).toContain("--cached");
   });
 });
 

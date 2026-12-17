@@ -31,10 +31,16 @@ const normalize = (path: string) => path.replaceAll("\\", "/").replace(/^\.\//, 
 /** Tracked and untracked-but-not-ignored files, as `git` sees them; undefined outside a repo. */
 async function listedByGit(base: string) {
   try {
-    const [output, deletedOutput] = await Promise.all([
-      git(base, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], 16 * MAX_BYTES),
-      git(base, ["ls-files", "-z", "--deleted"], 16 * MAX_BYTES).catch(() => ""),
-    ]);
+    // Outside a repository the first command fails. A concurrent --deleted process
+    // could still hold the directory open on Windows when the fallback returns.
+    const output = await git(
+      base,
+      ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+      16 * MAX_BYTES,
+    );
+    const deletedOutput = await git(base, ["ls-files", "-z", "--deleted"], 16 * MAX_BYTES).catch(
+      () => "",
+    );
     const deleted = new Set(deletedOutput.split("\0").filter(Boolean));
     const files = output.split("\0").filter(Boolean);
     return deleted.size ? files.filter((path) => !deleted.has(path)) : files;

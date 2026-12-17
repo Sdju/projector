@@ -1,12 +1,12 @@
 import { expect, onTestFinished, test } from "vite-plus/test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { os } from "../modules/os/index.ts";
 import { startDesktopShell } from "../modules/os/modules/windows/shell.ts";
 
 test(
-  "Windows tray host registers a hotkey and releases it on exit",
+  "Windows tray registers the hotkey, delivers a press and releases it on exit",
   { skip: process.platform !== "win32" },
   async () => {
     const root = await mkdtemp(join(tmpdir(), "projector-win-tray-"));
@@ -15,43 +15,6 @@ test(
     const previous = process.env.XDG_DATA_HOME;
     process.env.XDG_DATA_HOME = root;
     await writeFile(join(data, "launcher.pid"), `${process.pid}\n`);
-    const shell = await startDesktopShell(data, {
-      onActivate() {},
-      onHotkey() {},
-      onSettings() {},
-      onRestart() {},
-      onQuit() {},
-    });
-    onTestFinished(async () => {
-      await shell.stop();
-      if (previous === undefined) delete process.env.XDG_DATA_HOME;
-      else process.env.XDG_DATA_HOME = previous;
-      await rm(root, { recursive: true, force: true });
-    });
-    const result = await shell.configure("Ctrl+Alt+Space");
-    expect(["registered", "busy"]).toContain(result);
-    const status = await os.shortcutStatus();
-    expect(status.supported).toBe(true);
-    if (result === "registered") {
-      expect(status).toMatchObject({ active: true, shortcut: "Ctrl+Alt+Space" });
-      expect(await os.shortcutAvailable("Ctrl+Alt+Space")).toEqual({
-        supported: true,
-        available: true,
-      });
-    } else expect(status.active).toBe(false);
-    await shell.stop();
-    expect(await os.shortcutStatus()).toEqual({ supported: true, active: false, shortcut: "" });
-  },
-);
-
-test(
-  "pressing the registered hotkey reaches the palette handler",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const { runPowerShell } = await import("../modules/os/modules/windows/ps.ts");
-    const root = await mkdtemp(join(tmpdir(), "projector-win-hotkey-"));
-    const data = join(root, "projector");
-    await mkdir(data);
     let pressed = 0;
     const shell = await startDesktopShell(data, {
       onActivate() {},
@@ -64,9 +27,20 @@ test(
     });
     onTestFinished(async () => {
       await shell.stop();
-      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      if (previous === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = previous;
     });
     expect(await shell.configure("Ctrl+Alt+Space")).toBe("registered");
+    expect(await os.shortcutStatus()).toMatchObject({
+      supported: true,
+      active: true,
+      shortcut: "Ctrl+Alt+Space",
+    });
+    expect(await os.shortcutAvailable("Ctrl+Alt+Space")).toEqual({
+      supported: true,
+      available: true,
+    });
+    const { runPowerShell } = await import("../modules/os/modules/windows/ps.ts");
     const press = () =>
       runPowerShell(`
 Add-Type -TypeDefinition @"
@@ -82,5 +56,7 @@ foreach ($k in 0x20, 0x12, 0x11) { [K]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
       for (let i = 0; i < 20 && pressed === 0; i++) await new Promise((r) => setTimeout(r, 100));
     }
     expect(pressed, "the hotkey press reached onHotkey").toBeGreaterThan(0);
+    await shell.stop();
+    expect(await os.shortcutStatus()).toEqual({ supported: true, active: false, shortcut: "" });
   },
 );

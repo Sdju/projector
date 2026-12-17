@@ -77,6 +77,10 @@ test("shell sends the hotkey spec from the table and records the state", async (
     active: true,
   });
   expect(await shell.configure("Alt+Space")).toBe("busy");
+  expect(JSON.parse(await readFile(join(data, "hotkey.json"), "utf8"))).toEqual({
+    shortcut: "",
+    active: false,
+  });
   expect(await shell.configure("Super+Space")).toBe("busy");
   expect(await shell.configure("")).toBe("cleared");
   expect(JSON.parse(await readFile(join(data, "hotkey.json"), "utf8")).active).toBe(false);
