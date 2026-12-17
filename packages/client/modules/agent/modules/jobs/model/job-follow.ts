@@ -70,9 +70,12 @@ export function useJobFollow(jobId: () => string) {
 
   async function act(run: () => Promise<unknown>): Promise<void> {
     actionError.value = "";
+    const wasFinished = !!job.value && jobFinished(job.value.status);
     try {
       await run();
-      apply(await fetchJob(jobId()));
+      const data = await fetchJob(jobId());
+      apply(data);
+      if (wasFinished && !jobFinished(data.job.status)) void follow();
     } catch (cause) {
       actionError.value = cause instanceof Error ? cause.message : "Не удалось выполнить действие";
     }

@@ -29,7 +29,7 @@ const emit = defineEmits<{ openFile: [path: string]; title: [title: string] }>()
 const { api } = useIdeCommands();
 provideChatContext(props.projectId, api);
 
-const { job, journal, error, actionError, missing, stop, decide, answer } = useJobFollow(
+const { job, journal, error, actionError, missing, act, stop, decide, answer } = useJobFollow(
   () => props.job,
 );
 // The agent names its session while it works: the header and tab title follow that name.
@@ -97,6 +97,17 @@ const proceed = async () => {
     actionError.value = cause instanceof Error ? cause.message : "Не удалось открыть чат";
   }
 };
+const resume = () =>
+  act(() =>
+    api.executeCommand(
+      "ide.agent.job.continue",
+      {
+        job: props.job,
+        text: "Продолжи выполнение исходного задания и доведи его до конца.",
+      },
+      { scope: `editor:${props.projectId}` },
+    ),
+  );
 
 useTabReadout(() => ({
   note: "Фоновое задание агента",
@@ -138,6 +149,15 @@ useTabReadout(() => ({
         @click="stop"
       >
         <ProjectorIcon name="square" aria-hidden="true" /> Остановить
+      </UiButton>
+      <UiButton
+        v-if="job?.status === 'error'"
+        size="sm"
+        title="Запустить новый ход этого же задания"
+        aria-label="Продолжить задание"
+        @click="resume"
+      >
+        <ProjectorIcon name="play" aria-hidden="true" /> Продолжить
       </UiButton>
       <UiButton
         v-if="job && canContinueInChat(job)"
