@@ -17,10 +17,11 @@ import { loadBots } from "../../agent-bots/index.ts";
 import { loadChatRoles, RoleAvatar, type ChatRoleListItem } from "../../agent-roles/index.ts";
 import { botAllowsProject, type AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
-import { buildRolePanelGroups } from "../lib/roles-panel.ts";
+import { buildRolePanelGroups, type DeletedRoleGroup } from "../lib/roles-panel.ts";
 import RoleBotHomeList from "./RoleBotHomeList.vue";
 import RoleBotRow from "./RoleBotRow.vue";
 import RoleChatList from "./RoleChatList.vue";
+import DeletedRoleGroupView from "./DeletedRoleGroup.vue";
 
 const props = defineProps<{
   projectId: string;
@@ -126,6 +127,17 @@ async function removeRecent(chat: AgentRecentChat) {
     recentChats.value = recentChats.value.filter((item) => item.chat !== chat.chat);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Не удалось удалить чат";
+  }
+}
+
+async function removeDeletedRole(group: DeletedRoleGroup) {
+  error.value = "";
+  try {
+    await Promise.all(group.chats.map((chat) => forgetChat(props.projectId, chat.chat)));
+    const removed = new Set(group.chats.map((chat) => chat.chat));
+    recentChats.value = recentChats.value.filter((chat) => !removed.has(chat.chat));
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "Не удалось удалить историю роли";
   }
 }
 
@@ -266,42 +278,16 @@ defineExpose({ refresh, refreshing: loading });
           </template>
         </section>
 
-        <section
+        <DeletedRoleGroupView
           v-for="group in deletedRoleGroups"
           :key="`deleted:${group.roleId}`"
-          class="role-group muted-group"
-        >
-          <div class="role-row">
-            <button
-              type="button"
-              class="role-toggle"
-              :aria-expanded="isExpanded(`deleted:${group.roleId}`, false)"
-              @click="toggleGroup(`deleted:${group.roleId}`, false)"
-            >
-              <ProjectorIcon
-                :name="
-                  isExpanded(`deleted:${group.roleId}`, false) ? 'chevron-down' : 'chevron-right'
-                "
-                class="chev"
-                aria-hidden="true"
-              />
-              <RoleAvatar :avatar="group.avatar" :name="group.title" :size="24" />
-              <span class="role-copy">
-                <span class="role-name-row">
-                  <span class="role-name">{{ group.title }}</span>
-                  <UiBadge tone="neutral">удалена</UiBadge>
-                </span>
-                <span class="role-meta">{{ group.chats.length }}</span>
-              </span>
-            </button>
-          </div>
-          <RoleChatList
-            v-if="isExpanded(`deleted:${group.roleId}`, false)"
-            :chats="group.chats"
-            @open="openRecent"
-            @remove="removeRecent"
-          />
-        </section>
+          :group="group"
+          :expanded="isExpanded(`deleted:${group.roleId}`, false)"
+          @toggle="toggleGroup(`deleted:${group.roleId}`, false)"
+          @open="openRecent"
+          @remove="removeRecent"
+          @remove-history="removeDeletedRole(group)"
+        />
 
         <section v-if="plainChats.length" class="role-group plain-group">
           <div class="role-row">
@@ -385,9 +371,6 @@ defineExpose({ refresh, refreshing: loading });
   margin-top: var(--sp-2);
   padding-top: var(--sp-2);
   border-top: 1px solid var(--line);
-}
-.muted-group {
-  opacity: 0.85;
 }
 .role-row {
   display: flex;
