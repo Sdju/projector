@@ -50,7 +50,8 @@ function agentSub(agent: AgentActivityItem) {
 
 const menu = useIslandMenu({
   anchor: "right",
-  initialFocus: ["button.row"],
+  initialFocus: [".row"],
+  items: "a.row, button",
   returnFocus: ".trigger",
 });
 
@@ -76,9 +77,18 @@ commands.scope.registerCommand({
   },
 });
 
+function hrefOf(path: string) {
+  return router.resolve(projectRoute(path)).href;
+}
 function openProject(path: string) {
   menu.close(false);
   void router.push(projectRoute(path));
+}
+function activate(event: MouseEvent, path: string) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+  event.preventDefault();
+  openProject(path);
 }
 function openAgent(agent: AgentActivityItem) {
   const project = projects.value.find((item) => item.id === agent.projectId);
@@ -117,7 +127,11 @@ function openAgent(agent: AgentActivityItem) {
         justify="normal"
         align="center"
       >
-        <UiActionRow class="row" @click="openProject(project.path)">
+        <UiActionRow
+          class="row"
+          :href="hrefOf(project.path)"
+          @click="activate($event, project.path)"
+        >
           <span class="dot" aria-hidden="true" />
           <span class="name u-truncate">{{ project.name }}</span>
           <span class="sub u-truncate">{{ project.runtime?.commandName }}</span>

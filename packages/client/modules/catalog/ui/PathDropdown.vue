@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import UiActionRow from "../../../common/ui/UiActionRow.vue";
+import UiInline from "../../../common/ui/UiInline.vue";
 import UiLoader from "../../../common/ui/UiLoader.vue";
 import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
 import type { DirectoryEntry } from "@ai-projector/core/modules/directories/index.ts";
+import { useRouter } from "vue-router";
+import { projectRoute } from "../../project/index.ts";
 defineProps<{
   /** Id of the listbox; option ids are `${id}-${index}`. */
   id: string;
@@ -16,10 +20,24 @@ defineProps<{
   truncated: boolean;
   busy: boolean;
 }>();
-defineEmits<{ pick: [path: string] }>();
+const emit = defineEmits<{ pick: [path: string] }>();
+const router = useRouter();
+function hrefOf(path: string) {
+  return router.resolve(projectRoute(path)).href;
+}
+/** A modified click keeps the native link; a primary click stays in this surface. */
+function activate(event: MouseEvent, path: string) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+  event.preventDefault();
+  emit("pick", path);
+}
+function keepFocus(event: PointerEvent) {
+  if (event.button === 0) event.preventDefault();
+}
 </script>
 <template>
-  <UiPopupSurface border="line" radius="md" class="dropdown">
+  <UiPopupSurface border="line" radius="md" flow="column" class="dropdown">
     <div class="dropdown-heading u-truncate">{{ heading }}</div>
     <UiLoader v-if="loading" class="notice" size="sm">{{
       remote ? "Читаю репозитории…" : "Читаю папки…"
@@ -40,23 +58,30 @@ defineEmits<{ pick: [path: string] }>();
       :aria-label="remote ? 'Доступные репозитории' : 'Доступные папки'"
       class="options"
     >
-      <button
+      <UiActionRow
         v-for="(entry, index) in entries"
         :id="`${id}-${index}`"
         :key="entry.path"
+        :href="hrefOf(entry.path)"
+        class="option"
+        interaction="item"
+        :gap="2"
+        justify="between"
         role="option"
         :aria-selected="selected === index"
-        :class="{ highlighted: selected === index }"
-        :disabled="busy"
+        :class="{ selected: selected === index, highlighted: selected === index, busy }"
+        :aria-disabled="busy || undefined"
         :title="entry.path"
-        @pointerdown.prevent
-        @click="$emit('pick', entry.path)"
+        @pointerdown="keepFocus"
+        @click="activate($event, entry.path)"
       >
-        <ProjectorIcon name="folder" aria-hidden="true" /><span class="u-truncate">{{
-          entry.name
-        }}</span
-        ><ProjectorIcon name="chevron-right" aria-hidden="true" />
-      </button>
+        <UiInline :gap="2" class="u-truncate">
+          <ProjectorIcon name="folder" aria-hidden="true" /><span class="u-truncate">{{
+            entry.name
+          }}</span>
+        </UiInline>
+        <ProjectorIcon name="chevron-right" aria-hidden="true" />
+      </UiActionRow>
     </div>
     <p v-if="truncated" class="notice">
       {{
@@ -66,10 +91,6 @@ defineEmits<{ pick: [path: string] }>();
   </UiPopupSurface>
 </template>
 <style scoped>
-button {
-  font: inherit;
-  color: inherit;
-}
 .dropdown {
   position: absolute;
   top: calc(100% + 5px);
@@ -86,34 +107,29 @@ button {
   border-bottom: 1px solid var(--line);
 }
 .options {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   max-height: min(320px, 45dvh);
   overflow-y: auto;
 }
-.options button {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-2) var(--sp-2);
-  text-align: left;
-  border-radius: var(--r-sm);
-}
-.options button svg {
+.option :deep(svg) {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
   color: var(--faint);
 }
-.options button svg:last-child {
+.option :deep(svg:last-child) {
   margin-left: auto;
   width: 12px;
 }
-
-.options button:hover,
-.options button.highlighted,
-.options button:focus-visible {
-  background: var(--active);
-  color: var(--text);
+.option :deep(.u-truncate) {
+  min-width: 0;
+  flex: 1;
+}
+.option.busy {
+  cursor: wait;
+  opacity: 0.65;
 }
 .notice {
   margin: 0;

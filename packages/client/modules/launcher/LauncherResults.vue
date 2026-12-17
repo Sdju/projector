@@ -4,6 +4,7 @@ import UiStatusDot from "../../common/ui/UiStatusDot.vue";
 import { deviceUrl } from "../../common/utilities/device-url.ts";
 import type { LaunchItem } from "@ai-projector/core/modules/launcher/index.ts";
 import { launchSectionTitles } from "@ai-projector/core/modules/launcher/index.ts";
+import { useRouter } from "vue-router";
 import { launcherStatusTone } from "./status-tone.ts";
 
 defineProps<{
@@ -14,6 +15,20 @@ defineProps<{
 }>();
 const emit = defineEmits<{ launch: [item: LaunchItem]; enter: [item: LaunchItem] }>();
 const selected = defineModel<number>("selected", { required: true });
+const router = useRouter();
+function hrefOf(item: LaunchItem) {
+  return item.route ? router.resolve(item.route).href : undefined;
+}
+/** A modified click keeps the native link; a primary click stays in this surface. */
+function activate(event: MouseEvent, item: LaunchItem) {
+  if (
+    item.route &&
+    (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+  )
+    return;
+  event.preventDefault();
+  emit("launch", item);
+}
 </script>
 
 <template>
@@ -38,14 +53,15 @@ const selected = defineModel<number>("selected", { required: true });
           interaction="selection"
           padding="var(--sp-3)"
           :id="`launch-option-${index}`"
+          :href="hrefOf(item)"
           role="option"
           :aria-selected="index === selected"
           class="result"
           :class="{ selected: index === selected }"
-          :disabled="busy || loading"
+          :disabled="item.route ? undefined : busy || loading"
           tabindex="-1"
           @mousemove="selected = index"
-          @click="emit('launch', item)"
+          @click="activate($event, item)"
         >
           <img v-if="item.icon" :src="deviceUrl(item.icon)" alt="" width="36" height="36" />
           <span class="result-copy"

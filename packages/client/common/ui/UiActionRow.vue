@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** Native button only: focus, selection and command policy belong to the menu owner. */
-withDefaults(
+import { computed } from "vue";
+/** Native button, or a same-origin link when `href` is set. Focus and command policy stay with the owner. */
+const props = withDefaults(
   defineProps<{
     tone?: "neutral" | "muted" | "danger";
     type?: "button" | "submit" | "reset";
@@ -12,13 +13,17 @@ withDefaults(
     padding?: string;
     justify?: "normal" | "between";
     radius?: "none" | "md";
+    /** Workspace URL: the row becomes an `<a>` so it can be copied or opened in a new tab. */
+    href?: string;
   }>(),
   { fill: true },
 );
+const tag = computed(() => (props.href ? "a" : "button"));
 </script>
 
 <template>
-  <button
+  <component
+    :is="tag"
     class="action-row"
     :class="[
       tone,
@@ -36,10 +41,11 @@ withDefaults(
       justifyContent: justify === 'between' ? 'space-between' : undefined,
       borderRadius: radius === 'none' ? '0' : undefined,
     }"
-    :type="type ?? 'button'"
+    :href="href"
+    :type="href ? undefined : (type ?? 'button')"
   >
     <slot />
-  </button>
+  </component>
 </template>
 
 <style scoped>

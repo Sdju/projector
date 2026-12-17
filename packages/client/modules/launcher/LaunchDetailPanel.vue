@@ -3,13 +3,14 @@ import UiActionRow from "../../common/ui/UiActionRow.vue";
 import UiSpinner from "../../common/ui/UiSpinner.vue";
 import { launcherStatusTone } from "./status-tone.ts";
 import UiStatusDot from "../../common/ui/UiStatusDot.vue";
+import { useRouter } from "vue-router";
 import type {
   LaunchAction,
   LaunchDetail,
   LaunchItem,
 } from "@ai-projector/core/modules/launcher/index.ts";
 
-defineProps<{
+const props = defineProps<{
   item: LaunchItem;
   actions: LaunchAction[];
   info?: LaunchDetail["info"];
@@ -17,7 +18,22 @@ defineProps<{
   loading: boolean;
 }>();
 const index = defineModel<number>("index", { required: true });
-defineEmits<{ launch: [action: LaunchAction]; back: [] }>();
+const emit = defineEmits<{ launch: [action: LaunchAction]; back: [] }>();
+const router = useRouter();
+function hrefOf(action: LaunchAction) {
+  return action.id === "open" && props.item.route
+    ? router.resolve(props.item.route).href
+    : undefined;
+}
+function activate(event: MouseEvent, action: LaunchAction) {
+  if (
+    hrefOf(action) &&
+    (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+  )
+    return;
+  event.preventDefault();
+  emit("launch", action);
+}
 </script>
 
 <template>
@@ -50,13 +66,14 @@ defineEmits<{ launch: [action: LaunchAction]; back: [] }>();
       justify="between"
       v-for="(action, position) in actions"
       :key="`${action.id}:${action.arg ?? ''}`"
+      :href="hrefOf(action)"
       role="option"
       class="result"
       :class="{ selected: position === index }"
       :aria-selected="position === index"
       tabindex="-1"
       @mousemove="index = position"
-      @click="$emit('launch', action)"
+      @click="activate($event, action)"
     >
       <span class="name">{{ action.title }}</span>
       <span v-if="position === index" class="enter" aria-hidden="true">↵</span>

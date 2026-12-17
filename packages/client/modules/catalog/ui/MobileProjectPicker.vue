@@ -78,6 +78,16 @@ commands.scope.registerCommand({
 });
 const navigate = (path: string) =>
   commands.scope.executeCommand<void>("ide.project.picker.navigate", { path });
+function hrefOf(path: string) {
+  return router.resolve(projectRoute(path)).href;
+}
+/** A modified click keeps the native link; a primary click stays in this surface. */
+function activate(event: MouseEvent, path: string) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+  event.preventDefault();
+  void commands.run("ide.project.picker.navigate", { path });
+}
 </script>
 
 <template>
@@ -117,18 +127,20 @@ const navigate = (path: string) =>
       </div>
       <PathBar :path="project.path" :navigate="navigate" />
       <div class="projects" aria-label="Проекты">
-        <button
+        <a
           v-for="item in choices"
           :key="item.id"
+          :href="hrefOf(item.path)"
+          class="choice"
           :class="{ selected: item.id === project.id }"
-          @click="commands.run('ide.project.picker.navigate', { path: item.path })"
+          @click="activate($event, item.path)"
         >
           <img :src="projectIconUrl(item)" alt="" width="22" height="22" />
           <span
             ><strong class="u-truncate">{{ item.name }}</strong
             ><small class="u-truncate">{{ item.path }}</small></span
           >
-        </button>
+        </a>
       </div>
       <nav>
         <button @click="commands.run('ide.project.picker.navigate', { page: 'search' })">
@@ -202,20 +214,23 @@ svg {
   height: 44px;
 }
 .projects {
+  display: flex;
+  flex-direction: column;
   max-height: 50dvh;
   overflow: auto;
   margin-block: var(--sp-2);
 }
-.projects button {
+.choice {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
+  box-sizing: border-box;
   padding: var(--sp-3) var(--sp-2);
   text-align: left;
 }
-.projects button.selected,
-.projects button:hover {
+.choice.selected,
+.choice:hover {
   background: var(--hover);
 }
 .projects span {
