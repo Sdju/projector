@@ -1,5 +1,6 @@
 import type { JudgeVerdict } from "@ai-projector/core/modules/agent-judge/index.ts";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
+import type { BotItem } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
 import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import type { AgentBackendId, AgentQuestionRequest, AgentSecretRequest } from "../model/types.ts";
@@ -56,15 +57,19 @@ export interface RecentAgentRun {
 export async function fetchRunsFeed(
   base?: string,
   signal?: AbortSignal,
-): Promise<{ runs: LiveAgentRun[]; recent: RecentAgentRun[] }> {
+): Promise<{ runs: LiveAgentRun[]; recent: RecentAgentRun[]; items: BotItem[] }> {
   const path = base ? `${base}/agent/runs` : deviceUrl("/api/agent/runs");
   const response = await fetch(path, { cache: "no-store", signal });
   if (!response.ok) {
     await discardResponseBody(response);
     throw new Error("Не удалось получить работающие процессы агентов");
   }
-  const data = (await response.json()) as { runs?: LiveAgentRun[]; recent?: RecentAgentRun[] };
-  return { runs: data.runs ?? [], recent: data.recent ?? [] };
+  const data = (await response.json()) as {
+    runs?: LiveAgentRun[];
+    recent?: RecentAgentRun[];
+    items?: BotItem[];
+  };
+  return { runs: data.runs ?? [], recent: data.recent ?? [], items: data.items ?? [] };
 }
 
 export async function fetchLiveRuns(base?: string): Promise<LiveAgentRun[]> {

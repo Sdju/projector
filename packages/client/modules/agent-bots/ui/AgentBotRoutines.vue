@@ -8,7 +8,6 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } fro
 import type {
   AgentBot,
   BotRoutine,
-  BotRoutineActivity,
   RoutineSchedule,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
 import {
@@ -20,6 +19,7 @@ import {
   resumeBotRoutine,
   runBotRoutine,
   updateBotRoutine,
+  type BotActivity,
   type RoutineWriteInput,
 } from "../api/routines.ts";
 import {
@@ -42,7 +42,7 @@ const commands = useCommandScope(`agent-bot-routines:${useId()}`, () => ({
 }));
 const activate = () => commands.scope.activate();
 const routines = ref<BotRoutine[]>([]);
-const activity = ref<BotRoutineActivity[]>([]);
+const activity = ref<BotActivity[]>([]);
 const loading = ref(false);
 const error = ref("");
 const openForm = ref(false);

@@ -42,6 +42,8 @@ export interface AgentRunRecord {
   approvals?: boolean;
   /** The client can run Projector commands for the agent. */
   commandBridge?: boolean;
+  /** The server serves the safe bot command subset for an unattended bot turn. */
+  serverCommands?: boolean;
   /** The project and chat the run belongs to, so any page can tell what works right now. */
   projectId?: string;
   chat?: string;
@@ -64,7 +66,7 @@ const TEXT_FIELDS = [
   "chat",
   "session",
 ] as const;
-const FLAG_FIELDS = ["approvals", "commandBridge"] as const;
+const FLAG_FIELDS = ["approvals", "commandBridge", "serverCommands"] as const;
 
 const JUDGE_CONFIDENCE = new Set(["high", "high-medium"]);
 const isJudgeRisk = (value: unknown): boolean => value === 1 || value === 2 || value === 3;

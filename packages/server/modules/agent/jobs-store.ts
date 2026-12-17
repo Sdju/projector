@@ -25,6 +25,7 @@ import {
   type AgentFailure,
 } from "@ai-projector/core/modules/agent-failure/index.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
+import { BOT_ID, BOT_ITEM_ID } from "@ai-projector/core/modules/agent-bot/index.ts";
 import type { AgentHistoryTurn } from "../providers/index.ts";
 
 export type AgentJobStatus = "queued" | "running" | "needs-user" | "done" | "error" | "stopped";
@@ -72,6 +73,10 @@ export interface AgentJob {
   history?: AgentHistoryTurn[];
   /** The Projector chat that started the job: its completion continues that conversation. */
   origin?: string;
+  /** The persistent bot that delegated this job; its completion wakes that bot once. */
+  botId?: string;
+  /** The bot item this job is working on, when the bot linked one. */
+  itemId?: string;
   /** The chat role the job started with; the job keeps its snapshot for retries and forks. */
   role?: AgentRoleSnapshot;
   selection?: AgentSelection;
@@ -214,6 +219,10 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
     if (!optionalField(value, key, isText)) return;
   if (!optionalField(value, "dirty", isTextList)) return;
   if (!optionalField(value, "failure", isAgentFailure)) return;
+  if (!optionalField(value, "botId", (item) => typeof item === "string" && BOT_ID.test(item)))
+    return;
+  if (!optionalField(value, "itemId", (item) => typeof item === "string" && BOT_ITEM_ID.test(item)))
+    return;
   for (const key of ["startedAt", "endedAt"] as const)
     if (!optionalField(value, key, isCount)) return;
   if (!optionalField(value, "worktreeCleared", isBoolean)) return;

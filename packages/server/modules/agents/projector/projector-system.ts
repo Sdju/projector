@@ -44,6 +44,9 @@ export async function projectorSystem(
     .filter(Boolean)
     .join("\n\n");
   const mcpText = mcpSection(context.mcp);
+  const botText = options.serverCommands
+    ? "\n\nЭто фоновое пробуждение постоянного бота. Веди обязательства через ide.agent.bot.item.*, одноразовые ожидания — через ide.agent.bot.wait.*, длинные задачи делегируй существующим заданиям ide.agent.job.start и проверяй итог через ide.agent.job.result и ide.agent.job.diff. Внешние writes, merge, удаление и секреты без подтверждения пользователя не выполняй; в Home Chat верни краткий итог."
+    : "";
   if (!options.role?.template || !options.role.prompt?.trim())
     return (
       buildSystemPrompt([featuresText, projectWidgetsText].filter(Boolean).join("\n\n")) +
@@ -52,7 +55,8 @@ export async function projectorSystem(
       mcpText +
       skillsText +
       summaryText +
-      rolePromptText(options.role)
+      rolePromptText(options.role) +
+      botText
     );
   return rolePromptText(options.role, {
     system: buildSystemPrompt(""),

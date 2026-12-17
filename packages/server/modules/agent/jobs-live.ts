@@ -11,6 +11,7 @@ import { normalizeTouchedPaths, pathsOfCall } from "./jobs-files.ts";
 import { hotState } from "../hot-state/index.ts";
 import {
   JOURNAL_LIMIT,
+  publicJob,
   saveJob,
   saveJournal,
   type AgentJob,
@@ -49,6 +50,28 @@ export interface Live {
 
 export const live = hotState("projectorAgentJobs", () => new Map<string, Live>());
 
+type JobFinishedListener = (job: AgentJob) => void;
+const jobFinishedListeners = hotState(
+  "projectorAgentJobFinishedListeners",
+  () => new Set<JobFinishedListener>(),
+);
+
+/** Registers a sync listener for a job that reached done/error/stopped; returns an unsubscribe. */
+export function onJobFinished(listener: JobFinishedListener): () => void {
+  jobFinishedListeners.add(listener);
+  return () => jobFinishedListeners.delete(listener);
+}
+
+export function notifyJobFinished(job: AgentJob): void {
+  for (const listener of jobFinishedListeners) {
+    try {
+      listener(publicJob(job));
+    } catch {
+      // A listener must never break finishing the job record.
+    }
+  }
+}
+
 /** Big tool inputs and outputs are cut: the journal shows what happened, not every byte. */
 export function shrink(value: unknown): unknown {
   if (typeof value === "string") return value.length > CLIP ? `${value.slice(0, CLIP)}…` : value;
@@ -62,7 +85,7 @@ export function shrink(value: unknown): unknown {
 }
 
 export function wake(entry: Live): void {
-  for (const waiter of [...entry.waiters]) waiter();
+  for (const waiter of entry.waiters) waiter();
 }
 
 /** Writes the record now; the journal is written soon after, once per burst of events. */

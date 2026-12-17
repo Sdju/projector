@@ -1,5 +1,7 @@
 export { default as AgentBotSettings } from "./ui/AgentBotSettings.vue";
 export { default as AgentBotRoutines } from "./ui/AgentBotRoutines.vue";
+export { default as AgentBotItems } from "./ui/AgentBotItems.vue";
+export { default as AgentBotWaits } from "./ui/AgentBotWaits.vue";
 export {
   agentBotsCatalog,
   applyBots,
@@ -17,6 +19,7 @@ export {
   resumeBotRoutine,
   runBotRoutine,
   updateBotRoutine,
+  type BotActivity,
   type RoutineWriteInput,
 } from "./api/routines.ts";
 export {
@@ -28,3 +31,15 @@ export {
   updateBot,
   writeBotMemory,
 } from "./api/bots.ts";
+export {
+  answerBotItem,
+  cancelBotWait,
+  commentBotItem,
+  createBotItem,
+  createBotWait,
+  deleteBotItem,
+  readAllBotItems,
+  readBotItems,
+  readBotWaits,
+  updateBotItem,
+} from "./api/work.ts";

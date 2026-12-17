@@ -31,6 +31,7 @@ import { routes as providersBalanceRoutes } from "../routes/api/providers/balanc
 import { routes as providersModelsRoutes } from "../routes/api/providers/models.ts";
 import { routes as providersUsageRoutes } from "../routes/api/providers/usage.ts";
 import { routes as agentRoutes } from "../routes/api/agent.ts";
+import { routes as agentRunsRoutes } from "../routes/api/agent-runs.ts";
 import { routes as agentLaunchRoutes } from "../routes/api/agent-launch.ts";
 import { routes as agentUsageRoutes } from "../routes/api/agent-usage.ts";
 import { routes as agentFormRepairRoutes } from "../routes/api/agent-form-repair.ts";
@@ -44,6 +45,7 @@ import { routes as agentPresetsRoutes } from "../routes/api/agent-presets.ts";
 import { routes as agentJudgeRoutes } from "../routes/api/agent-judge.ts";
 import { routes as agentRolesRoutes } from "../routes/api/agent-roles.ts";
 import { routes as agentBotsRoutes } from "../routes/api/agent-bots.ts";
+import { routes as agentBotWorkRoutes } from "../routes/api/agent-bot-work.ts";
 import { routes as agentRoutersRoutes } from "../routes/api/agent-routers.ts";
 import { routes as agentListenerRoutes } from "../routes/api/agent-listener.ts";
 import { routes as agentProjectRolesRoutes } from "../routes/api/agent-project-roles.ts";
@@ -137,11 +139,13 @@ const dispatch = createRouteDispatcher([
   ...agentJudgeRoutes,
   ...agentRolesRoutes,
   ...agentBotsRoutes,
+  ...agentBotWorkRoutes,
   ...agentRoutersRoutes,
   ...agentListenerRoutes,
   ...agentProjectRolesRoutes,
   ...agentProjectWidgetsRoutes,
   ...agentRoutes,
+  ...agentRunsRoutes,
   ...agentLaunchRoutes,
   ...agentUsageRoutes,
   ...agentFormRepairRoutes,

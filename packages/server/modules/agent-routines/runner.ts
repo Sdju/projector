@@ -14,13 +14,19 @@ import {
   runHeadlessChatTurn,
   stopRun,
   type AgentSelection,
+  type HeadlessChatTurnResult,
 } from "../agent/index.ts";
 import { resolveOptionalRoute } from "../agent-routers/index.ts";
+import { readBot } from "../agent-bots/index.ts";
 import { loadProjects } from "../projects/index.ts";
+import { createBotServerCommands } from "./commands.ts";
 import { readRoutineRecord, patchRoutine } from "./routines.ts";
 import { readRoutineRun, runningRoutineRuns, updateRoutineRun } from "./runs.ts";
+import { runningWakes, updateWake, type WakeRecord } from "./wakes.ts";
 
 type PrepareAgent = (backend: string) => Promise<void>;
+
+const RESTART_MESSAGE = "Выполнение прервано перезапуском сервера";
 
 export function botRoutineChatKey(bot: AgentBot, backend = bot.agent): string {
   return `${backend}:${bot.projectId}:${bot.homeChatId}`;
@@ -66,51 +72,149 @@ async function applyFailure(
   );
 }
 
+interface InterruptedRecord {
+  botId: string;
+  chatId: string;
+  agentRunId: string | null;
+  assistantTurnId: string | null;
+  startedAt: number | null;
+  createdAt: number;
+}
+
+async function cleanupInterruptedTurn(record: InterruptedRecord, now: number): Promise<void> {
+  const agentRecord = record.agentRunId ? await readRun(record.agentRunId).catch(() => null) : null;
+  if (record.agentRunId) {
+    await stopRun(record.agentRunId).catch(() => {});
+    await removeRun(record.agentRunId, { force: true }).catch(() => {});
+  }
+  let chatId = agentRecord?.chat ?? record.chatId;
+  if (chatId && !chatId.includes(":")) {
+    const bot = await readBot(record.botId).catch(() => undefined);
+    if (bot) chatId = botRoutineChatKey(bot);
+  }
+  await failInterruptedChatTurn(chatId, record.assistantTurnId ?? undefined, RESTART_MESSAGE).catch(
+    () => {},
+  );
+  if (agentRecord) {
+    await recordRecentRun({
+      id: record.agentRunId ?? randomUUID(),
+      backend: agentRecord.backend,
+      projectId: agentRecord.projectId ?? "",
+      chat: agentRecord.chat ?? chatId,
+      topic: agentRecord.message.trim().slice(0, 120),
+      status: "error",
+      error: RESTART_MESSAGE,
+      failure: {
+        class: "transport_error",
+        message: RESTART_MESSAGE,
+        code: "server_restart",
+        retryable: true,
+      },
+      ...(agentRecord.session ? { session: agentRecord.session } : {}),
+      ...(agentRecord.cwd ? { cwd: agentRecord.cwd } : {}),
+      ...(agentRecord.selection ? { selection: agentRecord.selection } : {}),
+      ...(agentRecord.permissionMode ? { permissionMode: agentRecord.permissionMode } : {}),
+      startedAt: record.startedAt ?? record.createdAt,
+      endedAt: now,
+    }).catch(() => {});
+  }
+}
+
 /** Marks running occurrences from a previous process as interrupted; queued ones continue. */
 export async function recoverInterruptedRoutineRuns(
   now = Date.now(),
   activeIds?: ReadonlySet<string>,
 ): Promise<number> {
   const interrupted = runningRoutineRuns().filter((run) => !activeIds?.has(run.id));
-  if (!interrupted.length) return 0;
-  const message = "Выполнение прервано перезапуском сервера";
   for (const run of interrupted) {
-    updateRoutineRun(run.id, { status: "interrupted", endedAt: now, error: message });
-    const agentRecord = run.agentRunId ? await readRun(run.agentRunId).catch(() => null) : null;
-    if (run.agentRunId) {
-      await stopRun(run.agentRunId).catch(() => {});
-      await removeRun(run.agentRunId, { force: true }).catch(() => {});
-    }
+    updateRoutineRun(run.id, { status: "interrupted", endedAt: now, error: RESTART_MESSAGE });
     const routine = readRoutineRecord(run.routineId);
-    if (routine) await applyFailure(routine, run, "interrupted", message, now);
-    await failInterruptedChatTurn(run.chatId, run.assistantTurnId ?? undefined, message).catch(
-      () => {},
-    );
-    if (agentRecord) {
-      await recordRecentRun({
-        id: run.agentRunId ?? randomUUID(),
-        backend: agentRecord.backend,
-        projectId: agentRecord.projectId ?? "",
-        chat: agentRecord.chat ?? run.chatId,
-        topic: agentRecord.message.trim().slice(0, 120),
-        status: "error",
-        error: message,
-        failure: {
-          class: "transport_error",
-          message,
-          code: "server_restart",
-          retryable: true,
-        },
-        ...(agentRecord.session ? { session: agentRecord.session } : {}),
-        ...(agentRecord.cwd ? { cwd: agentRecord.cwd } : {}),
-        ...(agentRecord.selection ? { selection: agentRecord.selection } : {}),
-        ...(agentRecord.permissionMode ? { permissionMode: agentRecord.permissionMode } : {}),
-        startedAt: run.startedAt ?? run.createdAt,
-        endedAt: now,
-      }).catch(() => {});
-    }
+    if (routine) await applyFailure(routine, run, "interrupted", RESTART_MESSAGE, now);
+    await cleanupInterruptedTurn(run, now);
   }
   return interrupted.length;
+}
+
+/** Marks running wakes from a previous process as interrupted; pending and queued ones continue. */
+export async function recoverInterruptedWakes(
+  now = Date.now(),
+  activeIds?: ReadonlySet<string>,
+): Promise<number> {
+  const interrupted = runningWakes().filter((wake) => !activeIds?.has(wake.id));
+  for (const wake of interrupted) {
+    updateWake(wake.id, { status: "interrupted", endedAt: now, error: RESTART_MESSAGE }, now);
+    await cleanupInterruptedTurn(wake, now);
+  }
+  return interrupted.length;
+}
+
+async function runBotTurn(options: {
+  bot: AgentBot;
+  prompt: string;
+  auto: { id: string; title: string };
+  prepare?: PrepareAgent;
+  onChatKey?: (chatId: string) => void;
+  onTurnIds: (ids: {
+    chatId: string;
+    runId: string;
+    userTurnId: string;
+    assistantTurnId: string;
+  }) => Promise<void> | void;
+}): Promise<HeadlessChatTurnResult> {
+  const { bot, prompt, auto, prepare, onChatKey, onTurnIds } = options;
+  const project = (await loadProjects()).find((item) => item.id === bot.projectId);
+  if (!project) throw new Error("Проект бота не найден");
+  if (!(await stat(project.path)).isDirectory()) throw new Error("Папка проекта не найдена");
+  const role = { ...bot.role, selection: { ...bot.role.selection } };
+  const routed = await resolveOptionalRoute(role.routerId, {
+    message: prompt,
+    roleId: role.roleId,
+    projectId: bot.projectId,
+  });
+  const backend = routed?.backend || bot.agent;
+  const chatId = botRoutineChatKey(bot, backend);
+  onChatKey?.(chatId);
+  if (routed) {
+    role.selection = { ...role.selection, ...routed.selection };
+    delete role.routerId;
+  }
+  if (prepare) await prepare(backend);
+  const selection: AgentSelection = role.selection;
+  const commands = createBotServerCommands({
+    botId: bot.id,
+    projectId: bot.projectId,
+    chat: chatId,
+    scope: `editor:${bot.projectId}`,
+  });
+  return runHeadlessChatTurn({
+    chat: chatId,
+    backend,
+    projectId: bot.projectId,
+    cwd: project.path,
+    message: prompt,
+    role,
+    selection,
+    permissionMode:
+      role.permissionMode || selection.mode || selection["permission-mode"] || undefined,
+    auto,
+    serverCommands: true,
+    commands,
+    onTurnIds: (ids) => onTurnIds({ chatId, ...ids }),
+  });
+}
+
+function autoForWake(wake: WakeRecord): { id: string; title: string } {
+  if (wake.kind === "job")
+    return { id: `job:${wake.sourceId ?? wake.id}`, title: "Задание завершено" };
+  if (wake.kind === "item")
+    return {
+      id: `item:${wake.itemId ?? wake.sourceId ?? wake.id}`,
+      title: "Ответ по обязательству",
+    };
+  return {
+    id: `wait:${wake.id}`,
+    title: wake.kind === "reminder" ? "Напоминание" : "Ожидание",
+  };
 }
 
 export async function executeRun(
@@ -122,37 +226,17 @@ export async function executeRun(
   const routine = readRoutineRecord(initialRoutine.id) ?? initialRoutine;
   let chatId = botRoutineChatKey(bot);
   try {
-    const project = (await loadProjects()).find((item) => item.id === bot.projectId);
-    if (!project) throw new Error("Проект бота не найден");
-    if (!(await stat(project.path)).isDirectory()) throw new Error("Папка проекта не найдена");
-    const role = { ...bot.role, selection: { ...bot.role.selection } };
-    const routed = await resolveOptionalRoute(role.routerId, {
-      message: routine.prompt,
-      roleId: role.roleId,
-      projectId: bot.projectId,
-    });
-    const backend = routed?.backend || bot.agent;
-    chatId = botRoutineChatKey(bot, backend);
-    if (routed) {
-      role.selection = { ...role.selection, ...routed.selection };
-      delete role.routerId;
-    }
-    if (prepare) await prepare(backend);
-    const selection: AgentSelection = role.selection;
-    const result = await runHeadlessChatTurn({
-      chat: chatId,
-      backend,
-      projectId: bot.projectId,
-      cwd: project.path,
-      message: routine.prompt,
-      role,
-      selection,
-      permissionMode:
-        role.permissionMode || selection.mode || selection["permission-mode"] || undefined,
+    const result = await runBotTurn({
+      bot,
+      prompt: routine.prompt,
       auto: { id: `routine:${routine.id}`, title: routine.name },
-      onTurnIds: async (ids) => {
+      prepare,
+      onChatKey: (key) => {
+        chatId = key;
+      },
+      onTurnIds: (ids) => {
         updateRoutineRun(run.id, {
-          chatId,
+          chatId: ids.chatId,
           agentRunId: ids.runId,
           userTurnId: ids.userTurnId,
           assistantTurnId: ids.assistantTurnId,
@@ -197,6 +281,57 @@ export async function executeRun(
     const latest = readRoutineRun(run.id) ?? run;
     if (latest.assistantTurnId) {
       await failInterruptedChatTurn(chatId, latest.assistantTurnId, message).catch(() => {});
+    }
+  }
+}
+
+export async function executeWake(
+  wake: WakeRecord,
+  bot: AgentBot,
+  prepare?: PrepareAgent,
+): Promise<void> {
+  let chatId = wake.chatId || botRoutineChatKey(bot);
+  try {
+    const result = await runBotTurn({
+      bot,
+      prompt: wake.prompt,
+      auto: autoForWake(wake),
+      prepare,
+      onChatKey: (key) => {
+        chatId = key;
+      },
+      onTurnIds: (ids) => {
+        updateWake(wake.id, {
+          chatId: ids.chatId,
+          agentRunId: ids.runId,
+          userTurnId: ids.userTurnId,
+          assistantTurnId: ids.assistantTurnId,
+        });
+      },
+    });
+    const endedAt = Date.now();
+    if (result.status === "done") {
+      updateWake(
+        wake.id,
+        {
+          status: "succeeded",
+          endedAt,
+          error: null,
+          resultPreview: result.resultPreview || null,
+        },
+        endedAt,
+      );
+    } else {
+      const error =
+        result.error || (result.status === "stopped" ? "Запуск остановлен" : "Ошибка агента");
+      updateWake(wake.id, { status: "failed", endedAt, error }, endedAt);
+    }
+  } catch (error) {
+    const endedAt = Date.now();
+    const message = error instanceof Error ? error.message : "Не удалось выполнить пробуждение";
+    const current = updateWake(wake.id, { status: "failed", endedAt, error: message }, endedAt);
+    if (current?.assistantTurnId) {
+      await failInterruptedChatTurn(chatId, current.assistantTurnId, message).catch(() => {});
     }
   }
 }

@@ -182,7 +182,9 @@ export {
 export {
   answerJob,
   isFinished,
+  launchProjectJob,
   listJobs,
+  onJobFinished,
   readJob,
   recoverJobs,
   removeJob,

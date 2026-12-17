@@ -136,6 +136,7 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
     providerId: record.providerId,
     abort: signal,
     emit,
+    ...(record.serverCommands ? { serverCommands: true } : {}),
     ...(record.approvals
       ? {
           approve,
@@ -143,7 +144,7 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
           secret: createSecretBridge((event, data) => emit(event, data), signal),
         }
       : {}),
-    ...(record.commandBridge
+    ...(record.commandBridge || record.serverCommands
       ? { commands: createCommandBridge((event, data) => emit(event, data), signal) }
       : {}),
   };

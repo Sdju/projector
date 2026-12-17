@@ -11,6 +11,8 @@ export interface GuardOptions {
   trusting: boolean;
   /** `auto` mode: a model decides whether a shell command runs unasked; unsafe ones are asked. */
   review?: (command: string) => Promise<{ safe: boolean; reason: string }>;
+  /** Server-served commands of an unattended bot turn are checked by their own dispatcher. */
+  allowCommand?: (command: string) => boolean;
 }
 
 /** Single-letter flags that may be combined (`-la`) and long flags; anything else is asked about. */
@@ -141,7 +143,8 @@ export async function guardCommand(
   options: GuardOptions,
   call: { command: string; scope: string; args?: Record<string, unknown> },
 ): Promise<void> {
-  if (options.trusting || commandIsSafe(call.command)) return;
+  if (options.trusting || commandIsSafe(call.command) || options.allowCommand?.(call.command))
+    return;
   const known = remembered.get(options.cwd ?? "");
   if (known?.has(call.command)) return;
   const args = call.args && Object.keys(call.args).length ? JSON.stringify(call.args, null, 2) : "";

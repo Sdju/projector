@@ -1,10 +1,23 @@
 <script setup lang="ts">
 import UiHint from "../../../common/ui/UiHint.vue";
-import type { BotRoutineActivity } from "@ai-projector/core/modules/agent-bot/index.ts";
+import type { BotActivity } from "../api/routines.ts";
 import { formatRoutineDate } from "../model/routines.ts";
 import AgentBotRoutineStatus from "./AgentBotRoutineStatus.vue";
 
-defineProps<{ activity: BotRoutineActivity[]; loading: boolean }>();
+defineProps<{ activity: BotActivity[]; loading: boolean }>();
+
+function activityLabel(item: BotActivity): string {
+  if (item.kind === "routine") return item.routineName || "Расписание";
+  if (item.kind === "job") return item.title || "Завершение задания";
+  if (item.kind === "item") return item.title || "Ответ по обязательству";
+  return item.kind === "reminder" ? "Напоминание" : "Ожидание";
+}
+
+function activityTrigger(item: BotActivity): string {
+  if (item.kind !== "routine")
+    return item.kind === "job" ? "задание" : item.kind === "item" ? "ответ" : "ожидание";
+  return item.trigger === "manual" ? "вручную" : "по расписанию";
+}
 </script>
 
 <template>
@@ -14,8 +27,7 @@ defineProps<{ activity: BotRoutineActivity[]; loading: boolean }>();
       <div v-for="item in activity" :key="item.id" class="activity-row">
         <AgentBotRoutineStatus :status="item.status" />
         <span class="activity-text">
-          {{ item.routineName || "Расписание" }} ·
-          {{ item.trigger === "manual" ? "вручную" : "по расписанию" }} ·
+          {{ activityLabel(item) }} · {{ activityTrigger(item) }} ·
           {{ formatRoutineDate(item.createdAt) }}
           <template v-if="item.resultPreview"> — {{ item.resultPreview }}</template>
           <span v-if="item.error" class="routine-error"> — {{ item.error }}</span>

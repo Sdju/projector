@@ -88,6 +88,7 @@ export function routineScheduleLabel(schedule: RoutineSchedule): string {
 export function routineStatusLabel(status: string): string {
   const labels: Record<string, string> = {
     never: "не запускалось",
+    pending: "ожидает",
     queued: "в очереди",
     running: "выполняется",
     succeeded: "успешно",
@@ -95,6 +96,7 @@ export function routineStatusLabel(status: string): string {
     missed: "пропущено",
     interrupted: "прервано",
     skipped: "пропущено",
+    canceled: "отменено",
   };
   return labels[status] ?? status;
 }

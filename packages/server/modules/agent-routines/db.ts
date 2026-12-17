@@ -56,6 +56,53 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS routine_runs_bot ON routine_runs (bot_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS routine_runs_routine ON routine_runs (routine_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS routine_runs_status ON routine_runs (status, created_at);
+
+  CREATE TABLE IF NOT EXISTS bot_wakes (
+    id TEXT PRIMARY KEY,
+    bot_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    trigger TEXT NOT NULL,
+    source_id TEXT,
+    item_id TEXT,
+    dedupe_key TEXT NOT NULL UNIQUE,
+    chat_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    fire_at INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    started_at INTEGER,
+    ended_at INTEGER,
+    error TEXT,
+    result_preview TEXT,
+    agent_run_id TEXT,
+    user_turn_id TEXT,
+    assistant_turn_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS bot_wakes_bot ON bot_wakes (bot_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS bot_wakes_due ON bot_wakes (status, fire_at);
+  CREATE INDEX IF NOT EXISTS bot_wakes_kind ON bot_wakes (kind, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS bot_items (
+    id TEXT PRIMARY KEY,
+    bot_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    chat TEXT NOT NULL,
+    title TEXT NOT NULL,
+    done_means TEXT NOT NULL,
+    status TEXT NOT NULL,
+    links TEXT NOT NULL,
+    question TEXT,
+    questions TEXT NOT NULL,
+    comments TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    finished_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS bot_items_bot ON bot_items (bot_id, updated_at DESC);
+  CREATE INDEX IF NOT EXISTS bot_items_status ON bot_items (status, updated_at DESC);
 `;
 
 export function routineDatabase(): DatabaseSync {

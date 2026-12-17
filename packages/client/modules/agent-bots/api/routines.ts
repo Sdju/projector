@@ -2,6 +2,7 @@ import type {
   BotRoutine,
   BotRoutineActivity,
   BotRoutineRun,
+  BotWakeActivity,
   RoutineSchedule,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
 
@@ -79,8 +80,10 @@ export function runBotRoutine(
   });
 }
 
-export async function readBotActivity(botId: string, limit = 30): Promise<BotRoutineActivity[]> {
-  const data = await call<{ activity: BotRoutineActivity[] }>(
+export type BotActivity = BotRoutineActivity | BotWakeActivity;
+
+export async function readBotActivity(botId: string, limit = 30): Promise<BotActivity[]> {
+  const data = await call<{ activity: BotActivity[] }>(
     `/api/agent/bots/${encodeURIComponent(botId)}/activity?limit=${limit}`,
   );
   return data.activity;

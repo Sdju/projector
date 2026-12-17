@@ -32,6 +32,8 @@ window.fetch=async (url,init={})=>{
  }
  if(href.includes("/routines")&&!init.method) return reply({routines:[]})
  if(href.includes("/activity")) return reply({activity:[]})
+ if(href.endsWith("/items")&&!init.method) return reply({items:[]})
+ if(href.endsWith("/waits")&&!init.method) return reply({waits:[]})
  if(href==="/api/agent/bots/bot-abcdef123456"&&init.method==="PUT") {
   fixture.bots[0].name=JSON.parse(init.body).name
   fixture.bots[0].role.displayName=fixture.bots[0].name
@@ -79,7 +81,7 @@ test(
  await until(()=>buttons().filter(b=>b.textContent.includes("Забыть")).length===2)
  buttons().find(b=>b.textContent.includes("Забыть")).click()
  await until(()=>window.fixture.memory==="Be concise")
- return {name:document.querySelector(".bot-heading h3").textContent,memory:window.fixture.memory,error:window.fixture.error,overflow:document.documentElement.scrollWidth-innerWidth}
+ return {name:document.querySelector(".bot-heading h3").textContent,memory:window.fixture.memory,error:window.fixture.error,overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth)}
 })()`);
     expect(result).toEqual({ name: "Reviewer", memory: "Be concise", error: "", overflow: 0 });
   },

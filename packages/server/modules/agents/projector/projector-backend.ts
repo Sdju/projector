@@ -113,6 +113,9 @@ async function turn(
     approve: options.approve,
     trusting: mode === "bypassPermissions",
     review,
+    allowCommand: options.serverCommands
+      ? (command: string) => /^ide\.agent\.(?:bots?|jobs?)\./.test(command)
+      : undefined,
   };
   const skills = side ? [] : skillsForRole(await listSkills(options.cwd), options.role?.skills);
   const projectWidgets =

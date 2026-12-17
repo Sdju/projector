@@ -1,90 +1,41 @@
 import type { HubDevice } from "@ai-projector/core/modules/hub/index.ts";
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
-import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import {
   agentLabel,
-  type AgentBackendId,
-  type AgentJobStatus,
   type AgentJobView,
-  type AgentRunPending,
   type LiveAgentRun,
   type RecentAgentRun,
 } from "../../../../agent-core/index.ts";
 import { deviceBase } from "../../../../../common/utilities/device-url.ts";
 import { projectRoute } from "../../../../project/index.ts";
+import type {
+  InboxCategory,
+  InboxGroup,
+  InboxItem,
+  InboxNotice,
+  InboxPending,
+  InboxProject,
+  InboxSource,
+} from "./inbox-types.ts";
 
 /** Finished work older than this is history, not a notification. */
 export const FINISHED_TTL_MS = 24 * 60 * 60 * 1000;
 /** Unseen completions within this window are treated as fresh when a page first loads. */
 export const RECENT_UNREAD_MS = 10 * 60 * 1000;
 
-export type InboxCategory = "attention" | "working" | "finished";
-export type InboxPending = AgentRunPending;
+export type {
+  InboxCategory,
+  InboxItem,
+  InboxGroup,
+  InboxNotice,
+  InboxPending,
+  InboxProject,
+  InboxSource,
+} from "./inbox-types.ts";
+export { inboxBotItem } from "./inbox-bot-item.ts";
 
-/** One Projector instance: this page's device or a connected device of the Hub. */
-export interface InboxSource {
-  id: string;
-  name: string;
-  /** API prefix of another device (`/api/devices/<id>`); empty for this page's device. */
-  base: string;
-  current: boolean;
-}
-
-export interface InboxProject {
-  id: string;
-  name: string;
-  path: string;
-}
-
-export interface InboxItem {
-  /** Stable across refreshes: source, kind and id. */
-  key: string;
-  kind: "job" | "run";
-  id: string;
-  sourceId: string;
-  sourceName: string;
-  sourceBase: string;
-  projectId: string;
-  projectPath?: string;
-  projectName: string;
-  backend: AgentBackendId;
-  agent: string;
-  topic: string;
-  status: AgentJobStatus;
-  category: InboxCategory;
-  pending: InboxPending[];
-  error?: string;
-  /** Safe class, code and reset time, when the source reported them. */
-  failure?: AgentFailure;
-  resultPreview?: string;
-  awaitingReply?: boolean;
-  createdAt: number;
-  startedAt?: number;
-  endedAt?: number;
-  chat?: string;
-  /** The full background job, so the panel can show and answer its requests. */
-  job?: AgentJobView;
-}
-
-export interface InboxGroup {
-  key: string;
-  sourceId: string;
-  sourceName: string;
-  projectId: string;
-  projectName: string;
-  projectPath?: string;
-  items: InboxItem[];
-  attention: number;
-  working: number;
-  finished: number;
-}
-
-export interface InboxNotice {
-  key: string;
-  title: string;
-  body: string;
-  href?: string;
-}
+const projectOf = (projects: readonly InboxProject[], projectId: string) =>
+  projects.find((project) => project.id === projectId);
 
 /** The device id in a Hub device URL, or an empty string outside the Hub. */
 export function currentDeviceId(path = deviceBase()): string {
@@ -114,9 +65,6 @@ export function jobCategory(job: AgentJobView): InboxCategory {
   if (job.status === "running" || job.status === "queued") return "working";
   return "finished";
 }
-
-const projectOf = (projects: readonly InboxProject[], projectId: string) =>
-  projects.find((project) => project.id === projectId);
 
 export function inboxJobItem(
   source: InboxSource,
@@ -284,7 +232,9 @@ export function inboxHref(item: InboxItem, sources: readonly InboxSource[]): str
   const query =
     item.kind === "job"
       ? `?job=${encodeURIComponent(item.id)}`
-      : `?chat=${encodeURIComponent(item.chat ?? "")}`;
+      : item.kind === "item"
+        ? `?bot=${encodeURIComponent(item.botId ?? item.item?.botId ?? "")}`
+        : `?chat=${encodeURIComponent(item.chat ?? "")}`;
   return `${prefix}${projectRoute(item.projectPath)}${query}`;
 }
 
@@ -304,7 +254,13 @@ function noticeOf(item: InboxItem): InboxNotice | undefined {
       : item.status === "error"
         ? `${who}: ${item.kind === "job" ? "задание завершилось ошибкой" : "ошибка агента"}`
         : item.status === "done"
-          ? `${who} ${item.kind === "job" ? "закончил задание" : "закончил работу"}`
+          ? `${who} ${
+              item.kind === "job"
+                ? "закончил задание"
+                : item.kind === "item"
+                  ? "завершил обязательство"
+                  : "закончил работу"
+            }`
           : item.status === "stopped"
             ? `${who}: ${item.kind === "job" ? "задание остановлено" : "работа остановлена"}`
             : "";
@@ -315,11 +271,13 @@ function noticeOf(item: InboxItem): InboxNotice | undefined {
     title,
     body: card
       ? pendingBody(card, item.topic)
-      : item.awaitingReply
-        ? `Форма ответа: ${item.topic}`
-        : item.status === "error" && item.error
-          ? item.error
-          : item.resultPreview || item.topic,
+      : item.kind === "item"
+        ? item.item?.question || item.item?.questions?.[0]?.question || item.topic
+        : item.awaitingReply
+          ? `Форма ответа: ${item.topic}`
+          : item.status === "error" && item.error
+            ? item.error
+            : item.resultPreview || item.topic,
   };
 }
 

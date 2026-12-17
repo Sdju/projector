@@ -9,7 +9,7 @@ import {
   type BotRoutineRun,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { withRequestOrigin } from "../access/index.ts";
-import { listLiveRuns, runsChanged } from "../agent/index.ts";
+import { listLiveRuns, onJobFinished, runsChanged } from "../agent/index.ts";
 import { listBots, readBot } from "../agent-bots/index.ts";
 import { readRoutineRecord, listRoutineRecords } from "./routines.ts";
 import {
@@ -24,6 +24,7 @@ import {
   pruneRoutineRuns,
 } from "./runs.ts";
 import { updateRoutineRun, runningRoutineRuns } from "./runs.ts";
+import { countRunningWakes } from "./wakes.ts";
 import {
   createRoutineRecord,
   deleteBotRoutineRecords,
@@ -34,8 +35,20 @@ import {
   updateRoutineRecord,
   type RoutineInput,
 } from "./routines.ts";
-import { executeRun, markSkippedOrMissed, recoverInterruptedRoutineRuns } from "./runner.ts";
+import {
+  executeRun,
+  markSkippedOrMissed,
+  recoverInterruptedRoutineRuns,
+  recoverInterruptedWakes,
+} from "./runner.ts";
 import { hotState } from "../hot-state/index.ts";
+import { enqueueJobFinishedWake, jobWakeKey } from "./job-wakes.ts";
+import {
+  materializeDueWakes,
+  scheduleQueuedWakes,
+  syncFinishedJobWakes,
+} from "./wake-scheduler.ts";
+import { activityOfWake, listBotWakes, pruneWakes, queuedWakes } from "./wakes.ts";
 
 const TICK_MS = 15_000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -48,6 +61,7 @@ interface RoutineRuntime {
   tick?: Promise<void>;
   prepare?: PrepareAgent;
   botChats: Map<string, string>;
+  jobOff?: () => void;
 }
 
 const runtime = hotState<RoutineRuntime>("projectorAgentRoutines", () => ({
@@ -73,14 +87,22 @@ export async function listBotRoutines(botId: string): Promise<BotRoutine[]> {
   return listRoutineRecords(botId);
 }
 
-export async function listBotActivity(botId: string, limit = 50): Promise<BotRoutineActivity[]> {
+export async function listBotActivity(
+  botId: string,
+  limit = 50,
+): Promise<(BotRoutineActivity | ReturnType<typeof activityOfWake>)[]> {
   await requireBot(botId);
+  const capped = Math.min(Math.max(limit, 1), 200);
   const names = new Map(listRoutineRecords(botId).map((routine) => [routine.id, routine.name]));
-  return listRoutineRuns(botId, undefined, Math.min(Math.max(limit, 1), 200)).map((run) => ({
+  const runs: BotRoutineActivity[] = listRoutineRuns(botId, undefined, capped).map((run) => ({
     ...run,
     kind: "routine" as const,
     ...(names.has(run.routineId) ? { routineName: names.get(run.routineId)! } : {}),
   }));
+  const wakes = listBotWakes(botId, capped).map(activityOfWake);
+  return [...runs, ...wakes]
+    .sort((left, right) => right.createdAt - left.createdAt)
+    .slice(0, capped);
 }
 
 export async function createBotRoutine(botId: string, input: RoutineInput): Promise<BotRoutine> {
@@ -159,6 +181,21 @@ export async function runBotRoutineNow(
 
 const slotText = (at: number) => new Date(at).toISOString();
 
+function ensureJobWatcher(): void {
+  if (runtime.jobOff) return;
+  runtime.jobOff = onJobFinished((job) => {
+    if (!job.botId) return;
+    if (job.status !== "done" && job.status !== "error") return;
+    void enqueueJobFinishedWake(job)
+      .then((wake) => {
+        if (!wake || wake.dedupeKey !== jobWakeKey(job)) return;
+        notifyChanged();
+        void tickRoutines().catch(() => {});
+      })
+      .catch(() => {});
+  });
+}
+
 function materializeDueRoutines(now: number): void {
   for (const routine of dueRoutineRecords(now)) {
     const due = routine.nextRunAt;
@@ -226,26 +263,40 @@ async function refreshBotChats(): Promise<void> {
 
 export async function tickRoutines(now = Date.now()): Promise<void> {
   if (runtime.tick) return runtime.tick.then(() => tickRoutines(now));
+  ensureJobWatcher();
   const task = (async () => {
     await refreshBotChats().catch(() => {});
+    await syncFinishedJobWakes().catch(() => {});
     materializeDueRoutines(now);
+    materializeDueWakes(now);
     const queuedList = queuedRoutineRuns();
-    const liveChats = queuedList.length
-      ? new Set(
-          (await listLiveRuns().catch(() => []))
-            .map((run) => run.chat.split(":").at(-1))
-            .filter((id): id is string => !!id),
-        )
-      : new Set<string>();
+    const liveChats =
+      queuedList.length || queuedWakes().length
+        ? new Set(
+            (await listLiveRuns().catch(() => []))
+              .map((run) => run.chat.split(":").at(-1))
+              .filter((id): id is string => !!id),
+          )
+        : new Set<string>();
     for (const queued of queuedList) {
-      if (countRunningRuns() >= ROUTINE_LIMITS.totalConcurrency) break;
-      if (countRunningRuns(queued.botId) >= ROUTINE_LIMITS.runningPerBot) continue;
+      if (countRunningRuns() + countRunningWakes() >= ROUTINE_LIMITS.totalConcurrency) break;
+      if (
+        countRunningRuns(queued.botId) + countRunningWakes(queued.botId) >=
+        ROUTINE_LIMITS.runningPerBot
+      )
+        continue;
       const routine = readRoutineRecord(queued.routineId);
       const bot = await readBot(queued.botId);
       if (!routine || !bot) {
         const error = !bot ? "Бот удалён" : "Расписание удалено";
         updateRoutineRun(queued.id, { status: "skipped", endedAt: now, error });
         if (routine) markSkippedOrMissed(routine, queued, "skipped", error, now);
+        continue;
+      }
+      if (bot.paused) {
+        const error = "Бот на паузе";
+        updateRoutineRun(queued.id, { status: "skipped", endedAt: now, error });
+        markSkippedOrMissed(routine, queued, "skipped", error, now);
         continue;
       }
       if (liveChats.has(bot.homeChatId)) continue;
@@ -282,7 +333,16 @@ export async function tickRoutines(now = Date.now()): Promise<void> {
       runtime.active.set(claimed.id, task);
       notifyChanged();
     }
+    await scheduleQueuedWakes({
+      now,
+      liveChats,
+      active: runtime.active,
+      prepare: runtime.prepare,
+      notify: notifyChanged,
+      tick: () => tickRoutines(),
+    });
     pruneRoutineRuns(now);
+    pruneWakes(now);
   })();
   const chained = task.finally(() => {
     if (runtime.tick === chained) runtime.tick = undefined;
@@ -305,8 +365,13 @@ export async function waitForRoutineRuns(): Promise<void> {
 /** Starts recovery once and then the periodic scheduler; a second call (HMR) keeps the running timer. */
 export function startBotRoutines(prepare?: PrepareAgent, tickMs = TICK_MS): void {
   runtime.prepare = prepare;
+  ensureJobWatcher();
   if (runtime.timer !== undefined) return;
-  void recoverInterruptedRoutineRuns(Date.now(), new Set(runtime.active.keys()))
+  const active = new Set(runtime.active.keys());
+  void Promise.all([
+    recoverInterruptedRoutineRuns(Date.now(), active),
+    recoverInterruptedWakes(Date.now(), active),
+  ])
     .catch(() => {})
     .then(() => tickRoutines())
     .catch(() => {});
@@ -318,4 +383,6 @@ export function startBotRoutines(prepare?: PrepareAgent, tickMs = TICK_MS): void
 export function stopBotRoutines(): void {
   if (runtime.timer !== undefined) clearInterval(runtime.timer);
   runtime.timer = undefined;
+  runtime.jobOff?.();
+  runtime.jobOff = undefined;
 }

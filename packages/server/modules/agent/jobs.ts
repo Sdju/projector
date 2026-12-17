@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { completeCommandRequest } from "./command-bridge.ts";
 import { removeRun, stopRun } from "./agent-runs.ts";
 import type { AgentBackendId, AgentPermissionMode } from "./backend.ts";
 import type { AgentSelection } from "./controls.ts";
-import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
+import {
+  snapshotOfRole,
+  type AgentRole,
+  type AgentRoleSnapshot,
+} from "@ai-projector/core/modules/agent-role/index.ts";
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
 import { getRequestOrigin, withRequestOrigin } from "../access/index.ts";
+import { loadProjects } from "../projects/index.ts";
 import { dropPending, isFinished, live, persist, record, type Live } from "./jobs-live.ts";
 import {
   JOB_RETAIN_MS,
@@ -22,10 +28,17 @@ import {
 } from "./jobs-store.ts";
 
 import { drive } from "./jobs-run.ts";
-import { assertAgentRunnable, isAgentBackend } from "./registry.ts";
+import {
+  assertAgentRunnable,
+  isAgentAvailable,
+  isAgentBackend,
+  isHostedAgent,
+  listAgentBackends,
+} from "./registry.ts";
+import { createWorktree, removeWorktree } from "./worktrees.ts";
 
 export { drive } from "./jobs-run.ts";
-export { isFinished } from "./jobs-live.ts";
+export { isFinished, onJobFinished } from "./jobs-live.ts";
 export type { AgentJob, AgentJobStatus, JobPending, JournalEntry } from "./jobs-store.ts";
 
 export interface StartJobInput {
@@ -36,6 +49,10 @@ export interface StartJobInput {
   worktree?: { id: string; branch: string };
   /** The Projector chat that started the job; only that chat continues on completion. */
   origin?: string;
+  /** The persistent bot that delegated this job; its completion wakes that bot once. */
+  botId?: string;
+  /** The bot item this job is working on, when the bot linked one. */
+  itemId?: string;
   /** A native session to resume: a retry goes on in the same conversation. */
   sessionId?: string;
   /** The role the job is started with; its snapshot is stored with the job. */
@@ -71,6 +88,8 @@ export async function startJob(input: StartJobInput): Promise<AgentJob> {
     ...(input.worktree ? { worktree: input.worktree } : {}),
     history: [{ role: "user", content: input.task }],
     ...(input.origin ? { origin: input.origin } : {}),
+    ...(input.botId ? { botId: input.botId } : {}),
+    ...(input.itemId ? { itemId: input.itemId } : {}),
     messageId: randomUUID(),
     ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     ...(input.role ? { role: input.role } : {}),
@@ -89,6 +108,90 @@ export async function startJob(input: StartJobInput): Promise<AgentJob> {
   await persist(entry);
   void drive(entry, false);
   return publicJob(job);
+}
+
+const JOB_TASK_LIMIT = 20_000;
+
+export interface LaunchProjectJobInput {
+  projectId: string;
+  backend?: string;
+  task: string;
+  role?: AgentRole;
+  routed?: { backend: string; selection?: AgentSelection };
+  selection?: AgentSelection;
+  mode?: string;
+  isolate?: boolean;
+  origin?: string;
+  botId?: string;
+  itemId?: string;
+  unattended?: boolean;
+  externalBackendError?: string;
+}
+
+/** Validates backend, task, project and worktree options, then starts a hosted background job. */
+export async function launchProjectJob(input: LaunchProjectJobInput): Promise<AgentJob> {
+  const { role, routed } = input;
+  if (role && role.kind !== "chat")
+    throw new Error("Служебную роль нельзя запустить как фоновое задание");
+  const catalog = listAgentBackends(input.projectId);
+  const backend = routed?.backend || input.backend?.trim() || role?.agent || "";
+  if (role && !routed && backend !== role.agent)
+    throw new Error(`Роль «${role.name}» принадлежит агенту ${role.agent}`);
+  const isBuiltin = catalog.some(({ id, builtin }) => id === backend && builtin);
+  if (!backend || isBuiltin) {
+    if (input.externalBackendError) throw new Error(input.externalBackendError);
+    const names = catalog
+      .filter(({ builtin }) => !builtin)
+      .map(({ label }) => label)
+      .join(", ");
+    throw new Error(`Укажите внешнего агента: ${names}`);
+  }
+  assertAgentRunnable(backend, input.projectId);
+  if (!isHostedAgent(backend)) throw new Error("Этот агент не умеет работать в фоне");
+  if (!isAgentAvailable(backend)) throw new Error("Программа этого агента не установлена");
+  const task = input.task.trim();
+  if (!task) throw new Error("Опишите задание агенту");
+  if (task.length > JOB_TASK_LIMIT) throw new Error(`Задание длиннее ${JOB_TASK_LIMIT} символов`);
+  const project = (await loadProjects()).find((item) => item.id === input.projectId);
+  if (!project) throw new Error("Проект не найден");
+  if (!(await stat(project.path).catch(() => null))?.isDirectory())
+    throw new Error("Папка проекта не найдена");
+  const selection = { ...(routed?.selection ?? role?.selection), ...input.selection };
+  const mode =
+    input.mode || role?.permissionMode || selection.mode || selection["permission-mode"] || "";
+  // Every agent reads the mode its own way: from `permissionMode` or from the selection.
+  if (mode) {
+    selection.mode = mode;
+    selection["permission-mode"] = mode;
+  }
+  let cwd = project.path;
+  let worktree: { id: string; branch: string } | undefined;
+  if (input.isolate === true || role?.isolate === true) {
+    const copy = await createWorktree(project.id, project.path);
+    cwd = copy.cwd;
+    worktree = { id: copy.id, branch: copy.branch };
+  }
+  try {
+    return await startJob({
+      backend,
+      task,
+      projectId: project.id,
+      cwd,
+      worktree,
+      origin: input.origin,
+      botId: input.botId,
+      itemId: input.itemId,
+      permissionMode: mode || undefined,
+      selection,
+      role: role
+        ? snapshotOfRole(routed ? { ...role, routerId: undefined, selection } : role)
+        : undefined,
+      unattended: input.unattended === true,
+    });
+  } catch (error) {
+    if (worktree) await removeWorktree(project.id, worktree.id, project.path).catch(() => {});
+    throw error;
+  }
 }
 
 /** Rejoins the jobs an earlier server left running; each one is taken over only once. */

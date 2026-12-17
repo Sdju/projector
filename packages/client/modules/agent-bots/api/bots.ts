@@ -31,7 +31,7 @@ export function createBot(input: {
 
 export function updateBot(
   id: string,
-  input: { name?: string },
+  input: { name?: string; paused?: boolean },
 ): Promise<{ bot: AgentBot; bots: AgentBot[] }> {
   return call(`/api/agent/bots/${encodeURIComponent(id)}`, {
     method: "PUT",

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { AgentProcessSpec } from "@ai-projector/core/modules/os/index.ts";
 import type { AgentEventName, AgentRunHandle, AgentRunOptions } from "./backend.ts";
-import { relayRequest, unrelayRequests } from "./command-bridge.ts";
+import { relayRequest, unrelayRequests, type CommandRequest } from "./command-bridge.ts";
 import { runDirectory } from "./agent-runs.ts";
 import { attachHosted, runnerFailure, startHosted } from "./hosted-process.ts";
 import { registerInjector } from "./injection.ts";
@@ -65,9 +65,19 @@ export async function runHostedAgent(
       injections.delete(message.id);
     } else if (message.method && message.id !== undefined) {
       const id = String(message.id);
-      relayedIds.push(id);
-      relayRequest(id, (result) => answer(id, result));
-      options.emit(message.method, message.params);
+      if (message.method === "command-request" && options.serverCommands && options.commands) {
+        void Promise.resolve()
+          .then(() => options.commands!(message.params as CommandRequest))
+          .then(
+            (output) => answer(id, { output }),
+            (error: unknown) =>
+              answer(id, { error: error instanceof Error ? error.message : String(error) }),
+          );
+      } else {
+        relayedIds.push(id);
+        relayRequest(id, (result) => answer(id, result));
+        options.emit(message.method, message.params);
+      }
     } else if (message.event) {
       if (message.event === "error") reported = true;
       options.emit(message.event, message.data);

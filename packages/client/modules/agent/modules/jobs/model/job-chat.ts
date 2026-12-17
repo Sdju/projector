@@ -39,6 +39,8 @@ export function shouldContinue(
   since: number,
 ): boolean {
   if (job.origin !== chat) return false;
+  // A bot's job is continued by the server wake, even while its Home Chat tab is open.
+  if (job.botId) return false;
   if (!jobFinished(job.status) || job.status === "stopped") return false;
   if (before && jobFinished(before.status)) return false;
   // A job older than this page may have finished long ago: only one that ended recently continues.

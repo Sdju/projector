@@ -23,6 +23,8 @@ import {
 } from "../api/bots.ts";
 import { agentBotsCatalog, applyBots, loadBots } from "../model/bots.ts";
 import AgentBotRoutines from "./AgentBotRoutines.vue";
+import AgentBotItems from "./AgentBotItems.vue";
+import AgentBotWaits from "./AgentBotWaits.vue";
 
 const props = defineProps<{ botId?: string; onOpen?: (id?: string) => void }>();
 const router = useRouter();
@@ -85,6 +87,14 @@ async function create(args: Record<string, unknown> = {}) {
 async function rename(bot: AgentBot, value?: string) {
   return perform(bot.id, async () => {
     const data = await updateBotApi(bot.id, { name: value ?? draftName.value });
+    applyBots(data.bots);
+    return data.bot;
+  });
+}
+
+async function setPaused(bot: AgentBot, paused: boolean) {
+  return perform(bot.id, async () => {
+    const data = await updateBotApi(bot.id, { paused });
     applyBots(data.bots);
     return data.bot;
   });
@@ -180,6 +190,32 @@ commands.scope.registerCommand({
   },
 });
 commands.scope.registerCommand({
+  id: "ide.agent.bot.pause",
+  title: "Приостановить бота",
+  description: "Запрещает новые автоматические пробуждения и очереди бота.",
+  arguments: { bot: "ID бота" },
+  enabled: () => !busy.value,
+  run: async (value) => {
+    const args = commandArgs(value);
+    const bot = bots.value.find((item) => item.id === args.bot) ?? selected.value;
+    if (!bot) throw new Error("Выберите бота");
+    return setPaused(bot, true);
+  },
+});
+commands.scope.registerCommand({
+  id: "ide.agent.bot.resume",
+  title: "Возобновить бота",
+  description: "Снимает паузу с автоматических пробуждений и очереди бота.",
+  arguments: { bot: "ID бота" },
+  enabled: () => !busy.value,
+  run: async (value) => {
+    const args = commandArgs(value);
+    const bot = bots.value.find((item) => item.id === args.bot) ?? selected.value;
+    if (!bot) throw new Error("Выберите бота");
+    return setPaused(bot, false);
+  },
+});
+commands.scope.registerCommand({
   id: "ide.agent.bot.memory.save",
   title: "Сохранить память бота",
   description: "Заменяет память выбранного бота; без text сохраняет редактор на экране.",
@@ -264,6 +300,17 @@ onMounted(() => {
             Открыть Home Chat
           </UiButton>
           <UiButton
+            :disabled="!!busy"
+            :data-command="selected.paused ? 'ide.agent.bot.resume' : 'ide.agent.bot.pause'"
+            @click="
+              commands.run(selected.paused ? 'ide.agent.bot.resume' : 'ide.agent.bot.pause', {
+                bot: selected.id,
+              })
+            "
+          >
+            {{ selected.paused ? "Возобновить" : "Пауза" }}
+          </UiButton>
+          <UiButton
             tone="danger"
             :disabled="!!busy"
             @click="commands.run('ide.agent.bot.delete', { bot: selected.id })"
@@ -273,6 +320,8 @@ onMounted(() => {
         </UiInline>
       </UiCard>
       <AgentBotRoutines :bot="selected" />
+      <AgentBotItems :bot="selected" />
+      <AgentBotWaits :bot="selected" />
       <UiCard as="section" appearance="frame" class="bot-card">
         <h3>Память</h3>
         <UiHint>

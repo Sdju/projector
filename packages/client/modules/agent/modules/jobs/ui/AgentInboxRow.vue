@@ -8,6 +8,7 @@ import { failureTitle } from "@ai-projector/core/modules/agent-failure/index.ts"
 import type { InboxItem } from "../model/inbox.ts";
 import AgentJobRequests from "./AgentJobRequests.vue";
 import AgentRunRequests from "./AgentRunRequests.vue";
+import AgentItemRequest from "./AgentItemRequest.vue";
 
 const props = defineProps<{
   item: InboxItem;
@@ -38,11 +39,14 @@ const tone = computed<"danger" | "warning" | "success" | "faint">(() => {
 });
 const canStop = computed(
   () =>
-    props.item.status === "running" ||
-    props.item.status === "queued" ||
-    (props.item.status === "needs-user" && !props.item.awaitingReply),
+    props.item.kind !== "item" &&
+    (props.item.status === "running" ||
+      props.item.status === "queued" ||
+      (props.item.status === "needs-user" && !props.item.awaitingReply)),
 );
-const what = computed(() => (props.item.kind === "job" ? "задание" : "чат"));
+const what = computed(() =>
+  props.item.kind === "job" ? "задание" : props.item.kind === "item" ? "обязательство" : "чат",
+);
 const when = computed(() => {
   if (props.item.category === "working" && props.item.startedAt !== undefined)
     return formatElapsed(now.value - props.item.startedAt);
@@ -56,6 +60,10 @@ const when = computed(() => {
 });
 
 const requestNote = computed(() => {
+  if (props.item.kind === "item") {
+    if (props.item.item?.status !== "needs-user") return "";
+    return props.item.item.question || "Бот ждёт вашего ответа по обязательству";
+  }
   if (props.item.awaitingReply && !props.item.pending.length)
     return "Агент отправил форму и ждёт вашего ответа";
   const card = props.item.pending[0];
@@ -138,6 +146,14 @@ const requestNote = computed(() => {
       compact
       :pending="item.pending"
       :agent="item.agent"
+      :base="item.sourceBase || undefined"
+      @answered="emit('answered')"
+    />
+    <AgentItemRequest
+      v-else-if="item.kind === 'item' && item.item && item.item.status === 'needs-user'"
+      class="requests"
+      compact
+      :item="item.item"
       :base="item.sourceBase || undefined"
       @answered="emit('answered')"
     />

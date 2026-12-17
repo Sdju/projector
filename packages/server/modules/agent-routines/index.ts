@@ -28,6 +28,35 @@ export {
   type NewRunInput,
 } from "./runs.ts";
 export { executeRun, markSkippedOrMissed, recoverInterruptedRoutineRuns } from "./runner.ts";
+export { recoverInterruptedWakes } from "./runner.ts";
+export { createBotServerCommands } from "./commands.ts";
+export {
+  answerBotItemService,
+  cancelBotWaitService,
+  commentBotItemService,
+  createBotItemService,
+  createBotWaitService,
+  deleteBotItemService,
+  deleteBotWork,
+  listAllBotItemsService,
+  listBotItemsService,
+  listBotWaitsService,
+  readBotItemService,
+  updateBotItemService,
+  type BotWaitInput,
+} from "./bot-work.ts";
+export { jobWakeKey, jobWakePrompt } from "./job-wakes.ts";
+export {
+  activityOfWake,
+  insertWake,
+  listBotWaits,
+  listBotWakes,
+  readWake,
+  readWakeByKey,
+  updateWake,
+  waitOfWake,
+  type WakeRecord,
+} from "./wakes.ts";
 export {
   createBotRoutine,
   deleteBotRoutine,
@@ -43,3 +72,4 @@ export {
   updateBotRoutine,
   waitForRoutineRuns,
 } from "./scheduler.ts";
+export { syncFinishedJobWakes } from "./wake-scheduler.ts";

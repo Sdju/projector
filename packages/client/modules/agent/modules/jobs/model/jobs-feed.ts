@@ -1,4 +1,5 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
+import type { BotItem } from "@ai-projector/core/modules/agent-bot/index.ts";
 import {
   fetchJobs,
   fetchRunsFeed,
@@ -13,6 +14,7 @@ const GAP_MS = 300;
 export const feedJobs = shallowRef<AgentJobView[]>([]);
 export const feedRuns = shallowRef<LiveAgentRun[]>([]);
 export const feedRecentRuns = shallowRef<RecentAgentRun[]>([]);
+export const feedItems = shallowRef<BotItem[]>([]);
 export const feedError = ref("");
 export const feedLoading = ref(true);
 export const feedUpdatedAt = ref(0);
@@ -21,6 +23,7 @@ export interface JobsFeedUpdate {
   jobs: AgentJobView[];
   runs: LiveAgentRun[];
   recent: RecentAgentRun[];
+  items: BotItem[];
 }
 
 type Listener = (update: JobsFeedUpdate) => void;
@@ -38,6 +41,7 @@ function emit(): void {
     jobs: feedJobs.value,
     runs: feedRuns.value,
     recent: feedRecentRuns.value,
+    items: feedItems.value,
   };
   for (const listener of Array.from(listeners)) listener(update);
 }
@@ -65,6 +69,7 @@ async function read(): Promise<void> {
       if (runFeed.status === "fulfilled") {
         feedRuns.value = runFeed.value.runs;
         feedRecentRuns.value = runFeed.value.recent;
+        feedItems.value = runFeed.value.items;
       }
       feedError.value = failure
         ? failure instanceof Error
@@ -112,6 +117,7 @@ function stopFeed(): void {
   feedJobs.value = [];
   feedRuns.value = [];
   feedRecentRuns.value = [];
+  feedItems.value = [];
   feedError.value = "";
   feedUpdatedAt.value = 0;
   feedLoading.value = true;
@@ -159,6 +165,7 @@ export function useJobsFeed() {
     jobs: feedJobs,
     runs: feedRuns,
     recent: feedRecentRuns,
+    items: feedItems,
     error: feedError,
     loading: feedLoading,
     updatedAt: feedUpdatedAt,
@@ -175,7 +182,12 @@ export function useJobsFeed() {
 export function onJobsFeedUpdate(listener: Listener): () => void {
   listeners.add(listener);
   if (!feedLoading.value)
-    listener({ jobs: feedJobs.value, runs: feedRuns.value, recent: feedRecentRuns.value });
+    listener({
+      jobs: feedJobs.value,
+      runs: feedRuns.value,
+      recent: feedRecentRuns.value,
+      items: feedItems.value,
+    });
   return () => listeners.delete(listener);
 }
 

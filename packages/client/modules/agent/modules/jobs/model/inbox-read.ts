@@ -29,8 +29,10 @@ function saveReadMap(map: Record<string, string>): void {
   }
 }
 
-export const readSignature = (item: InboxItem): string =>
-  `${item.status}|${item.endedAt ?? ""}|${item.awaitingReply ? "reply" : ""}|${item.pending.map((card) => card.id).join(",")}`;
+export const readSignature = (item: InboxItem): string => {
+  const base = `${item.status}|${item.endedAt ?? ""}|${item.awaitingReply ? "reply" : ""}|${item.pending.map((card) => card.id).join(",")}`;
+  return item.kind === "item" ? `${base}|${item.item?.revision ?? ""}` : base;
+};
 
 export const readMap = ref<Record<string, string>>(loadReadMap());
 
@@ -53,14 +55,18 @@ export function markOldFinishedAsRead(items: readonly InboxItem[], now = Date.no
 }
 
 export const isItemAcknowledgeable = (item: InboxItem): boolean =>
-  item.category === "finished" || (item.category === "attention" && item.pending.length === 0);
+  item.kind === "item"
+    ? item.category === "finished"
+    : item.category === "finished" || (item.category === "attention" && item.pending.length === 0);
 
 export const isItemUnread = (item: InboxItem): boolean =>
   item.category === "finished" && readMap.value[item.key] !== readSignature(item);
 
 export const isItemAttention = (item: InboxItem): boolean =>
   item.category === "attention" &&
-  (item.pending.length > 0 || readMap.value[item.key] !== readSignature(item));
+  (item.pending.length > 0 ||
+    item.kind === "item" ||
+    readMap.value[item.key] !== readSignature(item));
 
 export function markInboxItemRead(item: InboxItem): void {
   if (!isItemAcknowledgeable(item)) return;

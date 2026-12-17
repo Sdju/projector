@@ -17,6 +17,39 @@ export {
   type RoutineRunStatus,
   type RoutineSchedule,
 } from "./routine.ts";
+export {
+  BOT_ITEM_ID,
+  BOT_ITEM_LIMITS,
+  BOT_ITEM_STATUSES,
+  botItemStatusLabel,
+  normalizeBotItemComment,
+  normalizeBotItemComments,
+  normalizeBotItemDoneMeans,
+  normalizeBotItemLinks,
+  normalizeBotItemQuestionText,
+  normalizeBotItemQuestions,
+  normalizeBotItemStatus,
+  normalizeBotItemTitle,
+  type BotItem,
+  type BotItemComment,
+  type BotItemLink,
+  type BotItemQuestion,
+  type BotItemQuestionOption,
+  type BotItemStatus,
+} from "./item.ts";
+export {
+  BOT_WAIT_ID,
+  BOT_WAIT_KINDS,
+  BOT_WAIT_LIMITS,
+  BOT_WAIT_STATUSES,
+  isBotWaitStatus,
+  normalizeBotWaitKind,
+  normalizeBotWaitPrompt,
+  type BotWait,
+  type BotWaitKind,
+  type BotWaitStatus,
+  type BotWakeActivity,
+} from "./wait.ts";
 
 export const BOT_ID = /^bot-[a-f0-9]{12}$/;
 export const BOT_LIMITS = { name: 80, projectId: 256, memory: 6_000 } as const;
@@ -28,6 +61,8 @@ export interface AgentBot {
   projectId: string;
   homeChatId: string;
   role: AgentRoleSnapshot;
+  /** No new automatic wakes (routines and job/item events) while paused; running work continues. */
+  paused?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -64,6 +99,7 @@ export function normalizeAgentBot(value: unknown): AgentBot | undefined {
     projectId,
     homeChatId,
     role,
+    ...(row.paused === true ? { paused: true } : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

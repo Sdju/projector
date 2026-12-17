@@ -17,7 +17,6 @@ import {
   loadAgentSession,
   completeCommandRequest,
   cancelRun,
-  listLiveRuns,
   listRecentRuns,
   runsChanged,
   setRecentRunResume,
@@ -354,10 +353,6 @@ export const routes: RouteDefinition[] = [
       asString(body.inputId) || undefined,
     );
     json(res, accepted ? 200 : 410, { accepted });
-  }),
-  route("GET", "/api/agent/runs", async ({ res }) => {
-    const [runs, recent] = await Promise.all([listLiveRuns(), listRecentRuns()]);
-    json(res, 200, { runs, recent });
   }),
   route("POST", "/api/agent/chat/resume", async ({ req, res }) => {
     const body = await readBody(req);

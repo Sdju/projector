@@ -34,6 +34,9 @@ export interface HeadlessChatTurnInput {
   permissionMode?: AgentPermissionMode;
   /** The source note shown in the chat instead of pretending the user typed the prompt. */
   auto?: { id: string; title: string };
+  /** The server serves the safe bot command subset for this headless turn. */
+  serverCommands?: boolean;
+  commands?: (request: import("./command-bridge.ts").CommandRequest) => Promise<unknown>;
   signal?: AbortSignal;
   onTurnIds?: (ids: {
     runId: string;
@@ -94,6 +97,7 @@ export async function runHeadlessChatTurn(
         ...(sessionId ? { sessionId } : {}),
         ...(input.selection ? { selection: input.selection } : {}),
         ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+        ...(input.serverCommands ? { serverCommands: true } : {}),
         startedAt,
       });
       const userTurn: SavedTurn = {
@@ -198,6 +202,8 @@ export async function runHeadlessChatTurn(
     ...(input.selection ? { selection: input.selection } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     ...(sessionId ? { sessionId } : {}),
+    ...(input.serverCommands ? { serverCommands: true } : {}),
+    ...(input.commands ? { commands: input.commands } : {}),
     run: { id: runId, attach: false },
     abort: input.signal,
     emit,

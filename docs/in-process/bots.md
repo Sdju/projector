@@ -1,6 +1,6 @@
 # Боты Projector: первичное исследование и концепт
 
-Рабочий документ для проектирования следующих этапов. Собран 2026-12-15 по `.samples/orca`, `.samples/t3code` и открытым реализациям OpenDots/OpenDuet/OpenBot. Ручные боты, Home Chat, память, расписания и серверный запуск Home Chat уже реализованы и описаны в [agent-bots.md](../agent-bots.md); здесь остаются обязательства, connectors, координация и дальнейшее развитие пробуждений.
+Рабочий документ для проектирования следующих этапов. Собран 2026-12-15 по `.samples/orca`, `.samples/t3code` и открытым реализациям OpenDots/OpenDuet/OpenBot. Ручные боты, Home Chat, память, расписания, обязательства (items), одноразовые waits/reminders, пробуждение по завершению задания, делегирование через существующие jobs с проверкой diff, мобильные needs-user через центр работ и серверный запуск Home Chat уже реализованы и описаны в [agent-bots.md](../agent-bots.md) и [agent-jobs.md](../agent-jobs.md); здесь остаются внешние connectors, бюджеты/audit, координация нескольких ботов и дальнейшее развитие.
 
 ## Краткий вывод
 
@@ -128,17 +128,16 @@ OpenDuet тоже влит в [OpenBot](https://github.com/CopilotKit/OpenBot). 
 Ключевые отсутствующие части:
 
 1. Внешние trigger/connector контракты: авторизация отправителя, дедупликация, thread binding, outbound delivery и маршрутизация ответа туда, откуда пришло событие.
-2. Обязательства/ожидания, которые переживают отдельный job.
-3. Бюджеты и единый audit для автономных действий.
-4. Бот-оркестратор, делегирование jobs и координация нескольких ботов.
+2. Бюджеты и единый audit для автономных действий.
+3. Координация нескольких ботов: handoff, общие комнаты, sharing/ACL поверх Hub.
 
-Сейчас jobs не имеют планировщика и триггеров (`docs/agent-jobs.md`), а `ide` MCP требует открытую вкладку проекта (`docs/agent-features.md`). Поэтому бот не должен зависеть от browser bridge для фонового пробуждения.
+Пробуждения по расписанию, завершению задания, одноразовым waits/reminders и ответу по обязательству уже работают без открытой вкладки через серверную очередь; серверный набор команд бота покрывает обязательства, ожидания и существующие jobs. Внешние события и connector delivery остаются открытыми, как и browser-only команды IDE для будущих сценариев.
 
 ## Предлагаемая модель
 
 ### Bot
 
-Текущий контракт `AgentBot` описан в [agent-bots.md](../agent-bots.md); routines и их запуски уже вынесены в отдельную SQLite `agent/routines.sqlite`. Следующим этапам понадобятся отдельные Event, Item и connector binding; `paused` можно добавить в запись бота при появлении общих автоматических запусков. Connector bindings, items и события лучше хранить отдельными записями, а не раздувать `bots.json`.
+Текущий контракт `AgentBot` описан в [agent-bots.md](../agent-bots.md); routines, запуски, пробуждения (`bot_wakes`) и обязательства (`bot_items`) вынесены в отдельную SQLite `agent/routines.sqlite`, а `paused` уже есть в записи бота. Следующим этапам понадобятся отдельные connector bindings и внешний event/outbox; их не стоит складывать в `bots.json`.
 
 Принципы:
 
@@ -155,7 +154,7 @@ OpenDuet тоже влит в [OpenBot](https://github.com/CopilotKit/OpenBot). 
 - **External conversation** — привязка connector + channel + thread к чату/задаче и маршруту ответа.
 - Не складывать весь контекст в Home Chat: в него попадают ссылки и краткие итоги, полный журнал остаётся в работе.
 
-Серверные ходы Home Chat идут через общий `runHeadlessChatTurn` (`packages/server/modules/agent/chat-turn.ts`) поверх `createRun` + `runAgent` + recovery, без HTTP-вызовов Projector к самому себе. Остаётся распространить этот сервис на будущие события, waits и делегирование jobs.
+Серверные ходы Home Chat идут через общий `runHeadlessChatTurn` (`packages/server/modules/agent/chat-turn.ts`) поверх `createRun` + `runAgent` + recovery, без HTTP-вызовов Projector к самому себе. Через него уже работают расписания, завершение делегированных jobs, waits/reminders и ответы по обязательствам; для внешних connector events остаётся добавить тот же маршрут доставки.
 
 ### Память
 
@@ -179,9 +178,7 @@ planned → working → waiting → done
                    canceled
 ```
 
-Поля: title, doneMeans, status, project, chat, links на jobs/PR/workflow/Canvas/routine, question, comments, revision. Needs-user объединяется с центром работ; item не заменяет job и не дублирует его журнал.
-
-Это следующий шаг после scheduler, но до сложной multi-bot оркестрации. Именно items позволяют боту помнить ожидание CI, ответа человека или повторную проверку без постоянно работающей модели.
+Поля: title, doneMeans, status, project, chat, links на jobs/PR/workflow/Canvas/routine, question, comments, revision. Needs-user объединяется с центром работ; item не заменяет job и не дублирует его журнал. Реализовано отдельной SQLite-записью с API/UI/командами и ответом из центра работ (включая мобильный Hub); повторный ответ и повторный тик не создают дублей.
 
 ### Пробуждение
 
@@ -192,15 +189,16 @@ source → persisted event + dedupe key → bot mailbox → admission/policy
        → chat turn | job | workflow → result route → external outbox
 ```
 
-Минимальные инварианты:
+Реализованы manual/routine/once, завершение job (`job:<id>:<messageId>`), одноразовые waits/reminders и ответ на вопрос item (детерминированные `dedupe_key` в `bot_wakes`). Внешние webhook/connector events и outbound delivery ещё не реализованы.
 
-- deterministic event/run key; повтор webhook не создаёт вторую работу;
-- per-bot очередь для Home Chat, явная политика `queue | skip | replace` для routine;
+Инварианты реализованной части и будущих connectors:
+
+- deterministic event/run key; повтор webhook/routine/job wake не создаёт вторую работу;
+- один выполняющийся и один ожидающий запуск у бота, общие лимиты частоты и параллельности; накопление дублей ограничено;
 - событие и решение о запуске сохраняются до старта агента;
-- после restart восстановить timers и pending events; неизвестный итог пометить `interrupted`, не повторять необратимые действия вслепую;
-- один run владеет своим ответом; поздний ответ старого run не отправляется в новый thread;
-- outbound имеет отдельное состояние доставки и idempotency key;
-- ограничения на частоту, параллельность, failures подряд и стоимость.
+- после restart восстановить timers и queued events; `running` пометить `interrupted`, открытый ответ Home Chat — ошибкой, не повторять необратимые действия вслепую;
+- один run владеет своим ответом; поздний ответ старого run не отправляется в новую работу;
+- для будущих connectors outbound должен иметь отдельное состояние доставки и idempotency key, а также бюджет/audit.
 
 Для cron и webhook прежде всего использовать инварианты T3 Code: deterministic fire/run key, один queued occurrence на занятой thread, явный missed/held, coalescing и журнал deliveries. Подход `.samples/opencode` с ключом по временному слоту остаётся полезным простым примером запрета overlap. Не нужен отдельный внешний scheduler для локального одиночного сервера.
 
@@ -242,24 +240,17 @@ Canvas используется для briefs, dashboards и документо�
 
 Предлагаемые FEOD-границы:
 
-- `packages/core/modules/agent-bot` — Bot, Routine, BotEvent, BotItem, connector-neutral контракты и нормализация;
-- `packages/server/modules/agent-bots` — store, snapshots, memory;
-- `packages/server/modules/agent-routines` — routines store, очередь пробуждений, scheduler, dispatcher, recovery;
-- `packages/server/routes/api/agent-bots.ts` — CRUD, message/run/pause, routines, items, memory;
-- `packages/client/modules/agent-bots` — каталог, страница бота, настройки и команды;
-- connectors — отдельные адаптеры поверх общего event/outbox contract, без имён Slack/Telegram/GitHub в ядре;
-- `chats`/`jobs` получают необязательную связь `botId`, `origin` и маршрут результата, не копию состояния бота.
+- `packages/core/modules/agent-bot` — Bot, Routine, BotItem, BotWait/BotWake, connector-neutral контракты и нормализация;
+- `packages/server/modules/agent-bots` — store, snapshots, memory, SQLite items;
+- `packages/server/modules/agent-routines` — routines и bot_wakes store, scheduler, dispatcher, recovery, items/waits services, серверные команды бота;
+- `packages/server/routes/api/agent-bots.ts`, `agent-bot-work.ts`, `agent-runs.ts` — CRUD, routines, items, waits, memory и лента центра работ;
+- `packages/client/modules/agent-bots` — каталог, страница бота, настройки (расписания, обязательства, ожидания) и команды;
+- connectors — отдельные адаптеры поверх общего event/outbox contract, без имён Slack/Telegram/GitHub в ядре (ещё не реализовано);
+- `chats`/`jobs` получают необязательную связь `botId`, `itemId`, `origin` и маршрут результата, не копию состояния бота.
 
 Все UI-действия регистрируются как `ide.agent.bot.*` / `ide.agent.bots.*`. HMR не владеет timers/subscriptions: singleton lifecycle аналогично jobs, с явным recovery и отсутствием дублей.
 
-### Этап 2 — настоящая работа
-
-- Items + links на jobs/workflows/PR.
-- Пробуждение по завершению job и одноразовые waits/reminders.
-- Бот-оркестратор делегирует через существующие jobs и проверяет diff.
-- Мобильные needs-user через центр работ.
-
-### Этап 3 — первый connector
+### Открытый план: следующий connector
 
 Сначала generic signed webhook + GitHub events: они ближе к текущим проектам и не требуют сразу строить общий чат-клиент. Затем Telegram для личного ассистента, Slack/Teams для команд. Для каждого: sender allowlist, signatures, replay protection, thread binding, outbound idempotency и доставка approval обратно в Projector.
 
@@ -283,20 +274,19 @@ Canvas используется для briefs, dashboards и документо�
 
 ## Открытые решения
 
-1. Бот привязан к одному проекту по умолчанию или сразу multi-project? Рекомендация: один primary project, глобальный как отдельный явный режим.
-2. Для длинной работы бота из routine нужен переход в отдельный job/chat вместо Home Chat — как связать routine с job и вернуть в Home Chat краткий итог?
-3. Достаточно `interrupted + explicit retry` после crash или нужен автоматический resume для будущих waits/jobs? Для внешних побочных эффектов сначала только безопасный explicit retry.
-4. Нужны ли Items отдельной сущностью или сначала проекция jobs/routines? Рекомендация: отдельная запись при появлении waits и обещаний без активного job.
-5. Как серверные боты используют команды IDE, которым сейчас нужна вкладка? Нужен server-safe subset; browser-only команды должны честно ждать/отклоняться, а не блокировать весь бот runtime.
-6. Какие действия разрешены unattended по умолчанию? Начать read-only + создание черновиков/изолированных jobs, внешние writes только с approve.
+1. Бот привязан к одному primary project (реализовано); multi-project/глобальный режим как отдельный явный режим остаётся открытым.
+2. Sharing/ACL и несколько пользователей поверх Hub остаются открытыми; текущий Hub рассчитан на одного владельца.
+3. Будущие connectors: нужна ли автоматическая доставка approval обратно во внешний канал и как хранить outbound idempotency key — решается вместе с первым connector.
+4. Budgets/audit для нескольких ботов и внешних действий: пока действуют серверные лимиты запусков, очередь и запрет unattended-обхода разрешений.
 
-## Проверки будущей реализации
+Решённые в этапе 2 вопросы: items — отдельная запись SQLite; ожидания/пробуждения и завершение job используют серверную очередь с `interrupted` без автоповтора; серверный subset команд покрывает бота и jobs, browser-only команды остаются отдельным ограничением; unattended-ход бота не получает `unattended`/`always`/`bypassPermissions`, а writes/merge/секреты требуют пользователя.
 
-- Restart во время scheduled turn, pending question и outbound delivery.
-- Повтор одного webhook/cron slot не создаёт дубликатов.
+## Проверки реализации
+
+Этап 2 покрыт тестами `agent-bot-work.test.mjs`, `agent-bot-work-api.test.mjs`, `agent-bot-work.test.mjs` (client) и существующими тестами ботов/расписаний/jobs; сценарии описаны в [agent-bots.md](../agent-bots.md). Остаются проверки будущих connectors и outbound delivery.
+
+- Внешние события: повтор webhook не создаёт дубликатов, sender allowlist/signature/replay protection и thread binding.
+- Outbound delivery переживает restart и имеет отдельное состояние/idempotency key.
 - Два события одного бота не портят один Home Chat и не отвечают в чужой thread.
 - Pause/disable/revoke trust останавливает новые запуски; поздний старый результат не выполняет действие.
-- Память конкурентно изменена владельцем и ботом: нет молчаливой потери правки, forget работает.
-- Проект A недоступен боту проекта B через FS, jobs, MCP, diff и notifications.
-- Needs-user доступен и отвечается через Hub после перезагрузки страницы.
 - Выключенное устройство не обещает выполненную работу; пропущенные schedules имеют понятную политику.

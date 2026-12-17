@@ -85,15 +85,22 @@ export async function createBot(
   });
 }
 
-export async function updateBot(id: string, input: { name?: unknown }): Promise<AgentBot> {
+export async function updateBot(
+  id: string,
+  input: { name?: unknown; paused?: unknown },
+): Promise<AgentBot> {
   return withFileLock(botsFile(), async () => {
     const state = await readState();
     const bot = state.bots.find((item) => item.id === id);
     if (!bot) throw new Error("Бот не найден");
     const name = input.name === undefined ? bot.name : normalizeBotName(input.name);
     if (!name) throw new Error("Укажите название бота");
+    if (input.paused !== undefined && typeof input.paused !== "boolean")
+      throw new Error("paused должен быть boolean");
     bot.name = name;
     bot.role = { ...bot.role, displayName: name };
+    if (input.paused === true) bot.paused = true;
+    else if (input.paused === false) delete bot.paused;
     bot.updatedAt = Date.now();
     await writeState(state);
     return bot;

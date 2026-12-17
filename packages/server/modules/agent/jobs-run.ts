@@ -15,6 +15,7 @@ import {
   dropPending,
   flushJournal,
   live,
+  notifyJobFinished,
   onEvent,
   persist,
   record,
@@ -48,6 +49,7 @@ async function finish(entry: Live): Promise<void> {
   await persist(entry);
   await flushJournal(entry);
   live.delete(job.id);
+  notifyJobFinished(job);
   wake(entry);
 }
 

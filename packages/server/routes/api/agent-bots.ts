@@ -16,6 +16,7 @@ import {
   createBotRoutine,
   deleteBotRoutine,
   deleteBotRoutines,
+  deleteBotWork,
   listBotActivity,
   listBotRoutines,
   pauseBotRoutine,
@@ -44,13 +45,18 @@ async function botById(id: string) {
   return bot;
 }
 
-async function routineAction<T>(task: () => Promise<T>): Promise<T> {
+async function botAction<T>(task: () => Promise<T>): Promise<T> {
   try {
     return await task();
   } catch (error) {
     const message = error instanceof Error ? error.message : "Не удалось выполнить действие";
-    if (message === "Расписание не найдено") throw new HttpError(404, message);
-    if (/уже есть ожидающий запуск/.test(message)) throw new HttpError(409, message);
+    if (message.toLocaleLowerCase().endsWith("не найдено")) throw new HttpError(404, message);
+    if (
+      /уже есть ожидающий запуск|не ждёт ответа|уже (?:выполняется|завершено)|Ключ запроса/.test(
+        message,
+      )
+    )
+      throw new HttpError(409, message);
     throw error;
   }
 }
@@ -88,7 +94,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       await botById(id);
       const body = await readBody(req);
-      const bot = await updateBot(id, { name: body.name });
+      const bot = await updateBot(id, { name: body.name, paused: body.paused });
       json(res, 200, { bot, bots: await listBots() });
     },
   },
@@ -100,6 +106,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       await botById(id);
       deleteBotRoutines(id);
+      deleteBotWork(id);
       await deleteBot(id);
       json(res, 200, { bots: await listBots() });
     },
@@ -156,7 +163,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       await botById(id);
       const body = await readBody(req);
-      const routine = await routineAction(() => createBotRoutine(id, body));
+      const routine = await botAction(() => createBotRoutine(id, body));
       json(res, 201, { routine, routines: await listBotRoutines(id) });
     },
   },
@@ -169,7 +176,7 @@ export const routes: RouteDefinition[] = [
       await botById(id);
       const routineId = decodeURIComponent(params.routineId ?? "");
       const body = await readBody(req);
-      const routine = await routineAction(() => updateBotRoutine(id, routineId, body));
+      const routine = await botAction(() => updateBotRoutine(id, routineId, body));
       json(res, 200, { routine, routines: await listBotRoutines(id) });
     },
   },
@@ -181,7 +188,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       await botById(id);
       const routineId = decodeURIComponent(params.routineId ?? "");
-      await routineAction(() => deleteBotRoutine(id, routineId));
+      await botAction(() => deleteBotRoutine(id, routineId));
       json(res, 200, { routines: await listBotRoutines(id) });
     },
   },
@@ -193,7 +200,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       await botById(id);
       const routineId = decodeURIComponent(params.routineId ?? "");
-      const routine = await routineAction(() => pauseBotRoutine(id, routineId));
+      const routine = await botAction(() => pauseBotRoutine(id, routineId));
       json(res, 200, { routine, routines: await listBotRoutines(id) });
     },
   },
@@ -205,7 +212,7 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       await botById(id);
       const routineId = decodeURIComponent(params.routineId ?? "");
-      const routine = await routineAction(() => resumeBotRoutine(id, routineId));
+      const routine = await botAction(() => resumeBotRoutine(id, routineId));
       json(res, 200, { routine, routines: await listBotRoutines(id) });
     },
   },
@@ -218,7 +225,7 @@ export const routes: RouteDefinition[] = [
       await botById(id);
       const routineId = decodeURIComponent(params.routineId ?? "");
       const body = await readBody(req);
-      const run = await routineAction(() =>
+      const run = await botAction(() =>
         runBotRoutineNow(
           id,
           routineId,

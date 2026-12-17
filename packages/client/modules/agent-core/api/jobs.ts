@@ -39,6 +39,10 @@ export interface AgentJobView {
   worktreeCleared?: boolean;
   /** The Projector chat that started the job, when it did. */
   origin?: string;
+  /** The persistent bot that delegated the job; the server wakes it on completion. */
+  botId?: string;
+  /** The bot item linked to the job, when one is. */
+  itemId?: string;
   /** The role the job started with; the snapshot stays with the job. */
   role?: AgentRoleSnapshot;
   unattended: boolean;

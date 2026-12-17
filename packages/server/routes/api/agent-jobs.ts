@@ -1,31 +1,26 @@
 import { resolveOptionalRoute } from "../../modules/agent-routers/index.ts";
-import { stat } from "node:fs/promises";
 import {
   answerJob,
-  createWorktree,
   injectMessage,
   isAgentAvailable,
-  assertAgentRunnable,
   isFinished,
   isHostedAgent,
   jobDiff,
   followUpJob,
   forkJob,
+  launchProjectJob,
   listAgentBackends,
   listJobs,
   readJob,
   removeJob,
-  removeWorktree,
   retryJob,
   selectionFrom,
   settleJobWorktree,
-  startJob,
   stopJob,
   waitForJob,
   worktreeStatus,
 } from "../../modules/agent/index.ts";
 import { readAgentRole } from "../../modules/agent-roles/index.ts";
-import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
@@ -47,8 +42,6 @@ async function startFrom(body: Record<string, unknown>) {
   const roleId = asString(body.role).trim();
   const role = roleId ? await readAgentRole(roleId, projectId) : undefined;
   if (roleId && !role) throw new Error(`Неизвестная или недоверенная роль: ${roleId}`);
-  if (role && role.kind !== "chat")
-    throw new Error("Служебную роль нельзя запустить как фоновое задание");
   const catalog = listAgentBackends(projectId);
   const routed = await resolveOptionalRoute(role?.routerId, {
     projectId,
@@ -58,66 +51,18 @@ async function startFrom(body: Record<string, unknown>) {
       .filter((a) => !a.builtin && isHostedAgent(a.id) && isAgentAvailable(a.id))
       .map((a) => a.id),
   });
-  const backend = routed?.backend || asString(body.backend).trim() || role?.agent || "";
-  if (role && !routed && backend !== role.agent)
-    throw new Error(`Роль «${role.name}» принадлежит агенту ${role.agent}`);
-  const isBuiltin = catalog.some(({ id, builtin }) => id === backend && builtin);
-  if (!backend || isBuiltin) {
-    const names = catalog
-      .filter(({ builtin }) => !builtin)
-      .map(({ label }) => label)
-      .join(", ");
-    throw new Error(`Укажите внешнего агента: ${names}`);
-  }
-  assertAgentRunnable(backend, projectId);
-  if (!isHostedAgent(backend)) throw new Error("Этот агент не умеет работать в фоне");
-  if (!isAgentAvailable(backend)) throw new Error("Программа этого агента не установлена");
-  const task = asString(body.task).trim();
-  if (!task) throw new Error("Опишите задание агенту");
-  if (task.length > TASK_LIMIT) throw new Error(`Задание длиннее ${TASK_LIMIT} символов`);
-  const project = (await loadProjects()).find((item) => item.id === asString(body.projectId));
-  if (!project) throw new Error("Проект не найден");
-  if (!(await stat(project.path).catch(() => null))?.isDirectory())
-    throw new Error("Папка проекта не найдена");
-  const selection = { ...(routed?.selection ?? role?.selection), ...selectionFrom(body.selection) };
-  const mode =
-    asString(body.mode) ||
-    asString(body.permissionMode) ||
-    role?.permissionMode ||
-    selection.mode ||
-    selection["permission-mode"] ||
-    "";
-  // Every agent reads the mode its own way: from `permissionMode` or from the selection.
-  if (mode) {
-    selection.mode = mode;
-    selection["permission-mode"] = mode;
-  }
-  let cwd = project.path;
-  let worktree: { id: string; branch: string } | undefined;
-  if (body.isolate === true || role?.isolate === true) {
-    const copy = await createWorktree(project.id, project.path);
-    cwd = copy.cwd;
-    worktree = { id: copy.id, branch: copy.branch };
-  }
-  try {
-    return await startJob({
-      backend,
-      task,
-      projectId: project.id,
-      cwd,
-      worktree,
-      origin: asString(body.origin) || undefined,
-      permissionMode: mode || undefined,
-      selection,
-      role: role
-        ? snapshotOfRole(routed ? { ...role, routerId: undefined, selection } : role)
-        : undefined,
-      unattended: body.unattended === true,
-    });
-  } catch (error) {
-    if (worktree) await removeWorktree(project.id, worktree.id, project.path).catch(() => {});
-    throw error;
-  }
+  return launchProjectJob({
+    projectId,
+    backend: asString(body.backend),
+    task: asString(body.task),
+    role,
+    routed,
+    selection: selectionFrom(body.selection),
+    mode: asString(body.mode) || asString(body.permissionMode) || undefined,
+    isolate: body.isolate === true,
+    origin: asString(body.origin) || undefined,
+    unattended: body.unattended === true,
+  });
 }
 
 /** Background agent jobs: start, list, read with the journal, stop, answer and remove. */
