@@ -7,6 +7,13 @@ export type {
   ProjectDraft,
 } from "./model/types.ts";
 export {
+  isProcessActive,
+  isProcessRunning,
+  mergeProcessSnapshot,
+  primaryProcess,
+  projectProcesses,
+} from "@ai-projector/core/modules/project/index.ts";
+export {
   commandError,
   duplicateCommand,
   missingCommands,

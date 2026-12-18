@@ -27,7 +27,10 @@ export interface Project {
   commands: ProjectCommand[];
   createdAt: string;
   environment?: import("../environment/index.ts").DockerEnvironment;
+  /** Последний основной запуск проекта (для старого API и одиночного состояния). */
   runtime?: ProcessSnapshot;
+  /** Последние снимки каждого запущенного сценария проекта. */
+  processes?: ProcessSnapshot[];
 }
 
 export interface ProcessSnapshot {

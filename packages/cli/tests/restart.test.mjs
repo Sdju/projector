@@ -129,6 +129,7 @@ test("restart captures only running and starting projects and clears stale env w
   expect(captured).toStrictEqual([
     { projectId: "app-running", commandId: "preview" },
     { projectId: "app-starting" },
+    { projectId: "app-running", commandId: "dev" },
   ]);
 
   const withRunning = buildRestartEnv(
@@ -148,12 +149,22 @@ test("restart captures only running and starting projects and clears stale env w
   expect(withoutRunning[RESTART_PROJECTS_ENV]).toBeUndefined();
   expect(parseRestartProjects("{bad-json")).toStrictEqual([]);
   expect(parseRestartProjects(JSON.stringify([null, 42, { projectId: "" }]))).toStrictEqual([]);
+  const multi = serializeRestartProjects([
+    { projectId: "app", commandId: "front" },
+    { projectId: "app", commandId: "back" },
+    { projectId: "app", commandId: "front" },
+  ]);
+  expect(parseRestartProjects(multi)).toStrictEqual([
+    { projectId: "app", commandId: "front" },
+    { projectId: "app", commandId: "back" },
+  ]);
 });
 
 test("restoreRestartedProjects consumes env synchronously, waits for before hook, and isolates errors", async () => {
   const env = {
     [RESTART_PROJECTS_ENV]: serializeRestartProjects([
       { projectId: "first", commandId: "preview" },
+      { projectId: "first", commandId: "dev" },
       { projectId: "missing", commandId: "dev" },
       { projectId: "broken", commandId: "dev" },
       { projectId: "already-up", commandId: "dev" },
@@ -194,6 +205,7 @@ test("restoreRestartedProjects consumes env synchronously, waits for before hook
   expect(started).toStrictEqual(["first", "second"]);
   expect(calls).toStrictEqual([
     { id: "first", commandId: "preview", mode: "server" },
+    { id: "first", commandId: "dev", mode: "server" },
     { id: "second", commandId: undefined, mode: "server" },
   ]);
 });

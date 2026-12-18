@@ -13,7 +13,7 @@ import { useIslandMenu } from "../../../../ui/runtime/index.ts";
 import { useAgentActivity, type AgentActivityItem } from "../model/activity.ts";
 import { requestChatTab, requestJobTab } from "../../../../agent-core/index.ts";
 import { formatElapsed, useElapsedClock } from "../../../../agent-core/index.ts";
-import { projectRoute, useProjects } from "../../../../project/index.ts";
+import { projectProcesses, projectRoute, useProjects } from "../../../../project/index.ts";
 import { useRunner } from "../../../../runner/index.ts";
 
 /**
@@ -26,10 +26,20 @@ const runner = useRunner();
 const router = useRouter();
 const { items: agents } = useAgentActivity();
 
-const running = computed(() => projects.value.filter((item) => item.runtime?.status === "running"));
+const running = computed(() =>
+  projects.value.flatMap((project) =>
+    projectProcesses(project)
+      .filter((process) => process.status === "running")
+      .map((process) => ({
+        key: `${project.id}:${process.commandId ?? process.terminalId ?? ""}`,
+        project,
+        process,
+      })),
+  ),
+);
 const total = computed(() => running.value.length + agents.value.length);
 const summary = computed(
-  () => `Запущено проектов: ${running.value.length}, агентов за работой: ${agents.value.length}`,
+  () => `Запущено сценариев: ${running.value.length}, агентов за работой: ${agents.value.length}`,
 );
 const nameOf = (id: string) => projects.value.find((item) => item.id === id)?.name ?? id;
 
@@ -63,13 +73,18 @@ commands.scope.registerCommand({
   id: "ide.activity.project.stop",
   title: "Остановить сценарий из списка активности",
   description: "Останавливает выбранный запуск проекта в острове активности.",
-  arguments: { projectId: "string" },
+  arguments: { projectId: "string", command: "string?: id сценария" },
   palette: false,
   run: (value) => {
-    const projectId = optionalStringArg(commandArgs(value), "projectId");
-    const project = running.value.find(({ id }) => id === projectId);
-    if (!project) throw new Error("Запущенный проект не найден");
-    return runner.stop(project.id);
+    const args = commandArgs(value);
+    const projectId = optionalStringArg(args, "projectId");
+    const commandId = optionalStringArg(args, "command");
+    const entry = running.value.find(
+      ({ project, process }) =>
+        project.id === projectId && (!commandId || process.commandId === commandId),
+    );
+    if (!entry) throw new Error("Запущенный проект не найден");
+    return runner.stop(entry.project.id, entry.process.commandId ?? undefined);
   },
 });
 
@@ -116,28 +131,27 @@ function openAgent(agent: AgentActivityItem) {
     <p v-if="!total" class="empty">Ничего не запущено</p>
     <template v-if="running.length">
       <UiIslandLabel>Проекты</UiIslandLabel>
-      <UiInline
-        v-for="project in running"
-        :key="project.id"
-        :gap="1"
-        justify="normal"
-        align="center"
-      >
+      <UiInline v-for="entry in running" :key="entry.key" :gap="1" justify="normal" align="center">
         <UiActionRow
           class="row"
-          :href="hrefOf(project.path)"
-          @click="activate($event, project.path)"
+          :href="hrefOf(entry.project.path)"
+          @click="activate($event, entry.project.path)"
         >
           <span class="dot" aria-hidden="true" />
-          <span class="name u-truncate">{{ project.name }}</span>
-          <span class="sub u-truncate">{{ project.runtime?.commandName }}</span>
+          <span class="name u-truncate">{{ entry.project.name }}</span>
+          <span class="sub u-truncate">{{ entry.process.commandName }}</span>
         </UiActionRow>
         <UiButton
           shape="icon"
           size="sm"
-          title="Остановить проект"
-          aria-label="Остановить проект"
-          @click="commands.run('ide.activity.project.stop', { projectId: project.id })"
+          title="Остановить сценарий"
+          aria-label="Остановить сценарий"
+          @click="
+            commands.run('ide.activity.project.stop', {
+              projectId: entry.project.id,
+              command: entry.process.commandId ?? undefined,
+            })
+          "
         >
           <ProjectorIcon name="square" aria-hidden="true" />
         </UiButton>

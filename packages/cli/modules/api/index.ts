@@ -54,6 +54,7 @@ export interface SearchResponse {
 
 export interface RuntimeResponse {
   runtime: ProcessSnapshot;
+  processes?: ProcessSnapshot[];
 }
 
 export interface AppActionResult {
@@ -77,7 +78,7 @@ export interface ProjectorApi {
   launch(body: LaunchRequest): Promise<LaunchResponse>;
   open(body: AppOpenRequest): Promise<AppOpenResult>;
   start(projectId: string, body: { commandId?: string }): Promise<RuntimeResponse>;
-  stop(projectId: string): Promise<RuntimeResponse>;
+  stop(projectId: string, body?: { commandId?: string }): Promise<RuntimeResponse>;
   app(action: "restart" | "quit", body?: unknown): Promise<AppActionResult>;
 }
 
@@ -172,9 +173,10 @@ export function createApi(address: string | (() => string)): ProjectorApi {
         method: "POST",
         body,
       }),
-    stop: (projectId) =>
+    stop: (projectId, body) =>
       request<RuntimeResponse>(`/api/projects/${encodeURIComponent(projectId)}/stop`, {
         method: "POST",
+        ...(body ? { body } : {}),
       }),
     app: (action, body = {}) =>
       request<AppActionResult>(`/api/app/${action}`, { method: "POST", body }),

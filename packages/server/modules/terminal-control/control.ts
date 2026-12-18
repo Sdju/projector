@@ -1,6 +1,7 @@
 import { findProject } from "../projects/index.ts";
 import { HttpError } from "../http/index.ts";
-import { getSnapshot, startProject, stopProject } from "../processes/index.ts";
+import { isProcessRunning } from "@ai-projector/core/modules/project/index.ts";
+import { listProjectSnapshots, startProject, stopProject } from "../processes/index.ts";
 import {
   createTerminalSession,
   listTerminalSessions,
@@ -39,9 +40,9 @@ export async function terminalControl(
         throw new HttpError(400, "Название должно содержать от 1 до 80 символов");
       return { session: renameTerminalSession(id, sessionId, body.title.trim()) };
     } else if (body.action === "stop") {
-      const running = getSnapshot(id);
-      if (previous.commandId && running.pid === previous.pid && running.status === "running")
-        stopProject(id);
+      const running = listProjectSnapshots(id).find((item) => item.terminalId === previous.id);
+      if (running && running.pid === previous.pid && isProcessRunning(running.status))
+        stopProject(id, running.commandId ?? undefined);
       else stopTerminalSession(id, sessionId);
       return { session: listTerminalSessions(id).find((item) => item.id === sessionId) };
     } else if (body.action === "restart") {

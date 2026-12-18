@@ -8,7 +8,7 @@ export interface RestartProjectEntry {
   commandId?: string;
 }
 
-/** Captures only actively running/starting projects; idle, stopped, and errored ones are excluded. */
+/** Captures every actively running/starting scenario; idle, stopped, and errored ones are excluded. */
 export function captureRunningProjects(
   snapshots: readonly ProcessSnapshot[],
 ): RestartProjectEntry[] {
@@ -16,8 +16,10 @@ export function captureRunningProjects(
   const entries: RestartProjectEntry[] = [];
   for (const snapshot of snapshots) {
     if (snapshot.status !== "running" && snapshot.status !== "starting") continue;
-    if (!snapshot.projectId || seen.has(snapshot.projectId)) continue;
-    seen.add(snapshot.projectId);
+    if (!snapshot.projectId) continue;
+    const key = `${snapshot.projectId}\u0000${snapshot.commandId ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     entries.push(
       snapshot.commandId
         ? { projectId: snapshot.projectId, commandId: snapshot.commandId }
@@ -43,11 +45,12 @@ export function parseRestartProjects(raw: string | undefined): RestartProjectEnt
     for (const item of parsed) {
       if (!item || typeof item !== "object" || Array.isArray(item)) continue;
       const { projectId, commandId } = item as { projectId?: unknown; commandId?: unknown };
-      if (typeof projectId !== "string" || !projectId || seen.has(projectId)) continue;
-      seen.add(projectId);
-      entries.push(
-        typeof commandId === "string" && commandId ? { projectId, commandId } : { projectId },
-      );
+      if (typeof projectId !== "string" || !projectId) continue;
+      const command = typeof commandId === "string" && commandId ? commandId : undefined;
+      const key = `${projectId}\u0000${command ?? ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entries.push(command ? { projectId, commandId: command } : { projectId });
     }
     return entries;
   } catch {

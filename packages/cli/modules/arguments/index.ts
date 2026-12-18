@@ -175,7 +175,7 @@ export function helpText(version = ""): string {
   projector projects [--json]                 список сохранённых проектов
   projector status [проект] [--json]          состояние сервера и проекта
   projector run [проект] [--command <id>]     запустить основную команду проекта
-  projector stop [проект]                     остановить команду проекта
+  projector stop [проект] [--command <id>]    остановить сценарий или все сценарии проекта
   projector search <запрос> [--json]          поиск по приложениям и проектам
   projector start [--server]                  запустить сервер без открытия окна
   projector restart                           перезапустить сервер
@@ -197,7 +197,7 @@ export function helpText(version = ""): string {
   --tray                            запустить только трей
   --lan | --local                   разовый режим доступа к серверу
   --server                          сервер в foreground (для start)
-  --command <id>                    команда проекта для run
+  --command <id>                    команда проекта для run и stop
   --json                            машиночитаемый вывод
   --quiet, -q                       без обычных сообщений
   --help, -h                        справка

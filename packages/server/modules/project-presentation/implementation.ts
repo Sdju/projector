@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 import { parseProjectCommands } from "@ai-projector/core/modules/project/index.ts";
-import { getSnapshot } from "../processes/index.ts";
+import { getSnapshot, listProjectSnapshots } from "../processes/index.ts";
 
 import type { LaunchMode, Project } from "../projects/index.ts";
 
@@ -101,5 +101,9 @@ export function normalizeProject(input: Record<string, unknown>, current?: Proje
 }
 
 export function withRuntime(project: Project) {
-  return { ...project, runtime: getSnapshot(project.id) };
+  return {
+    ...project,
+    runtime: getSnapshot(project.id),
+    processes: listProjectSnapshots(project.id),
+  };
 }

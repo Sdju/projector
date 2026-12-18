@@ -26,8 +26,9 @@ export function appUrl(port = appPort()): string {
   return `http://${APP_HOST}:${port}`;
 }
 
-export function projectAppUrl(id: string): string {
-  return `${appUrl()}/api/projects/${encodeURIComponent(id)}/app`;
+export function projectAppUrl(id: string, commandId?: string): string {
+  const url = `${appUrl()}/api/projects/${encodeURIComponent(id)}/app`;
+  return commandId ? `${url}?${new URLSearchParams({ commandId })}` : url;
 }
 
 export function dataDir(): string {

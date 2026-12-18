@@ -210,7 +210,8 @@ projector open gh:/owner/repository
 projector projects               # список сохранённых проектов
 projector status .               # статус сервера, проекта и процессов
 projector run . --command dev    # запустить сценарий проекта
-projector stop .                 # остановить сценарий
+projector stop . --command dev   # остановить один сценарий
+projector stop .                 # остановить все сценарии
 projector search opencode        # поиск по каталогу
 projector start | restart | quit # управление сервером
 projector version --json         # текущая и доступная версия

@@ -10,6 +10,7 @@ import {
 import {
   RESTART_PROJECTS_ENV,
   captureRunningProjects,
+  isProcessActive,
   parseRestartProjects,
   serializeRestartProjects,
   type ProcessSnapshot,
@@ -67,11 +68,11 @@ export async function restoreRestartedProjects(
   for (const entry of entries) {
     const project = byId.get(entry.projectId);
     if (!project) continue;
-    const current = snapshotOf(project.id);
-    if (current.status === "running" || current.status === "starting") continue;
+    const current = snapshotOf(project.id, entry.commandId);
+    if (isProcessActive(current.status)) continue;
     try {
       start(project, entry.commandId, "server");
-      started.push(project.id);
+      if (!started.includes(project.id)) started.push(project.id);
     } catch (error) {
       console.error(
         `Перезапуск проекта «${project.name}»:`,

@@ -1,4 +1,9 @@
-import { fetchProject, useProjects, type ProcessSnapshot } from "../../project/index.ts";
+import {
+  fetchProject,
+  projectProcesses,
+  useProjects,
+  type ProcessSnapshot,
+} from "../../project/index.ts";
 import { pageClientId } from "../../../common/utilities/page-client.ts";
 import { connectEvents } from "../lib/events.ts";
 import { openProject, startProject, stopProject } from "../api/client.ts";
@@ -12,8 +17,17 @@ export function useRunner() {
     catalog.applyRuntime(snapshot);
   }
 
-  const currentRuntime = (id: string) =>
-    catalog.projects.value.find((project) => project.id === id)?.runtime;
+  const project = (id: string) => catalog.projects.value.find((item) => item.id === id);
+  // A status event can replace a secondary scenario without changing the primary runtime.
+  const processVersion = (id: string) => {
+    const item = project(id);
+    return item?.processes ?? item?.runtime;
+  };
+  const snapshotFor = (id: string, commandId: string | undefined) => {
+    const item = project(id);
+    if (!item || !commandId) return undefined;
+    return projectProcesses(item).find((entry) => entry.commandId === commandId);
+  };
 
   function connect(): void {
     if (connected) return;
@@ -27,28 +41,43 @@ export function useRunner() {
   }
 
   async function start(id: string, commandId?: string, mode?: "server" | "window") {
-    const before = currentRuntime(id);
-    const { runtime } = await startProject(id, commandId, mode);
+    const targetId = commandId ?? project(id)?.defaultCommandId;
+    const before = snapshotFor(id, targetId);
+    const data = await startProject(id, commandId, mode);
     // An SSE update can report the command's exit before the start response arrives.
-    if (currentRuntime(id) === before) applyStatus(runtime);
-    return runtime;
+    const current = snapshotFor(id, data.runtime.commandId ?? targetId);
+    if (current === before) applyStatus(data.runtime);
+    return data.runtime;
   }
 
-  async function stop(id: string) {
-    const before = currentRuntime(id);
-    const { runtime } = await stopProject(id);
-    if (currentRuntime(id) === before) applyStatus(runtime);
-    return runtime;
+  async function stop(id: string, commandId?: string) {
+    if (commandId) {
+      const before = snapshotFor(id, commandId);
+      const data = await stopProject(id, commandId);
+      if (snapshotFor(id, commandId) === before) applyStatus(data.runtime);
+      return data.runtime;
+    }
+    const before = processVersion(id);
+    const data = await stopProject(id);
+    if (processVersion(id) === before) {
+      if (data.processes) catalog.applyProcesses(id, data.processes, data.runtime);
+      else applyStatus(data.runtime);
+    }
+    return data.runtime;
   }
 
   async function status(id: string) {
-    const before = currentRuntime(id);
-    const { project } = await fetchProject(id);
-    if (project.runtime && currentRuntime(id) === before) applyStatus(project.runtime);
+    const before = processVersion(id);
+    const { project: remote } = await fetchProject(id);
+    if (remote.runtime && processVersion(id) === before) {
+      if (remote.processes) catalog.applyProcesses(id, remote.processes, remote.runtime);
+      else applyStatus(remote.runtime);
+    }
     return {
-      runtime: project.runtime,
-      defaultCommandId: project.defaultCommandId,
-      commands: project.commands.map(({ id, name }) => ({ id, name })),
+      runtime: remote.runtime,
+      processes: remote.processes ?? (remote.runtime ? [remote.runtime] : []),
+      defaultCommandId: remote.defaultCommandId,
+      commands: remote.commands.map(({ id, name }) => ({ id, name })),
     };
   }
 

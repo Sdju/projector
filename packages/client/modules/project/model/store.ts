@@ -14,6 +14,11 @@ import {
   restoreProjectDirectory,
   updateProject,
 } from "../api/client.ts";
+import {
+  mergeProcessSnapshot,
+  primaryProcess,
+  projectProcesses,
+} from "@ai-projector/core/modules/project/index.ts";
 import type { ProcessSnapshot, Project, ProjectDraft } from "./types.ts";
 
 const state = reactive({
@@ -83,7 +88,21 @@ export function useProjects() {
 
   function applyRuntime(snapshot: ProcessSnapshot): void {
     const project = state.projects.find((item) => item.id === snapshot.projectId);
-    if (project) project.runtime = snapshot;
+    if (!project) return;
+    const processes = mergeProcessSnapshot(projectProcesses(project), snapshot);
+    project.processes = processes;
+    project.runtime = primaryProcess(processes) ?? snapshot;
+  }
+
+  function applyProcesses(
+    id: string,
+    snapshots: ProcessSnapshot[],
+    fallback?: ProcessSnapshot,
+  ): void {
+    const project = state.projects.find((item) => item.id === id);
+    if (!project) return;
+    project.processes = snapshots;
+    project.runtime = primaryProcess(snapshots) ?? fallback ?? project.runtime;
   }
 
   function ingest(project: Project): void {
@@ -126,6 +145,7 @@ export function useProjects() {
     getOne,
     inspect: inspectPath,
     applyRuntime,
+    applyProcesses,
     ingest,
     openPath,
     restoreDirectory,

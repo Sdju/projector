@@ -1,4 +1,9 @@
-import type { Project } from "@ai-projector/core/modules/project/index.ts";
+import {
+  isProcessActive,
+  isProcessRunning,
+  projectProcesses,
+  type Project,
+} from "@ai-projector/core/modules/project/index.ts";
 import { writeJson, type Output } from "../common/output.ts";
 import type { CliOptions } from "../modules/arguments/index.ts";
 import type { HealthInfo, ProjectorApi } from "../modules/api/index.ts";
@@ -35,14 +40,28 @@ export async function commandStatus(
       out(`Проект: ${project.name}`);
       out(`Путь: ${project.path}`);
       out(`Состояние: ${projectState(project)}`);
-      if (project.runtime?.commandName) out(`Команда: ${project.runtime.commandName}`);
-      if (project.runtime?.pid) out(`PID: ${project.runtime.pid}`);
-      const url = projectUrl(project);
-      if (url) out(`Адрес: ${url}`);
+      const active = projectProcesses(project).filter((item) => isProcessActive(item.status));
+      if (active.length > 1) {
+        for (const runtime of active) {
+          out(
+            `Команда: ${runtime.commandName ?? runtime.commandId ?? "—"}${
+              runtime.pid ? ` · PID: ${runtime.pid}` : ""
+            }${runtime.url ? ` · Адрес: ${runtime.url}` : ""}`,
+          );
+        }
+      } else {
+        const runtime = active[0] ?? project.runtime;
+        if (runtime?.commandName) out(`Команда: ${runtime.commandName}`);
+        if (runtime?.pid) out(`PID: ${runtime.pid}`);
+        const url = projectUrl(project);
+        if (url) out(`Адрес: ${url}`);
+      }
     }
     return result;
   }
-  const running = projects.filter((project) => project.runtime?.status === "running");
+  const running = projects.filter((project) =>
+    projectProcesses(project).some((item) => isProcessRunning(item.status)),
+  );
   const result: StatusResult = { server: info, projects, running: running.length };
   if (options.json) writeJson(out, result);
   else if (!options.quiet) {

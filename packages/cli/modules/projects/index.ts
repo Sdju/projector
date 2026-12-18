@@ -4,8 +4,11 @@ import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
+  isProcessActive,
+  isProcessRunning,
   parseProjectScenarios,
   PROJECT_SCENARIOS_FILE,
+  projectProcesses,
   type Project,
 } from "@ai-projector/core/modules/project/index.ts";
 import type { ProjectorApi } from "../api/index.ts";
@@ -147,7 +150,11 @@ export async function resolveOpenTarget(api: ProjectorApi, target: string): Prom
 }
 
 export function projectState(project: Project): string {
-  const status = project.runtime?.status;
+  const processes = projectProcesses(project);
+  const active = processes.filter((item) => isProcessActive(item.status));
+  const status = active.some((item) => isProcessRunning(item.status))
+    ? "running"
+    : (active[active.length - 1]?.status ?? processes[processes.length - 1]?.status);
   if (status === "starting") return "запускается";
   if (status === "running") return "работает";
   if (status === "stopping") return "останавливается";
@@ -156,5 +163,6 @@ export function projectState(project: Project): string {
 }
 
 export function projectUrl(project: Project): string {
-  return project.runtime?.url || project.url || "";
+  const active = projectProcesses(project).filter((item) => isProcessActive(item.status));
+  return active.find((item) => item.url)?.url || project.runtime?.url || project.url || "";
 }

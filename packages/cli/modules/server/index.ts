@@ -5,6 +5,7 @@ import { os } from "@ai-projector/core/modules/os/index.ts";
 import {
   RESTART_PROJECTS_ENV,
   captureRunningProjects,
+  projectProcesses,
   serializeRestartProjects,
 } from "@ai-projector/core/modules/project/index.ts";
 import {
@@ -301,11 +302,7 @@ export function createServerControl({
       const runningProjects = await api
         .projects()
         .then(({ projects }) =>
-          serializeRestartProjects(
-            captureRunningProjects(
-              projects.flatMap((project) => (project.runtime ? [project.runtime] : [])),
-            ),
-          ),
+          serializeRestartProjects(captureRunningProjects(projects.flatMap(projectProcesses))),
         )
         .catch(() => undefined);
       await openApp({}, "quit");

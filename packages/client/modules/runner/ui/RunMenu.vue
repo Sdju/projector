@@ -13,11 +13,18 @@ import { UiButton } from "../../ui/UiButton/index.ts";
 import { useCommandScope } from "../../ui/commands/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { projectSettingsSection } from "../../catalog/index.ts";
-import type { Project } from "../../project/index.ts";
+import {
+  isProcessActive,
+  projectProcesses,
+  type ProcessSnapshot,
+  type Project,
+  type ProjectCommand,
+} from "../../project/index.ts";
 
 /**
- * Запуск проекта в духе WebStorm: кнопка выполняет сценарий по умолчанию (или останавливает работающий),
- * а стрелка открывает остров со всеми сценариями. Рамка острова охватывает кнопку, как у других островов.
+ * Запуск проекта в духе WebStorm: кнопка выполняет основной сценарий (или останавливает его),
+ * а стрелка открывает остров со всеми сценариями. Сценарии могут работать одновременно.
+ * Рамка острова охватывает кнопку, как у других островов.
  */
 const props = defineProps<{
   project: Project;
@@ -32,28 +39,68 @@ const menu = useIslandMenu({
 const { open, toggle, close } = menu;
 const listId = useId();
 
-const status = computed(() => props.project.runtime?.status ?? "idle");
-const busy = computed(() => status.value === "running" || status.value === "starting");
-const transitional = computed(() => status.value === "starting" || status.value === "stopping");
+const processes = computed(() => projectProcesses(props.project));
+const activeProcesses = computed(() =>
+  processes.value.filter((item) => isProcessActive(item.status)),
+);
 const defaultCommand = computed(
   () =>
     props.project.commands.find((item) => item.id === props.project.defaultCommandId) ??
     props.project.commands[0],
 );
-const runningName = computed(
-  () => props.project.runtime?.commandName ?? defaultCommand.value?.name ?? "запуск",
+const defaultRuntime = computed(() => {
+  const matched = defaultCommand.value
+    ? processes.value.find((item) => item.commandId === defaultCommand.value?.id)
+    : undefined;
+  if (matched) return matched;
+  return !props.project.processes && props.project.runtime ? props.project.runtime : undefined;
+});
+const defaultActive = computed(
+  () => !!defaultRuntime.value && isProcessActive(defaultRuntime.value.status),
 );
-const label = computed(() =>
-  busy.value ? runningName.value : (defaultCommand.value?.name ?? "—"),
+const defaultLabel = computed(
+  () => defaultRuntime.value?.commandName ?? defaultCommand.value?.name ?? "запуск",
 );
-const stateLabel = computed(() =>
-  busy.value ? "работает" : status.value === "stopping" ? "останавливается" : "",
+const label = computed(() => defaultCommand.value?.name ?? "—");
+const headerLabel = computed(() => {
+  const list = activeProcesses.value;
+  if (!list.length) return "Запуск";
+  if (list.length === 1) {
+    const item = list[0];
+    const state =
+      item.status === "starting"
+        ? "запускается"
+        : item.status === "stopping"
+          ? "останавливается"
+          : "работает";
+    return `${item.commandName ?? defaultCommand.value?.name ?? "сценарий"} · ${state}`;
+  }
+  return `Запущено сценариев: ${list.length}`;
+});
+const inactiveCommands = computed(() =>
+  props.project.commands.filter((command) => {
+    const process = processes.value.find((item) => item.commandId === command.id);
+    return !process || !isProcessActive(process.status);
+  }),
 );
+const statusTone = (process: ProcessSnapshot) =>
+  process.status === "running" ? "success" : "warning";
+const headerProcess = computed(
+  () => activeProcesses.value.find((item) => item.status === "running") ?? activeProcesses.value[0],
+);
+const statusText = (process: ProcessSnapshot) =>
+  process.status === "starting"
+    ? "запускается"
+    : process.status === "stopping"
+      ? "останавливается"
+      : "работает";
+const commandStatus = (command: ProjectCommand) =>
+  processes.value.find((item) => item.commandId === command.id)?.status;
 
 const commands = useCommandScope(`project-run:${useId()}`, () => ({
   surface: "project-run",
   projectId: props.project.id,
-  status: status.value,
+  status: props.project.runtime?.status ?? "idle",
 }));
 commands.scope.registerCommand({
   id: "ide.project.run.scenarios.edit",
@@ -74,6 +121,9 @@ async function act(run: () => unknown) {
   close();
   await run();
 }
+function openProcess(process: ProcessSnapshot, mode: "server" | "window") {
+  props.run("ide.project.run.open", { mode, command: process.commandId });
+}
 async function editScenarios() {
   close();
   projectSettingsSection.value = "scenarios";
@@ -86,10 +136,10 @@ async function editScenarios() {
 <template>
   <div :ref="menu.trigger" class="run" role="group" aria-label="Запуск проекта">
     <UiButton
-      v-if="!busy"
+      v-if="!defaultActive"
       size="sm"
       class="main"
-      :disabled="!defaultCommand || transitional"
+      :disabled="!defaultCommand"
       :title="defaultCommand ? `Запустить: ${defaultCommand.cmd}` : 'Нет сценариев запуска'"
       data-command="ide.project.run.start"
       @click="run('ide.project.run.start')"
@@ -100,16 +150,18 @@ async function editScenarios() {
       v-else
       size="sm"
       class="main running"
-      :disabled="status === 'stopping'"
-      :title="`Остановить: ${runningName}`"
+      :disabled="defaultRuntime?.status === 'stopping'"
+      :title="`Остановить: ${defaultLabel}`"
       data-command="ide.project.run.stop"
-      @click="run('ide.project.run.stop')"
+      @click="
+        run('ide.project.run.stop', { command: defaultRuntime?.commandId ?? defaultCommand?.id })
+      "
     >
       <UiStatusDot
         class="dot"
-        :tone="status === 'starting' || status === 'stopping' ? 'warning' : 'success'"
+        :tone="defaultRuntime?.status === 'running' ? 'success' : 'warning'"
         aria-hidden="true"
-      /><span>{{ label }}</span>
+      /><span>{{ defaultLabel }}</span>
       <ProjectorIcon name="square" class="stop" aria-hidden="true" />
     </UiButton>
     <UiButton
@@ -131,11 +183,11 @@ async function editScenarios() {
     <UiIslandHeader chevron class="island-head" aria-label="Закрыть" @click="toggle(false)">
       <span class="head-label"
         ><UiStatusDot
-          v-if="busy"
+          v-if="headerProcess"
           class="dot"
-          :tone="status === 'starting' || status === 'stopping' ? 'warning' : 'success'"
+          :tone="statusTone(headerProcess)"
           aria-hidden="true"
-        />{{ busy ? `${runningName} · ${stateLabel}` : "Запуск" }}</span
+        />{{ headerLabel }}</span
       >
     </UiIslandHeader>
     <div
@@ -148,49 +200,82 @@ async function editScenarios() {
     <UiStack
       flow="flex"
       gap="none"
-      v-if="busy"
+      v-if="activeProcesses.length"
       class="group"
       role="group"
-      aria-label="Работающий проект"
+      aria-label="Запущенные сценарии"
     >
-      <UiActionRow
-        v-if="project.runtime?.url"
-        class="item"
-        @click="act(() => run('ide.project.run.open', { mode: 'server' }))"
+      <div
+        v-for="process in activeProcesses"
+        :key="process.commandId ?? process.terminalId ?? 'scenario'"
+        class="scenario active"
       >
-        <ProjectorIcon name="external-link" aria-hidden="true" />
-        <UiActionCopy title="Открыть в браузере" :description="project.runtime.url" />
-      </UiActionRow>
-      <UiActionRow class="item" @click="act(() => run('ide.project.run.open', { mode: 'window' }))">
-        <ProjectorIcon name="panels-top-left" aria-hidden="true" />
-        <UiActionCopy title="Открыть в окне" />
-      </UiActionRow>
-      <UiActionRow
-        class="item"
-        tone="danger"
-        :disabled="status === 'stopping'"
-        @click="act(() => run('ide.project.run.stop'))"
-      >
-        <ProjectorIcon name="square" aria-hidden="true" />
-        <UiActionCopy title="Остановить" />
-      </UiActionRow>
-    </UiStack>
-    <UiStack flow="flex" gap="none" :id="listId" class="group" role="group" aria-label="Сценарии">
-      <div v-for="command in project.commands" :key="command.id" class="scenario">
         <UiActionRow
           class="item main"
-          :disabled="busy || transitional"
+          :disabled="!process.url"
+          :title="process.url ? 'Открыть в браузере' : statusText(process)"
+          @click="act(() => openProcess(process, 'server'))"
+        >
+          <UiStatusDot class="dot" :tone="statusTone(process)" aria-hidden="true" />
+          <UiActionCopy
+            :title="process.commandName ?? process.commandId ?? 'Сценарий'"
+            :description="process.url || statusText(process)"
+            :mono="!!process.url"
+          />
+        </UiActionRow>
+        <UiButton
+          v-if="process.url"
+          shape="icon"
+          size="sm"
+          title="Открыть в браузере"
+          :aria-label="`Открыть ${process.commandName ?? 'сценарий'} в браузере`"
+          @click="act(() => openProcess(process, 'server'))"
+        >
+          <ProjectorIcon name="external-link" aria-hidden="true" />
+        </UiButton>
+        <UiButton
+          shape="icon"
+          size="sm"
+          title="Открыть в окне"
+          :aria-label="`Открыть ${process.commandName ?? 'сценарий'} в окне`"
+          @click="act(() => openProcess(process, 'window'))"
+        >
+          <ProjectorIcon name="panels-top-left" aria-hidden="true" />
+        </UiButton>
+        <UiButton
+          shape="icon"
+          size="sm"
+          :disabled="process.status === 'stopping'"
+          title="Остановить"
+          :aria-label="`Остановить ${process.commandName ?? 'сценарий'}`"
+          @click="
+            act(() => run('ide.project.run.stop', { command: process.commandId ?? undefined }))
+          "
+        >
+          <ProjectorIcon name="square" aria-hidden="true" />
+        </UiButton>
+      </div>
+    </UiStack>
+    <UiStack flow="flex" gap="none" :id="listId" class="group" role="group" aria-label="Сценарии">
+      <div v-for="command in inactiveCommands" :key="command.id" class="scenario">
+        <UiActionRow
+          class="item main"
           :data-command="'ide.project.run.start'"
           @click="act(() => run('ide.project.run.start', { command: command.id }))"
         >
-          <ProjectorIcon name="play" class="play" aria-hidden="true" />
+          <ProjectorIcon
+            name="play"
+            class="play"
+            :class="{ error: commandStatus(command) === 'error' }"
+            aria-hidden="true"
+          />
           <UiActionCopy :title="command.name" :description="command.cmd" mono />
+          <UiBadge v-if="commandStatus(command) === 'error'">ошибка</UiBadge>
           <UiBadge v-if="command.id === project.defaultCommandId">основной</UiBadge>
         </UiActionRow>
         <UiButton
           shape="icon"
           size="sm"
-          :disabled="busy || transitional"
           :title="`${command.name} в окне`"
           :aria-label="`Запустить ${command.name} в окне`"
           @click="act(() => run('ide.project.run.start', { command: command.id, mode: 'window' }))"
@@ -232,8 +317,15 @@ async function editScenarios() {
 .play {
   color: var(--run);
 }
+.play.error {
+  color: var(--err);
+}
 .running .stop {
   color: var(--err);
+}
+.scenario .dot {
+  width: 7px;
+  height: 7px;
 }
 .head-label {
   display: flex;

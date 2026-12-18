@@ -1,5 +1,10 @@
 import { mkdir, stat } from "node:fs/promises";
-import { getSnapshot, startProject, stopProject } from "../../../../modules/processes/index.ts";
+import {
+  getSnapshot,
+  listProjectSnapshots,
+  startProject,
+  stopProject,
+} from "../../../../modules/processes/index.ts";
 import {
   loadProjects,
   findProject,
@@ -140,7 +145,10 @@ export const routes: RouteDefinition[] = [
       if (commandId && !project.commands.some((command) => command.id === commandId))
         throw new HttpError(404, "Сценарий запуска не найден");
       const runtime = startProject(project, commandId, parseMode(body.mode));
-      json(context.res, 200, { runtime });
+      json(context.res, 200, {
+        runtime,
+        processes: listProjectSnapshots(context.params.id),
+      });
     },
   },
   {
@@ -148,7 +156,14 @@ export const routes: RouteDefinition[] = [
     path: "/api/projects/:id/stop",
     handler: async (context) => {
       if (!(await requireProject(context))) return;
-      json(context.res, 200, { runtime: stopProject(context.params.id) });
+      const body = await readBody(context.req);
+      const commandId = asString(body.commandId) || undefined;
+      if (Object.hasOwn(body, "commandId") && !commandId)
+        throw new HttpError(400, "Укажите непустой строковый commandId");
+      json(context.res, 200, {
+        runtime: stopProject(context.params.id, commandId),
+        processes: listProjectSnapshots(context.params.id),
+      });
     },
   },
   {
@@ -158,10 +173,12 @@ export const routes: RouteDefinition[] = [
       const project = await requireProject(context);
       if (!project) return;
       const body = await readBody(context.req);
-      const runtime = getSnapshot(context.params.id);
+      const commandId = asString(body.commandId) || undefined;
+      const runtime = getSnapshot(context.params.id, commandId);
       const target = runtime.url || project.url;
       if (!target) throw new Error("Нет адреса для открытия");
-      if (parseMode(body.mode) === "window") openWindow(projectAppUrl(context.params.id));
+      if (parseMode(body.mode) === "window")
+        openWindow(projectAppUrl(context.params.id, commandId));
       else openBrowser(target);
       json(context.res, 200, { ok: true, url: target });
     },
@@ -233,7 +250,8 @@ export const routes: RouteDefinition[] = [
     handler: async (context) => {
       const project = await requireProject(context);
       if (!project) return;
-      const runtime = getSnapshot(context.params.id);
+      const commandId = asString(context.url.searchParams.get("commandId")) || undefined;
+      const runtime = getSnapshot(context.params.id, commandId);
       const target = runtime.url || project.url;
       if (!target) throw new Error("Нет адреса для открытия");
       context.res.statusCode = 200;

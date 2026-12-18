@@ -714,9 +714,10 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test("real PTY: project commands start, reconnect, restart, stop and keep the project status", async () => {
-  // Project commands use the same interactive PTY and reconnectable screen as shells.
-  const { getSnapshot } = await import("../modules/processes/index.ts");
+test("real PTY: project scenarios run together, restart, stop individually and keep status", async () => {
+  // Project scenarios use the same interactive PTY and reconnectable screen as shells.
+  const { getSnapshot, startProject } = await import("../modules/processes/index.ts");
+  expect(() => startProject(project, "removed")).toThrow(/не найден/);
   const run = (action, body) =>
     fetch(`${base}/api/projects/${project.id}/${action}`, {
       method: "POST",
@@ -727,14 +728,36 @@ test("real PTY: project commands start, reconnect, restart, stop and keep the pr
   expect(started.status, await started.clone().text()).toBe(200);
   const commandSession = listTerminalSessions(project.id).find((item) => item.commandId === "dev");
   expect(commandSession).toBeTruthy();
-  expect(getSnapshot(project.id).pid).toBe(commandSession.pid);
+  expect(getSnapshot(project.id, "dev").pid).toBe(commandSession.pid);
   const commandTerminal = await connect(commandSession.id);
   await until(() => commandTerminal.output().includes("RUN_PTY"), "launch output in terminal");
   await until(
-    () => getSnapshot(project.id).url === "http://localhost:43210/",
+    () => getSnapshot(project.id, "dev").url === "http://localhost:43210/",
     "launch URL detected",
   );
-  expect((await run("start", { commandId: "wait" })).status, "duplicate launch rejected").toBe(400);
+  const waitStart = await run("start", { commandId: "wait" });
+  expect(waitStart.status, await waitStart.clone().text()).toBe(200);
+  const waitSession = listTerminalSessions(project.id).find((item) => item.commandId === "wait");
+  expect(waitSession).toBeTruthy();
+  const { launchDetail } = await import("../modules/launcher/index.ts");
+  const detail = await launchDetail(`project:${project.id}`);
+  expect(detail.info.url).toBe("http://localhost:43210/");
+  for (const id of ["browser", "window"])
+    expect(detail.actions.find((action) => action.id === id)?.arg).toBe("dev");
+  for (const commandId of [null, 42, "", "  "])
+    expect((await run("stop", { commandId })).status).toBe(400);
+  expect(getSnapshot(project.id, "dev")).toMatchObject({
+    status: "running",
+    pid: commandSession.pid,
+  });
+  expect(getSnapshot(project.id, "wait")).toMatchObject({
+    status: "running",
+    pid: waitSession.pid,
+  });
+  expect((await run("start", { commandId: "wait" })).status, "duplicate scenario rejected").toBe(
+    400,
+  );
+  expect((await run("start", { commandId: "dev" })).status, "running scenario rejected").toBe(400);
   commandTerminal.client.close();
   await once(commandTerminal.client, "close");
   const restoredCommand = await connect(commandSession.id);
@@ -747,15 +770,18 @@ test("real PTY: project commands start, reconnect, restart, stop and keep the pr
     () => restoredCommand.output().includes("INPUT_hello"),
     "launched command accepts input",
   );
-  await until(() => getSnapshot(project.id).exitCode === 7, "launch exit code");
-  expect(getSnapshot(project.id).status).toBe("error");
+  await until(() => getSnapshot(project.id, "dev").exitCode === 7, "launch exit code");
+  expect(getSnapshot(project.id, "dev").status).toBe("error");
+  expect(getSnapshot(project.id, "wait").status).toBe("running");
+  expect(getSnapshot(project.id).status).toBe("running");
   const commandRestart = await request(`/${commandSession.id}`, "POST", { action: "restart" });
   expect(commandRestart.status, await commandRestart.clone().text()).toBe(201);
   const restartedCommand = (await commandRestart.json()).session;
   expect(restartedCommand.commandId).toBe("dev");
   expect(restartedCommand.id).not.toBe(commandSession.id);
-  expect(getSnapshot(project.id).pid).toBe(restartedCommand.pid);
-  expect(getSnapshot(project.id).status).toBe("running");
+  expect(getSnapshot(project.id, "dev").pid).toBe(restartedCommand.pid);
+  expect(getSnapshot(project.id, "dev").status).toBe("running");
+  expect(getSnapshot(project.id, "wait").status).toBe("running");
   expect(
     !listTerminalSessions(project.id).some((item) => item.id === commandSession.id),
   ).toBeTruthy();
@@ -769,21 +795,35 @@ test("real PTY: project commands start, reconnect, restart, stop and keep the pr
   );
   expect((await request(`/${restartedCommand.id}`, "POST", { action: "stop" })).status).toBe(200);
   await until(
-    () => getSnapshot(project.id).status === "idle",
-    "terminal stop updates project status",
+    () => getSnapshot(project.id, "dev").status === "idle",
+    "terminal stop updates scenario status",
   );
+  expect(getSnapshot(project.id, "wait").status).toBe("running");
   expect(
     listTerminalSessions(project.id).find((item) => item.id === restartedCommand.id).stopRequested,
   ).toBe(true);
   expect((await request(`/${restartedCommand.id}`, "DELETE")).status).toBe(200);
-  expect((await run("start", { commandId: "wait" })).status).toBe(200);
-  const waitSession = listTerminalSessions(project.id).find((item) => item.commandId === "wait");
-  expect((await run("stop")).status).toBe(200);
-  await until(() => getSnapshot(project.id).status === "idle", "stop terminates command PTY");
+  expect((await run("stop", { commandId: "wait" })).status).toBe(200);
+  await until(
+    () => getSnapshot(project.id, "wait").status === "idle",
+    "scenario stop terminates its command PTY",
+  );
+  expect(getSnapshot(project.id, "dev").status).toBe("idle");
   expect(listTerminalSessions(project.id).find((item) => item.id === waitSession.id).status).toBe(
     "exited",
   );
   expect((await request(`/${waitSession.id}`, "DELETE")).status).toBe(200);
+  expect((await run("start", { commandId: "wait" })).status).toBe(200);
+  const nextWait = listTerminalSessions(project.id).find((item) => item.commandId === "wait");
+  expect((await run("stop")).status).toBe(200);
+  await until(
+    () => getSnapshot(project.id, "wait").status === "idle",
+    "stop all terminates project scenarios",
+  );
+  expect(listTerminalSessions(project.id).find((item) => item.id === nextWait.id).status).toBe(
+    "exited",
+  );
+  expect((await request(`/${nextWait.id}`, "DELETE")).status).toBe(200);
   expect((await request("", "POST", { commandId: "missing" })).status).toBe(400);
 });
 

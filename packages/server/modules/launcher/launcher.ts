@@ -1,7 +1,8 @@
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { expandPath, loadProjects, sameLocalPath, type Project } from "../projects/index.ts";
-import { getSnapshot, startProject, stopProject } from "../processes/index.ts";
+import { isProcessRunning, primaryProcess } from "@ai-projector/core/modules/project/index.ts";
+import { listProjectSnapshots, startProject, stopProject } from "../processes/index.ts";
 import { openBrowser, openWindow, openRoute as openAppRoute } from "../window/index.ts";
 import { desktopArgs } from "../window/index.ts";
 import type {
@@ -296,16 +297,20 @@ export async function launchItem(
     if (!project) throw new Error("Проект не найден");
     if (action === "launch") throw new Error("Для проекта доступны открытие, запуск и остановка");
     if (action === "stop") {
-      stopProject(project.id);
+      stopProject(project.id, arg || undefined);
       return result;
     }
-    const current = getSnapshot(project.id);
-    const alive = current.status === "running" || current.status === "starting";
+    const processes = listProjectSnapshots(project.id);
+    const current = arg
+      ? processes.find((item) => item.commandId === arg)
+      : primaryProcess(processes);
+    const alive = !!current && isProcessRunning(current.status);
     if (action === "browser" || action === "window") {
       if (alive) {
         const url = current.url || project.url;
         if (!url) throw new Error("Проект запускается; адрес пока недоступен");
-        if (action === "window") openWindow(projectAppUrl(project.id));
+        if (action === "window")
+          openWindow(projectAppUrl(project.id, current.commandId ?? undefined));
         else openBrowser(url);
       } else if (action === "window") startProject(project, arg || undefined, "window");
       else throw new Error("Проект не запущен");
@@ -319,11 +324,13 @@ export async function launchItem(
       result.route = workspaceRoute(project.path);
       if (!inline) await openRoute(result.route);
     } else {
-      const runtime = getSnapshot(project.id);
-      if (runtime.status === "running" || runtime.status === "starting") {
+      const commandId = arg || project.defaultCommandId;
+      const runtime = processes.find((item) => item.commandId === commandId);
+      if (runtime && isProcessRunning(runtime.status)) {
         const url = runtime.url || project.url;
         if (!url) throw new Error("Проект запускается; адрес пока недоступен");
-        if (project.mode === "window") openWindow(url);
+        if (project.mode === "window")
+          openWindow(projectAppUrl(project.id, runtime.commandId ?? undefined));
         else openBrowser(url);
       } else startProject(project, arg || undefined);
     }

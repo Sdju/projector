@@ -10,24 +10,36 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
+export interface RuntimeResponse {
+  runtime: ProcessSnapshot;
+  processes?: ProcessSnapshot[];
+}
+
 export function startProject(
   id: string,
   commandId?: string,
   mode?: LaunchMode,
-): Promise<{ runtime: ProcessSnapshot }> {
+): Promise<RuntimeResponse> {
   return request(`/api/projects/${encodeURIComponent(id)}/start`, {
     method: "POST",
     body: JSON.stringify({ commandId, mode }),
   });
 }
 
-export function stopProject(id: string): Promise<{ runtime: ProcessSnapshot }> {
-  return request(`/api/projects/${encodeURIComponent(id)}/stop`, { method: "POST" });
+export function stopProject(id: string, commandId?: string): Promise<RuntimeResponse> {
+  return request(`/api/projects/${encodeURIComponent(id)}/stop`, {
+    method: "POST",
+    body: JSON.stringify({ commandId }),
+  });
 }
 
-export function openProject(id: string, mode: LaunchMode): Promise<{ url: string }> {
+export function openProject(
+  id: string,
+  mode: LaunchMode,
+  commandId?: string,
+): Promise<{ url: string }> {
   return request(`/api/projects/${encodeURIComponent(id)}/open`, {
     method: "POST",
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify({ mode, commandId }),
   });
 }

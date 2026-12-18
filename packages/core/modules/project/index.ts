@@ -32,3 +32,10 @@ export {
   serializeRestartProjects,
   parseRestartProjects,
 } from "./restart.ts";
+export {
+  isProcessActive,
+  isProcessRunning,
+  mergeProcessSnapshot,
+  primaryProcess,
+  projectProcesses,
+} from "./processes.ts";

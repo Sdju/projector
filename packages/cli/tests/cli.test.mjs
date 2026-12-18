@@ -57,7 +57,10 @@ test("CLI project commands use the running server and do not start another one",
     icon: "",
     mode: "server",
     defaultCommandId: "dev",
-    commands: [{ id: "dev", name: "dev", cmd: "true" }],
+    commands: [
+      { id: "dev", name: "dev", cmd: "true" },
+      { id: "api", name: "api", cmd: "true" },
+    ],
     createdAt: "2026-01-01",
     runtime: {
       projectId: "p1",
@@ -99,19 +102,28 @@ test("CLI project commands use the running server and do not start another one",
           url: `${base}${payload.route ?? "/"}`,
           mode: payload.mode ?? "browser",
         });
-      if (req.url === "/api/projects/p1/start" && req.method === "POST")
+      if (req.url === "/api/projects/p1/start" && req.method === "POST") {
+        const commandId = payload?.commandId ?? "dev";
         return reply({
           runtime: {
             ...project.runtime,
             status: "running",
-            commandId: "dev",
-            commandName: "dev",
+            commandId,
+            commandName: commandId,
             pid: 4321,
             url: "http://localhost:3000",
           },
         });
+      }
       if (req.url === "/api/projects/p1/stop" && req.method === "POST")
-        return reply({ runtime: project.runtime });
+        return reply({
+          runtime: {
+            ...project.runtime,
+            ...(payload?.commandId
+              ? { commandId: payload.commandId, commandName: payload.commandId }
+              : {}),
+          },
+        });
       if (req.url?.startsWith("/api/launcher/search"))
         return reply({
           items: [
@@ -181,7 +193,16 @@ test("CLI project commands use the running server and do not start another one",
   });
 
   const started = await cli("run", "Alpha", "--json");
-  expect(started.runtime).toMatchObject({ status: "running", pid: 4321 });
+  expect(started.runtime).toMatchObject({ status: "running", pid: 4321, commandId: "dev" });
+
+  const startedApi = await cli("run", "Alpha", "--command", "api", "--json");
+  expect(startedApi.runtime).toMatchObject({ status: "running", commandId: "api" });
+
+  const stoppedApi = await cli("stop", "Alpha", "--command", "api", "--json");
+  expect(stoppedApi.runtime).toMatchObject({ status: "idle", commandId: "api" });
+  expect(
+    requests.some((item) => item.url === "/api/projects/p1/stop" && item.body?.commandId === "api"),
+  ).toBeTruthy();
 
   const stopped = await cli("stop", "Alpha", "--json");
   expect(stopped.runtime.status).toBe("idle");

@@ -6,12 +6,14 @@ import {
 } from "../terminal/index.ts";
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
 import { projectAppUrl } from "@ai-projector/core/modules/app-paths/index.ts";
+import { isProcessActive, isProcessRunning } from "@ai-projector/core/modules/project/index.ts";
 import type { LaunchMode, ProcessSnapshot, ProcessStatus, Project } from "../projects/index.ts";
 import { openWindow } from "../window/index.ts";
 import { hotState } from "../hot-state/index.ts";
 
 const URL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+[^\s)]*/i;
 const ANSI_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[mK]`, "g");
+const KEY_SEP = "\u0000";
 
 interface Session {
   project: Project;
@@ -35,6 +37,18 @@ const state = hotState("projectorProcesses", () => ({
   listeners: new Set<Listener>(),
 }));
 const { sessions, listeners } = state;
+
+function sessionKey(projectId: string, commandId: string): string {
+  return `${projectId}${KEY_SEP}${commandId}`;
+}
+
+// Earlier versions kept one session per project; move retained PTYs to scenario keys after HMR.
+for (const [key, session] of sessions.entries()) {
+  const nextKey = sessionKey(session.project.id, session.commandId);
+  if (key === nextKey) continue;
+  sessions.delete(key);
+  if (!sessions.has(nextKey)) sessions.set(nextKey, session);
+}
 
 export function onProcessEvent(listener: Listener): () => void {
   listeners.add(listener);
@@ -61,10 +75,10 @@ function snapshot(session: Session): ProcessSnapshot {
   };
 }
 
-function idleSnapshot(projectId: string): ProcessSnapshot {
+function idleSnapshot(projectId: string, commandId?: string): ProcessSnapshot {
   return {
     projectId,
-    commandId: null,
+    commandId: commandId ?? null,
     commandName: null,
     terminalId: null,
     status: "idle",
@@ -75,7 +89,27 @@ function idleSnapshot(projectId: string): ProcessSnapshot {
   };
 }
 
+function sessionsOf(projectId: string): Session[] {
+  return [...sessions.values()].filter((session) => session.project.id === projectId);
+}
+
+function primarySession(projectId: string): Session | undefined {
+  const list = sessionsOf(projectId);
+  const active = list.filter((session) => isProcessActive(session.status));
+  const pool = active.length ? active : list;
+  let primary: Session | undefined;
+  for (const session of pool) {
+    if (!primary || session.startedAt >= primary.startedAt) primary = session;
+  }
+  return primary;
+}
+
+function isCurrent(session: Session): boolean {
+  return sessions.get(sessionKey(session.project.id, session.commandId)) === session;
+}
+
 function consumeChunk(session: Session, chunk: string): void {
+  if (!isCurrent(session)) return;
   const data = session.leftover + chunk.replace(ANSI_RE, "");
   const lines = data.split(/\r?\n/);
   session.leftover = (lines.pop() ?? "").slice(-4096);
@@ -89,7 +123,7 @@ function consumeChunk(session: Session, chunk: string): void {
         void environmentPorts(docker.context, docker.containerId!)
           .then((ports) => {
             const address = ports.find((item) => item.container === port);
-            if (!address || session.status !== "running") return;
+            if (!address || !isCurrent(session) || session.status !== "running") return;
             session.url = address.url;
             emit("status", snapshot(session));
             maybeOpenWindow(session);
@@ -113,16 +147,23 @@ function maybeOpenWindow(session: Session): void {
   const url = session.url || session.project.url;
   if (!url) return;
   session.pendingWindow = false;
-  openWindow(projectAppUrl(session.project.id));
+  openWindow(projectAppUrl(session.project.id, session.commandId));
 }
 
 export function listSnapshots(): ProcessSnapshot[] {
   return [...sessions.values()].map(snapshot);
 }
 
+export function listProjectSnapshots(projectId: string): ProcessSnapshot[] {
+  return sessionsOf(projectId).map(snapshot);
+}
+
 /** Tail of the last run's terminal output, or null when the project has no session. */
-export function processOutput(projectId: string, lines = 40): string | null {
-  const session = sessions.get(projectId);
+export function processOutput(projectId: string, commandId?: string, lines = 40): string | null {
+  const session =
+    commandId !== undefined
+      ? sessions.get(sessionKey(projectId, commandId))
+      : primarySession(projectId);
   if (!session) return null;
   try {
     return terminalSessionText(projectId, session.terminal.id, lines).text;
@@ -131,8 +172,12 @@ export function processOutput(projectId: string, lines = 40): string | null {
   }
 }
 
-export function getSnapshot(projectId: string): ProcessSnapshot {
-  const session = sessions.get(projectId);
+export function getSnapshot(projectId: string, commandId?: string): ProcessSnapshot {
+  if (commandId !== undefined) {
+    const session = sessions.get(sessionKey(projectId, commandId));
+    return session ? snapshot(session) : idleSnapshot(projectId, commandId);
+  }
+  const session = primarySession(projectId);
   return session ? snapshot(session) : idleSnapshot(projectId);
 }
 
@@ -142,26 +187,36 @@ export function startProject(
   mode?: LaunchMode,
   replacingId?: string,
 ): ProcessSnapshot {
-  const current = sessions.get(project.id);
-  if (
-    current &&
-    (current.status === "running" || current.status === "starting" || current.status === "stopping")
-  ) {
-    throw new Error("Проект уже запущен");
-  }
-
   const command =
     project.commands.find((item) => item.id === (commandId ?? project.defaultCommandId)) ??
-    project.commands[0];
+    (commandId === undefined ? project.commands[0] : undefined);
+  if (!command && commandId !== undefined)
+    throw new Error(`Сценарий запуска не найден: ${commandId}`);
   if (!command) throw new Error("Нет команды для запуска");
+  const key = sessionKey(project.id, command.id);
+  const current = sessions.get(key);
+  if (current && isProcessActive(current.status)) {
+    throw new Error(`Сценарий «${command.name}» уже запущен`);
+  }
+  if (replacingId) {
+    for (const [otherKey, item] of sessions.entries()) {
+      if (item.terminal.id === replacingId && otherKey !== key) {
+        sessions.delete(otherKey);
+        break;
+      }
+    }
+  }
 
   let session: Session;
   const terminal = createTerminalSession(
     project,
     { program: "shell", commandId: command.id },
     {
-      output: (data) => consumeChunk(session, data),
+      output: (data) => {
+        if (session && isCurrent(session)) consumeChunk(session, data);
+      },
       exit: (code) => {
+        if (!session || !isCurrent(session)) return;
         session.exitCode = code;
         session.status = session.status !== "stopping" && code !== 0 ? "error" : "idle";
         emit("status", snapshot(session));
@@ -183,13 +238,14 @@ export function startProject(
     pendingWindow: (mode ?? command.mode ?? project.mode) === "window",
     leftover: "",
   };
-  sessions.set(project.id, session);
+  sessions.delete(key);
+  sessions.set(key, session);
   emit("status", snapshot(session));
   emit("terminal-started", { projectId: project.id, sessionId: terminal.id });
 
   if (session.pendingWindow && url && !project.environment) {
     setTimeout(() => {
-      if (sessions.get(project.id) !== session || session.status !== "running") return;
+      if (sessions.get(key) !== session || session.status !== "running") return;
       if (!session.url) session.url = url;
       maybeOpenWindow(session);
     }, 1600);
@@ -198,18 +254,33 @@ export function startProject(
   return snapshot(session);
 }
 
-export function stopProject(projectId: string): ProcessSnapshot {
-  const session = sessions.get(projectId);
-  if (!session || session.status === "idle") return idleSnapshot(projectId);
-
+function stopSession(session: Session): ProcessSnapshot {
+  if (!isProcessRunning(session.status)) return snapshot(session);
   // A run whose terminal is already gone (for example, it exited) has nothing left to stop.
   try {
     session.status = "stopping";
     emit("status", snapshot(session));
-    stopTerminalSession(projectId, session.terminal.id);
+    stopTerminalSession(session.project.id, session.terminal.id);
   } catch {
     session.status = "idle";
     emit("status", snapshot(session));
   }
   return snapshot(session);
+}
+
+export function stopProject(projectId: string, commandId?: string): ProcessSnapshot {
+  if (commandId !== undefined) {
+    const session = sessions.get(sessionKey(projectId, commandId));
+    return session ? stopSession(session) : idleSnapshot(projectId, commandId);
+  }
+  const list = sessionsOf(projectId);
+  if (!list.length) return idleSnapshot(projectId);
+  let stopped: ProcessSnapshot | undefined;
+  for (const session of list) {
+    if (isProcessRunning(session.status)) stopped = stopSession(session);
+  }
+  if (stopped) return stopped;
+  return list.some((session) => isProcessActive(session.status))
+    ? getSnapshot(projectId)
+    : idleSnapshot(projectId);
 }

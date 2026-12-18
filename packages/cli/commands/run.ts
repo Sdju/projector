@@ -37,16 +37,22 @@ export async function commandStop(
   out: Output,
 ): Promise<ProjectRunResult> {
   const project = await resolveProject(api, target);
+  if (options.command && !project.commands.some((command) => command.id === options.command))
+    throw new Error(`Команда не найдена: ${options.command}`);
   const result: ProjectRunResult = {
     project: { id: project.id, name: project.name, path: project.path },
-    runtime: (await api.stop(project.id)).runtime,
+    runtime: (
+      await api.stop(project.id, options.command ? { commandId: options.command } : undefined)
+    ).runtime,
   };
   if (options.json) writeJson(out, result);
   else if (!options.quiet)
     out(
       result.runtime.status === "idle"
-        ? `${project.name}: уже остановлен`
-        : `${project.name}: остановка запущена`,
+        ? `${project.name}: уже остановлен${options.command ? ` (${options.command})` : ""}`
+        : options.command
+          ? `${project.name}: остановка ${options.command} запущена`
+          : `${project.name}: остановка запущена`,
     );
   return result;
 }
