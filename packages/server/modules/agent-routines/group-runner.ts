@@ -7,7 +7,8 @@ import {
   type BotGroupMessage,
   type BotGroupTurn,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import { deleteHistory, stopRun } from "../agent/index.ts";
+import { messageText, mentionText } from "@ai-projector/core/modules/agent-message/index.ts";
+import { deleteHistory, partsFrom, stopRun } from "../agent/index.ts";
 import { listBots } from "../agent-bots/index.ts";
 import { hotState } from "../hot-state/index.ts";
 import { recoverInterruptedGroupTurnRecords } from "./group-recovery.ts";
@@ -142,6 +143,7 @@ function deliverGroupTurn(
 }
 
 export interface SendBotGroupMessageInput {
+  content?: unknown;
   text: string;
   messageId?: string;
   revision?: number;
@@ -158,11 +160,25 @@ export async function sendBotGroupMessage(
     throw new BotGroupError(400, `Сообщение длиннее ${BOT_GROUP_LIMITS.message} знаков`);
   }
 
+  const content = partsFrom(input.content);
+  if (
+    input.content !== undefined &&
+    (!Array.isArray(input.content) ||
+      !content ||
+      content.length !== input.content.length ||
+      messageText(content).trim() !== rawText)
+  ) {
+    throw new BotGroupError(400, "Вложения не соответствуют тексту сообщения");
+  }
   return serializeGroup(groupId, async () => {
     const messageId = input.messageId?.trim() || randomUUID();
     const existing = readBotGroupMessage(messageId);
     if (existing) {
-      if (existing.groupId !== groupId || existing.text !== rawText) {
+      if (
+        existing.groupId !== groupId ||
+        existing.text !== rawText ||
+        JSON.stringify(existing.content) !== JSON.stringify(content)
+      ) {
         throw new BotGroupError(409, "Ключ запроса уже использован для другого сообщения");
       }
       return existing;
@@ -176,7 +192,11 @@ export async function sendBotGroupMessage(
     if (group.members.length === 0) throw new BotGroupError(400, "В общем чате нет участников");
 
     const bots = await listBots();
-    const audience = resolveBotGroupAudience(rawText, group, bots);
+    const audience = resolveBotGroupAudience(
+      content ? mentionText(content).trim() : rawText,
+      group,
+      bots,
+    );
     if (!audience.ok) throw new BotGroupError(400, audience.error);
 
     const byId = new Map(bots.map((bot) => [bot.id, bot]));
@@ -225,6 +245,7 @@ export async function sendBotGroupMessage(
       groupId: group.id,
       author: { kind: "owner" },
       text: rawText,
+      content,
       createdAt: Date.now(),
       turns,
     });

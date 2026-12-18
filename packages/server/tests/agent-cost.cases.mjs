@@ -39,7 +39,7 @@ describe("model prices", () => {
 
 describe("usage of a chat", () => {
   it("adds answers up and keeps the objects of entries that did not change", async () => {
-    const { chatUsageByTurn } = await import("../../client/modules/agent/model/chat-usage.ts");
+    const { chatUsageByTurn } = await import("../../client/modules/chat/model/chat-usage.ts");
     const answer = (id, cost) => ({
       id,
       role: "assistant",

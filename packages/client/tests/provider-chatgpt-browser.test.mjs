@@ -7,7 +7,7 @@ const html = `<!doctype html><link rel="icon" href="data:,"><div id="app"></div>
 import { createApp, h, ref } from 'vue';
 import { ChatGptDetails } from '/packages/client/modules/provider-kinds/chatgpt/index.ts';
 import { useProviders } from '/packages/client/modules/provider/index.ts';
-import AgentControls from '/packages/client/modules/agent/modules/composer/ui/AgentControls.vue';
+import AgentControls from '/packages/client/modules/chat/ui/AgentControls.vue';
 import { createCommandService } from '/packages/core/modules/ide/index.ts';
 import { commandHostKey } from '/packages/client/common/utilities/commands.ts';
 const sdk = createCommandService();

@@ -1,6 +1,6 @@
 export { default as AgentChat } from "./ui/AgentChat.vue";
 export { roleFromParam } from "../agent-core/index.ts";
-export { AgentTaskTab } from "../agent-turns/index.ts";
+export { AgentTaskTab } from "../chat/index.ts";
 export { AgentJobTab } from "./modules/jobs/index.ts";
 export { ActivityIsland } from "./modules/jobs/index.ts";
 export { AgentInbox } from "./modules/jobs/index.ts";

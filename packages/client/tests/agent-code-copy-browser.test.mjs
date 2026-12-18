@@ -9,7 +9,7 @@ const html = `<!doctype html>
 <script type="module">
   import "/packages/client/app/styles.css";
   import { createApp, h, ref } from "vue";
-  import AgentMarkdown from "/packages/client/modules/agent-turns/ui/AgentMarkdown.vue";
+  import AgentMarkdown from "/packages/client/modules/chat/ui/AgentMarkdown.vue";
   const copied = [];
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,

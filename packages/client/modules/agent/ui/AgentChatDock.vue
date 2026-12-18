@@ -15,7 +15,7 @@ import type {
   WorktreeInfo,
 } from "../../agent-core/index.ts";
 import { AgentSecretShow, type AgentSecretShowItem } from "../../agent-secret-show/index.ts";
-import { AgentPermissions, AgentQuestions, AgentSecrets } from "../../agent-turns/index.ts";
+import { AgentPermissions, AgentQuestions, AgentSecrets } from "../../chat/index.ts";
 import { AgentJobRequests, AgentActivityDock } from "../modules/jobs/index.ts";
 import { AgentRewind, AgentSideQuestion, AgentWorktree } from "../modules/panels/index.ts";
 import type { SideQuestion } from "../modules/panels/index.ts";

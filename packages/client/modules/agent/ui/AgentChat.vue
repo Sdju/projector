@@ -3,27 +3,29 @@ import UiPanel from "../../../common/ui/UiPanel.vue";
 import ImageModal from "../../../common/ui/ImageModal.vue";
 import { computed, ref } from "vue";
 import { activateChat } from "../../agent-core/index.ts";
-import { chatDropHandlers } from "../lib/chat-drop.ts";
+import {
+  chatDropHandlers,
+  useChatViewport,
+  useChatZenFocus,
+  type ChatControlsHandle,
+  ChatComposer,
+  AgentControls,
+  AgentContextMeter,
+  ChatConversation,
+  AgentChipPreview,
+  AgentTaskView,
+  AgentTurn as AgentTurnView,
+} from "../../chat/index.ts";
 import { useAgentChatViewBindings, type AgentChatComposerElement } from "../model/chat-bindings.ts";
-import { useChatViewport } from "../model/chat-viewport.ts";
-import { useChatZenFocus } from "../model/chat-zen.ts";
 import { useAgentChatSession } from "../model/chat-session.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { AgentBackendId } from "../../agent-core/index.ts";
 import { useChatFeatures } from "../model/chat-features.ts";
 import { useChatComposer } from "../model/chat-composer.ts";
 import { useChatInteractions } from "../model/chat-interactions.ts";
-import type { ChatControlsHandle } from "../modules/composer/index.ts";
-import { AgentComposer, AgentControls } from "../modules/composer/index.ts";
 import AgentWelcome from "./AgentWelcome.vue";
-import AgentChatHistory from "./AgentChatHistory.vue";
-import AgentChatTimeline from "./AgentChatTimeline.vue";
-import AgentContextMeter from "./AgentContextMeter.vue";
-import AgentChipPreview from "./AgentChipPreview.vue";
 import AgentChatHeader from "./AgentChatHeader.vue";
 import AgentChatDock from "./AgentChatDock.vue";
-import AgentChatTurns from "./AgentChatTurns.vue";
-import { AgentTaskView } from "../../agent-turns/index.ts";
 
 interface ElementHandle {
   element?: HTMLElement;
@@ -119,8 +121,8 @@ const panel = ref<ElementHandle>();
 const root = computed(() => panel.value?.element);
 
 const {
-  navigation,
-  showTimeline,
+  timeline,
+  selectRequest,
   firstShown,
   shown,
   hidden,
@@ -287,14 +289,17 @@ const {
     <p v-if="plain && worktree && !turns.length" class="compact-hint">
       Рабочая копия · <code>projector/{{ worktree }}</code>
     </p>
-    <AgentChatHistory
+    <ChatConversation
       v-show="!viewed"
       ref="history"
+      :turns="shown"
       :loading="loading"
-      :empty="!turns.length"
       :hidden="hidden"
       :zen="zenMode"
       :chat-key="chatKey"
+      :project-id="projectId"
+      :timeline="timeline"
+      @select-request="selectRequest"
       @scroll="trackScroll"
       @load-earlier="loadEarlier"
     >
@@ -311,46 +316,44 @@ const {
           @workflow="runWorkflowPreset"
         />
       </template>
-      <AgentChatTurns
-        :turns="turns"
-        :shown="shown"
-        :hidden="hidden"
-        :first-shown="firstShown"
-        :role="roleSnapshot"
-        :chat-usage="chatUsage"
-        :root="projectRoot"
-        :answer-form-for="answerFormFor"
-        :lens="lens"
-        :answer-doctor-report="answerDoctorReport"
-        :doctor-progress="doctorProgress"
-        :scheduled-resume-id="quotaResume.scheduledId.value"
-        :busy="busy"
-        :copied-turn-id="copied"
-        :edit-from="editFrom"
-        :phase="phase"
-        :can-revert="canRevert"
-        @copy="copyMessage"
-        @open="openChip"
-        @edit="editMessage"
-        @form-submit="submitTurnForm"
-        @rewind="askRewind"
-        @retry="retryMessage"
-        @quota-resume="quotaResume.toggle"
-        @fork="forkMessage"
-        @continue="continueTurn"
-        @version="showVersion"
-        @open-file="(path) => openChip({ type: 'file', path })"
-        @revert="(id) => askRewind(precedingUser(id), 'files')"
-        @doctor-retry="retryDoctor"
-      />
-      <template #timeline>
-        <AgentChatTimeline
-          v-if="showTimeline"
-          :turns="turns"
-          @select="(id) => navigation.run('ide.agent.chat.request.go', { turnId: id })"
+      <template #turn="{ turn, index }">
+        <AgentTurnView
+          :data-request-id="turn.role === 'user' ? turn.id : undefined"
+          :turn="turn"
+          :index="hidden + index"
+          :role="roleSnapshot"
+          :chat-usage="chatUsage.get(turn.id)"
+          :root="projectRoot"
+          :promoted-form="answerFormFor(turn).promotedForm"
+          :lens="turn.role === 'assistant' && turn.id === turns.at(-1)?.id ? lens : undefined"
+          :doctor="answerDoctorReport(turn)"
+          :doctor-live="doctorProgress.get(turn.id)"
+          :resume-scheduled="quotaResume.scheduledId.value === turn.id"
+          :flags="{
+            busy,
+            last: firstShown + index === turns.length - 1,
+            copied: copied === turn.id,
+            faded: editFrom >= 0 && firstShown + index >= editFrom,
+            canRevert: canRevert(turn.id),
+            formAnswered: answerFormFor(turn).formAnswered,
+            phase: turn.role === 'assistant' && turn.id === turns.at(-1)?.id ? phase : undefined,
+          }"
+          @copy="copyMessage"
+          @open="openChip"
+          @edit="editMessage"
+          @form-submit="submitTurnForm"
+          @rewind="askRewind"
+          @retry="retryMessage"
+          @quota-resume="quotaResume.toggle"
+          @fork="forkMessage"
+          @continue="continueTurn"
+          @version="showVersion"
+          @open-file="(path) => openChip({ type: 'file', path })"
+          @revert="(id) => askRewind(precedingUser(id), 'files')"
+          @doctor-retry="retryDoctor"
         />
       </template>
-    </AgentChatHistory>
+    </ChatConversation>
     <AgentTaskView
       v-if="viewed"
       :detail="viewed"
@@ -422,7 +425,7 @@ const {
       @inject-queue="injectQueued"
       @remove-queue="removeQueued"
     />
-    <AgentComposer
+    <ChatComposer
       v-show="!agentUnavailable && !viewed && !zenMode"
       ref="composer"
       v-model="draft"
@@ -457,7 +460,7 @@ const {
           @change="setControl"
         />
       </template>
-    </AgentComposer>
+    </ChatComposer>
     <AgentChipPreview :project-id="projectId" :scope="root" />
     <ImageModal
       v-if="chipPreview"

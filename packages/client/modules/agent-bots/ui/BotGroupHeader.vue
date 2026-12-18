@@ -1,18 +1,12 @@
 <script setup lang="ts">
-import type {
-  AgentBot,
-  BotGroup,
-  BotGroupReplyMode,
-} from "@ai-projector/core/modules/agent-bot/index.ts";
+import type { AgentBot, BotGroup } from "@ai-projector/core/modules/agent-bot/index.ts";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import { RoleAvatar } from "../../agent-roles/index.ts";
 
-const props = defineProps<{
+defineProps<{
   group: BotGroup | null;
   memberBots: AgentBot[];
-  botsById: Map<string, AgentBot>;
   hasActiveTurns: boolean;
 }>();
 
@@ -22,44 +16,26 @@ const emit = defineEmits<{
   toggleSettings: [];
   remove: [];
 }>();
-
-function replyModeLabel(mode: BotGroupReplyMode): string {
-  if (mode.kind === "all") return "отвечают все";
-  if (mode.kind === "bot") {
-    const name = props.botsById.get(mode.botId)?.name ?? mode.botId;
-    return `по умолчанию: ${name}`;
-  }
-  return "по @упоминанию";
-}
 </script>
 
 <template>
-  <header class="header">
-    <div class="header-main">
-      <div class="title-row">
-        <ProjectorIcon name="messages-square" class="room-icon" aria-hidden="true" />
-        <h2 class="title">{{ group?.name || "Общий чат" }}</h2>
-        <UiBadge v-if="group" tone="neutral">{{ replyModeLabel(group.replyMode) }}</UiBadge>
-      </div>
-      <div v-if="memberBots.length" class="members">
-        <button
-          v-for="bot in memberBots"
-          :key="bot.id"
-          type="button"
-          class="member-chip"
-          :class="{ paused: bot.paused }"
-          :title="
-            bot.paused
-              ? `${bot.name} на паузе — нажмите, чтобы упомянуть`
-              : `Упомянуть @${bot.name}`
-          "
-          @click="emit('mention', bot.name)"
-        >
-          <RoleAvatar :avatar="bot.role.avatar" :name="bot.name" :size="16" />
-          <span>{{ bot.name }}</span>
-          <span v-if="bot.paused" class="member-paused">пауза</span>
-        </button>
-      </div>
+  <header class="header" :aria-label="group?.name || 'Общий чат'">
+    <div v-if="memberBots.length" class="members">
+      <button
+        v-for="bot in memberBots"
+        :key="bot.id"
+        type="button"
+        class="member-chip"
+        :class="{ paused: bot.paused }"
+        :title="
+          bot.paused ? `${bot.name} на паузе — нажмите, чтобы упомянуть` : `Упомянуть @${bot.name}`
+        "
+        @click="emit('mention', bot.name)"
+      >
+        <RoleAvatar :avatar="bot.role.avatar" :name="bot.name" :size="18" />
+        <span class="member-name">{{ bot.name }}</span>
+        <span v-if="bot.paused" class="member-paused">пауза</span>
+      </button>
     </div>
 
     <div class="header-actions">
@@ -91,53 +67,47 @@ function replyModeLabel(mode: BotGroupReplyMode): string {
 <style scoped>
 .header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
-  border-bottom: 1px solid var(--line);
-}
-.header-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.title-row {
-  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-2);
-}
-.title {
-  margin: 0;
-  font-size: var(--fs-md);
-  font-weight: 600;
-}
-.room-icon {
-  color: var(--muted);
+  width: 100%;
+  max-width: calc(var(--chat-width) + 56px);
+  margin: 0 auto;
+  padding: var(--sp-2) var(--sp-5) 0;
+  flex-shrink: 0;
 }
 .members {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--sp-1);
+  min-width: 0;
+  margin-right: auto;
 }
 .member-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--r-full);
+  gap: 6px;
+  min-width: 0;
+  max-width: 180px;
+  padding: 2px 8px 2px 3px;
   border: 1px solid var(--line);
+  border-radius: var(--r-full);
   background: var(--bg-2);
   color: var(--text);
-  font-size: var(--fs-xs);
-  cursor: pointer;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
 }
 .member-chip:hover {
-  border-color: var(--accent);
+  background: var(--hover);
+  border-color: var(--line-strong);
 }
 .member-chip.paused {
   opacity: 0.7;
+}
+.member-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .member-paused {
   color: var(--muted);
@@ -147,5 +117,14 @@ function replyModeLabel(mode: BotGroupReplyMode): string {
   display: flex;
   align-items: center;
   gap: var(--sp-1);
+  flex-shrink: 0;
+}
+@container (max-width: 500px) {
+  .header {
+    padding: var(--sp-2) var(--sp-3) 0;
+  }
+  .member-chip {
+    max-width: 120px;
+  }
 }
 </style>

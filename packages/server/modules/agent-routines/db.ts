@@ -121,6 +121,7 @@ const SCHEMA = `
     id TEXT NOT NULL UNIQUE,
     group_id TEXT NOT NULL,
     author TEXT NOT NULL,
+    content TEXT,
     text TEXT NOT NULL,
     created_at INTEGER NOT NULL
   );
@@ -136,6 +137,8 @@ const SCHEMA = `
     chat_id TEXT NOT NULL,
     status TEXT NOT NULL,
     text TEXT NOT NULL DEFAULT '',
+    tools TEXT NOT NULL DEFAULT '[]',
+    parts TEXT NOT NULL DEFAULT '[]',
     error TEXT,
     run_id TEXT,
     created_at INTEGER NOT NULL,
@@ -153,6 +156,24 @@ export function routineDatabase(): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;");
   db.exec(SCHEMA);
+  if (
+    !db
+      .prepare("SELECT 1 FROM pragma_table_info('bot_group_messages') WHERE name = 'content'")
+      .get()
+  ) {
+    db.exec("ALTER TABLE bot_group_messages ADD COLUMN content TEXT");
+  }
+  const groupTurnColumns = new Set(
+    (db.prepare("PRAGMA table_info(bot_group_turns)").all() as { name: string }[]).map(
+      (column) => column.name,
+    ),
+  );
+  if (!groupTurnColumns.has("tools")) {
+    db.exec("ALTER TABLE bot_group_turns ADD COLUMN tools TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!groupTurnColumns.has("parts")) {
+    db.exec("ALTER TABLE bot_group_turns ADD COLUMN parts TEXT NOT NULL DEFAULT '[]'");
+  }
   void chmod(file, 0o600).catch(() => {});
   database = db;
   return db;

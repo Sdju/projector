@@ -77,7 +77,12 @@ export function readBotGroupMessages(
 
 export function sendBotGroupMessage(
   id: string,
-  input: { text: string; messageId?: string; revision?: number },
+  input: {
+    text: string;
+    content?: BotGroupMessage["content"];
+    messageId?: string;
+    revision?: number;
+  },
 ): Promise<{ message: BotGroupMessage }> {
   return call(`/api/agent/bot-groups/${encodeURIComponent(id)}/messages`, {
     method: "POST",

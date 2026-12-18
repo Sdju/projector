@@ -19,7 +19,7 @@ import {
   canRememberPermission,
   permissionRiskClass,
   permissionTone,
-} from "../../client/modules/agent-turns/lib/permission-risk.ts";
+} from "../../client/modules/chat/lib/permission-risk.ts";
 
 const verdict = (score, confidence = "high") => ({
   score,

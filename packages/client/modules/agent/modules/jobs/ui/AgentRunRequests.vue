@@ -9,7 +9,7 @@ import {
   type AgentRunPending,
   type AgentSecretRequest,
 } from "../../../../agent-core/index.ts";
-import { AgentPermissions, AgentQuestions, AgentSecrets } from "../../../../agent-turns/index.ts";
+import { AgentPermissions, AgentQuestions, AgentSecrets } from "../../../../chat/index.ts";
 
 /** User-facing requests of a live chat run shown in the notification center. */
 const props = defineProps<{

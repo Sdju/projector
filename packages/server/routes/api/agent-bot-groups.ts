@@ -205,6 +205,7 @@ export const routes: RouteDefinition[] = [
       const message = await groupAction(() =>
         sendBotGroupMessage(id, {
           text: asString(body.text),
+          content: body.content,
           messageId: asString(body.messageId) || undefined,
           revision: typeof body.revision === "number" ? body.revision : undefined,
         }),

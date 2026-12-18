@@ -102,11 +102,18 @@ test("bot groups REST API CRUD, send, revision check and delete", async () => {
   expect(listRes.status).toBe(200);
   expect((await listRes.json()).groups.map((g) => g.id)).toContain(created.group.id);
 
-  // Send message to @Alpha
+  const content = [
+    { type: "file", path: "README.md" },
+    { type: "text", text: " @Alpha hello" },
+  ];
   const sendRes = await fetch(`${base}/api/agent/bot-groups/${created.group.id}/messages`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ text: "@Alpha hello", revision: created.group.revision }),
+    body: JSON.stringify({
+      text: "@README.md @Alpha hello",
+      content,
+      revision: created.group.revision,
+    }),
   });
   expect(sendRes.status).toBe(201);
   const sent = await sendRes.json();
@@ -152,7 +159,8 @@ test("bot groups REST API CRUD, send, revision check and delete", async () => {
   const page2 = await page2Res.json();
   expect(page2.messages).toHaveLength(1);
   expect(page2.hasMore).toBe(false);
-  expect(page2.messages[0].text).toBe("@Alpha hello");
+  expect(page2.messages[0].text).toBe("@README.md @Alpha hello");
+  expect(page2.messages[0].content).toEqual(content);
 
   // Update reply mode
   const updateRes = await fetch(`${base}/api/agent/bot-groups/${created.group.id}`, {

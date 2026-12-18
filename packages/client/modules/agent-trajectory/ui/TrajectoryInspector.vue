@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import { AgentMarkdown, AgentToolCall } from "../../agent-turns/index.ts";
+import { AgentMarkdown, AgentToolCall } from "../../chat/index.ts";
 import {
   formatClock,
   formatCost,

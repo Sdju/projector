@@ -67,7 +67,9 @@ export {
   type BotGroupMember,
   type BotGroupMention,
   type BotGroupMessage,
+  type BotGroupPart,
   type BotGroupReplyMode,
+  type BotGroupTool,
   type BotGroupTurn,
   type BotGroupTurnStatus,
 } from "./group.ts";

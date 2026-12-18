@@ -94,11 +94,11 @@ export async function executeGroupTurn(options: {
       turn.chatId,
     );
     const role = { ...bot.role, selection: { ...bot.role.selection } };
-    const prompt = buildGroupTurnPrompt({
+    const prefix = buildGroupTurnPrompt({
       roomName: currentGroup.name,
       botName: bot.name,
       context,
-      text: message.text,
+      text: "",
     });
     const routed = await resolveOptionalRoute(role.routerId, {
       message: message.text,
@@ -129,7 +129,8 @@ export async function executeGroupTurn(options: {
       backend,
       projectId,
       cwd,
-      message: prompt,
+      message: prefix + message.text,
+      parts: message.content ? [{ type: "text", text: prefix }, ...message.content] : undefined,
       role,
       selection,
       permissionMode:
@@ -149,6 +150,8 @@ export async function executeGroupTurn(options: {
       updateBotGroupTurn(turn.id, {
         status: "stopped",
         text: result.text,
+        tools: result.tools,
+        parts: result.parts,
         error: null,
         endedAt,
       });
@@ -156,6 +159,8 @@ export async function executeGroupTurn(options: {
       updateBotGroupTurn(turn.id, {
         status: "done",
         text: result.text,
+        tools: result.tools,
+        parts: result.parts,
         error: null,
         endedAt,
       });
@@ -163,6 +168,8 @@ export async function executeGroupTurn(options: {
       updateBotGroupTurn(turn.id, {
         status: "error",
         text: result.text,
+        tools: result.tools,
+        parts: result.parts,
         error: result.error || "Ошибка ответа бота",
         endedAt,
       });

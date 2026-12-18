@@ -8,7 +8,6 @@ import {
   type BotGroupMessage,
   type BotGroupReplyMode,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import UiMessage from "../../../common/ui/UiMessage.vue";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import {
   deleteBotGroup,
@@ -51,6 +50,7 @@ const editBusy = ref(false);
 const editError = ref("");
 const error = ref("");
 const draft = ref("");
+const content = ref<BotGroupMessage["content"]>([]);
 const timelineRef = ref<InstanceType<typeof BotGroupTimeline> | null>(null);
 const composerRef = ref<InstanceType<typeof BotGroupComposer> | null>(null);
 const active = ref(true);
@@ -181,27 +181,31 @@ async function loadEarlier() {
 }
 
 async function send() {
-  const text = draft.value.trim();
+  const original = draft.value;
+  const originalParts = content.value;
+  const text = original.trim();
   if (!text || !group.value || sending.value) return;
   error.value = "";
   sending.value = true;
   ownMutationDepth += 1;
   try {
+    const payload = {
+      text,
+      revision: group.value.revision,
+      content: originalParts?.some((part) => part.type !== "text") ? originalParts : undefined,
+    };
     const message = props.executeCommand
       ? ((await props.executeCommand("ide.agent.botGroup.send", {
           group: group.value.id,
-          text,
-          revision: group.value.revision,
+          ...payload,
         })) as BotGroupMessage)
-      : (
-          await sendBotGroupMessage(group.value.id, {
-            text,
-            revision: group.value.revision,
-          })
-        ).message;
+      : (await sendBotGroupMessage(group.value.id, payload)).message;
     refreshSeq += 1;
     ignoredSignal = botGroupSignal(group.value.id);
-    draft.value = "";
+    if (draft.value === original && content.value === originalParts) {
+      draft.value = "";
+      content.value = [];
+    }
     appendOrReplaceMessage(message);
     scrollToBottom();
     syncPolling();
@@ -306,7 +310,9 @@ async function removeGroup() {
 
 function mentionBot(name: string) {
   const spacer = draft.value && !draft.value.endsWith(" ") ? " " : "";
-  draft.value = `${draft.value}${spacer}@${name} `;
+  const suffix = `${spacer}@${name} `;
+  if (content.value?.length) content.value = [...content.value, { type: "text", text: suffix }];
+  draft.value += suffix;
   composerRef.value?.focus();
 }
 
@@ -358,7 +364,6 @@ onBeforeUnmount(() => {
     <BotGroupHeader
       :group="group"
       :member-bots="memberBots"
-      :bots-by-id="botsById"
       :has-active-turns="hasActiveTurns"
       @mention="mentionBot"
       @stop-all="stopAll()"
@@ -378,10 +383,6 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <UiMessage v-if="error" tone="danger" size="xs" flush class="banner" role="alert">
-      {{ error }}
-    </UiMessage>
-
     <BotGroupTimeline
       ref="timelineRef"
       :messages="messages"
@@ -389,6 +390,7 @@ onBeforeUnmount(() => {
       :loading="loading"
       :has-more="hasMore"
       :loading-more="loadingMore"
+      :project-id="group?.projectId || projectId"
       @stop="stopAll"
       @load-more="loadEarlier"
     />
@@ -396,28 +398,33 @@ onBeforeUnmount(() => {
     <BotGroupComposer
       ref="composerRef"
       v-model="draft"
+      v-model:parts="content"
       :group="group"
       :member-bots="memberBots"
+      :project-id="group?.projectId || projectId"
       :disabled="sending"
+      :error="error"
       @send="send"
+      @dismiss="error = ''"
+      @fail="error = $event"
     />
   </div>
 </template>
 
 <style scoped>
 .group-chat {
+  --chat-width: 680px;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--bg);
+  min-width: 0;
+  background: var(--theme-panel-background, var(--bg));
+  container-type: inline-size;
 }
 .settings-drawer {
   padding: var(--sp-3) var(--sp-4);
   border-bottom: 1px solid var(--line);
   background: var(--bg-2);
-}
-.banner {
-  margin: var(--sp-2) var(--sp-4) 0;
 }
 </style>

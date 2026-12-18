@@ -5,7 +5,7 @@ vi.mock("../modules/agent-core/api/client.ts", () => ({ repairAnswer: vi.fn() })
 
 const { repairAnswer } = await import("../modules/agent-core/api/client.ts");
 const { useAnswerDoctor, answerFingerprint } =
-  await import("../modules/agent/model/answer-doctor.ts");
+  await import("../modules/chat/model/answer-doctor.ts");
 const { answerProblem, doctorAnswerSource } = await import("../modules/widget-runtime/repair.ts");
 const { cardWidget } = await import("../../core/modules/agent-widgets/card/index.ts");
 const { registerWidget } = await import("../modules/widget-runtime/registry.ts");

@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import { chatLinkActions } from "../modules/agent-core/model/chat-link-actions.ts";
-import { parseChatLink } from "../modules/agent-core/lib/chat-links.ts";
-import { renderMarkdown } from "../modules/agent-turns/lib/markdown.ts";
+import { chatLinkActions } from "../modules/chat/model/chat-link-actions.ts";
+import { parseChatLink } from "../modules/chat/lib/chat-links.ts";
+import { renderMarkdown } from "../modules/chat/lib/markdown.ts";
 import { renderMarkdown as renderDisplayMarkdown } from "../modules/markdown/lib/markdown.ts";
 import { registerWorkspaceProfile } from "../modules/workspace-api/index.ts";
 import { absoluteLocalPath, fileUrlPath, isLocalPath } from "../common/utilities/file-path.ts";

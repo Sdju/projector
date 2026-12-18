@@ -51,7 +51,7 @@ function rangeFrom(value: unknown) {
 }
 
 /** The chips of a message; anything that is not a well-formed part is dropped. */
-function partsFrom(value: unknown): MessagePart[] | undefined {
+export function partsFrom(value: unknown): MessagePart[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const parts = value.flatMap((item): MessagePart[] => {
     if (!item || typeof item !== "object") return [];

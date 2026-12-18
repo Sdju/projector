@@ -1,15 +1,15 @@
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { createRenderer, shallowRef } from "vue";
 
-vi.mock("../modules/agent/modules/composer/lib/editing.ts", () => ({
+vi.mock("../modules/chat/lib/editing.ts", () => ({
   insertDropped: (_view, chips, at) => {
     inserted.push({ chips, at });
   },
 }));
 
 const inserted = [];
-const { useComposerDrop } = await import("../modules/agent/modules/composer/lib/drop.ts");
-const { chatDropHandlers } = await import("../modules/agent/lib/chat-drop.ts");
+const { useComposerDrop } = await import("../modules/chat/lib/drop.ts");
+const { chatDropHandlers } = await import("../modules/chat/lib/chat-drop.ts");
 
 function stubWindow() {
   if (typeof window !== "undefined" && window.addEventListener) return;

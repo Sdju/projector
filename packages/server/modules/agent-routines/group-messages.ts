@@ -2,6 +2,8 @@ import {
   BOT_GROUP_LIMITS,
   type BotGroupAuthor,
   type BotGroupMessage,
+  type BotGroupPart,
+  type BotGroupTool,
   type BotGroupTurn,
   type BotGroupTurnStatus,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
@@ -12,6 +14,7 @@ interface MessageRow {
   id: string;
   group_id: string;
   author: string;
+  content: string | null;
   text: string;
   created_at: number;
 }
@@ -26,6 +29,8 @@ interface TurnRow {
   chat_id: string;
   status: string;
   text: string;
+  tools: string;
+  parts: string;
   error: string | null;
   run_id: string | null;
   created_at: number;
@@ -63,6 +68,8 @@ function rowToTurn(row: TurnRow): BotGroupTurn {
     chatId: row.chat_id,
     status,
     text: row.text,
+    tools: parseJson<BotGroupTool[]>(row.tools, []),
+    parts: parseJson<BotGroupPart[]>(row.parts, []),
     ...(row.error ? { error: row.error } : {}),
     ...(row.run_id ? { runId: row.run_id } : {}),
     createdAt: row.created_at,
@@ -109,6 +116,9 @@ export function listBotGroupMessages(
     id: row.id,
     sequence: row.sequence,
     groupId: row.group_id,
+    ...(row.content
+      ? { content: parseJson<NonNullable<BotGroupMessage["content"]>>(row.content, []) }
+      : {}),
     author: parseJson<BotGroupAuthor>(row.author, { kind: "owner" }),
     text: row.text,
     createdAt: row.created_at,
@@ -129,6 +139,9 @@ export function readBotGroupMessage(messageId: string): BotGroupMessage | undefi
     id: row.id,
     sequence: row.sequence,
     groupId: row.group_id,
+    ...(row.content
+      ? { content: parseJson<NonNullable<BotGroupMessage["content"]>>(row.content, []) }
+      : {}),
     author: parseJson<BotGroupAuthor>(row.author, { kind: "owner" }),
     text: row.text,
     createdAt: row.created_at,
@@ -150,6 +163,7 @@ export function appendBotGroupMessage(input: {
   id: string;
   groupId: string;
   author: BotGroupAuthor;
+  content?: BotGroupMessage["content"];
   text: string;
   createdAt: number;
   turns: NewGroupTurnInput[];
@@ -158,10 +172,17 @@ export function appendBotGroupMessage(input: {
     const db = routineDatabase();
     const inserted = db
       .prepare(
-        `INSERT INTO bot_group_messages (id, group_id, author, text, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO bot_group_messages (id, group_id, author, text, content, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .run(input.id, input.groupId, JSON.stringify(input.author), input.text, input.createdAt);
+      .run(
+        input.id,
+        input.groupId,
+        JSON.stringify(input.author),
+        input.text,
+        input.content ? JSON.stringify(input.content) : null,
+        input.createdAt,
+      );
     const sequence = Number(inserted.lastInsertRowid);
     const turns: BotGroupTurn[] = [];
     for (const turn of input.turns) {
@@ -207,6 +228,7 @@ export function appendBotGroupMessage(input: {
       sequence,
       groupId: input.groupId,
       author: input.author,
+      content: input.content,
       text: input.text,
       createdAt: input.createdAt,
       turns,
@@ -220,6 +242,8 @@ export function updateBotGroupTurn(
     agent?: string;
     status?: BotGroupTurnStatus;
     text?: string;
+    tools?: BotGroupTool[];
+    parts?: BotGroupPart[];
     error?: string | null;
     runId?: string | null;
     startedAt?: number | null;
@@ -239,6 +263,14 @@ export function updateBotGroupTurn(
   if (patch.text !== undefined) {
     fields.push("text = ?");
     values.push(patch.text);
+  }
+  if (patch.tools !== undefined) {
+    fields.push("tools = ?");
+    values.push(JSON.stringify(patch.tools));
+  }
+  if (patch.parts !== undefined) {
+    fields.push("parts = ?");
+    values.push(JSON.stringify(patch.parts));
   }
   if (patch.error !== undefined) {
     fields.push("error = ?");

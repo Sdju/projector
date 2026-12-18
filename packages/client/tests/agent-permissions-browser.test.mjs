@@ -9,7 +9,7 @@ const html = `<!doctype html>
 <script type="module">
   import "/packages/client/app/styles.css";
   import { createApp, h } from "vue";
-  import AgentPermissions from "/packages/client/modules/agent-turns/ui/AgentPermissions.vue";
+  import AgentPermissions from "/packages/client/modules/chat/ui/AgentPermissions.vue";
 
   const permission = {
     id: "p",

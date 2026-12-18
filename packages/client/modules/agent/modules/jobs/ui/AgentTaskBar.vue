@@ -3,7 +3,7 @@ import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
 import { computed, ref } from "vue";
 import UiDisclosureSummary from "../../../../../common/ui/UiDisclosureSummary.vue";
 import type { AgentBackendId, AgentSelection, AgentTask } from "../../../../agent-core/index.ts";
-import { AgentStatusIcon } from "../../../../agent-turns/index.ts";
+import { AgentStatusIcon } from "../../../../chat/index.ts";
 import AgentTaskRow from "./AgentTaskRow.vue";
 
 /** Subagents and background commands as a strip above the input: open one to read, or in a tab. */

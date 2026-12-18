@@ -5,7 +5,7 @@ import { inputHint, isEditTool } from "../modules/agent-core/lib/tool-input.ts";
 import { skillCallName, toolLabel } from "../modules/agent-core/lib/tool-labels.ts";
 import { toolVisual } from "../modules/agent-core/lib/tool-visual.ts";
 import { stripReadLineNumbers } from "../../core/modules/agent-read/index.ts";
-import { codeLanguage } from "../modules/agent-turns/lib/code-language.ts";
+import { codeLanguage } from "../modules/chat/lib/code-language.ts";
 
 test("a call is shaped by what it does, not only by its name", () => {
   expect(toolVisual("Read")).toBe("read");

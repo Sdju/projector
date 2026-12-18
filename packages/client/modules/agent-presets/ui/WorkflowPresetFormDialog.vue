@@ -5,7 +5,7 @@ import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
 import UiDialog from "../../../common/ui/UiDialog.vue";
 import UiMessage from "../../../common/ui/UiMessage.vue";
-import { AgentFormPanel } from "../../agent-turns/index.ts";
+import { AgentFormPanel } from "../../chat/index.ts";
 
 const props = defineProps<{
   preset: AgentPresetView;

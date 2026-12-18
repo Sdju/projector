@@ -140,17 +140,12 @@ export interface AgentSessionRef {
   id: string;
 }
 
-/** A range of lines, both ends included and counted from 1. */
-export type FileRange = { from: number; to: number };
-
-/** A reference inside a message: a project file or folder, an attached image, a slash command. */
-export type MessageChip =
-  | { type: "file"; path: string; directory?: boolean; range?: FileRange }
-  | { type: "image"; id: string; name: string; mime: string }
-  | { type: "command"; name: string };
-
-/** A message as written: text with chips between it. */
-export type MessagePart = { type: "text"; text: string } | MessageChip;
+import type { MessagePart } from "@ai-projector/core/modules/agent-message/index.ts";
+export type {
+  FileRange,
+  MessageChip,
+  MessagePart,
+} from "@ai-projector/core/modules/agent-message/index.ts";
 
 /** A slash command the agent understands. */
 export interface AgentCommand {

@@ -1,46 +1,45 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { mentionText, type MessagePart } from "@ai-projector/core/modules/agent-message/index.ts";
+import { computed, ref } from "vue";
 import {
   previewBotGroupDraftAudience,
   type AgentBot,
   type BotGroup,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { ChatComposer, type ComposerSuggestion } from "../../chat/index.ts";
 
 const props = defineProps<{
   modelValue: string;
   group: BotGroup | null;
   memberBots: AgentBot[];
+  projectId?: string;
   disabled?: boolean;
+  error?: string;
 }>();
 
 const emit = defineEmits<{
   "update:modelValue": [value: string];
   send: [];
+  dismiss: [];
+  fail: [message: string];
 }>();
 
-const inputEl = ref<HTMLTextAreaElement | null>(null);
-const mentionIndex = ref(0);
-const caret = ref<number | null>(null);
-const dismissedMentionStart = ref<number | null>(null);
-
+const parts = defineModel<MessagePart[]>("parts", { default: () => [] });
 const draft = computed({
   get: () => props.modelValue,
   set: (value: string) => emit("update:modelValue", value),
 });
-
-function syncCaret() {
-  caret.value = inputEl.value?.selectionStart ?? draft.value.length;
-}
-
+const composer = ref<InstanceType<typeof ChatComposer>>();
 const botsById = computed(() => new Map(props.memberBots.map((bot) => [bot.id, bot])));
-
 const hasMembers = computed(() => props.memberBots.length > 0);
 
 const draftAudience = computed(() => {
-  if (!props.group) return null;
-  if (!hasMembers.value) return null;
-  return previewBotGroupDraftAudience(draft.value, props.group, props.memberBots);
+  if (!props.group || !hasMembers.value) return null;
+  return previewBotGroupDraftAudience(
+    parts.value.length ? mentionText(parts.value) : draft.value,
+    props.group,
+    props.memberBots,
+  );
 });
 
 const canSend = computed(
@@ -48,7 +47,6 @@ const canSend = computed(
     !props.disabled &&
     Boolean(props.group) &&
     hasMembers.value &&
-    Boolean(draft.value.trim()) &&
     (!draftAudience.value || draftAudience.value.ok),
 );
 
@@ -72,230 +70,67 @@ const audienceSummary = computed(() => {
   return `Ответят: ${names.join(", ")}`;
 });
 
-const mentionSpan = computed(() => {
-  const pos = caret.value ?? draft.value.length;
-  const before = draft.value.slice(0, pos);
-  const match = /(?:^|[^\p{L}\p{N}_.@])@([^@\n]*)$/u.exec(before);
-  if (!match) return null;
-  const query = match[1];
-  const start = pos - query.length - 1;
-  if (query.includes(" ")) {
-    const q = query.toLocaleLowerCase();
-    const matchesMultiWord = props.memberBots.some((bot) =>
-      bot.name.toLocaleLowerCase().includes(q),
-    );
-    if (!matchesMultiWord) return null;
-  }
-  return { start, end: pos, query };
+const mentions = computed<ComposerSuggestion[]>(() => [
+  ...props.memberBots.map((bot) => ({
+    key: bot.id,
+    label: `@${bot.name}`,
+    detail: bot.paused ? "на паузе" : "участник комнаты",
+    insert: `@${bot.name} `,
+    icon: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  })),
+  ...(props.memberBots.length > 1
+    ? [
+        {
+          key: "everyone",
+          label: "@everyone",
+          detail: "все участники",
+          insert: "@everyone ",
+          icon: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/></svg>',
+        },
+      ]
+    : []),
+]);
+
+defineExpose({
+  focus: () => composer.value?.focusEnd(),
+  audience: draftAudience,
 });
-
-const mentionCandidates = computed(() => {
-  if (!mentionSpan.value || dismissedMentionStart.value === mentionSpan.value.start) {
-    return [] as { id: string; label: string; insert: string }[];
-  }
-  const q = mentionSpan.value.query.toLocaleLowerCase();
-  const items: { id: string; label: string; insert: string }[] = [
-    ...props.memberBots.map((bot) => ({
-      id: bot.id,
-      label: bot.name,
-      insert: `@${bot.name} `,
-    })),
-    ...(props.memberBots.length > 1
-      ? [{ id: "everyone", label: "everyone (все участники)", insert: "@everyone " }]
-      : []),
-  ];
-  return items.filter((item) => !q || item.label.toLocaleLowerCase().includes(q));
-});
-
-watch(
-  () => props.modelValue,
-  (value) => {
-    const domPos = inputEl.value?.selectionStart;
-    if (domPos !== undefined && domPos <= value.length) {
-      caret.value = domPos;
-    } else {
-      caret.value = value.length;
-    }
-  },
-);
-
-watch(
-  () => mentionSpan.value?.start ?? null,
-  (start) => {
-    if (start !== dismissedMentionStart.value) dismissedMentionStart.value = null;
-  },
-);
-
-watch(mentionCandidates, () => {
-  mentionIndex.value = 0;
-});
-
-function pickMention(insert: string) {
-  const span = mentionSpan.value;
-  if (!span) return;
-  const nextCaret = span.start + insert.length;
-  draft.value = `${draft.value.slice(0, span.start)}${insert}${draft.value.slice(span.end)}`;
-  caret.value = nextCaret;
-  nextTick(() => {
-    inputEl.value?.focus();
-    inputEl.value?.setSelectionRange(nextCaret, nextCaret);
-  });
-}
-
-function onKeydown(event: KeyboardEvent) {
-  if (event.isComposing) return;
-  if (mentionCandidates.value.length > 0) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      dismissedMentionStart.value = mentionSpan.value?.start ?? null;
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      mentionIndex.value = (mentionIndex.value + 1) % mentionCandidates.value.length;
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      mentionIndex.value =
-        (mentionIndex.value - 1 + mentionCandidates.value.length) % mentionCandidates.value.length;
-      return;
-    }
-    if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) {
-      event.preventDefault();
-      const item = mentionCandidates.value[mentionIndex.value];
-      if (item) pickMention(item.insert);
-      return;
-    }
-  }
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    if (canSend.value) {
-      emit("send");
-    }
-  }
-}
-
-function focus() {
-  nextTick(() => {
-    const el = inputEl.value;
-    if (!el) return;
-    el.focus();
-    const end = draft.value.length;
-    el.setSelectionRange(end, end);
-    caret.value = end;
-  });
-}
-
-defineExpose({ focus, audience: draftAudience });
 </script>
 
 <template>
-  <div class="composer">
-    <div v-if="mentionCandidates.length" class="mention-menu">
-      <button
-        v-for="(item, idx) in mentionCandidates"
-        :key="item.id"
-        type="button"
-        class="mention-item"
-        :class="{ active: idx === mentionIndex }"
-        @mousedown.prevent="pickMention(item.insert)"
+  <ChatComposer
+    ref="composer"
+    v-model="draft"
+    v-model:parts="parts"
+    :busy="false"
+    :error="error || ''"
+    :copied="false"
+    :disabled="!canSend"
+    :project-id="projectId"
+    :mentions="mentions"
+    placeholder="Напишите сообщение… Используйте @ИмяБота или @everyone"
+    @submit="emit('send')"
+    @dismiss="emit('dismiss')"
+    @fail="(message) => emit('fail', message)"
+  >
+    <template #controls>
+      <span
+        v-if="audienceSummary"
+        class="audience-hint"
+        :class="{ invalid: (group && !hasMembers) || (draftAudience && !draftAudience.ok) }"
       >
-        @{{ item.label }}
-      </button>
-    </div>
-
-    <div class="composer-row">
-      <textarea
-        ref="inputEl"
-        v-model="draft"
-        class="composer-input"
-        rows="2"
-        placeholder="Напишите сообщение… Используйте @ИмяБота или @everyone"
-        :disabled="disabled || !group"
-        @input="syncCaret"
-        @click="syncCaret"
-        @keyup="syncCaret"
-        @keydown="onKeydown"
-      />
-      <UiButton appearance="solid" size="sm" :disabled="!canSend" @click="emit('send')">
-        Отправить
-      </UiButton>
-    </div>
-
-    <div
-      v-if="audienceSummary"
-      class="audience-hint"
-      :class="{ invalid: (group && !hasMembers) || (draftAudience && !draftAudience.ok) }"
-    >
-      {{ audienceSummary }}
-    </div>
-  </div>
+        {{ audienceSummary }}
+      </span>
+    </template>
+  </ChatComposer>
 </template>
 
 <style scoped>
-.composer {
-  position: relative;
-  border-top: 1px solid var(--line);
-  padding: var(--sp-3) var(--sp-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  background: var(--bg-2);
-}
-.mention-menu {
-  position: absolute;
-  bottom: 100%;
-  left: var(--sp-4);
-  margin-bottom: 6px;
-  min-width: 220px;
-  max-height: 180px;
-  overflow-y: auto;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--bg-2);
-  box-shadow: var(--shadow-popover);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  z-index: var(--z-popover);
-}
-.mention-item {
-  text-align: left;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-.mention-item.active,
-.mention-item:hover {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.composer-row {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--sp-2);
-}
-.composer-input {
-  flex: 1;
-  min-height: 44px;
-  max-height: 160px;
-  resize: vertical;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-sm);
-}
 .audience-hint {
-  font-size: var(--fs-xs);
+  min-width: 0;
   color: var(--muted);
+  font-size: var(--fs-2xs);
+  overflow-wrap: anywhere;
 }
 .audience-hint.invalid {
   color: var(--err);

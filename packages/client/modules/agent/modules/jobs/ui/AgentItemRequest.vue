@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import type { BotItem } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { answerBotItem } from "../../../../agent-bots/index.ts";
 import type { AgentQuestionRequest } from "../../../../agent-core/index.ts";
-import { AgentQuestions } from "../../../../agent-turns/index.ts";
+import { AgentQuestions } from "../../../../chat/index.ts";
 
 const props = defineProps<{
   item: BotItem;

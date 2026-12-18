@@ -1,9 +1,8 @@
 import { computed } from "vue";
 import { agentCommandHandler } from "../../agent-core/index.ts";
-import { chatUsageByTurn } from "./chat-usage.ts";
 import { useChatBranch } from "./chat-branch.ts";
 import { useChatJobs } from "../modules/jobs/index.ts";
-import { useChatTaskView } from "../../agent-turns/index.ts";
+import { chatUsageByTurn, useChatTaskView } from "../../chat/index.ts";
 import { useSideQuestion } from "../modules/panels/index.ts";
 import { openAgentChat } from "./open-agent.ts";
 import type { useAgentChatSession, AgentChatProps } from "./chat-session.ts";

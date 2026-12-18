@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { blockquote } from "../modules/agent/modules/composer/lib/chat-quote.ts";
+import { blockquote } from "../modules/chat/lib/chat-quote.ts";
 
 test("a chat selection becomes a Markdown quote line by line", () => {
   expect(blockquote("  Первая строка\nвторая\n\nчетвёртая  ")).toBe(

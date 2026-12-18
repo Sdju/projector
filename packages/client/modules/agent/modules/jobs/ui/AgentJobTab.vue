@@ -13,15 +13,17 @@ import { useElapsedClock } from "../../../../agent-core/index.ts";
 import { useJobFollow } from "../model/job-follow.ts";
 import { useJobTitle } from "../model/job-titles.ts";
 import { agentLabel } from "../../../../agent-core/index.ts";
-import { provideChatContext } from "../../../../agent-core/index.ts";
+import {
+  provideChatContext,
+  AgentCodeBlock,
+  AgentPermissions,
+  AgentQuestions,
+  AgentTaskFrame,
+  AgentTurn,
+} from "../../../../chat/index.ts";
 import { canContinueInChat, continueJobInChat } from "../model/job-continue.ts";
 import { jobTurn } from "../model/job-turn.ts";
 import type { AgentPermission, AgentQuestionRequest } from "../../../../agent-core/index.ts";
-import { AgentCodeBlock } from "../../../../agent-turns/index.ts";
-import { AgentPermissions } from "../../../../agent-turns/index.ts";
-import { AgentQuestions } from "../../../../agent-turns/index.ts";
-import { AgentTaskFrame } from "../../../../agent-turns/index.ts";
-import { AgentTurn } from "../../../../agent-turns/index.ts";
 
 /** A background job followed in its own tab (read-only): its journal, requests, answer and files. */
 const props = defineProps<{ projectId: string; job: string }>();

@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { registerWorkspaceProfile } from "../modules/workspace-api/index.ts";
-import { importDroppedEntries } from "../modules/agent/modules/composer/lib/drop-import.ts";
+import { importDroppedEntries } from "../modules/chat/lib/drop-import.ts";
 
 function profile(uploads, conflicts = []) {
   return {

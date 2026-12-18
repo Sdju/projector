@@ -1,3 +1,4 @@
+import type { MessagePart } from "../agent-message/index.ts";
 import type { AgentBot } from "./index.ts";
 
 export const BOT_GROUP_ID = /^grp-[a-f0-9]{12}$/;
@@ -37,6 +38,24 @@ export interface BotGroup {
 
 export type BotGroupTurnStatus = "queued" | "running" | "done" | "error" | "stopped";
 
+export interface BotGroupTool {
+  id: string;
+  name: string;
+  status: "running" | "done" | "error";
+  input?: string;
+  detail: string;
+  parent?: string;
+  kind?: string;
+  label?: string;
+  paths?: string[];
+  startedAt?: number;
+  endedAt?: number;
+}
+
+export type BotGroupPart =
+  | { type: "text" | "thought"; text: string }
+  | { type: "tool"; id: string };
+
 export interface BotGroupTurn {
   id: string;
   messageId: string;
@@ -47,6 +66,8 @@ export interface BotGroupTurn {
   chatId: string;
   status: BotGroupTurnStatus;
   text: string;
+  tools?: BotGroupTool[];
+  parts?: BotGroupPart[];
   error?: string;
   runId?: string;
   createdAt: number;
@@ -61,6 +82,7 @@ export interface BotGroupMessage {
   sequence: number;
   groupId: string;
   author: BotGroupAuthor;
+  content?: MessagePart[];
   text: string;
   createdAt: number;
   turns: BotGroupTurn[];

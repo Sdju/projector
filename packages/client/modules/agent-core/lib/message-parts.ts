@@ -1,19 +1,6 @@
-import type { MessageChip, MessagePart } from "../model/types.ts";
+import type { MessagePart } from "../model/types.ts";
 
-/** The text a chip stands for when the message is read as plain text (history, text-only agents). */
-export function chipText(chip: MessageChip): string {
-  if (chip.type === "file") {
-    const path = chip.directory && !chip.path.endsWith("/") ? `${chip.path}/` : chip.path;
-    const token = /\s/.test(path) ? `@"${path}"` : `@${path}`;
-    return chip.range ? `${token}:${chip.range.from}-${chip.range.to}` : token;
-  }
-  if (chip.type === "command") return `/${chip.name}`;
-  return `[${chip.name}]`;
-}
-
-export function messageText(parts: readonly MessagePart[]): string {
-  return parts.map((part) => (part.type === "text" ? part.text : chipText(part))).join("");
-}
+export { chipText, messageText } from "@ai-projector/core/modules/agent-message/index.ts";
 
 /** Merges neighbouring text and drops empty text, so equal messages have equal parts. */
 export function normalizeParts(parts: readonly MessagePart[]): MessagePart[] {

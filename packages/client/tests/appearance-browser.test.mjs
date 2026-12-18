@@ -539,7 +539,7 @@ const chatHtml = `<!doctype html>
 <script type="module">
 import '/packages/client/app/styles.css';
 import { createApp, h } from 'vue';
-import AgentTurn from '/packages/client/modules/agent-turns/ui/AgentTurn.vue';
+import AgentTurn from '/packages/client/modules/chat/ui/AgentTurn.vue';
 import { applyAppearance, initAppearance } from '/packages/client/modules/appearance/index.ts';
 initAppearance();
 createApp({

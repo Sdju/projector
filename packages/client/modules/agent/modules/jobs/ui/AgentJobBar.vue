@@ -8,7 +8,7 @@ import { jobShortTitle } from "../lib/job-name.ts";
 import { useJobTitles } from "../model/job-titles.ts";
 import { useElapsedClock } from "../../../../agent-core/index.ts";
 import { agentLabel } from "../../../../agent-core/index.ts";
-import { AgentStatusIcon } from "../../../../agent-turns/index.ts";
+import { AgentStatusIcon } from "../../../../chat/index.ts";
 
 /** Background jobs above the composer: what runs now, and what this chat just finished. */
 const props = defineProps<{ projectId?: string; active: AgentJobView[]; recent: AgentJobView[] }>();

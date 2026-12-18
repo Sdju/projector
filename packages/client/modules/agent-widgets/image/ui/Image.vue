@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
 import ImageModal from "../../../../common/ui/ImageModal.vue";
-import { chatImageSource, chatProjectKey, chatImageTurnKey } from "../../../chat-images/index.ts";
+import { chatImageSource, chatProjectKey, chatImageTurnKey } from "../../../chat/index.ts";
 
 const props = defineProps<{
   src: string;

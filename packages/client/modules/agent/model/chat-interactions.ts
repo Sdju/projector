@@ -1,7 +1,7 @@
 import { computed, nextTick, type Ref } from "vue";
 import { previousUser } from "../lib/previous-user.ts";
 import { useAutoCompact } from "./use-auto-compact.ts";
-import { useAgentLens } from "../../agent-turns/index.ts";
+import { useAgentLens } from "../../chat/index.ts";
 import { useRewindPanel, useWorktreePanel } from "../modules/panels/index.ts";
 import { selectedProviderOption, shownPlan } from "../../agent-core/index.ts";
 import type { useAgentChatSession } from "./chat-session.ts";

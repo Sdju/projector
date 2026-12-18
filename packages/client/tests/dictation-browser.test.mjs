@@ -9,7 +9,7 @@ const html = `<!doctype html>
   import "/packages/client/app/styles.css";
   import { createApp, h, provide, ref } from "vue";
   import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
-  import AgentComposer from "/packages/client/modules/agent/modules/composer/ui/AgentComposer.vue";
+  import AgentComposer from "/packages/client/modules/chat/ui/ChatComposer.vue";
 
   const fixture = { calls: 0, submitted: 0, nodes: [], commands: {} };
   let context;

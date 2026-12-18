@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, ref } from "vue";
 import {
   isBotGroupTurnActive,
   type AgentBot,
   type BotGroupMessage,
+  type BotGroupTurn,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import UiBadge from "../../../common/ui/UiBadge.vue";
 import UiButton from "../../../common/ui/UiButton.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import { RoleAvatar } from "../../agent-roles/index.ts";
-import { MarkdownView } from "../../markdown/index.ts";
+import { ChatConversation } from "../../chat/index.ts";
+import type { AgentTurn } from "../../agent-core/index.ts";
 
-defineProps<{
+const props = defineProps<{
   messages: BotGroupMessage[];
   botsById: Map<string, AgentBot>;
   loading: boolean;
   hasMore?: boolean;
   loadingMore?: boolean;
+  projectId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -24,166 +24,127 @@ const emit = defineEmits<{
   "load-more": [];
 }>();
 
-const listEl = ref<HTMLElement | null>(null);
+const history = ref<InstanceType<typeof ChatConversation> | null>(null);
+
+const turns = computed<AgentTurn[]>(() =>
+  props.messages.flatMap((message) => [
+    {
+      id: message.id,
+      role: message.author.kind === "owner" ? "user" : "assistant",
+      text: message.text,
+      content: message.content,
+      at: message.createdAt,
+      tools: [],
+    },
+    ...message.turns.map((turn) => ({
+      id: turn.id,
+      role: "assistant" as const,
+      text: turn.text,
+      at: turn.createdAt,
+      tools: turn.tools ?? [],
+      parts: turn.parts,
+      failure: turn.error,
+    })),
+  ]),
+);
+
+const groupTurns = computed(() => {
+  const result = new Map<string, BotGroupTurn>();
+  for (const message of props.messages) {
+    for (const turn of message.turns) result.set(turn.id, turn);
+  }
+  return result;
+});
+
+const activeIds = computed(
+  () =>
+    new Set(
+      [...groupTurns.value.values()]
+        .filter((turn) => turn.status === "running")
+        .map((turn) => turn.id),
+    ),
+);
+
+function hasStatus(id: string): boolean {
+  const status = groupTurns.value.get(id)?.status;
+  return (
+    status === "queued" || status === "stopped" || Boolean(status && isBotGroupTurnActive(status))
+  );
+}
+
+function isActive(id: string): boolean {
+  const status = groupTurns.value.get(id)?.status;
+  return Boolean(status && isBotGroupTurnActive(status));
+}
+
+function roleFor(turn: AgentTurn) {
+  const groupTurn = groupTurns.value.get(turn.id);
+  const author = groupTurn ?? props.messages.find((item) => item.id === turn.id)?.author;
+  if (!author || !("botId" in author)) return undefined;
+  const role = props.botsById.get(author.botId)?.role;
+  return {
+    roleId: role?.roleId ?? author.botId,
+    name: author.botName,
+    avatar: role?.avatar,
+    selection: {},
+  };
+}
 
 function scrollToBottom() {
-  nextTick(() => {
-    if (listEl.value) listEl.value.scrollTop = listEl.value.scrollHeight;
-  });
+  history.value?.scrollToBottom();
 }
 
 defineExpose({ scrollToBottom });
 </script>
 
 <template>
-  <div ref="listEl" class="timeline">
-    <UiLoader v-if="loading && !messages.length" size="sm" align="center">
-      Загружаю историю комнаты…
-    </UiLoader>
-
-    <div v-else-if="!messages.length" class="empty">
-      <p>Сообщений пока нет. Напишите <code>@ИмяБота</code> или <code>@everyone</code>.</p>
-    </div>
-
-    <div v-if="hasMore" class="load-more">
-      <UiButton size="sm" :disabled="loadingMore" @click="emit('load-more')">
-        {{ loadingMore ? "Загружаю…" : "Показать более ранние сообщения" }}
-      </UiButton>
-    </div>
-
-    <article v-for="msg in messages" :key="msg.id" class="message-group">
-      <div class="owner-bubble">
-        <div class="owner-meta">{{ msg.author.kind === "owner" ? "Вы" : msg.author.botName }}</div>
-        <div class="owner-text">{{ msg.text }}</div>
+  <ChatConversation
+    ref="history"
+    :turns="turns"
+    :loading="loading"
+    :hidden="hasMore ? 1 : 0"
+    earlier-label="Показать более ранние сообщения"
+    :project-id="projectId"
+    :active-ids="activeIds"
+    :role-for="roleFor"
+    readonly
+    @load-earlier="emit('load-more')"
+  >
+    <template #welcome>
+      <div class="empty">
+        <p>Сообщений пока нет. Напишите <code>@ИмяБота</code> или <code>@everyone</code>.</p>
       </div>
-
-      <div v-if="msg.turns.length" class="turns">
-        <div v-for="turn in msg.turns" :key="turn.id" class="turn-card" :class="turn.status">
-          <div class="turn-head">
-            <RoleAvatar
-              :avatar="botsById.get(turn.botId)?.role.avatar"
-              :name="turn.botName"
-              :size="20"
-            />
-            <strong class="turn-bot">{{ turn.botName }}</strong>
-            <span class="turn-agent">{{ turn.agent }}</span>
-            <UiBadge v-if="turn.status === 'queued' || turn.status === 'running'" tone="info">
-              {{ turn.status === "queued" ? "в очереди" : "думает…" }}
-            </UiBadge>
-            <UiBadge v-else-if="turn.status === 'stopped'" tone="neutral">остановлен</UiBadge>
-            <UiBadge v-else-if="turn.status === 'error'" tone="danger">ошибка</UiBadge>
-            <UiButton
-              v-if="isBotGroupTurnActive(turn.status)"
-              size="sm"
-              class="turn-stop"
-              @click="emit('stop', turn.id)"
-            >
-              Стоп
-            </UiButton>
-          </div>
-
-          <div v-if="turn.text" class="turn-text">
-            <MarkdownView :text="turn.text" />
-          </div>
-          <div v-if="turn.error" class="turn-error">{{ turn.error }}</div>
-          <div
-            v-if="!turn.text && !turn.error && isBotGroupTurnActive(turn.status)"
-            class="turn-pending"
-          >
-            Ожидаю ответ…
-          </div>
-        </div>
+    </template>
+    <template #after-turn="{ turn }">
+      <div v-if="hasStatus(turn.id)" class="turn-status">
+        <span v-if="groupTurns.get(turn.id)?.status === 'queued'">В очереди</span>
+        <span v-else-if="groupTurns.get(turn.id)?.status === 'stopped'">Остановлен</span>
+        <UiButton v-if="isActive(turn.id)" size="sm" @click="emit('stop', turn.id)">
+          Стоп
+        </UiButton>
       </div>
-    </article>
-  </div>
+    </template>
+  </ChatConversation>
 </template>
 
 <style scoped>
-.timeline {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--sp-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
 .empty {
+  margin: auto;
+  padding: var(--sp-6);
   color: var(--muted);
   font-size: var(--fs-sm);
   text-align: center;
-  margin-top: var(--sp-6);
 }
-.message-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.owner-bubble {
-  align-self: flex-end;
-  max-width: 82%;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg-2));
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
-}
-.owner-meta {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  margin-bottom: 2px;
-}
-.owner-text {
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: var(--fs-sm);
-}
-.turns {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.turn-card {
-  padding: var(--sp-3);
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--bg-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.turn-card.error {
-  border-color: color-mix(in srgb, var(--err) 45%, var(--line));
-}
-.turn-head {
+.turn-status {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--sp-2);
-}
-.turn-bot {
-  font-size: var(--fs-sm);
-}
-.turn-agent {
-  font-size: var(--fs-xs);
+  margin: calc(-1 * var(--sp-3)) 0 var(--sp-5);
   color: var(--muted);
-}
-.turn-stop {
-  margin-left: auto;
-}
-.load-more {
-  display: flex;
-  justify-content: center;
-}
-.turn-text {
-  word-break: break-word;
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-}
-.turn-error {
   font-size: var(--fs-xs);
-  color: var(--err);
 }
-.turn-pending {
-  font-size: var(--fs-xs);
-  color: var(--muted);
+.turn-status:only-child {
+  margin-bottom: 0;
 }
 </style>

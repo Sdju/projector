@@ -35,6 +35,8 @@ agent.registerAgentBackend({
       botId: options.role?.botId,
       roleName: options.role?.name,
       message: options.message,
+      parts: options.parts,
+      images: await agent.attachedImages(options.parts),
       sessionId: options.sessionId,
       cwd: options.cwd,
     });
@@ -47,6 +49,10 @@ agent.registerAgentBackend({
       });
       if (options.abort?.aborted) return;
     }
+    options.emit("text", { text: "Сначала " });
+    options.emit("tool", { id: "tool-1", name: "read", input: { path: "README.md" } });
+    options.emit("tool-result", { id: "tool-1", output: "готово" });
+    options.emit("text", { text: `Ответ от ${options.role?.name ?? "бота"}` });
     options.emit("done", { text: `Ответ от ${options.role?.name ?? "бота"}` });
   },
 });
@@ -283,11 +289,43 @@ describe("bot group store and parallel delivery", () => {
     const savedBoth = routines.readBotGroupMessage(msgBoth.id);
     expect(savedBoth?.turns).toHaveLength(2);
     expect(savedBoth?.turns.every((t) => t.status === "done")).toBe(true);
+    expect(savedBoth?.turns[0]?.parts).toEqual([
+      { type: "text", text: "Сначала " },
+      { type: "tool", id: "tool-1" },
+      { type: "text", text: "Ответ от Алиса" },
+    ]);
+    expect(savedBoth?.turns[0]?.tools?.[0]).toMatchObject({ id: "tool-1", status: "done" });
 
     // beforeSequence returns only earlier messages
     const before = routines.listBotGroupMessages(group.id, 10, msgBoth.sequence);
     expect(before.every((m) => m.sequence < msgBoth.sequence)).toBe(true);
     expect(before.length).toBeGreaterThanOrEqual(2);
+
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const { id } = await agent.saveAttachment(
+      [Buffer.from(png, "base64")],
+      "image/png",
+      "pixel.png",
+    );
+    const content = [
+      { type: "file", path: "README.md" },
+      { type: "text", text: " @Алиса проверь " },
+      { type: "image", id, name: "pixel.png", mime: "image/png" },
+    ];
+    const text = "@README.md @Алиса проверь [pixel.png]";
+    const attached = await routines.sendBotGroupMessage(group.id, { text, content });
+    await routines.waitForGroupTurns(group.id);
+    expect(attached.turns.map((turn) => turn.botId)).toEqual([alice.id]);
+    expect(routines.readBotGroupMessage(attached.id).content).toEqual(content);
+    expect(routines.listBotGroupMessages(group.id, 10).at(-1).content).toEqual(content);
+    const call = calls.at(-1);
+    expect(call.parts.slice(1)).toEqual(content);
+    expect(call.parts[0].text + text).toBe(call.message);
+    expect(call.images).toEqual([{ name: "pixel.png", mime: "image/png", data: png }]);
+    await expect(routines.sendBotGroupMessage(group.id, { text: "@Боб", content })).rejects.toThrow(
+      "не соответствуют",
+    );
 
     // 4. Pause Bob, send @everyone -> Alice succeeds, Bob gets paused error
     await updateBot(bob.id, { paused: true });

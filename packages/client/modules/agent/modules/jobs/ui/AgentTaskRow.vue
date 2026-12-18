@@ -10,9 +10,8 @@ import {
   taskSummaryLine,
 } from "../../../../agent-core/index.ts";
 import { toolLabel } from "../../../../agent-core/index.ts";
-import { useTaskLens } from "../../../../agent-turns/index.ts";
+import { useTaskLens, AgentStatusIcon } from "../../../../chat/index.ts";
 import type { AgentBackendId, AgentSelection, AgentTask } from "../../../../agent-core/index.ts";
-import { AgentStatusIcon } from "../../../../agent-turns/index.ts";
 
 /** One subagent or background command in the task list: open it to read, or in a tab. */
 const props = defineProps<{

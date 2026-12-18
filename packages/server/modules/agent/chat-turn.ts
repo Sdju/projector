@@ -19,7 +19,12 @@ import {
   type SavedTool,
   type SavedTurn,
 } from "./chat-turn-history.ts";
-import type { AgentBackendId, AgentPermissionMode, AgentRunOptions } from "./backend.ts";
+import type {
+  AgentBackendId,
+  AgentPermissionMode,
+  AgentRunOptions,
+  MessagePart,
+} from "./backend.ts";
 import type { AgentSelection } from "./controls.ts";
 import type { AgentHistoryTurn } from "../providers/index.ts";
 
@@ -29,6 +34,7 @@ export interface HeadlessChatTurnInput {
   projectId: string;
   cwd: string;
   message: string;
+  parts?: MessagePart[];
   /** Role snapshot to store on a chat that has none yet. */
   role?: AgentRoleSnapshot;
   selection?: AgentSelection;
@@ -52,6 +58,8 @@ export interface HeadlessChatTurnInput {
 export interface HeadlessChatTurnResult {
   status: "done" | "error" | "stopped";
   text: string;
+  tools: SavedTool[];
+  parts: NonNullable<SavedTurn["parts"]>;
   error?: string;
   failure?: AgentFailure;
   session?: string;
@@ -87,6 +95,7 @@ export async function runHeadlessChatTurn(
       runId = await createRun({
         backend,
         message,
+        parts: input.parts,
         history: previousHistory,
         cwd,
         projectId,
@@ -147,11 +156,20 @@ export async function runHeadlessChatTurn(
   let lastError: string | undefined;
   let failure: AgentFailure | undefined;
   const tools: SavedTool[] = [];
+  const parts: NonNullable<SavedTurn["parts"]> = [];
   const emit = result.capture((event, data) => {
     const body = (data ?? {}) as Record<string, unknown>;
     if (event === "session" && typeof body.id === "string") finalSession = body.id;
-    else if (event === "text" && typeof body.text === "string") collected += body.text;
-    else if (event === "done" && typeof body.text === "string" && body.text) finalText = body.text;
+    else if (event === "text" && typeof body.text === "string") {
+      collected += body.text;
+      const previous = parts.at(-1) as { type?: string; text?: string } | undefined;
+      if (previous?.type === "text" && typeof previous.text === "string") {
+        previous.text += body.text;
+      } else {
+        parts.push({ type: "text", text: body.text });
+      }
+    } else if (event === "done" && typeof body.text === "string" && body.text)
+      finalText = body.text;
     else if (event === "error") {
       lastError = typeof body.error === "string" ? body.error : "Ошибка агента";
       failure = body.failure as AgentFailure | undefined;
@@ -180,6 +198,7 @@ export async function runHeadlessChatTurn(
           ...(typeof body.parent === "string" ? { parent: body.parent } : {}),
         });
       }
+      parts.push({ type: "tool", id: body.id });
     } else if (event === "tool-result" && typeof body.id === "string") {
       const tool = tools.find((item) => item.id === body.id);
       if (tool) {
@@ -194,6 +213,7 @@ export async function runHeadlessChatTurn(
   const options: AgentRunOptions = {
     backend,
     message,
+    parts: input.parts,
     history: previousHistory,
     cwd,
     projectId,
@@ -226,6 +246,9 @@ export async function runHeadlessChatTurn(
   }
 
   const answer = (finalText ?? collected).trim();
+  if (answer && !parts.some((part) => (part as { type?: string }).type === "text")) {
+    parts.push({ type: "text", text: answer });
+  }
   const session = finalSession ?? result.session ?? sessionId;
   const aborted = input.signal?.aborted === true;
   const failed = !!lastError || !!failure;
@@ -237,14 +260,14 @@ export async function runHeadlessChatTurn(
       ? { class: "unknown", message: failureMessage, code: null, retryable: null }
       : undefined);
 
+  const finalTools = tools.map((tool) => ({
+    ...tool,
+    ...(tool.status === "running"
+      ? { status: "error" as const, detail: "Выполнение прервано", endedAt: Date.now() }
+      : {}),
+  }));
   await withChatLock(chat, async () => {
     const saved = (await readAgentHistory(chat)) as unknown as SavedTurn[];
-    const finalTools = tools.map((tool) => ({
-      ...tool,
-      ...(tool.status === "running"
-        ? { status: "error" as const, detail: "Выполнение прервано", endedAt: Date.now() }
-        : {}),
-    }));
     let changed = false;
     const next = saved.map((turn): SavedTurn => {
       if (turn.id !== assistantTurnId) return turn;
@@ -254,6 +277,7 @@ export async function runHeadlessChatTurn(
         ...rest,
         text: answer,
         tools: finalTools,
+        parts,
         ...(session ? { session: { backend, id: session } } : {}),
         ...(status === "stopped" ? { stopped: true } : {}),
         ...(failureMessage ? { failure: failureMessage } : {}),
@@ -276,6 +300,7 @@ export async function runHeadlessChatTurn(
           text: answer,
           at: Date.now(),
           tools: finalTools,
+          parts,
           ...(session ? { session: { backend, id: session } } : {}),
           ...(status === "stopped" ? { stopped: true } : {}),
           ...(failureMessage ? { failure: failureMessage } : {}),
@@ -309,6 +334,8 @@ export async function runHeadlessChatTurn(
   return {
     status,
     text: answer,
+    tools: finalTools,
+    parts,
     ...(failureMessage ? { error: failureMessage } : {}),
     ...(failureInfo ? { failure: failureInfo } : {}),
     ...(session ? { session } : {}),

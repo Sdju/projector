@@ -2,8 +2,7 @@
 import { computed } from "vue";
 import { answerJob, type AgentJobView } from "../../../../agent-core/index.ts";
 import { agentLabel } from "../../../../agent-core/index.ts";
-import { AgentPermissions } from "../../../../agent-turns/index.ts";
-import { AgentQuestions } from "../../../../agent-turns/index.ts";
+import { AgentPermissions, AgentQuestions } from "../../../../chat/index.ts";
 import type { AgentPermission, AgentQuestionRequest } from "../../../../agent-core/index.ts";
 
 /** Requests of background jobs shown in the Projector chat: the user answers them, not the model. */

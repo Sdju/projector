@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { renderMarkdown } from "../modules/agent-turns/lib/markdown.ts";
-import { createMarkdownStream } from "../modules/agent-turns/lib/markdown-stream.ts";
+import { renderMarkdown } from "../modules/chat/lib/markdown.ts";
+import { createMarkdownStream } from "../modules/chat/lib/markdown-stream.ts";
 
 const code = Array.from({ length: 6 }, (_, i) => `  const v${i} = await load(${i});`).join("\n");
 const documents = {
@@ -37,7 +37,7 @@ test("streaming a message block by block gives what rendering it whole gives", (
           .update(prefix)
           .map((block) => block.html)
           .join("");
-        expect(html, `${name} at ${prefix.length} of ${text.length} (${sizes})`).toBe(
+        expect(html, `${name} at ${prefix.length} of ${text.length} (${sizes.join(",")})`).toBe(
           renderMarkdown(prefix),
         );
       }

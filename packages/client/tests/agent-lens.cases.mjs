@@ -5,7 +5,7 @@ vi.mock("../modules/agent-core/api/lens.ts", () => ({ fetchLens: vi.fn() }));
 
 const { fetchLens } = await import("../modules/agent-core/api/lens.ts");
 const { LENS_THINKING_TEXT, lensHistory, lensState, lensStep, useAgentLens } =
-  await import("../modules/agent-turns/model/lens.ts");
+  await import("../modules/chat/model/lens.ts");
 
 function conversation() {
   return [

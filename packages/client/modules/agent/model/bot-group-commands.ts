@@ -184,6 +184,7 @@ export function registerBotGroupCommands(
         typeof input.messageId === "string" && input.messageId ? input.messageId : undefined;
       const { message } = await sendBotGroupMessage(group.id, {
         text,
+        content: Array.isArray(input.content) ? input.content : undefined,
         revision,
         ...(messageId ? { messageId } : {}),
       });
@@ -198,6 +199,7 @@ export function registerBotGroupCommands(
       arguments: {
         group: "ID общего чата",
         text: "Текст сообщения",
+        content: "Опциональные части сообщения с файлами и изображениями",
         revision: "Опциональная ревизия комнаты для проверки актуальности состава",
         messageId: "Опциональный ключ идемпотентности сообщения",
       },

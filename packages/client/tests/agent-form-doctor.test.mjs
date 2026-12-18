@@ -4,7 +4,7 @@ import { effectScope, ref } from "vue";
 vi.mock("../modules/agent-core/api/client.ts", () => ({ repairForm: vi.fn() }));
 
 const { repairForm } = await import("../modules/agent-core/api/client.ts");
-const { useAnswerForm } = await import("../modules/agent/model/answer-form.ts");
+const { useAnswerForm } = await import("../modules/chat/model/answer-form.ts");
 const { intelligentFormWidget } =
   await import("../../core/modules/agent-widgets/intelligent-form/index.ts");
 const { inputWidget } = await import("../../core/modules/agent-widgets/input/index.ts");

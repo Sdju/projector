@@ -12,13 +12,14 @@ import {
   type RewindScope,
   type RewindSummary,
 } from "../../agent-core/index.ts";
-import { lensActions, useAgentLens } from "../../agent-turns/index.ts";
-import { exportChat } from "../lib/export.ts";
 import {
+  lensActions,
+  useAgentLens,
   chatComposerGroup,
   type ChatComposerHandle,
   type ChatControlsHandle,
-} from "../modules/composer/index.ts";
+} from "../../chat/index.ts";
+import { exportChat } from "../lib/export.ts";
 import {
   chatMcpGroup,
   chatSideGroup,

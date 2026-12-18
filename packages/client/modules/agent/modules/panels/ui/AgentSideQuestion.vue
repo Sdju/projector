@@ -4,7 +4,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import UiButton from "../../../../../common/ui/UiButton.vue";
 import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
 import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import { AgentMarkdown } from "../../../../agent-turns/index.ts";
+import { AgentMarkdown } from "../../../../chat/index.ts";
 import type { SideQuestion } from "../model/side-question.ts";
 
 const props = defineProps<{ side: SideQuestion }>();

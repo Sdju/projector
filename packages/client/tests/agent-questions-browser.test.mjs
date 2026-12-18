@@ -9,7 +9,7 @@ const html = `<!doctype html>
 <script type="module">
   import "/packages/client/app/styles.css";
   import { createApp, h } from "vue";
-  import AgentQuestions from "/packages/client/modules/agent-turns/ui/AgentQuestions.vue";
+  import AgentQuestions from "/packages/client/modules/chat/ui/AgentQuestions.vue";
 
   const request = {
     id: "q",

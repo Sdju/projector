@@ -107,14 +107,24 @@ test("list, create, open, update, send (with explicit revision), stop and delete
     .run({ group: group.id, name: "Новое имя" });
   expect(updated.name).toBe("Новое имя");
 
+  const content = [
+    { type: "text", text: "@everyone привет " },
+    { type: "file", path: "README.md" },
+  ];
   const msg = await commands.get("ide.agent.botGroup.send").run({
     group: group.id,
-    text: "@everyone привет",
+    text: "@everyone привет @README.md",
+    content,
     revision: 2,
     messageId: "req-1",
   });
   expect(msg.id).toBe("req-1");
-  expect(sentPayload).toEqual({ text: "@everyone привет", revision: 2, messageId: "req-1" });
+  expect(sentPayload).toEqual({
+    text: "@everyone привет @README.md",
+    content,
+    revision: 2,
+    messageId: "req-1",
+  });
 
   const stop = await commands.get("ide.agent.botGroup.stop").run({ group: group.id, turnId: "t1" });
   expect(stop.stopped).toBe(1);

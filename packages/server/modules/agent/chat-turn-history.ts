@@ -25,6 +25,8 @@ export interface SavedTool {
   endedAt?: number;
 }
 
+export type SavedPart = { type: "text" | "thought"; text: string } | { type: "tool"; id: string };
+
 export interface SavedTurn {
   id: string;
   role: "user" | "assistant";
@@ -38,7 +40,7 @@ export interface SavedTurn {
   stopped?: boolean;
   run?: string;
   tasks?: unknown[];
-  parts?: unknown[];
+  parts?: SavedPart[];
   auto?: string;
   autoTitle?: string;
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { chatImageSource } from "../modules/chat-images/index.ts";
-import { renderMarkdown } from "../modules/agent-turns/lib/markdown.ts";
+import { chatImageSource } from "../modules/chat/index.ts";
+import { renderMarkdown } from "../modules/chat/lib/markdown.ts";
 
 const project = "p";
 

@@ -10,7 +10,7 @@ import {
   type AgentBackendId,
 } from "../../agent-core/index.ts";
 import { useAgentChatTabTitle } from "./chat-titles.ts";
-import { useChatReadout } from "./chat-readout.ts";
+import { useChatReadout } from "../../chat/index.ts";
 import { useSecretShows } from "../../agent-secret-show/index.ts";
 import {
   roleDisplayName,

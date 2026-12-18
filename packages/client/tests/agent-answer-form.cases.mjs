@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { effectScope, ref } from "vue";
-import { answeredFormSources, useAnswerForm } from "../modules/agent/model/answer-form.ts";
+import { answeredFormSources, useAnswerForm } from "../modules/chat/model/answer-form.ts";
 import { restoreFormAnswers } from "../modules/agent-core/model/form-reply.ts";
 import { intelligentFormWidget } from "../../core/modules/agent-widgets/intelligent-form/index.ts";
 import { inputWidget } from "../../core/modules/agent-widgets/input/index.ts";

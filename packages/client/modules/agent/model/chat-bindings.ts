@@ -9,7 +9,12 @@ import {
 } from "vue";
 import { provideWidgetChat, widgetReplyKey } from "../../widget-runtime/index.ts";
 import { workspaceRequest } from "../../workspace-api/index.ts";
-import { provideChatContext, registerChat } from "../../agent-core/index.ts";
+import {
+  provideChatContext,
+  type ChatComposerHandle,
+  type ChatControlsHandle,
+} from "../../chat/index.ts";
+import { registerChat } from "../../agent-core/index.ts";
 import { downloadChat as saveChatMarkdown } from "../lib/export.ts";
 import { createChatController } from "./chat-controller.ts";
 import type { AgentChatProps, useAgentChatSession } from "./chat-session.ts";
@@ -18,7 +23,6 @@ import type { useChatComposer } from "./chat-composer.ts";
 import type { useChatInteractions } from "./chat-interactions.ts";
 import { useChatInputActions } from "./use-chat-input-actions.ts";
 import { useChatQuotaResume } from "./use-quota-resume.ts";
-import type { ChatComposerHandle, ChatControlsHandle } from "../modules/composer/index.ts";
 
 export interface AgentChatComposerElement extends ChatComposerHandle {
   focus(): void;

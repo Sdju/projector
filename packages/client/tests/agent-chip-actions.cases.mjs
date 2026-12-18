@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import { openChatChip } from "../modules/agent/lib/open-chip.ts";
+import { openChatChip } from "../modules/chat/lib/open-chip.ts";
 import { chipText } from "../modules/agent-core/lib/message-parts.ts";
-import { useChipActions } from "../modules/agent/model/use-chip-actions.ts";
+import { useChipActions } from "../modules/chat/model/use-chip-actions.ts";
 
 const imageChip = { type: "image", id: "pic 1", name: "Снимок.png", mime: "image/png" };
 

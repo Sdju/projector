@@ -6,7 +6,7 @@ vi.mock("../modules/agent-core/api/client.ts", () => ({
 }));
 
 const { loadSessionTurns } = await import("../modules/agent-core/api/client.ts");
-const { useTaskTurns } = await import("../modules/agent-turns/model/task-turns.ts");
+const { useTaskTurns } = await import("../modules/chat/model/task-turns.ts");
 
 test("a task session is read only after Lens asks and refreshed while the task runs", async () => {
   vi.useFakeTimers();

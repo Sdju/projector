@@ -3,7 +3,7 @@ import { createState } from "../modules/agent-core/model/chat-state.ts";
 import { useChatActions } from "../modules/agent-core/model/chat-actions.ts";
 import { loadHistory, INTERRUPTED } from "../modules/agent-core/model/load-history.ts";
 import { applyAgentEvent } from "../modules/agent-core/model/turn-events.ts";
-import { bannerErrorOf } from "../modules/agent/model/banner-error.ts";
+import { bannerErrorOf } from "../modules/chat/model/banner-error.ts";
 
 const turn = (id, role, text = id, extra = {}) => ({ id, role, text, tools: [], ...extra });
 
