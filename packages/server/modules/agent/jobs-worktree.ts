@@ -1,6 +1,13 @@
 import { assertCopyAvailable } from "./worktree-inventory.ts";
 import { isFinished, live, persist, wake } from "./jobs-live.ts";
-import { jobIds, loadJob, publicJob, saveJob, type AgentJob } from "./jobs-store.ts";
+import {
+  jobIds,
+  loadJob,
+  markJobWorktreeCleared,
+  publicJob,
+  saveJob,
+  type AgentJob,
+} from "./jobs-store.ts";
 import { readJob, startJob } from "./jobs.ts";
 import { loadProjects } from "../projects/index.ts";
 import { forkWorktree, mergeWorktree, removeWorktree } from "./worktrees.ts";
@@ -35,17 +42,13 @@ function finishedCopy(job: AgentJob): { id: string; branch: string } {
 }
 
 /** Forgets the copy without making its old record read or resume another folder. */
-export async function clearJobWorktree(id: string): Promise<AgentJob | null> {
+export async function clearJobWorktree(
+  id: string,
+  transferredTo?: string,
+): Promise<AgentJob | null> {
   const settled = (job: AgentJob) => {
     if (!isFinished(job.status)) throw new Error("Дождитесь завершения задания");
-    if (job.worktree) {
-      delete job.worktree;
-      job.worktreeCleared = true;
-      delete job.sessionId;
-      delete job.base;
-      delete job.dirty;
-      job.rev++;
-    }
+    markJobWorktreeCleared(job, transferredTo);
     return job;
   };
   const entry = live.get(id);
@@ -139,7 +142,7 @@ export async function retryJob(
       unattended: job.unattended,
     });
     // The copy belongs to the new run now: the old record must not offer merge/discard on it.
-    if (worktree) await clearJobWorktree(id);
+    if (worktree) await clearJobWorktree(id, next.id);
     return next;
   } finally {
     release?.();
@@ -164,8 +167,9 @@ export async function settleJobWorktree(id: string, action: "merge" | "discard")
     const result =
       action === "merge"
         ? await mergeWorktree(project.id, worktree.id, project.path)
-        : (await removeWorktree(project.id, worktree.id, project.path), { discarded: true });
-    return { ...result, job: await clearJobWorktree(id) };
+        : (await removeWorktree(project.id, worktree.id, project.path),
+          { discarded: true, removed: true });
+    return { ...result, job: result.removed ? await clearJobWorktree(id) : job };
   } finally {
     release();
   }

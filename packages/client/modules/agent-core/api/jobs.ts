@@ -37,6 +37,12 @@ export interface AgentJobView {
   worktree?: { id: string; branch: string };
   /** The isolated copy was merged, discarded or transferred to a retry. */
   worktreeCleared?: boolean;
+  /** When the copy was cleared or transferred; shown with the job's finish time. */
+  worktreeClearedAt?: number;
+  /** Branch of the copy before it was cleared. */
+  worktreeClearedBranch?: string;
+  /** The retry that took ownership of this copy. */
+  worktreeTransferredTo?: string;
   /** The Projector chat that started the job, when it did. */
   origin?: string;
   /** The persistent bot that delegated the job; the server wakes it on completion. */

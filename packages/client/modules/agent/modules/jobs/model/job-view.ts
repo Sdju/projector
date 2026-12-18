@@ -47,6 +47,11 @@ export function describe(job: AgentJobView) {
     })),
     files: job.files,
     ...(job.worktree ? { copy: { branch: job.worktree.branch, folder: job.cwd } } : {}),
+    ...(job.endedAt ? { endedAt: job.endedAt } : {}),
+    ...(job.worktreeCleared ? { worktreeCleared: true } : {}),
+    ...(job.worktreeTransferredTo ? { worktreeTransferredTo: job.worktreeTransferredTo } : {}),
+    ...(job.worktreeClearedAt ? { worktreeClearedAt: job.worktreeClearedAt } : {}),
+    ...(job.worktreeClearedBranch ? { worktreeClearedBranch: job.worktreeClearedBranch } : {}),
     result,
     ...(job.result !== undefined ? { resultLength: job.result.length } : {}),
   };
@@ -100,7 +105,12 @@ export function toolCalls(journal: AgentJobEntry[], tail: number) {
     if (!data) continue;
     const id = typeof data.id === "string" ? data.id : "";
     if (entry.event === "tool") {
-      const call: Call = { at: entry.at, id, name: String(data.name ?? ""), input: data.input };
+      const call: Call = {
+        at: entry.at,
+        id,
+        name: typeof data.name === "string" ? data.name : "",
+        input: data.input,
+      };
       calls.push(call);
       if (id) byId.set(id, call);
     } else if (entry.event === "tool-result" && id) {

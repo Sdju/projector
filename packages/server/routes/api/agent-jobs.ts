@@ -196,7 +196,7 @@ export const routes: RouteDefinition[] = [
     handler: async ({ res, params }) => {
       const found = await readJob(params.id!);
       if (!found) throw new HttpError(404, "Задание не найдено");
-      if (!found.job.worktree) {
+      if (!found.job.worktree || found.job.worktreeCleared) {
         json(res, 200, { worktree: null });
         return;
       }

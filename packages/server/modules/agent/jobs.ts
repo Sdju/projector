@@ -36,6 +36,7 @@ import {
   listAgentBackends,
 } from "./registry.ts";
 import { createWorktree, removeWorktree } from "./worktrees.ts";
+import { startJobRetention } from "./jobs-retention.ts";
 
 export { drive } from "./jobs-run.ts";
 export { isFinished, onJobFinished } from "./jobs-live.ts";
@@ -196,6 +197,7 @@ export async function launchProjectJob(input: LaunchProjectJobInput): Promise<Ag
 
 /** Rejoins the jobs an earlier server left running; each one is taken over only once. */
 export function recoverJobs(prepare?: (backend: AgentBackendId) => Promise<void>): Promise<void> {
+  startJobRetention();
   // Two calls at once share one pass: a job that already ended must not be read half-written.
   recovery ??= collect(prepare).finally(() => (recovery = undefined));
   return recovery;

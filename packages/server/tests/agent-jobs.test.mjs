@@ -377,6 +377,38 @@ describe("background agent jobs", () => {
     expect(await jobs.readJob("../etc")).toBeNull();
   });
 
+  it("prunes finished jobs after retention", async () => {
+    const { pruneFinishedJobs } = await import("../modules/agent/jobs-retention.ts");
+    const endedAt = Date.now() - store.JOB_RETAIN_MS - 1000;
+    const old = {
+      id: "eeeeeeeeeeee",
+      backend: "fake-job",
+      task: "old",
+      projectId: "p1",
+      cwd: folder,
+      messageId: "m-old",
+      unattended: false,
+      status: "done",
+      rev: 1,
+      createdAt: endedAt,
+      endedAt,
+      result: "",
+      files: [],
+      pending: [],
+    };
+    const now = Date.now();
+    const recent = { ...old, id: "dddddddddddd", endedAt: now - store.JOB_RETAIN_MS };
+    const running = { ...old, id: "cccccccccccc", status: "running", endedAt: undefined };
+    for (const job of [old, recent, running]) await store.saveJob(job);
+    expect(await store.loadJob(old.id)).not.toBeNull();
+    await pruneFinishedJobs(now);
+    for (const job of [recent, running]) {
+      expect(await store.loadJob(job.id)).not.toBeNull();
+      await store.removeJobFiles(job.id);
+    }
+    expect(await store.loadJob(old.id)).toBeNull();
+  });
+
   it("preserves judge verdicts on pending permissions and records auto-judge journal notes", async () => {
     const job = await start("judge");
     const waiting = await until(async () => {

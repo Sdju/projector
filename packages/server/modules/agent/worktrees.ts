@@ -183,7 +183,7 @@ export async function mergeWorktree(
   projectId: string,
   id: string,
   projectPath: string,
-): Promise<{ merged: boolean; message: string }> {
+): Promise<{ merged: boolean; removed: boolean; message: string }> {
   const cwd = await worktreeCwd(projectId, id, projectPath);
   const copy = (await layout(cwd)).root;
   const main = (await layout(projectPath)).root;
@@ -224,6 +224,7 @@ export async function mergeWorktree(
   ) {
     return {
       merged,
+      removed: false,
       message:
         summary + ". Папка и ветка сохранены из-за локальных изменений или игнорируемых файлов.",
     };
@@ -233,7 +234,7 @@ export async function mergeWorktree(
   } catch (error) {
     throw new Error(summary + ". Очистка не завершена: " + gitFailure(error));
   }
-  return { merged, message: summary + ", копия удалена" };
+  return { merged, removed: true, message: summary + ", копия удалена" };
 }
 
 /**

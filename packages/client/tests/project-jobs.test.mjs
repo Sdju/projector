@@ -7,6 +7,10 @@ import {
 import { shouldContinue } from "../modules/agent/modules/jobs/model/job-chat.ts";
 import { resolveJobTitle, useJobTitles } from "../modules/agent/modules/jobs/model/job-titles.ts";
 import { jobShortTitle } from "../modules/agent/modules/jobs/lib/job-name.ts";
+import {
+  jobCopyClearedLabel,
+  jobEndedLabel,
+} from "../modules/agent/modules/jobs/lib/job-labels.ts";
 
 const job = (extra = {}) => ({
   id: "aaaaaaaaaaaa",
@@ -94,6 +98,22 @@ test("the continuation prompt names the job and asks for the diff", () => {
   const failed = continuationPrompt(job({ status: "error", error: "boom" }));
   expect(failed).toContain("Ошибка: boom");
   expect(failed).not.toContain("изолированной копии");
+});
+
+test("a finished job shows its end time and when its isolated copy was cleaned", () => {
+  expect(jobEndedLabel(new Date(2026, 11, 18, 20, 15).getTime())).toMatch(/^завершено .*20:15$/);
+  expect(
+    jobCopyClearedLabel({
+      worktreeCleared: true,
+      worktreeClearedAt: new Date(2026, 11, 18, 20, 16).getTime(),
+      worktreeClearedBranch: "projector/12345678",
+    }),
+  ).toBe("копия projector/12345678 очищена " + "18.12, 20:16");
+  expect(jobCopyClearedLabel({ worktreeCleared: true })).toBe("копия очищена");
+  expect(
+    jobCopyClearedLabel({ worktreeCleared: true, worktreeTransferredTo: "abcdef123456" }),
+  ).toBe("копия передана заданию abcdef123456");
+  expect(jobCopyClearedLabel({})).toBe("");
 });
 
 test("a long job task gets a short name for the header and the note", () => {

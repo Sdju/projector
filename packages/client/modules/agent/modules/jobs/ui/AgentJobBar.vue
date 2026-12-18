@@ -3,7 +3,7 @@ import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed } from "vue";
 import { UiDisclosureSummary } from "../../../../ui/UiDisclosureSummary/index.ts";
 import type { AgentJobView } from "../../../../agent-core/index.ts";
-import { jobDuration, jobStatusLabel } from "../lib/job-labels.ts";
+import { jobDuration, jobEndedLabel, jobStatusLabel } from "../lib/job-labels.ts";
 import { jobShortTitle } from "../lib/job-name.ts";
 import { useJobTitles } from "../model/job-titles.ts";
 import { useElapsedClock } from "../../../../agent-core/index.ts";
@@ -26,6 +26,7 @@ const state = (job: AgentJobView) =>
 const meta = (job: AgentJobView) =>
   [
     jobDuration(job.startedAt ?? job.createdAt, job.endedAt, now.value),
+    jobEndedLabel(job.endedAt),
     job.files.length ? `файлов: ${job.files.length}` : "",
   ]
     .filter(Boolean)

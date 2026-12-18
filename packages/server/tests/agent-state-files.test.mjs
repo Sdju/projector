@@ -343,6 +343,8 @@ test("вложенные поля job.json проверяются, неверн�
       { role: { roleId: "chat", name: "Р", selection: { model: 7 } } },
     ],
     ["worktree без ветки", { worktree: { id: "w1" } }],
+    ["время очистки копии не числом", { worktreeClearedAt: "now" }],
+    ["ветка очищенной копии не строкой", { worktreeClearedBranch: 7 }],
     ["режим разрешений не строкой", { permissionMode: 3 }],
   ];
   for (const [index, [label, overrides]] of variants.entries()) {
@@ -409,12 +411,20 @@ test("годные вложенные поля job.json не считаются 
         history: [{ role: "user", content: "hi", tools: [{ id: "t", name: "read", output: "x" }] }],
         permissionMode: "auto",
         worktreeCleared: true,
+        worktreeClearedAt: 1234567890,
+        worktreeClearedBranch: "projector/12345678",
       }),
     ),
   );
   const read = await quiet(() => jobs.loadJob(id));
   expect(read.messages).toBe("");
-  expect(read.value).toMatchObject({ id, status: "running", permissionMode: "auto" });
+  expect(read.value).toMatchObject({
+    id,
+    status: "running",
+    permissionMode: "auto",
+    worktreeClearedAt: 1234567890,
+    worktreeClearedBranch: "projector/12345678",
+  });
   expect(read.value.pending).toHaveLength(2);
   expect(await shelved(file)).toHaveLength(0);
 });

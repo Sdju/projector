@@ -374,7 +374,13 @@ test("a job in an isolated copy works there and can be stopped", async () => {
   expect(next).toMatchObject({ cwd: job.cwd, worktree: { branch: job.worktree.branch } });
   expect(next.id).not.toBe(job.id);
   const previous = (await (await request(`/api/agent/jobs/${job.id}`)).json()).job;
-  expect(previous).toMatchObject({ worktreeCleared: true, cwd: job.cwd });
+  expect(previous).toMatchObject({
+    worktreeCleared: true,
+    worktreeTransferredTo: next.id,
+    worktreeClearedBranch: job.worktree.branch,
+    cwd: job.cwd,
+  });
+  expect(previous.worktreeClearedAt).toBeGreaterThan(0);
   expect(previous.worktree).toBeUndefined();
   expect((await request(`/api/agent/jobs/${job.id}/worktree/merge`, "POST", {})).status).toBe(400);
   expect((await request(`/api/agent/jobs/${job.id}/diff`)).status).toBe(409);
@@ -405,14 +411,42 @@ test("a job in an isolated copy works there and can be stopped", async () => {
   const merged = await (
     await request(`/api/agent/jobs/${next.id}/worktree/merge`, "POST", {})
   ).json();
-  expect(merged.merged).toBe(false);
-  expect((await (await request(`/api/agent/jobs/${next.id}`)).json()).job.worktree).toBeUndefined();
+  expect(merged).toMatchObject({ merged: false, removed: true });
+  const mergedJob = (await (await request(`/api/agent/jobs/${next.id}`)).json()).job;
+  expect(mergedJob.worktree).toBeUndefined();
+  expect(mergedJob.worktreeClearedBranch).toBe(job.worktree.branch);
+  expect(mergedJob.worktreeClearedAt).toBeGreaterThan(0);
   expect((await (await request(`/api/agent/jobs/${next.id}/worktree`)).json()).worktree).toBeNull();
   await until(async () =>
     (await (await request("/api/agent/jobs")).json()).jobs.every(
       (item) => item.status !== "running" && item.status !== "queued",
     ),
   );
+});
+
+test("a merged copy with ignored files stays attached until explicitly discarded", async () => {
+  const { job } = await (
+    await request("/api/agent/jobs", "POST", {
+      projectId: "p1",
+      backend: "fake-api",
+      task: "write",
+      isolate: true,
+    })
+  ).json();
+  const path = `/api/agent/jobs/${job.id}`;
+  const read = async () => (await (await request(path)).json()).job;
+  await until(async () => (await read()).status === "done");
+  await writeFile(join(job.cwd, ".gitignore"), "private.txt\n");
+  await writeFile(join(job.cwd, "private.txt"), "local");
+  const merge = await (await request(path + "/worktree/merge", "POST", {})).json();
+  expect(merge).toMatchObject({ merged: true, removed: false, job: { worktree: job.worktree } });
+  expect(await readFile(join(job.cwd, "private.txt"), "utf8")).toBe("local");
+  const retained = await read();
+  expect(retained.worktree).toEqual(job.worktree);
+  expect(retained.worktreeClearedAt).toBeUndefined();
+  const discard = await (await request(path + "/worktree/discard", "POST", {})).json();
+  expect(discard).toMatchObject({ discarded: true, removed: true, job: { worktreeCleared: true } });
+  expect((await read()).worktree).toBeUndefined();
 });
 
 test("role cascades bind the same available model in background jobs and workflow steps", async () => {

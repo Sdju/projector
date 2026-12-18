@@ -66,6 +66,12 @@ export interface AgentJob {
   worktree?: { id: string; branch: string };
   /** The old copy is gone or belongs to a retry: this record cannot use its folder any more. */
   worktreeCleared?: boolean;
+  /** When the job stopped using its copy; shown in its tab and in lifecycle history. */
+  worktreeClearedAt?: number;
+  /** Branch of the copy the job used before it was cleared. */
+  worktreeClearedBranch?: string;
+  /** The retry that took ownership of this copy. */
+  worktreeTransferredTo?: string;
   /** HEAD when the job started and the paths already dirty: what `job.diff` compares against. */
   base?: string;
   dirty?: string[];
@@ -102,6 +108,21 @@ export interface AgentJob {
   failure?: AgentFailure;
   files: string[];
   pending: JobPending[];
+}
+
+/** The isolated copy no longer belongs to this job: keep its branch and when it was cleared. */
+export function markJobWorktreeCleared(job: AgentJob, transferredTo?: string): boolean {
+  if (!job.worktree) return false;
+  job.worktreeClearedBranch = job.worktree.branch;
+  delete job.worktree;
+  job.worktreeCleared = true;
+  job.worktreeClearedAt = Date.now();
+  if (transferredTo) job.worktreeTransferredTo = transferredTo;
+  delete job.sessionId;
+  delete job.base;
+  delete job.dirty;
+  job.rev++;
+  return true;
 }
 
 /** The replay history is server-only: API polls carry the current result instead. */
@@ -226,6 +247,9 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
   for (const key of ["startedAt", "endedAt"] as const)
     if (!optionalField(value, key, isCount)) return;
   if (!optionalField(value, "worktreeCleared", isBoolean)) return;
+  if (!optionalField(value, "worktreeClearedAt", isCount)) return;
+  if (!optionalField(value, "worktreeClearedBranch", isText)) return;
+  if (!optionalField(value, "worktreeTransferredTo", isText)) return;
   if (!optionalField(value, "localOrigin", isBoolean)) return;
   if (!optionalField(value, "requestOrigin", isRequestOrigin)) return;
   return { value: value as unknown as AgentJob };

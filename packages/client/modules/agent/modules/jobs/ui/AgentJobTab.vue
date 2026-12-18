@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { ProjectorIcon } from "../../../../ui/icons/index.ts";
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useIdeCommands } from "../../../../ide/index.ts";
 import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
 import { UiButton } from "../../../../ui/UiButton/index.ts";
 import { UiDisclosureSummary } from "../../../../ui/UiDisclosureSummary/index.ts";
 import { UiLoader } from "../../../../ui/UiLoader/index.ts";
 import { jobFinished } from "../../../../agent-core/index.ts";
+import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 import { failureTitle } from "@ai-projector/core/modules/agent-failure/index.ts";
-import { jobDuration, jobStatusLabel } from "../lib/job-labels.ts";
+import {
+  jobCopyClearedLabel,
+  jobDuration,
+  jobEndedLabel,
+  jobStatusLabel,
+  jobTime,
+} from "../lib/job-labels.ts";
 import { useElapsedClock } from "../../../../agent-core/index.ts";
 import { useJobFollow } from "../model/job-follow.ts";
 import { useJobTitle } from "../model/job-titles.ts";
@@ -34,6 +41,8 @@ provideChatContext(props.projectId, api);
 const { job, journal, error, actionError, missing, act, stop, decide, answer } = useJobFollow(
   () => props.job,
 );
+const copyWorking = ref(false);
+const copyNote = ref("");
 // The agent names its session while it works: the header and tab title follow that name.
 const name = useJobTitle(
   () => props.projectId,
@@ -85,7 +94,9 @@ const meta = computed(() =>
     job.value ? agentLabel(job.value.backend) : "",
     job.value?.unattended ? "без вопросов" : "",
     job.value?.worktree ? `копия ${job.value.worktree.branch}` : "",
+    job.value?.worktreeCleared ? jobCopyClearedLabel(job.value) : "",
     jobDuration(job.value?.startedAt ?? job.value?.createdAt, job.value?.endedAt, now.value),
+    finished.value && job.value ? jobEndedLabel(job.value.endedAt) : "",
   ]
     .filter(Boolean)
     .join(" · "),
@@ -111,6 +122,38 @@ const resume = () =>
     ),
   );
 
+async function settleCopy(action: "merge" | "discard") {
+  const copy = job.value?.worktree;
+  const id = props.job;
+  if (!copy || copyWorking.value) return;
+  const merge = action === "merge";
+  const confirmed = await confirmDialog({
+    title: merge ? "Влить копию задания в проект?" : "Отбросить копию задания?",
+    message: merge
+      ? "Изменения будут закоммичены в копии и влиты в текущую ветку проекта. Если в копии останутся локальные изменения или игнорируемые файлы, она сохранится. В остальных случаях копия будет удалена."
+      : "Копия и всё, что агент в ней сделал, будут удалены без возможности восстановления.",
+    items: [copy.branch],
+    confirmLabel: merge ? "Влить" : "Отбросить",
+    tone: merge ? "neutral" : "danger",
+  });
+  if (!confirmed || props.job !== id || job.value?.worktree?.id !== copy.id) return;
+  copyWorking.value = true;
+  copyNote.value = "";
+  try {
+    await act(async () => {
+      const result = await api.executeCommand<{ message?: string }>(
+        merge ? "ide.agent.job.merge" : "ide.agent.job.discard",
+        { job: id },
+        { scope: `editor:${props.projectId}` },
+      );
+      copyNote.value =
+        result.message ?? (merge ? "Изменения влиты в проект" : "Изолированная копия удалена");
+    });
+  } finally {
+    copyWorking.value = false;
+  }
+}
+
 useTabReadout(() => ({
   note: "Фоновое задание агента",
   text: job.value
@@ -118,6 +161,8 @@ useTabReadout(() => ({
         `Задание: ${job.value.task}`,
         `Состояние: ${jobStatusLabel[job.value.status]}`,
         `Агент: ${agentLabel(job.value.backend)}`,
+        job.value.endedAt ? `Завершено: ${jobTime(job.value.endedAt)}` : "",
+        job.value.worktreeCleared ? jobCopyClearedLabel(job.value) : "",
         job.value.error ? `Ошибка: ${job.value.error}` : "",
         job.value.pending.length
           ? `Ждёт ответа: ${job.value.pending.map((c) => c.title).join("; ")}`
@@ -153,7 +198,8 @@ useTabReadout(() => ({
         <ProjectorIcon name="square" aria-hidden="true" /> Остановить
       </UiButton>
       <UiButton
-        v-if="job?.status === 'error'"
+        v-if="job?.status === 'error' && !job.worktreeCleared"
+        :disabled="copyWorking"
         size="sm"
         title="Запустить новый ход этого же задания"
         aria-label="Продолжить задание"
@@ -170,6 +216,28 @@ useTabReadout(() => ({
       >
         <ProjectorIcon name="message-square-share" aria-hidden="true" /> Продолжить в чате
       </UiButton>
+      <template v-if="job?.worktree && finished && !job.worktreeCleared">
+        <UiButton
+          appearance="solid"
+          size="sm"
+          :disabled="copyWorking"
+          title="Влить изменения в ветку проекта"
+          aria-label="Влить изменения в проект"
+          @click="settleCopy('merge')"
+        >
+          <ProjectorIcon name="git-merge" aria-hidden="true" /> Влить в проект
+        </UiButton>
+        <UiButton
+          size="sm"
+          tone="danger"
+          :disabled="copyWorking"
+          title="Удалить копию вместе со всем, что агент в ней сделал"
+          aria-label="Отбросить копию"
+          @click="settleCopy('discard')"
+        >
+          <ProjectorIcon name="trash-2" aria-hidden="true" /> Отбросить
+        </UiButton>
+      </template>
     </template>
     <div class="body" role="log" aria-label="Журнал задания">
       <details v-if="job?.task" class="assignment">
@@ -184,10 +252,11 @@ useTabReadout(() => ({
       <p v-if="job?.error" class="note error" role="alert">
         {{ job.failure ? failureTitle(job.failure) + ": " : "" }}{{ job.error }}
       </p>
-      <p v-if="job?.worktree && finished" class="note">
-        Работа шла в изолированной копии ({{ job.worktree.branch }}): слить её в проект можно
-        командой ide.agent.job.merge по просьбе пользователя.
+      <p v-if="job?.worktree && finished && !job.worktreeCleared" class="note">
+        Работа шла в изолированной копии ({{ job.worktree.branch }}): влейте изменения в проект или
+        отбросьте копию.
       </p>
+      <p v-if="copyNote" class="note" role="status">{{ copyNote }}</p>
       <AgentPermissions :permissions="permissions" @decide="decide" />
       <AgentQuestions :requests="questions" @answer="answer" />
       <AgentTurn
