@@ -1,11 +1,11 @@
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 
 export type SkillSource = "user" | "project" | "system";
 
-/** A skill (a folder with `SKILL.md`) or a prompt command (`commands/<name>.md`) the agent can use. */
+/** A skill (a folder with `SKILL.md`) or a prompt command (`commands/<name>.md` or `commands/<folder>/<name>.md`) the agent can use. */
 export interface Skill {
   name: string;
   description: string;
@@ -17,7 +17,7 @@ export interface Skill {
   body: string;
   /** The folder of a skill: files next to `SKILL.md` that its text mentions. */
   directory?: string;
-  /** The readable markdown file (`SKILL.md` or `commands/<name>.md`). */
+  /** The readable markdown file (`SKILL.md` or the command's `.md`). */
   file?: string;
 }
 
@@ -85,9 +85,47 @@ async function readText(path: string): Promise<string | undefined> {
   }
 }
 
+/** A real directory, not a symlink resolving to one. */
+async function realDirectory(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function describe(meta: Record<string, string>, body: string, fallback: string): string {
   const line = body.split("\n").find((item) => item.trim() && !item.startsWith("#"));
   return (meta.description || line || fallback).trim().slice(0, DESCRIPTION_CHARS);
+}
+
+interface CommandFile {
+  /** Nested folders become a colon-separated namespace: `git/review.md` is `git:review`. */
+  name: string;
+  file: string;
+}
+
+/** Walks `commands/` recursively. Symlinks are neither files nor directories here, so they are skipped. */
+async function commandFiles(
+  dir: string,
+  namespace: readonly string[] = [],
+): Promise<CommandFile[]> {
+  const found: CommandFile[] = [];
+  for (const entry of await entries(dir)) {
+    if (entry.isDirectory()) {
+      if (!NAME.test(entry.name)) continue;
+      found.push(...(await commandFiles(join(dir, entry.name), [...namespace, entry.name])));
+      continue;
+    }
+    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
+    const name = entry.name.slice(0, -3);
+    if (!NAME.test(name)) continue;
+    found.push({
+      name: [...namespace, name].join(":"),
+      file: join(dir, entry.name),
+    });
+  }
+  return found;
 }
 
 async function skillsIn(root: SourceRoot): Promise<Skill[]> {
@@ -112,12 +150,11 @@ async function skillsIn(root: SourceRoot): Promise<Skill[]> {
     });
   }
   if (root.flat || root.skillsOnly) return found;
-  for (const entry of await entries(join(root.dir, "commands"))) {
-    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-    const name = entry.name.slice(0, -3);
-    const file = join(root.dir, "commands", entry.name);
+  const commandsDir = join(root.dir, "commands");
+  if (!(await realDirectory(commandsDir))) return found;
+  for (const { name, file } of await commandFiles(commandsDir)) {
     const raw = await readText(file);
-    if (!NAME.test(name) || !raw) continue;
+    if (!raw) continue;
     const { meta, body } = parseFrontmatter(raw);
     found.push({
       name,
@@ -193,7 +230,10 @@ export function skillsSection(skills: Skill[]): string {
  * Anything else, including unknown names, goes to the model as written.
  */
 export function expandSlash(message: string, skills: Skill[]): string {
-  const match = /^\/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+([\s\S]*))?$/.exec(message.trim());
+  const match =
+    /^\/([A-Za-z0-9][A-Za-z0-9_-]*(?::[A-Za-z0-9][A-Za-z0-9_-]*)*)(?:\s+([\s\S]*))?$/.exec(
+      message.trim(),
+    );
   if (!match) return message;
   const args = (match[2] ?? "").trim();
   const found =
