@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import type { GitOverview } from "@ai-projector/core/modules/workspace/index.ts";
-import { commandArgs, type useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, type useCommandScope } from "../../../../ui/commands/index.ts";
 import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 import type { GitOverviewState } from "./git-overview.ts";
 

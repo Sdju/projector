@@ -2,7 +2,7 @@
 import { computed, ref, watchEffect } from "vue";
 import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { WorkflowInputSchema } from "@ai-projector/core/modules/workflows/index.ts";
-import UiControl from "../../../common/ui/UiControl.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
 import { loadChatRoles } from "../../agent-roles/index.ts";
 import { readAgentRouters } from "../../agent-routers/index.ts";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";

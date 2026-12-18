@@ -1,6 +1,6 @@
 import { ref, type Component } from "vue";
 import type { AgentUsageWindowDefinition } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import { hasIcon, registerIcon, type IconName } from "../../../common/icons/registry.ts";
+import { hasIcon, registerIcon, type IconName } from "../../ui/icons/index.ts";
 import {
   currentPluginProject,
   findRuntimeAgent,

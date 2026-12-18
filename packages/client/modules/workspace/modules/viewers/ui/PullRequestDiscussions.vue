@@ -4,13 +4,13 @@ import type {
   PullRequestCommentPosition,
   PullRequestDiscussion,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import UiBadge from "../../../../../common/ui/UiBadge.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiCard from "../../../../../common/ui/UiCard.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
+import { UiBadge } from "../../../../ui/UiBadge/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiCard } from "../../../../ui/UiCard/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
 import { absoluteTime, relativeTime } from "../../../../../common/utilities/commit-format.ts";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import TrackerAuthor from "./TrackerAuthor.vue";

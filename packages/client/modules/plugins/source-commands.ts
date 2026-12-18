@@ -1,9 +1,5 @@
 import type { Ref } from "vue";
-import {
-  commandArgs,
-  optionalStringArg,
-  type useCommandScope,
-} from "../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, type useCommandScope } from "../ui/commands/index.ts";
 import type { usePluginMarketplace } from "./marketplace.ts";
 
 export function registerPluginSourceCommands(input: {

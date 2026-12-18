@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import { commandArgs, type useCommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, type useCommandScope } from "../../ui/commands/index.ts";
 import { listSettingsSections } from "../query.ts";
 import type { SettingsSection } from "../sections.ts";
 

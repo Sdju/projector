@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiCard from "../../../../../common/ui/UiCard.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiCard } from "../../../../ui/UiCard/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import type { WorktreeInfo } from "../../../../agent-core/index.ts";
 
 defineProps<{

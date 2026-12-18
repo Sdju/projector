@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiLineChart from "../../../../common/ui/UiLineChart.vue";
+import { UiLineChart } from "../../../ui/UiLineChart/index.ts";
 
 defineProps<{
   labels: string[];

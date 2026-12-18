@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, onScopeDispose } from "vue";
 import { useResizeObserver } from "@vueuse/core";
-import UiResizeHandle from "../../../../../common/ui/UiResizeHandle.vue";
-import { usePointerDrag } from "../../../../../common/utilities/pointer-drag.ts";
+import { UiResizeHandle } from "../../../../ui/UiResizeHandle/index.ts";
+import { usePointerDrag } from "../../../../ui/runtime/index.ts";
 import { resizeHistory, HISTORY_MIN, CHANGES_MIN } from "../lib/git-split.ts";
 
 /**

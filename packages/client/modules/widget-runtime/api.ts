@@ -11,7 +11,7 @@ import {
   pluginHttpUrl,
   projectPluginId,
 } from "@ai-projector/core/modules/plugins/index.ts";
-import { commandHostKey } from "../../common/utilities/commands.ts";
+import { commandHostKey } from "../ui/commands/index.ts";
 import { deviceBase, deviceUrl } from "../../common/utilities/device-url.ts";
 import { formatWidgetReply, widgetReplyKey } from "./bridge.ts";
 import { widgetProjectKey } from "./scope.ts";

@@ -1,6 +1,7 @@
 export * from "./api/chats.ts";
 export * from "./api/client.ts";
 export * from "./api/commands.ts";
+export * from "./api/controls.ts";
 export * from "./api/event-stream.ts";
 export * from "./api/jobs.ts";
 export * from "./api/lens.ts";

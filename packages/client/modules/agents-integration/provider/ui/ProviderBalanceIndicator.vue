@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../ui/icons/index.ts";
 import { computed, useId, watch } from "vue";
 import UsageIndicator from "../../_/UsageIndicator.vue";
 import { publishProviderBalance } from "../../_/usage-summary.ts";
 import { useUsagePolling } from "../../_/use-usage-polling.ts";
-import { useCommandScope } from "../../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../../ui/commands/index.ts";
 import { formatAmount, formatBalances, useProviders } from "../../../provider/index.ts";
 import type { ProviderBalance } from "../../../provider/index.ts";
 

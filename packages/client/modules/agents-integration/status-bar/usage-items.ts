@@ -1,6 +1,6 @@
 import type { Component } from "vue";
-import type { IconName } from "../../../common/icons/registry.ts";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import type { IconName } from "../../ui/icons/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 import { clientAgents } from "../catalog/index.ts";
 import { ProviderBalanceIndicator } from "../provider/index.ts";
 import {

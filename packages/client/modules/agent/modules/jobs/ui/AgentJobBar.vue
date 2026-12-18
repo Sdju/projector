@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed } from "vue";
-import UiDisclosureSummary from "../../../../../common/ui/UiDisclosureSummary.vue";
+import { UiDisclosureSummary } from "../../../../ui/UiDisclosureSummary/index.ts";
 import type { AgentJobView } from "../../../../agent-core/index.ts";
 import { jobDuration, jobStatusLabel } from "../lib/job-labels.ts";
 import { jobShortTitle } from "../lib/job-name.ts";

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import UiArticle from "../../../../../common/ui/UiArticle.vue";
-import UiDetailHeader from "../../../../../common/ui/UiDetailHeader.vue";
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiViewerPage from "../../../../../common/ui/UiViewerPage.vue";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { UiArticle } from "../../../../ui/UiArticle/index.ts";
+import { UiDetailHeader } from "../../../../ui/UiDetailHeader/index.ts";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiViewerPage } from "../../../../ui/UiViewerPage/index.ts";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import { computed, ref } from "vue";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import {
@@ -14,12 +14,12 @@ import {
   tabRecordId,
 } from "../../../../workspace-api/index.ts";
 import { relativeTime, shortHash } from "../../../../../common/utilities/commit-format.ts";
-import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
+import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
 import {
   commandArgs,
   useCommandRegistrar,
   useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import { usePipelineDetail } from "../lib/detail.ts";
 import PipelineAnnotations from "./PipelineAnnotations.vue";
 import {

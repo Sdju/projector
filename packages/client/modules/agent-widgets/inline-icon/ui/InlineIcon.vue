@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../common/icons/ProjectorIcon.vue";
-import { hasIcon } from "../../../../common/icons/registry.ts";
+import { ProjectorIcon } from "../../../ui/icons/index.ts";
+import { hasIcon } from "../../../ui/icons/index.ts";
 
 const props = defineProps<{ name: string; label?: string }>();
 </script>

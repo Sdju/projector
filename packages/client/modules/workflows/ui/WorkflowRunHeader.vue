@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiStat from "../../../common/ui/UiStat.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiStat } from "../../ui/UiStat/index.ts";
 import type {
   WorkflowRun,
   WorkflowStepRecord,

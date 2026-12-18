@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiSettingsSection from "../../../../../common/ui/UiSettingsSection.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiSettingsSection } from "../../../../ui/UiSettingsSection/index.ts";
 import type { AgentSkill } from "../api/skills.ts";
 import { useAgentSkillsSettings } from "../model/skills-settings.ts";
 

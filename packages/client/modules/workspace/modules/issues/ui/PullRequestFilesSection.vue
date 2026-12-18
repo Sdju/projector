@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import UiLoadablePanel from "../../../../../common/ui/UiLoadablePanel.vue";
+import { UiLoadablePanel } from "../../../../ui/UiLoadablePanel/index.ts";
 import { computed, ref } from "vue";
 import type { PullRequestChanges } from "@ai-projector/core/modules/workspace/index.ts";
 import { pullRequestFilesToFileChanges } from "@ai-projector/core/modules/workspace/index.ts";
 import { workspaceRequest } from "../../../../workspace-api/index.ts";
-import { useAsyncData } from "../../../../../common/utilities/use-async-data.ts";
+import { useAsyncData } from "../../../../ui/runtime/index.ts";
 import ChangesTree from "./ChangesTree.vue";
 
 /** Дерево изменённых файлов merge request в боковой панели; открывает diff во вкладке. */

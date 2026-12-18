@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import type { ThemeSetting, ThemeValues } from "@ai-projector/core/modules/plugins/index.ts";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiLabel from "../../../common/ui/UiLabel.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiLabel } from "../../ui/UiLabel/index.ts";
 
 const hexColor = /^#[0-9a-f]{6}$/i;
 

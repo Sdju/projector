@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { pluginReadmePath } from "@ai-projector/core/modules/plugins/index.ts";
 import { ref, watch } from "vue";
-import UiEmpty from "../../common/ui/UiEmpty.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { UiEmpty } from "../ui/UiEmpty/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { deviceUrl } from "../../common/utilities/device-url.ts";
 import { markdownPath } from "../../common/utilities/markdown-path.ts";
 import { MarkdownView } from "../markdown/index.ts";

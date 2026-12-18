@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import AgentJsonSettings from "./AgentJsonSettings.vue";
 import { useAgentHooksSettings } from "../model/hooks-settings.ts";
 

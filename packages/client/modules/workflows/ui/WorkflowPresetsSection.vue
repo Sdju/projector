@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiSidebarSection from "../../../common/ui/UiSidebarSection.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiSidebarSection } from "../../ui/UiSidebarSection/index.ts";
 import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
 import { presetBindsCanvas } from "../../agent-presets/index.ts";
 

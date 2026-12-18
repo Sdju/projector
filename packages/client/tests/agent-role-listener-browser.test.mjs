@@ -43,7 +43,7 @@ const html = `<!doctype html>
 <script type="module">
   import "/packages/client/app/styles.css";
   import { createApp, h, provide, ref } from "vue";
-  import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+  import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
   import AgentRoleSettings from "/packages/client/modules/agent-roles/ui/AgentRoleSettings.vue";
 
   const fixture = { saved: [], listen: [], commands: {} };

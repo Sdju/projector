@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch, type Component } from "vue";
-import UiPanel from "../../../common/ui/UiPanel.vue";
-import TabReadoutScope from "../../../common/ui/TabReadoutScope.vue";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
+import { TabReadoutScope } from "../../ui/TabReadoutScope/index.ts";
 import type { PanelHosts } from "../panel-hosts.ts";
 
 type MovableParent = HTMLElement & {

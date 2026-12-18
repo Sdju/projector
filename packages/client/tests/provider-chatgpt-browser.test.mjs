@@ -9,7 +9,7 @@ import { ChatGptDetails } from '/packages/client/modules/provider-kinds/chatgpt/
 import { useProviders } from '/packages/client/modules/provider/index.ts';
 import AgentControls from '/packages/client/modules/chat/ui/AgentControls.vue';
 import { createCommandService } from '/packages/core/modules/ide/index.ts';
-import { commandHostKey } from '/packages/client/common/utilities/commands.ts';
+import { commandHostKey } from '/packages/client/modules/ui/commands/commands.ts';
 const sdk = createCommandService();
 const store = useProviders();
 const app = createApp({ render: () => h(ChatGptDetails, { provider: store.providers.value[0] }) });

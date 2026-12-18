@@ -6,7 +6,7 @@ import {
   type AgentLaunchSettingsView,
   type AgentLaunchState,
 } from "@ai-projector/core/modules/agent-launch/index.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import { readAgentLaunch, resetAgentLaunch, writeAgentLaunch } from "../api/launch.ts";
 
 /** One argument per line: a line may contain spaces and stays one argv element. */

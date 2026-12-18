@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
 import { watch } from "vue";
 import { runtimeIssues } from "../../plugin-runtime/index.ts";
 import type { Project } from "../../project/index.ts";

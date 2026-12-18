@@ -21,7 +21,7 @@
 
 - `packages/core/modules/ide/index.ts` — платформонезависимый реестр, выполнение, обнаружение, сопоставление контекста, валидация и разрешение хоткеев (без Vue, DOM и ФС).
 - `packages/client/modules/ide/index.ts` — браузерный хост, `window.projector.ide`, показ ошибок и транспорт настроек.
-- `packages/client/common/utilities/commands.ts` — UI-порт и адаптер жизненного цикла Vue (общие компоненты зависят только от него, не от бизнес-модулей).
+- `packages/client/modules/ui/commands/commands.ts` — UI-порт и адаптер жизненного цикла Vue (общие компоненты зависят только от него, не от бизнес-модулей).
 - `packages/server/modules/ide` — сериализованное атомарное сохранение переопределений хоткеев в `$XDG_DATA_HOME/projector/keybindings.json` (JSON-массив; отсутствие файла = значения по умолчанию; невалидные данные возвращают ошибку и не затирают рабочие настройки; `localStorage` не используется).
 
 **Области видимости (`scopes`):** каждый экран/панель регистрирует свой scope с контекстом (`surface`, `projectId` и др.) — это не даёт команде вкладки файла закрыть терминал или изменить дерево другого проекта.
@@ -66,7 +66,7 @@ await ide.executeCommand(
 - `ide.workbench.tabs.list` — список всех открытых панелей (`id`, `label`, `kind`, `path`, dock `group`, `active`/`focused`/`hidden`, `dirty`, у терминалов `status`/`exitCode`).
 - `ide.workbench.tab.read` `{ id?, maxChars?, lines? }` — текст вкладки: файлы включают несохранённый черновик, diff — обе версии, архивы — список записей, бинарные/изображения/UI-only возвращают `note`. Терминалы читаются на сервере из headless xterm (экран + scrollback без ANSI, через `{ action: "read", lines }` по контрольному WebSocket терминала — в PTY ничего не пишется; `lines`: по умолчанию 200, максимум 2000). Вывод обрезается до `maxChars` (по умолчанию 20 000, максимум 100 000) с флагом `truncated`.
 
-**Живой снимок (`useTabReadout`):** каждая служебная (виртуальная) вкладка публикует актуальное текстовое состояние через `useTabReadout` (`packages/client/common/utilities/tab-readout.ts`, привязан к вкладке через `TabReadoutScope`):
+**Живой снимок (`useTabReadout`):** каждая служебная (виртуальная) вкладка публикует актуальное текстовое состояние через `useTabReadout` (`packages/client/modules/ui/runtime/tab-readout.ts`, привязан к вкладке через `TabReadoutScope`):
 
 - Порядок разрешения в `ide.workbench.tab.read`: живой снимок `useTabReadout` → статический `TabType.read(params, content)` (`workspace-api/tabs.ts`) → заметка «нет текста».
 - Снимок вычисляется лениво (отражает текущие фильтры, выбор и загруженные данные) и **никогда не должен раскрывать секреты**.

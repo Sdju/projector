@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiPanel from "../../../../../common/ui/UiPanel.vue";
-import UiVirtualList from "../../../../../common/ui/UiVirtualList.vue";
-import { useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiPanel } from "../../../../ui/UiPanel/index.ts";
+import { UiVirtualList } from "../../../../ui/UiVirtualList/index.ts";
+import { useCommandScope } from "../../../../ui/commands/index.ts";
 import { parseCsv, serializeCsv } from "../lib/csv.ts";
 import EditorTopbarActions from "./EditorTopbarActions.vue";
 

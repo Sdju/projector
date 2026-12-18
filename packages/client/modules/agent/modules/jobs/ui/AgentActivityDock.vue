@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed, ref } from "vue";
-import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
+import { UiSpinner } from "../../../../ui/UiSpinner/index.ts";
 import type { AgentJobView } from "../../../../agent-core/index.ts";
 import { jobBarSections } from "../lib/job-bar.ts";
 import type { PlanItem } from "../../../../agent-core/index.ts";

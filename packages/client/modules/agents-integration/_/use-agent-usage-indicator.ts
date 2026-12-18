@@ -1,6 +1,6 @@
 import { useId } from "vue";
 import { useIntervalFn, useNow } from "@vueuse/core";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { publishAgentUsage } from "./usage-summary.ts";
 import { useUsagePolling, type UsagePollingOptions } from "./use-usage-polling.ts";
 import {

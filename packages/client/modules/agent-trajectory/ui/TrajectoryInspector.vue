@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { AgentMarkdown, AgentToolCall } from "../../chat/index.ts";
 import {
   formatClock,

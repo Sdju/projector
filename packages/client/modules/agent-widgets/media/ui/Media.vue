@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MediaArtifact, MediaJob } from "@ai-projector/core/modules/media/index.ts";
 import { computed, inject, onBeforeUnmount, ref, watch } from "vue";
-import ImageModal from "../../../../common/ui/ImageModal.vue";
+import { ImageModal } from "../../../ui/ImageModal/index.ts";
 import { chatImageSource, chatProjectKey } from "../../../chat/index.ts";
 import { fetchMediaJob, mediaFileUrl } from "../../../media/index.ts";
 

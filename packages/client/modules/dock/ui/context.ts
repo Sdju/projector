@@ -1,5 +1,5 @@
 import type { InjectionKey, Slots } from "vue";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 import type { DockLayout, DockTarget } from "../model/layout.ts";
 
 export interface DockTabInfo {

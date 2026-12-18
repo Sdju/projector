@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import ComposerLayout from "./ComposerLayout.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import type { MessageChip, MessagePart } from "../../agent-core/index.ts";
@@ -9,7 +9,7 @@ import type { ComposerSuggestion } from "../lib/suggestions.ts";
 import AgentFormPanel from "./AgentFormPanel.vue";
 import AgentWorkClock from "./AgentWorkClock.vue";
 import AgentQuote from "./AgentQuote.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 
 const draft = defineModel<string>({ required: true });
 const parts = defineModel<MessagePart[]>("parts", { default: () => [] });

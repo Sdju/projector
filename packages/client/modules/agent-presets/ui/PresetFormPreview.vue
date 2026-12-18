@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { reactive, watch } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
 import type { PresetFormModel } from "../lib/form-markup.ts";
 
 const props = defineProps<{ model: PresetFormModel }>();

@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { createSwipeTracker, swipeCommit } from "../common/utilities/swipe-gesture.ts";
+import { createSwipeTracker, swipeCommit } from "../modules/ui/runtime/swipe-gesture.ts";
 
 const point = (x, y, time) => ({ x, y, time });
 

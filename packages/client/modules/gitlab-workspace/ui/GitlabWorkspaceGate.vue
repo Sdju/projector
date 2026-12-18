@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiHeading from "../../../common/ui/UiHeading.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiHeading } from "../../ui/UiHeading/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
 import { computed, ref, watch } from "vue";
 import { fetchIntegrations } from "../../integration-api/index.ts";
 import type { Integration } from "../../integration-api/index.ts";

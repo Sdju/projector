@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiSettingsSection from "../../../../../common/ui/UiSettingsSection.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiSettingsSection } from "../../../../ui/UiSettingsSection/index.ts";
 import AgentJudgeFields from "./AgentJudgeFields.vue";
 import { useAgentJudgeSettings } from "../model/judge-settings.ts";
 

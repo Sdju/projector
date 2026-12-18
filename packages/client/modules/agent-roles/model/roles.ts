@@ -20,7 +20,7 @@ import {
   hasGlobalControls,
   primaryControlIdOf,
 } from "../../agents-integration/catalog/index.ts";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { readProjectRoles } from "../api/project-roles.ts";
 import { registerRoleSettingsCommands } from "./role-settings-commands.ts";
 import {
@@ -31,7 +31,7 @@ import {
   mediaModelOf,
   mediaOptionsFor,
 } from "./role-media.ts";
-import { firstProjectId, readControls, type RoleControl } from "../../agent-selection/index.ts";
+import { firstProjectId, readControls, type RoleControl } from "../../agent-core/index.ts";
 import { reorderByIds } from "../../../common/utilities/item-order.ts";
 export type { RoleMediaOption } from "./role-media.ts";
 export {
@@ -41,7 +41,7 @@ export {
   mediaModelOf,
   mediaOptionsFor,
 } from "./role-media.ts";
-export type { RoleControl, RoleControlOption } from "../../agent-selection/index.ts";
+export type { RoleControl, RoleControlOption } from "../../agent-core/index.ts";
 
 /** Where a chat role in the launcher came from: user settings or the trusted project file. */
 export type ChatRoleSource = "global" | "project";

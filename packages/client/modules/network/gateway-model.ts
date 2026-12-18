@@ -1,9 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId } from "vue";
-import {
-  commandArgs,
-  optionalStringArg,
-  useCommandScope,
-} from "../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, useCommandScope } from "../ui/commands/index.ts";
 import { readGatewayState, saveGatewayState, type GatewayState } from "./gateway-client.ts";
 
 /** Переключатель OpenAI-совместимого API Projector для других приложений на машине. */

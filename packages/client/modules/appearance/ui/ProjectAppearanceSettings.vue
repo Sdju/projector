@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiLabel from "../../../common/ui/UiLabel.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiLabel } from "../../ui/UiLabel/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiSettingsSection } from "../../ui/UiSettingsSection/index.ts";
 import { computed, onMounted, useId, watch } from "vue";
 import {
   appearanceOptions,

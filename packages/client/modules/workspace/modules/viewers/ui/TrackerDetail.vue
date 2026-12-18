@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import UiArticle from "../../../../../common/ui/UiArticle.vue";
-import UiDetailHeader from "../../../../../common/ui/UiDetailHeader.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiViewerPage from "../../../../../common/ui/UiViewerPage.vue";
+import { UiArticle } from "../../../../ui/UiArticle/index.ts";
+import { UiDetailHeader } from "../../../../ui/UiDetailHeader/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiViewerPage } from "../../../../ui/UiViewerPage/index.ts";
 import type {
   IssueLabel,
   IssueUser,
@@ -12,7 +12,7 @@ import type {
 import { computed } from "vue";
 import { absoluteTime, relativeTime } from "../../../../../common/utilities/commit-format.ts";
 import TrackerAuthor from "./TrackerAuthor.vue";
-import EmojiText from "../../../../../common/ui/EmojiText.vue";
+import { EmojiText } from "../../../../ui/EmojiText/index.ts";
 import TrackerReactions from "./TrackerReactions.vue";
 import VisualMarkdownEditor from "./VisualMarkdownEditor.vue";
 

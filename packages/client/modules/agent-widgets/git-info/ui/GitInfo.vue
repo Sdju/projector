@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../ui/icons/index.ts";
 import { computed } from "vue";
-import UiBadge from "../../../../common/ui/UiBadge.vue";
-import UiMeter from "../../../../common/ui/UiMeter.vue";
+import { UiBadge } from "../../../ui/UiBadge/index.ts";
+import { UiMeter } from "../../../ui/UiMeter/index.ts";
 
 interface GitCommit {
   hash: string;

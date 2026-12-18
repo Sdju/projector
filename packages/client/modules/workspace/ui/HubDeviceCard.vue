@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
 import type { HubDevice } from "@ai-projector/core/modules/hub/index.ts";
 import type { InboxItem } from "../../agent/index.ts";
 import { hubNotifyEnabled } from "../../hub/index.ts";

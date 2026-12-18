@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiAvatar from "../../common/ui/UiAvatar.vue";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiCard from "../../common/ui/UiCard.vue";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiInline from "../../common/ui/UiInline.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiAvatar } from "../ui/UiAvatar/index.ts";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiCard } from "../ui/UiCard/index.ts";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
 import type { RepositoryOverviewModel, RepositoryStatIcon } from "./repository-overview.ts";
-import { useTabReadout } from "../../common/utilities/tab-readout.ts";
+import { useTabReadout } from "../ui/runtime/index.ts";
 
 const props = defineProps<{ repository: RepositoryOverviewModel }>();
 /** Semantic keys of the model map to shared icon names in one place. */

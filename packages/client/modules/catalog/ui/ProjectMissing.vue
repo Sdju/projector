@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiHeading from "../../../common/ui/UiHeading.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiHeading } from "../../ui/UiHeading/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { ref } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import { useProjects } from "../../project/index.ts";
 import type { Project } from "../../project/index.ts";

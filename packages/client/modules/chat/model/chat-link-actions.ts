@@ -1,6 +1,6 @@
 import { provide, type InjectionKey } from "vue";
 import { absoluteLocalPath } from "../../../common/utilities/file-path.ts";
-import { copyWithNotice, notify } from "../../../common/utilities/notice.ts";
+import { copyWithNotice, notify } from "../../ui/runtime/index.ts";
 import { workspaceRequest } from "../../workspace-api/index.ts";
 import { chatProjectKey } from "../model/image-context.ts";
 import type { ChatFileLink } from "../lib/chat-links.ts";

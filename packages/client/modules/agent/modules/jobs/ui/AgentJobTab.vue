@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed, watch } from "vue";
 import { useIdeCommands } from "../../../../ide/index.ts";
-import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiDisclosureSummary from "../../../../../common/ui/UiDisclosureSummary.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
+import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiDisclosureSummary } from "../../../../ui/UiDisclosureSummary/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
 import { jobFinished } from "../../../../agent-core/index.ts";
 import { failureTitle } from "@ai-projector/core/modules/agent-failure/index.ts";
 import { jobDuration, jobStatusLabel } from "../lib/job-labels.ts";

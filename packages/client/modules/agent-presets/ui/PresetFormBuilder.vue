@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import PresetCodeEditor from "./PresetCodeEditor.vue";
 import PresetFormPreview from "./PresetFormPreview.vue";
 import PresetFormFieldCard from "./PresetFormFieldCard.vue";

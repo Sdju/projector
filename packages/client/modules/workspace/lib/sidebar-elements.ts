@@ -1,4 +1,4 @@
-import type { IconName } from "../../../common/icons/registry.ts";
+import type { IconName } from "../../ui/icons/index.ts";
 
 export interface SidebarElementItem {
   id: string;

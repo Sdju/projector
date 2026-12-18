@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import type { PullRequest } from "@ai-projector/core/modules/workspace/index.ts";
 import {
   PIPELINE_STATUS_LABEL,
   PIPELINE_STATUS_TONE,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import { computed } from "vue";
 import { usePagedList } from "../lib/paged-list.ts";
 import { useTrackerPanel } from "../lib/tracker-panel.ts";

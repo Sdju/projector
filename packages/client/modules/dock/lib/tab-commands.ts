@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import { commandArgs, type useCommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, type useCommandScope } from "../../ui/commands/index.ts";
 
 export interface DockTab {
   id: string;

@@ -3,7 +3,7 @@ import {
   commandArgs,
   useCommandRegistrar,
   useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import type { PagedList } from "./paged-list.ts";
 
 export interface TrackerPanelOptions {

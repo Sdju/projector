@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import { copyWithNotice } from "../../../common/utilities/notice.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { copyWithNotice } from "../../ui/runtime/index.ts";
 
 const props = defineProps<{ source: () => string }>();
 const button = ref<HTMLButtonElement>();

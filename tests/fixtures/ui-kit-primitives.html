@@ -10,11 +10,11 @@
     <script type="module">
       import "/packages/client/app/styles.css";
       import { createApp, h, reactive, ref, nextTick } from "vue";
-      import UiButton from "/packages/client/common/ui/UiButton.vue";
-      import UiField from "/packages/client/common/ui/UiField.vue";
-      import UiControl from "/packages/client/common/ui/UiControl.vue";
-      import UiResizeHandle from "/packages/client/common/ui/UiResizeHandle.vue";
-      import { usePointerDrag } from "/packages/client/common/utilities/pointer-drag.ts";
+      import UiButton from "/packages/client/modules/ui/UiButton/UiButton.vue";
+      import UiField from "/packages/client/modules/ui/UiField/UiField.vue";
+      import UiControl from "/packages/client/modules/ui/UiControl/UiControl.vue";
+      import UiResizeHandle from "/packages/client/modules/ui/UiResizeHandle/UiResizeHandle.vue";
+      import { usePointerDrag } from "/packages/client/modules/ui/runtime/pointer-drag.ts";
 
       const state = reactive({
         name: "",

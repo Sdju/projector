@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiDisclosureSummary from "../../../common/ui/UiDisclosureSummary.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiDisclosureSummary } from "../../ui/UiDisclosureSummary/index.ts";
 import { computed, inject, nextTick, ref, watch } from "vue";
 import AgentCodeBlock from "./AgentCodeBlock.vue";
-import ImageModal from "../../../common/ui/ImageModal.vue";
+import { ImageModal } from "../../ui/ImageModal/index.ts";
 import { taskRunFromUnknown } from "@ai-projector/core/modules/agent-task/index.ts";
 import {
   formatElapsed,
@@ -23,7 +23,7 @@ import { stripReadLineNumbers } from "@ai-projector/core/modules/agent-read/inde
 import { chatImageSource } from "../lib/image-source.ts";
 import { chatProjectKey } from "../model/image-context.ts";
 import type { AgentToolChip, AgentToolView } from "../../agent-core/index.ts";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 
 type DisplayedTool = Omit<AgentToolView, "status"> & {
   status: AgentToolChip["status"] | "stopped";

@@ -1,6 +1,6 @@
 import { nextTick, watch, type Ref } from "vue";
 import { chatsOf } from "../../agent-core/index.ts";
-import { zenMode } from "../../../common/utilities/zen-mode.ts";
+import { zenMode } from "../../ui/runtime/index.ts";
 
 /** Возвращает фокус в поле ввода при выходе из режима Zen, если этот чат сейчас активен. */
 export function useChatZenFocus(options: {

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import UiInline from "../../../common/ui/UiInline.vue";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import { ref } from "vue";
 import type { JudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
-import { AgentFeaturesIsland } from "../../agent-features/index.ts";
+import AgentFeaturesIsland from "./AgentFeaturesIsland.vue";
 import { AgentJudgeIsland } from "../modules/settings/index.ts";
 import AgentChatMenu from "./AgentChatMenu.vue";
 

@@ -9,8 +9,8 @@ import {
   type ProjectAppearanceOverride,
   type ProjectAppearanceState,
 } from "@ai-projector/core/modules/appearance/index.ts";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
-import { useSectionAction } from "../../../common/utilities/use-section-action.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
+import { useSectionAction } from "../../ui/runtime/index.ts";
 import { refreshProjectAppearance } from "../appearance.ts";
 
 async function request(

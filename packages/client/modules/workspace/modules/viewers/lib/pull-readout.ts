@@ -3,7 +3,7 @@ import type {
   PullRequestFile,
   PullRequestReview,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import { readoutLines } from "../../../../../common/utilities/tab-readout.ts";
+import { readoutLines } from "../../../../ui/runtime/index.ts";
 import {
   mergeStatusLabel,
   PIPELINE_STATUS_LABEL,

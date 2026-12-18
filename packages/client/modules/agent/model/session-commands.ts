@@ -1,4 +1,4 @@
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import { chatsOf, resolveChat } from "../../agent-core/index.ts";
 import { isBuiltinAgent } from "../../agent-core/index.ts";
 import type { ChatRef, ChatSessions, RegisterCommand } from "../../agent-core/index.ts";

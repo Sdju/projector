@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
 import WorkflowCatalogSelect from "./WorkflowCatalogSelect.vue";
 import type { WorkflowInputDraft } from "../model/input.ts";
 

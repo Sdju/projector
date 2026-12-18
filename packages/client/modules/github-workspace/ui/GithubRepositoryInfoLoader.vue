@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiAsyncContent from "../../../common/ui/UiAsyncContent.vue";
+import { UiAsyncContent } from "../../ui/UiAsyncContent/index.ts";
 import type { GithubRepository } from "@ai-projector/core/modules/github/index.ts";
 import { readRepository } from "../client.ts";
 import GithubRepositoryInfo from "./GithubRepositoryInfo.vue";

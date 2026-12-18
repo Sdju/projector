@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 
 const props = defineProps<{
   open: boolean;

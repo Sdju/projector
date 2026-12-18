@@ -1,7 +1,7 @@
 import type { Ref } from "vue";
 import type { Crepe } from "@milkdown/crepe";
 import { editorViewCtx } from "@milkdown/kit/core";
-import { copyWithNotice, notify } from "../../../../../common/utilities/notice.ts";
+import { copyWithNotice, notify } from "../../../../ui/runtime/index.ts";
 import { markdownPath } from "./markdown.ts";
 
 /** Pointer handling of the visual editor: link navigation and the code-block copy button. */

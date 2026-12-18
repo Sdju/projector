@@ -1,12 +1,7 @@
 import { computed, onBeforeUnmount } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { commandArgs, type useCommandScope } from "../../../common/utilities/commands.ts";
-import {
-  setZenAvailable,
-  setZenMode,
-  toggleZenMode,
-  zenMode,
-} from "../../../common/utilities/zen-mode.ts";
+import { commandArgs, type useCommandScope } from "../../ui/commands/index.ts";
+import { setZenAvailable, setZenMode, toggleZenMode, zenMode } from "../../ui/runtime/index.ts";
 
 /** Регистрирует команду Zen-режима в рабочем пространстве и выход по Escape. */
 export function useWorkspaceZen(editorCommands: ReturnType<typeof useCommandScope>) {

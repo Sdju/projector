@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
 import type { AgentRecentChat } from "../../agent-core/index.ts";
 import { RoleAvatar } from "../../agent-roles/index.ts";
 import type { DeletedRoleGroup } from "../lib/roles-panel.ts";

@@ -17,9 +17,9 @@ import { chatImageSource } from "../lib/image-source.ts";
 import { chatProjectKey, chatImageTurnKey } from "../model/image-context.ts";
 import { chatLinkActionsKey } from "../model/chat-link-actions.ts";
 import { openExternalLink } from "../../../common/utilities/open-external-link.ts";
-import ContextMenu from "../../../common/ui/ContextMenu.vue";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
-import ImageModal from "../../../common/ui/ImageModal.vue";
+import { ContextMenu } from "../../ui/ContextMenu/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
+import { ImageModal } from "../../ui/ImageModal/index.ts";
 import { MermaidModal, createMermaidBlock, type MermaidBlock } from "../../markdown/index.ts";
 import CodeCopyButton from "./CodeCopyButton.vue";
 

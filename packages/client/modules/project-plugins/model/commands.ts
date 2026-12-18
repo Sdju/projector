@@ -1,4 +1,4 @@
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import { refreshClientAgents } from "../../agents-integration/catalog/index.ts";
 import { currentPluginProject, refreshPluginRuntime } from "../../plugin-runtime/index.ts";
 import type { PluginInfo } from "../../plugins/index.ts";

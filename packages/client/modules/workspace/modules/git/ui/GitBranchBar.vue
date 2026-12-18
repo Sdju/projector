@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed, ref, watch } from "vue";
-import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
-import EntryDialog from "../../../../../common/ui/EntryDialog.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
-import { type useCommandScope } from "../../../../../common/utilities/commands.ts";
-import { notify, toastErrors } from "../../../../../common/utilities/notice.ts";
+import { ContextMenu } from "../../../../ui/ContextMenu/index.ts";
+import { EntryDialog } from "../../../../ui/EntryDialog/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import type { ContextMenuItem } from "../../../../ui/ContextMenu/index.ts";
+import { type useCommandScope } from "../../../../ui/commands/index.ts";
+import { notify, toastErrors } from "../../../../ui/runtime/index.ts";
 import { registerBranchCommands } from "../lib/branch-commands.ts";
 import { registerSyncCommands } from "../lib/sync-commands.ts";
 import {

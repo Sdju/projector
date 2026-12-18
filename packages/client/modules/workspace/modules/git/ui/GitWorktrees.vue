@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { guiAgents, useAgentModes } from "../../../../agent/index.ts";
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import GitSectionHeader from "./GitSectionHeader.vue";
-import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
+import { ContextMenu } from "../../../../ui/ContextMenu/index.ts";
 import { useDebounceFn } from "@vueuse/core";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiSidebarSearch from "../../../../../common/ui/UiSidebarSearch.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiSidebarSearch } from "../../../../ui/UiSidebarSearch/index.ts";
 import { deviceUrl } from "../../../../../common/utilities/device-url.ts";
-import { type useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { type useCommandScope } from "../../../../ui/commands/index.ts";
 
 import { type Tree, keyOf, folderName, label } from "../lib/worktrees.ts";
 import { registerWorktreeCommands } from "../lib/worktree-commands.ts";

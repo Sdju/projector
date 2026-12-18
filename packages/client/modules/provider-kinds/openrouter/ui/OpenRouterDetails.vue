@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiControl from "../../../../common/ui/UiControl.vue";
-import UiField from "../../../../common/ui/UiField.vue";
+import { UiControl } from "../../../ui/UiControl/index.ts";
+import { UiField } from "../../../ui/UiField/index.ts";
 import type { OpenAIProviderPublic } from "../../../provider/index.ts";
 import { useProviders } from "../../../provider/index.ts";
 

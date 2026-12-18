@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { visibleAppHeight, viewportInset } from "../common/utilities/app-viewport.ts";
+import { visibleAppHeight, viewportInset } from "../modules/ui/runtime/app-viewport.ts";
 
 test("without a keyboard the visible height is the whole layout viewport", () => {
   expect(visibleAppHeight({ height: 844, offsetTop: 0 }, 844)).toBe(844);

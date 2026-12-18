@@ -7,7 +7,7 @@ import type {
 } from "@ai-projector/core/modules/media/index.ts";
 import { mediaCapabilityTitle } from "@ai-projector/core/modules/media/index.ts";
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import type { MediaModelsResult } from "./commands.ts";
 

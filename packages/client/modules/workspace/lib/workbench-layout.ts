@@ -5,7 +5,7 @@ import type {
   WorkspaceProfile,
 } from "../../workspace-api/index.ts";
 import { computed, ref, watch, type Ref } from "vue";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import { isLiveScope } from "@ai-projector/core/modules/workspace/index.ts";
 import {
   activatePanel,

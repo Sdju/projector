@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiStat from "../../../../common/ui/UiStat.vue";
+import { UiStat } from "../../../ui/UiStat/index.ts";
 
 defineProps<{ label: string; value: string | number; delta?: number; hint?: string }>();
 </script>

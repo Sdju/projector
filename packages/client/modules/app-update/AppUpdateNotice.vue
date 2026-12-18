@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
-import UiButton from "../../common/ui/UiButton.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
 import { deviceBase, deviceRoute } from "../../common/utilities/device-url.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
+import { useCommandScope } from "../ui/commands/index.ts";
 import { registerAppUpdateCommands } from "./commands.ts";
 import { useAppUpdate } from "./model.ts";
 

@@ -1,5 +1,5 @@
 import { onBeforeUnmount, ref, type Ref } from "vue";
-import { toastErrors } from "../../../common/utilities/notice.ts";
+import { toastErrors } from "../../ui/runtime/index.ts";
 import { isFileDrag, pathsFromDataTransfer } from "../../path-drop/index.ts";
 import { isProjectorDrag, readProjectorDrag } from "../../path-drop/index.ts";
 import type { DockTarget } from "../../dock/index.ts";

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
+import { useTabReadout } from "../../ui/runtime/index.ts";
 import { taskDetail, taskReadout } from "../../agent-core/index.ts";
 import { chatsOf } from "../../agent-core/index.ts";
 import AgentTaskView from "./AgentTaskView.vue";

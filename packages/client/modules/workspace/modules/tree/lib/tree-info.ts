@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import type { CommandScope } from "../../../../../common/utilities/commands.ts";
+import type { CommandScope } from "../../../../ui/commands/index.ts";
 import {
   isLiveScope,
   type FileEntry,

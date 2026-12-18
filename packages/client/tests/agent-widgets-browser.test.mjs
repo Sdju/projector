@@ -1264,7 +1264,7 @@ test.concurrent(
 import '/packages/client/app/styles.css';
 import '/packages/client/modules/markdown/ui/markdown.css';
 import { createApp, h } from 'vue';
-import UiCard from '/packages/client/common/ui/UiCard.vue';
+import UiCard from '/packages/client/modules/ui/UiCard/UiCard.vue';
 import SessionTiles from '/packages/client/modules/workspace/ui/SessionTiles.vue';
 const originalFetch = window.fetch;
 window.fetch = async (input, options = {}) => {

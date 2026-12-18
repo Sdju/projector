@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiControl, { type UiControlHandle } from "../../../../../common/ui/UiControl.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiControl, type UiControlHandle } from "../../../../ui/UiControl/index.ts";
 import { nextTick, ref, watch } from "vue";
 import { formatLineLabel, formatLineRange } from "../lib/review-message.ts";
 import {

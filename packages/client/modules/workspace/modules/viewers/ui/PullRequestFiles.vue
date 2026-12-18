@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import ChangedFilesHead from "./ChangedFilesHead.vue";
 import { computed, ref, watch } from "vue";
 import { countRu } from "../../../../../common/utilities/plural.ts";

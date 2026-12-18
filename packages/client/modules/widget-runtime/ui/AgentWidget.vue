@@ -10,7 +10,7 @@ import {
   watch,
 } from "vue";
 import { autoClose, parseWidgetSource } from "../autoclose.ts";
-import UiSkeleton from "../../../common/ui/UiSkeleton.vue";
+import { UiSkeleton } from "../../ui/UiSkeleton/index.ts";
 import {
   compileScript,
   compileTemplate,

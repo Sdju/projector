@@ -1,5 +1,5 @@
 import { computed, ref, useId } from "vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import { loadProjectWidgets, trustProjectWidgets, type ProjectWidgetState } from "../api.ts";
 
 /** Widgets stored in `.projector/widgets.json`, their trust decision and what the file declares. */

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiScrollArea } from "../../ui/UiScrollArea/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type {
   FileScope,
@@ -11,8 +11,8 @@ import type {
   SearchHit,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { isLiveScope, SEARCH_QUERY_MAX } from "@ai-projector/core/modules/workspace/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { UiSidebarHeader } from "../../sidebar/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiSidebarHeader } from "../../ui/sidebar/index.ts";
 import { findWorkspacePaths, searchWorkspace } from "../../workspace-api/index.ts";
 import { FileIcon, useFileIconTheme } from "../../file-icons/index.ts";
 

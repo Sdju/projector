@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiSettingsGroup from "../../../../../common/ui/UiSettingsGroup.vue";
-import UiStack from "../../../../../common/ui/UiStack.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiSettingsGroup } from "../../../../ui/UiSettingsGroup/index.ts";
+import { UiStack } from "../../../../ui/UiStack/index.ts";
 import { computed } from "vue";
 import { clientAgents } from "../../../../agents-integration/catalog/index.ts";
-import { AgentFeatureDefaults } from "../../../../agent-features/index.ts";
+import AgentFeatureDefaults from "./AgentFeatureDefaults.vue";
 import AgentIntegrationsSettings from "./AgentIntegrationsSettings.vue";
 import AgentLaunchSettings from "./AgentLaunchSettings.vue";
 import AgentModeSettings from "./AgentModeSettings.vue";

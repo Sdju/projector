@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiBadge from "../../../../../common/ui/UiBadge.vue";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiBadge } from "../../../../ui/UiBadge/index.ts";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import type { PipelineAnnotation } from "@ai-projector/core/modules/workspace/index.ts";
 import {

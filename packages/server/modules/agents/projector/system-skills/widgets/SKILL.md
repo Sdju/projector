@@ -211,7 +211,7 @@ const props = defineProps<{ label: string; value: number; max: number; hint?: st
 </template>
 ```
 
-Это скелет, а не готовый универсальный дизайн. В реальной реализации переиспользуй подходящий UI-kit из `packages/client/common/ui` (`UiStat`, `UiMeter`, `UiLineChart`, `UiField`, `UiButton` и другие), если он сокращает код. Не создавай общий UI-компонент ради одного потребителя.
+Это скелет, а не готовый универсальный дизайн. В реальной реализации переиспользуй подходящий UI-kit из `packages/client/modules/ui (публичные подмодули компонентов, например `UiStat/index.ts`)` (`UiStat`, `UiMeter`, `UiLineChart`, `UiField`, `UiButton` и другие), если он сокращает код. Не создавай общий UI-компонент ради одного потребителя.
 
 Проверь:
 

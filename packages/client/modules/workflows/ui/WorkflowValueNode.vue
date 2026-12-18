@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { workflowValueSummary } from "../model/presentation.ts";
 
 const props = withDefaults(

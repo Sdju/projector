@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import { computed } from "vue";
-import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
+import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
 import { useTrackerDetail } from "../lib/tracker-detail.ts";
 import TrackerComments from "./TrackerComments.vue";
 import TrackerDetail from "./TrackerDetail.vue";

@@ -11,7 +11,7 @@ test.concurrent(
       import '/packages/client/app/styles.css';
       import CsvViewer from '/packages/client/modules/workspace/modules/viewers/ui/CsvViewer.vue';
       import { provideEditorTopbar } from '/packages/client/modules/workspace/modules/viewers/lib/editor-topbar.ts';
-      import { commandHostKey } from '/packages/client/common/utilities/commands.ts';
+      import { commandHostKey } from '/packages/client/modules/ui/commands/commands.ts';
       import { createCommandService, defaultKeybindings } from '/packages/core/modules/ide/index.ts';
       const initial = 'name,note\\r\\nAlice,"hello, world"\\r\\n';
       const content = ref(initial); const mode = ref('table'); const editable = ref(true); let saved = ''; let commands = 0; let commandError = '';

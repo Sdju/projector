@@ -70,9 +70,9 @@ node --import @zede/vio/register packages/native/app/entry.ts native http://loca
 
 ## Жесты на телефоне
 
-Общий распознаватель — `packages/client/common/utilities/swipe-gesture.ts`. Он фиксирует одну ось после 8 px, не вызывает `preventDefault` до этого, отдаёт жест длинному нажатию и прокручиваемому предку, который ещё может двигаться в сторону свайпа. `packages/client/modules/workspace/lib/surface-swipe.ts` двигает активную поверхность и передаёт смену штатным переходам, `packages/client/common/utilities/sheet-dismiss.ts` двигает нижнюю шторку и гасит scrim через `--sheet-scrim`. Не добавляйте вторые touch-обработчики: области с собственным панорамированием помечайте `data-swipe-ignore`.
+Общий распознаватель — `packages/client/modules/ui/runtime/swipe-gesture.ts`. Он фиксирует одну ось после 8 px, не вызывает `preventDefault` до этого, отдаёт жест длинному нажатию и прокручиваемому предку, который ещё может двигаться в сторону свайпа. `packages/client/modules/workspace/lib/surface-swipe.ts` двигает активную поверхность и передаёт смену штатным переходам, `packages/client/modules/ui/runtime/sheet-dismiss.ts` двигает нижнюю шторку и гасит scrim через `--sheet-scrim`. Не добавляйте вторые touch-обработчики: области с собственным панорамированием помечайте `data-swipe-ignore`.
 
-Экранная клавиатура не меняет layout viewport: `100dvh` и `position: fixed` остаются под ней. Поэтому `packages/client/common/utilities/app-viewport.ts` следит за `window.visualViewport`, и пока скрыто больше 120 px (это клавиатура, а не панель браузера), пишет видимую высоту в `--app-viewport-height`; `.shell.workspace` читает её вместо `100dvh`. Для нового полноэкранного поля ввода на телефоне берите эту переменную, а не `dvh`, и проверяйте высоту при открытой клавиатуре.
+Экранная клавиатура не меняет layout viewport: `100dvh` и `position: fixed` остаются под ней. Поэтому `packages/client/modules/ui/runtime/app-viewport.ts` следит за `window.visualViewport`, и пока скрыто больше 120 px (это клавиатура, а не панель браузера), пишет видимую высоту в `--app-viewport-height`; `.shell.workspace` читает её вместо `100dvh`. Для нового полноэкранного поля ввода на телефоне берите эту переменную, а не `dvh`, и проверяйте высоту при открытой клавиатуре.
 
 Полноэкранных диалогов поверх рабочей области нет: «Работы» открываются служебным разделом левой полосы (колокольчик → `ide.workbench.inbox.open`), а поверх приложения допускается только остров-шторка (`UiIsland` → `mobile-sheet`). Не добавляйте полноэкранные `UiDialog` для разделов, у которых уже есть панель или вкладка.
 
@@ -118,7 +118,7 @@ git diff-tree --no-commit-id --name-only -r HEAD | grep -E '^(packages|plugins)/
 
 Если не помогло, перезапустите Vite; `rm -rf node_modules/.vite` относится к ошибкам предсборки зависимостей, а не к этому случаю.
 
-Коммит сам по себе страницу не перезагружает. Pre-commit `vp staged --hide-unstaged` форматирует staged-файлы и на время прячет unstaged-изменения, поэтому Vite видит записи в рабочем дереве и делает HMR. Модули без HMR-границы, например `packages/client/common/utilities/app-viewport.ts`, дают полную перезагрузку. Если файлы уже отформатированы до `git add`, лишних записей и перезагрузки нет.
+Коммит сам по себе страницу не перезагружает. Pre-commit `vp staged --hide-unstaged` форматирует staged-файлы и на время прячет unstaged-изменения, поэтому Vite видит записи в рабочем дереве и делает HMR. Модули без HMR-границы, например `packages/client/modules/ui/runtime/app-viewport.ts`, дают полную перезагрузку. Если файлы уже отформатированы до `git add`, лишних записей и перезагрузки нет.
 
 Регрессия `tests/code-editor.test.mjs` запускает изолированный Vite-сервер и headless Chromium: рендер файла и смену языка, diff «в строку» и «две колонки», откат блока в diff, Git-маркеры с peek и откатом, повторное обновление сервера. Тест не подключает API/PTY-плагин Projector и использует отдельный каталог кеша.
 

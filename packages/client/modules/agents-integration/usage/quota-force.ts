@@ -4,8 +4,8 @@ import {
   type QuotaScope,
   type QuotaScopeWindow,
 } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
-import { reportError } from "../../../common/utilities/notice.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
+import { reportError } from "../../ui/runtime/index.ts";
 
 /** Minimal agent shape needed by quota controls; keeps the usage adapter independent of catalog. */
 interface QuotaAgent {

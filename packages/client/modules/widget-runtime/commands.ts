@@ -1,8 +1,4 @@
-import {
-  commandArgs,
-  optionalStringArg,
-  type CommandScope,
-} from "../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, type CommandScope } from "../ui/commands/index.ts";
 import { widgetCatalog } from "./registry.ts";
 
 export function registerWidgetCommands(scope: CommandScope): void {

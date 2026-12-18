@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import { useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { useCommandScope } from "../../../../ui/commands/index.ts";
 import { appUpdateInboxPending } from "../../../../app-update/index.ts";
 import { useAgentInbox } from "../model/inbox.ts";
 

@@ -57,7 +57,7 @@ const html = `<!doctype html>
       import ProjectWorkspace from "/packages/client/modules/workspace/ui/ProjectWorkspace.vue";
       import { defineTab, registerWorkspaceProfile } from "/packages/client/modules/workspace-api/index.ts";
       import { sessions } from "/packages/client/modules/agent-core/model/chat-state.ts";
-      import { zenMode } from "/packages/client/common/utilities/zen-mode.ts";
+      import { zenMode } from "/packages/client/modules/ui/runtime/zen-mode.ts";
 
       registerBuiltinClientAgents();
       registerWorkspaceProfile(${JSON.stringify(projectId)}, {

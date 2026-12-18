@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { deviceBase } from "../../common/utilities/device-url.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiInline from "../../common/ui/UiInline.vue";
+import { useCommandScope } from "../ui/commands/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
 import { fetchHubPresence, logoutHub } from "./client.ts";
 const props = withDefaults(defineProps<{ scopeId?: string }>(), { scopeId: "hub-navigation" });
 const device = computed(() => deviceBase().split("/")[2]);

@@ -595,7 +595,7 @@ import InterfaceSettings from '/packages/client/modules/launcher/InterfaceSettin
 import SettingsWorkbench from '/packages/client/modules/settings/SettingsWorkbench.vue';
 import { applyAppearance, initAppearance } from '/packages/client/modules/appearance/index.ts';
 import { createCommandService } from '/packages/core/modules/ide/index.ts';
-import { commandHostKey } from '/packages/client/common/utilities/commands.ts';
+import { commandHostKey } from '/packages/client/modules/ui/commands/commands.ts';
 initAppearance();
 const originalFetch = window.fetch;
 const appearance = {
@@ -1005,7 +1005,7 @@ import '/packages/client/app/styles.css';
 import { createApp, h, ref } from 'vue';
 import FileTree from '/packages/client/modules/workspace/modules/tree/ui/FileTree.vue';
 import { createCommandService } from '/packages/core/modules/ide/index.ts';
-import { commandHostKey } from '/packages/client/common/utilities/commands.ts';
+import { commandHostKey } from '/packages/client/modules/ui/commands/commands.ts';
 import { applyAppearance, initAppearance } from '/packages/client/modules/appearance/index.ts';
 initAppearance();
 const originalFetch = window.fetch;
@@ -1078,7 +1078,7 @@ import '/packages/client/app/styles.css';
 import { createApp, h, ref } from 'vue';
 import TerminalView from '/packages/client/modules/terminal/ui/TerminalView.vue';
 import { createCommandService } from '/packages/core/modules/ide/index.ts';
-import { commandHostKey } from '/packages/client/common/utilities/commands.ts';
+import { commandHostKey } from '/packages/client/modules/ui/commands/commands.ts';
 import { applyAppearance, initAppearance } from '/packages/client/modules/appearance/index.ts';
 initAppearance();
 class FakeSocket {

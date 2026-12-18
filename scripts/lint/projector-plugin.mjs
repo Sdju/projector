@@ -11,7 +11,7 @@ import { parse as parseVueSfc } from "vue/compiler-sfc";
 const ICON_PREFIX = "~icons/";
 
 /** The only file allowed to import icon sets directly; the registry exports names from it. */
-const ICON_REGISTRY = "packages/client/common/icons/sets.ts";
+const ICON_REGISTRY = "packages/client/modules/ui/icons/sets.ts";
 
 const pathOf = (context) => {
   const filename =
@@ -31,7 +31,7 @@ const noDirectIconImport = {
     schema: [],
     messages: {
       direct:
-        "'{{source}}' bypasses the icon service. Add the icon to packages/client/common/icons/sets.ts and render it with <ProjectorIcon name=\"…\" />.",
+        "'{{source}}' bypasses the icon service. Add the icon to packages/client/modules/ui/icons/sets.ts and render it with <ProjectorIcon name=\"…\" />.",
     },
   },
   create(context) {

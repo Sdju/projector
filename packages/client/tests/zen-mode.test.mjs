@@ -6,7 +6,7 @@ import {
   toggleZenMode,
   zenAvailable,
   zenMode,
-} from "../common/utilities/zen-mode.ts";
+} from "../modules/ui/runtime/zen-mode.ts";
 
 test("zen state tracks availability, toggles cleanly and resets when workspace unmounts", () => {
   setZenAvailable(false);

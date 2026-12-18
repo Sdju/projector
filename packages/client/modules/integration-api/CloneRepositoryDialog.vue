@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiControl, { type UiControlHandle } from "../../common/ui/UiControl.vue";
-import UiDialog from "../../common/ui/UiDialog.vue";
-import UiDialogActions from "../../common/ui/UiDialogActions.vue";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiLabel from "../../common/ui/UiLabel.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiControl, type UiControlHandle } from "../ui/UiControl/index.ts";
+import { UiDialog } from "../ui/UiDialog/index.ts";
+import { UiDialogActions } from "../ui/UiDialogActions/index.ts";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiLabel } from "../ui/UiLabel/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { DEFAULT_ENVIRONMENT_IMAGE } from "@ai-projector/core/modules/environment/index.ts";
 import { computed, nextTick, onBeforeUnmount, ref, useId } from "vue";
-import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../ui/commands/index.ts";
 import { pickFolder, useProjects, type Project } from "../project/index.ts";
 import { clientGitHost } from "../git-hosts/index.ts";
 import { fetchIntegrations, integrationRequest } from "./client.ts";

@@ -75,7 +75,7 @@ Hosted-ход — отдельный процесс со своей композ
 | `packages/server/modules/ide/mcp-bridge.ts`                           | Ключ, ожидание ответа страницы, claim и результат                                      |
 | `packages/server/routes/api/ide/commands.ts`                          | `POST /api/ide/command-request`, `/claim` и `/result`                                  |
 | `packages/client/modules/ide/command-bridge.ts`                       | Страница: claim, подтверждение изменяющей команды, вызов SDK                           |
-| `packages/client/modules/agent-features`                              | Общий каталог, модель умолчаний и остров чата                                          |
+| `packages/client/modules/agent/modules/settings` (`feature-*`)        | Общий каталог и умолчания; остров чата в `agent/ui/AgentFeaturesIsland.vue`            |
 | `packages/client/modules/agent/ui/AgentChat.vue`                      | Место острова: панель инструментов таба агента                                         |
 | `packages/client/modules/agent/modules/settings/ui/AgentSettings.vue` | Страница адаптера: включение, режим сессий и возможности                               |
 | `packages/client/modules/app-settings/sections.ts`                    | Раздел настроек `agents` со страницей у каждого адаптера                               |

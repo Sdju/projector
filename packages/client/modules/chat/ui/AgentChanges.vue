@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiDisclosureSummary from "../../../common/ui/UiDisclosureSummary.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiDisclosureSummary } from "../../ui/UiDisclosureSummary/index.ts";
 import { computed } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { turnChanges } from "../../agent-core/index.ts";
 import type { AgentToolChip } from "../../agent-core/index.ts";
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import {
   providerModelCapabilityTitle,
   providerModelKindOf,

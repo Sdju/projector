@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vite-plus/test";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
-import ProjectorIcon from "../common/icons/ProjectorIcon.vue";
+import ProjectorIcon from "../modules/ui/icons/ProjectorIcon.vue";
 import {
   ICON_FALLBACK,
   hasIcon,
@@ -9,8 +9,8 @@ import {
   registerIcon,
   resolveIcon,
   unregisterIcon,
-} from "../common/icons/registry.ts";
-import { deviconIcons, lucideIcons, simpleIcons } from "../common/icons/sets.ts";
+} from "../modules/ui/icons/registry.ts";
+import { deviconIcons, lucideIcons, simpleIcons } from "../modules/ui/icons/sets.ts";
 
 function render(props, attrs = {}) {
   return renderToString(createSSRApp({ render: () => h(ProjectorIcon, { ...props, ...attrs }) }));

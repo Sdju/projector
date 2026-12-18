@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import CommitFileDiff from "./CommitFileDiff.vue";
 import { FileIcon } from "../../../../file-icons/index.ts";
 import {
@@ -8,9 +8,9 @@ import {
   setProjectorDrag,
 } from "../../../../path-drop/index.ts";
 import { workspaceDownloadUrl } from "../../../../workspace-api/index.ts";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
 import type { ChangedFileDiff, ChangedFileItem } from "../lib/changed-files.ts";
 import { computed } from "vue";
 

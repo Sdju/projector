@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { SettingsSection } from "./sections.ts";
 import { ref, reactive } from "vue";
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiSidebarSection from "../../common/ui/UiSidebarSection.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiSidebarSection } from "../ui/UiSidebarSection/index.ts";
 import { useSettingsSidebarReorder } from "./model/sidebar-reorder.ts";
 
 const props = defineProps<{

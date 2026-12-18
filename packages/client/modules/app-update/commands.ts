@@ -1,4 +1,4 @@
-import { commandArgs, type CommandScope } from "../../common/utilities/commands.ts";
+import { commandArgs, type CommandScope } from "../ui/commands/index.ts";
 import {
   checkAppUpdateNow,
   copyUpdateCommand,

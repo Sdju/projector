@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiControl from "../../common/ui/UiControl.vue";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
 import { onMounted, ref } from "vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
-import { useSectionAction } from "../../common/utilities/use-section-action.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { commandArgs, useCommandScope } from "../ui/commands/index.ts";
+import { useSectionAction } from "../ui/runtime/index.ts";
 
 const folders = ref<string[]>([]);
 const path = ref("");

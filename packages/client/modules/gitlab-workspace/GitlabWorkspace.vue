@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiButton from "../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
 import { useRoute, useRouter } from "vue-router";
 import type { GitlabRepository } from "@ai-projector/core/modules/gitlab/index.ts";
 import {
@@ -12,7 +12,7 @@ import {
 } from "../workspace/index.ts";
 import { settingsTabViews } from "../app-settings/index.ts";
 import { useRemoteWorkspace } from "../integration-api/index.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
+import { useCommandScope } from "../ui/commands/index.ts";
 import { formatProjectRef, projectRoute } from "../project/index.ts";
 import { GitlabRequestError, readRepository } from "./client.ts";
 import { createGitlabConnectionProfile, createGitlabWorkspaceProfile } from "./source.ts";

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiPanel from "../../../common/ui/UiPanel.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
 import { computed, inject, ref, watch } from "vue";
 import { useElementSize, useEventListener, useMediaQuery } from "@vueuse/core";
 import DockTabs from "./DockTabs.vue";
 import DockSlot from "./DockSlot.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { tabDrag } from "../../../common/utilities/tab-drag.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { tabDrag } from "../../ui/runtime/index.ts";
 import {
   focusGroup,
   movePanel,

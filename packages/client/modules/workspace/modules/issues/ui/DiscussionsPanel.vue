@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import EmojiText from "../../../../../common/ui/EmojiText.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { EmojiText } from "../../../../ui/EmojiText/index.ts";
 import { usePagedList } from "../lib/paged-list.ts";
 import { useTrackerPanel } from "../lib/tracker-panel.ts";
 import TrackerPanel from "./TrackerPanel.vue";

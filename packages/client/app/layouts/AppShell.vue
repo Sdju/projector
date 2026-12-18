@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { HubNavigation } from "../../modules/hub/index.ts";
 import { ActivityIsland } from "../../modules/agent/index.ts";
-import { useCommandScope, commandArgs } from "../../common/utilities/commands.ts";
-import { useCompactViewport } from "../../common/utilities/compact-viewport.ts";
+import { useCommandScope, commandArgs } from "../../modules/ui/commands/index.ts";
+import { useCompactViewport } from "../../modules/ui/runtime/index.ts";
 import { computed, ref } from "vue";
-import { zenMode } from "../../common/utilities/zen-mode.ts";
+import { zenMode } from "../../modules/ui/runtime/index.ts";
 import { githubProjectRoute } from "@ai-projector/core/modules/github/index.ts";
 import { useRoute, useRouter } from "vue-router";
 import {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import type { PluginInfo } from "./client.ts";
 import {
   pluginKindHint,

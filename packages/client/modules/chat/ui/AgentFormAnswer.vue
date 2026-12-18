@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import AgentFormPanel from "./AgentFormPanel.vue";
 
 /**

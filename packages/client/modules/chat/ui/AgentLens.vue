@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 import { formatElapsed, useElapsedClock } from "../../agent-core/index.ts";
 import type { AgentLens } from "../model/lens.ts";
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiLoadablePanel from "../../../common/ui/UiLoadablePanel.vue";
+import { UiLoadablePanel } from "../../ui/UiLoadablePanel/index.ts";
 import { computed, ref } from "vue";
 import { ChangesTree } from "../modules/issues/index.ts";
 import {
@@ -8,7 +8,7 @@ import {
   type FileScope,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { workspaceScopeRequest } from "../../workspace-api/index.ts";
-import { useAsyncData } from "../../../common/utilities/use-async-data.ts";
+import { useAsyncData } from "../../ui/runtime/index.ts";
 
 /** Изменённые файлы двух снимков в боковой панели; строки открывают diff. */
 const props = defineProps<{

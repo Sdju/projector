@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import { UiSidebarHeader } from "../../sidebar/index.ts";
-import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiSidebarHeader } from "../../ui/sidebar/index.ts";
+import { UiSidebarSearch } from "../../ui/UiSidebarSearch/index.ts";
 import {
   chatTabCommand,
   fetchRecentChats,

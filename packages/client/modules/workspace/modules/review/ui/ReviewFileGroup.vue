@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import type { ResolvedFileIcon } from "@ai-projector/core/modules/file-icons/index.ts";
 import { FileIcon } from "../../../../file-icons/index.ts";
 import type { ReviewCommentGroup } from "../lib/review-groups.ts";

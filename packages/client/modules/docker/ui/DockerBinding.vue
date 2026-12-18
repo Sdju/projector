@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiFormGrid from "../../../common/ui/UiFormGrid.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiFormGrid } from "../../ui/UiFormGrid/index.ts";
 
 import { ref, watch } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import { useCommandRegistrar } from "../../../common/utilities/commands.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { useCommandRegistrar } from "../../ui/commands/index.ts";
 import { useDockerState } from "../model.ts";
 
 const { snapshot, busy, commands } = useDockerState();

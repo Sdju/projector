@@ -2,10 +2,10 @@
 import { computed, ref, useId, watch, watchEffect } from "vue";
 import { builtinAppearance } from "@ai-projector/core/modules/appearance/index.ts";
 import { resolveThemeValues, type ThemeValues } from "@ai-projector/core/modules/plugins/index.ts";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
-import { useSectionAction } from "../../../common/utilities/use-section-action.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
+import { useSectionAction } from "../../ui/runtime/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { mountThemeSettings, runtimeThemeSettings } from "../../plugin-runtime/index.ts";
 import { appearanceThemes, saveThemeSettings, themeSettingsValues } from "../appearance.ts";
 import DeclaredThemeSettings from "./DeclaredThemeSettings.vue";

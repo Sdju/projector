@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ContextMenu from "../../../common/ui/ContextMenu.vue";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import { ContextMenu } from "../../ui/ContextMenu/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 import { computed, inject, ref, watch } from "vue";
 import { useActionDrag } from "../lib/action-drag.ts";
 import {

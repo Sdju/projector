@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import type { BotRoutine } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { formatRoutineDate, routineScheduleLabel, routineStatusLabel } from "../model/routines.ts";
 import AgentBotRoutineStatus from "./AgentBotRoutineStatus.vue";

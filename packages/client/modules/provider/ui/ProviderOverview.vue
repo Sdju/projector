@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
 import { formatBalance } from "../model/format-balance.ts";
 import type {
   OpenAIProviderPublic,

@@ -5,7 +5,7 @@ import {
   appSettingsSection,
   type SettingsReadoutState,
 } from "../settings/index.ts";
-import { readoutLines } from "../../common/utilities/tab-readout.ts";
+import { readoutLines } from "../ui/runtime/index.ts";
 import {
   formatBalance,
   providerIcon,

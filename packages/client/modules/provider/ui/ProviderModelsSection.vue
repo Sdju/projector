@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiScrollArea } from "../../ui/UiScrollArea/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
 import { providerModelKindOf } from "@ai-projector/core/modules/providers/catalog/index.ts";
 import type { ModelPrice, OpenAIProviderPublic, ProviderModelCapability } from "../model/types.ts";
 import ProviderModelRow from "./ProviderModelRow.vue";

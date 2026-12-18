@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiControl, { type UiControlHandle } from "../../../../../common/ui/UiControl.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiControl, type UiControlHandle } from "../../../../ui/UiControl/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { GitBranch } from "@ai-projector/core/modules/workspace/index.ts";
-import { type useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { type useCommandScope } from "../../../../ui/commands/index.ts";
 import { relativeTime } from "../../../../../common/utilities/commit-format.ts";
 import { branchSyncText } from "../lib/branch-bar.ts";
 

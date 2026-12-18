@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import ImageModal from "../../../common/ui/ImageModal.vue";
+import { ImageModal } from "../../ui/ImageModal/index.ts";
 import { renderMermaidPreview } from "../lib/mermaid.ts";
 
 const props = defineProps<{ source: string }>();

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
-import { useCommandScope } from "../../common/utilities/commands.ts";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiField from "../../common/ui/UiField.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { useCommandScope } from "../ui/commands/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiField } from "../ui/UiField/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { hubRequest } from "./client.ts";
 import { loginQrSvg } from "./qr.ts";
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiTooltip from "../../../common/ui/UiTooltip.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiTooltip } from "../../ui/UiTooltip/index.ts";
 import type { JudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
 import {
   roleDisplayName,

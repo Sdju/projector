@@ -107,7 +107,7 @@ test("a scenario returns its terminal ID without overwriting a newer exit status
 test("project run commands validate arguments and gate availability by runtime state", async () => {
   const { createRenderer, defineComponent, h, provide, ref } = await import("vue");
   const { createCommandService } = await import("../../core/modules/ide/index.ts");
-  const { commandHostKey } = await import("../common/utilities/commands.ts");
+  const { commandHostKey } = await import("../modules/ui/commands/commands.ts");
   const { useProjectRunCommands } = await import("../modules/runner/model/commands.ts");
 
   const service = createCommandService();

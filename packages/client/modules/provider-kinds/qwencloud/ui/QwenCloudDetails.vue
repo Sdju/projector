@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { qwenCloudEndpointOrNull } from "@ai-projector/core/modules/providers/qwencloud/index.ts";
-import UiInline from "../../../../common/ui/UiInline.vue";
-import UiMessage from "../../../../common/ui/UiMessage.vue";
+import { UiInline } from "../../../ui/UiInline/index.ts";
+import { UiMessage } from "../../../ui/UiMessage/index.ts";
 import type { OpenAIProviderPublic } from "../../../provider/index.ts";
 
 const props = defineProps<{ provider: OpenAIProviderPublic }>();

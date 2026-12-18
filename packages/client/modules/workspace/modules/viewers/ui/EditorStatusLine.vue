@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiInline from "../../../../../common/ui/UiInline.vue";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
 import { computed } from "vue";
 import { detectLineEnding, useEditorStatusStore } from "../lib/editor-status.ts";
 import { languageLabel } from "../lib/codemirror.ts";

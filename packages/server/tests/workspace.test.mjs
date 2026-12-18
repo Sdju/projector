@@ -44,7 +44,7 @@ import {
   relocatedPath,
 } from "../../core/modules/workspace/index.ts";
 import { githubRepositoryFromRemote } from "../../core/modules/github/index.ts";
-import { fitImage, zoomImageAt } from "../../client/common/utilities/image-viewport.ts";
+import { fitImage, zoomImageAt } from "../../client/modules/ui/runtime/image-viewport.ts";
 
 /** Workspace excludes are global settings; isolate them from the developer machine. */
 function withDefaultExcludes(run) {

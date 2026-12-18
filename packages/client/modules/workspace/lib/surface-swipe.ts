@@ -5,7 +5,7 @@ import {
   scrollsInDirection,
   swipeCommit,
   type SwipeProgress,
-} from "../../../common/utilities/swipe-gesture.ts";
+} from "../../ui/runtime/index.ts";
 import type { MobileSurface } from "./mobile-surfaces.ts";
 
 const spring = "cubic-bezier(.2, .8, .2, 1)";

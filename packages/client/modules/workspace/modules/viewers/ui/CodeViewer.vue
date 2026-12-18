@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiPanel from "../../../../../common/ui/UiPanel.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiPanel } from "../../../../ui/UiPanel/index.ts";
 import { ref } from "vue";
 import { useCodeEditor } from "../lib/code-editor.ts";
 import EditorTopbarActions from "./EditorTopbarActions.vue";

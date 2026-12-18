@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import UiPanel from "../../common/ui/UiPanel.vue";
+import { UiPanel } from "../ui/UiPanel/index.ts";
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { readoutLines, useTabReadout } from "../../common/utilities/tab-readout.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
+import { readoutLines, useTabReadout } from "../ui/runtime/index.ts";
+import { useCommandScope } from "../ui/commands/index.ts";
 import { openExternalLink } from "../../common/utilities/open-external-link.ts";
 import {
   isLocalBrowserTarget,

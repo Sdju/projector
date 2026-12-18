@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
-import UiTable from "../../../common/ui/UiTable.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiScrollArea } from "../../ui/UiScrollArea/index.ts";
+import { UiTable } from "../../ui/UiTable/index.ts";
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { useElementSize } from "@vueuse/core";
-import UiVirtualList from "../../../common/ui/UiVirtualList.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import UiKbd from "../../../common/ui/UiKbd.vue";
+import { UiVirtualList } from "../../ui/UiVirtualList/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { UiKbd } from "../../ui/UiKbd/index.ts";
 import type { Keybinding } from "@ai-projector/core/modules/ide/index.ts";
 import type { KeybindingRow } from "./keybinding-row.ts";
 defineProps<{

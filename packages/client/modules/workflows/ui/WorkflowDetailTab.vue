@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiStat from "../../../common/ui/UiStat.vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
-import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiStat } from "../../ui/UiStat/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
+import { useTabReadout } from "../../ui/runtime/index.ts";
 import { Field } from "../../agent-widgets/field/index.ts";
 import { forkWorkflowScript, saveWorkflowDefaults, startWorkflowRun } from "../api/client.ts";
 import { sourceLabel } from "../model/presentation.ts";

@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiSettingsSection } from "../../ui/UiSettingsSection/index.ts";
 import { computed, onMounted, ref, useId, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import { RoleAvatar, loadAgentRoles, useAgentRoleSettings } from "../../agent-roles/index.ts";
 import { useProjects } from "../../project/index.ts";

@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import DockerDaemonNotice from "./DockerDaemonNotice.vue";
-import UiTable from "../../../common/ui/UiTable.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { UiTable } from "../../ui/UiTable/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { ref } from "vue";
 import type { DockerContainer } from "@ai-projector/core/modules/docker/index.ts";
 import DockerBinding from "./DockerBinding.vue";
 import { absoluteTime } from "../../../common/utilities/commit-format.ts";
-import { readoutLines, useTabReadout } from "../../../common/utilities/tab-readout.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
+import { readoutLines, useTabReadout } from "../../ui/runtime/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
 import { useDockerState } from "../model.ts";
 const { snapshot, containers, current, selected, all, busy, starting, error, commands } =
   useDockerState();

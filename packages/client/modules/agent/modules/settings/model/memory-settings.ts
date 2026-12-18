@@ -1,5 +1,5 @@
 import { onMounted, ref, useId } from "vue";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import { readAgentMemory, writeAgentMemory, type AgentMemory } from "../api/memory.ts";
 
 /** Notes the Projector agent carries into every answer: general ones and one set per project. */

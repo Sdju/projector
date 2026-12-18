@@ -1,5 +1,5 @@
 import { onMounted, ref, useId } from "vue";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import { readAgentMcp, writeAgentMcp, type AgentMcp } from "../api/mcp.ts";
 
 /** MCP servers the Projector agent connects to for each answer: the user's own list. */

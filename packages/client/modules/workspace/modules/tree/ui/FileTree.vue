@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import { toastErrors } from "../../../../../common/utilities/notice.ts";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiSkeleton from "../../../../../common/ui/UiSkeleton.vue";
-import UiActionRow from "../../../../../common/ui/UiActionRow.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { toastErrors } from "../../../../ui/runtime/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiSkeleton } from "../../../../ui/UiSkeleton/index.ts";
+import { UiActionRow } from "../../../../ui/UiActionRow/index.ts";
 import {
   computed,
   inject,
@@ -28,8 +28,8 @@ import { useTreeOperations } from "../lib/tree-operations.ts";
 import { useTreeKeyboard } from "../lib/tree-keyboard.ts";
 import { useTreeDragDrop } from "../lib/tree-dnd.ts";
 import { useTreeImport } from "../lib/tree-import.ts";
-import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
-import EntryDialog from "../../../../../common/ui/EntryDialog.vue";
+import { ContextMenu } from "../../../../ui/ContextMenu/index.ts";
+import { EntryDialog } from "../../../../ui/EntryDialog/index.ts";
 import ImportConflictDialog from "./ImportConflictDialog.vue";
 import { FileIcon } from "../../../../file-icons/index.ts";
 import { useFileIconTheme } from "../../../../file-icons/index.ts";

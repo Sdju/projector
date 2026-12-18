@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from "vue";
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiStringList from "../../../../../common/ui/UiStringList.vue";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiStringList } from "../../../../ui/UiStringList/index.ts";
 import {
   bumpFilesExcludeRevision,
   defaultFilesExclude,
@@ -14,7 +14,7 @@ import {
   migratePattern,
   type FilesExcludeMap,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import { useSectionAction } from "../../../../../common/utilities/use-section-action.ts";
+import { useSectionAction } from "../../../../ui/runtime/index.ts";
 
 defineProps<{ embedded?: boolean }>();
 const titleId = useId();

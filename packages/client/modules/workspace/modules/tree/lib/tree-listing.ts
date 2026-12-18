@@ -1,4 +1,4 @@
-import { commandArgs, type CommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, type CommandScope } from "../../../../ui/commands/index.ts";
 import { ref, watch, onBeforeUnmount, nextTick, type Ref, type InjectionKey } from "vue";
 import { useDirectoryWatch } from "./directory-watch.ts";
 import { workspaceScopeRequest } from "../../../../workspace-api/index.ts";

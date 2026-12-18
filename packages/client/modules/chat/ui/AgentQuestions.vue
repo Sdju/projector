@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { reactive } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import type { AgentQuestionRequest } from "../../agent-core/index.ts";
 
 const props = withDefaults(

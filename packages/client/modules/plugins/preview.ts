@@ -1,9 +1,5 @@
 import { onBeforeUnmount, ref, shallowRef } from "vue";
-import {
-  commandArgs,
-  optionalStringArg,
-  type useCommandScope,
-} from "../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, type useCommandScope } from "../ui/commands/index.ts";
 import {
   fetchPluginPreview,
   type PluginInfo,

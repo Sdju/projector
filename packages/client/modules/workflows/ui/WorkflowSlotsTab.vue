@@ -4,12 +4,12 @@ import type {
   WorkflowDescriptor,
   WorkflowSlotId,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiStat from "../../../common/ui/UiStat.vue";
-import { useTabReadout } from "../../../common/utilities/tab-readout.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiStat } from "../../ui/UiStat/index.ts";
+import { useTabReadout } from "../../ui/runtime/index.ts";
 import { forkWorkflowScript, setWorkflowSlot } from "../api/client.ts";
 import { sourceLabel } from "../model/presentation.ts";
 import { relativeProjectPath, useWorkflowsStore } from "../model/store.ts";

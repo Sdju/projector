@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
+import type { ContextMenuItem } from "../../../../ui/ContextMenu/index.ts";
 import type { FileEntry } from "@ai-projector/core/modules/workspace/index.ts";
 
 export interface TreeMenuOptions {

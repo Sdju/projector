@@ -1,13 +1,13 @@
 # Иконки
 
-Интерфейс не импортирует иконки из `~icons/...`: единственное место с этими импортами — [наборы реестра](../packages/client/common/icons/sets.ts). Шаблоны и данные называют иконку строкой, а `ProjectorIcon` ищет компонент в реестре во время отрисовки.
+Интерфейс не импортирует иконки из `~icons/...`: единственное место с этими импортами — [наборы реестра](../packages/client/modules/ui/icons/sets.ts). Шаблоны и данные называют иконку строкой, а `ProjectorIcon` ищет компонент в реестре во время отрисовки.
 
 ```vue
 <ProjectorIcon name="chevron-right" />
 <ProjectorIcon name="simple-icons:github" label="GitHub" />
 ```
 
-Компонент живёт в [`packages/client/common/icons`](../packages/client/common/icons) рядом с реестром: иконки нужны универсальным частям `common/ui`, а не только модулям. Он рендерит только `svg` иконки без обёртки, поэтому прежние CSS-правила вида `.button > svg` продолжают работать; `pointer-events: none` оставляет клики и HTML5-drag кнопке или строке вокруг. Без `label` иконка декоративная (`aria-hidden`), с `label` — `role="img"` и доступное имя.
+Компонент живёт в [`packages/client/modules/ui/icons`](../packages/client/modules/ui/icons) рядом с реестром: иконки нужны универсальным частям UI-кита, а не только бизнес-модулям. Он рендерит только `svg` иконки без обёртки, поэтому прежние CSS-правила вида `.button > svg` продолжают работать; `pointer-events: none` оставляет клики и HTML5-drag кнопке или строке вокруг. Без `label` иконка декоративная (`aria-hidden`), с `label` — `role="img"` и доступное имя.
 
 ## Имена
 
@@ -43,4 +43,4 @@
 
 ## Проверка
 
-Правило Oxlint `projector/no-direct-icon-import` из `scripts/lint/projector-plugin.mjs` запрещает импорт, реэкспорт и ленивый `import()` из `~icons/...` везде, кроме `packages/client/common/icons/sets.ts`. Оно включено в `vite.config.ts` (для `vp check`, `vp lint` и редактора) и в общий прогон `scripts/check-feod.mjs`, поэтому `vp run build`, `vp run test`, `vp run check` и dev-сервер видят нарушение вместе с FEOD. Тест правила — `tests/lint-rules.test.mjs`; тест реестра — `vp test run packages/client/tests/icons.test.mjs` (наборы, фоллбек, предупреждение, замена).
+Правило Oxlint `projector/no-direct-icon-import` из `scripts/lint/projector-plugin.mjs` запрещает импорт, реэкспорт и ленивый `import()` из `~icons/...` везде, кроме `packages/client/modules/ui/icons/sets.ts`. Оно включено в `vite.config.ts` (для `vp check`, `vp lint` и редактора) и в общий прогон `scripts/check-feod.mjs`, поэтому `vp run build`, `vp run test`, `vp run check` и dev-сервер видят нарушение вместе с FEOD. Тест правила — `tests/lint-rules.test.mjs`; тест реестра — `vp test run packages/client/tests/icons.test.mjs` (наборы, фоллбек, предупреждение, замена).

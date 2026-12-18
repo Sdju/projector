@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiAsyncContent from "../../../common/ui/UiAsyncContent.vue";
+import { UiAsyncContent } from "../../ui/UiAsyncContent/index.ts";
 import type { GitlabRepository } from "@ai-projector/core/modules/gitlab/index.ts";
 import { readRepository } from "../client.ts";
 import GitlabRepositoryInfo from "./GitlabRepositoryInfo.vue";

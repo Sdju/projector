@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import { contextCategoryColors, contextCategoryNames } from "../lib/context-palette.ts";
 import type { AgentContext } from "../../agent-core/index.ts";
 

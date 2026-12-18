@@ -4,7 +4,7 @@ import {
   normalizeJudgeSettings,
   type JudgeSettings,
 } from "@ai-projector/core/modules/agent-judge/index.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import { readJudgeSettings, writeJudgeSettings } from "../api/judge.ts";
 
 /** The global Projector Judge settings; each chat can override them. */

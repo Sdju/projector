@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, useId, useTemplateRef, watch } from "vue";
 import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";
-import ImageModal from "../../../../../common/ui/ImageModal.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import { commandArgs, commandHostKey } from "../../../../../common/utilities/commands.ts";
+import { ImageModal } from "../../../../ui/ImageModal/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { commandArgs, commandHostKey } from "../../../../ui/commands/index.ts";
 import { MermaidModal } from "../../../../markdown/index.ts";
 import MarkdownFrontmatter from "./MarkdownFrontmatter.vue";
 import { useVisualMarkdownEditor } from "../lib/visual-markdown-editor.ts";

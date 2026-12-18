@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
-import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
+import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { isLocalPath } from "../../../common/utilities/file-path.ts";
 import { workspaceAssetUrl } from "../../workspace-api/index.ts";

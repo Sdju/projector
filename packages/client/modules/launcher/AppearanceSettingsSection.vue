@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiSettingsGroup } from "../ui/UiSettingsGroup/index.ts";
 import { computed, onMounted, ref } from "vue";
 import {
   appearanceOptions,
@@ -17,7 +17,7 @@ import {
   setGlobalAppearanceSettings,
   ThemeSettingsHost,
 } from "../appearance/index.ts";
-import { useSectionAction } from "../../common/utilities/use-section-action.ts";
+import { useSectionAction } from "../ui/runtime/index.ts";
 const appearance = ref<AppearanceChoice>(currentAppearance());
 const savedAppearance = ref<AppearanceChoice>(appearance.value);
 const appearanceState = useSectionAction();

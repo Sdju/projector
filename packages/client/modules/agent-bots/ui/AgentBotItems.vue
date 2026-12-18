@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import { computed, reactive, useId } from "vue";
 import {
   BOT_ITEM_STATUSES,

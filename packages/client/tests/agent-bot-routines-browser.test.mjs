@@ -41,7 +41,7 @@ const html = `<!doctype html><link rel="icon" href="data:," /><meta name="viewpo
 import "/packages/client/app/styles.css"
 import {createApp,ref,h} from "vue"
 import {createMemoryHistory,createRouter} from "vue-router"
-import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
 import Editor from "/packages/client/modules/agent-bots/ui/AgentBotSettings.vue"
 const bot=${JSON.stringify(bot)}
 const seed=${JSON.stringify(routine)}

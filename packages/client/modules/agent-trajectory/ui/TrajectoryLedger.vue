@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
-import UiVirtualList from "../../../common/ui/UiVirtualList.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiScrollArea } from "../../ui/UiScrollArea/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
+import { UiVirtualList } from "../../ui/UiVirtualList/index.ts";
 import { formatElapsed, useElapsedClock } from "../../agent-core/index.ts";
 import {
   formatClock,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiInline from "../../../../common/ui/UiInline.vue";
-import UiHint from "../../../../common/ui/UiHint.vue";
-import UiButton from "../../../../common/ui/UiButton.vue";
+import { UiInline } from "../../../ui/UiInline/index.ts";
+import { UiHint } from "../../../ui/UiHint/index.ts";
+import { UiButton } from "../../../ui/UiButton/index.ts";
 import { useProjectSettingsForm } from "../../model/project-settings-form.ts";
 
 const form = useProjectSettingsForm();

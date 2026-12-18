@@ -9,7 +9,7 @@ import {
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
 import { withUsageFresh } from "../../agents-integration/usage/index.ts";
 import { useAgentModes } from "../../agent/index.ts";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import { countRu } from "../../../common/utilities/plural.ts";
 import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import { readUsageAnalytics } from "../api/analytics.ts";

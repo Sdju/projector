@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import { UiSidebarHeader } from "../../sidebar/index.ts";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiSidebarHeader } from "../../ui/sidebar/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import { deviceBase } from "../../../common/utilities/device-url.ts";
 import { requestNotifications } from "../../agent-core/index.ts";
 import { useAgentInbox } from "../../agent/index.ts";

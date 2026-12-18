@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import UiPanel from "../../../common/ui/UiPanel.vue";
-import UiToolbar from "../../../common/ui/UiToolbar.vue";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
+import { UiToolbar } from "../../ui/UiToolbar/index.ts";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { workspaceSiteUrl } from "../../workspace-api/index.ts";
 import { shortRevision } from "@ai-projector/core/modules/workspace/index.ts";
 import { useTabHost, useWorkspaceTabs, workspaceTabView } from "../lib/tab-views.ts";
 import { isCsv, isEditable, isHtml, isLiveFile, isMarkdown, type OpenFile } from "../open-file.ts";
-import TabReadoutScope from "../../../common/ui/TabReadoutScope.vue";
+import { TabReadoutScope } from "../../ui/TabReadoutScope/index.ts";
 import {
   ArchiveViewer,
   CodeViewer,

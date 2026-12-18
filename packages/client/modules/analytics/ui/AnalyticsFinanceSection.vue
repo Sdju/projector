@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ProviderSpend } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import UiCard from "../../../common/ui/UiCard.vue";
+import { UiCard } from "../../ui/UiCard/index.ts";
 import { countRu } from "../../../common/utilities/plural.ts";
 import { formatMoney } from "../model/format.ts";
 import type { WalletTotal } from "../model/rows.ts";

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { OPENCODE_GO_CONSOLE_URL } from "@ai-projector/core/modules/providers/opencode-go/index.ts";
-import UiHint from "../../../../common/ui/UiHint.vue";
+import { UiHint } from "../../../ui/UiHint/index.ts";
 import type { OpenAIProviderPublic } from "../../../provider/index.ts";
 
 defineProps<{ provider: OpenAIProviderPublic }>();

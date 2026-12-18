@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import UiActionRow from "../../common/ui/UiActionRow.vue";
-import UiSpinner from "../../common/ui/UiSpinner.vue";
+import { UiActionRow } from "../ui/UiActionRow/index.ts";
+import { UiSpinner } from "../ui/UiSpinner/index.ts";
 import { launcherStatusTone } from "./status-tone.ts";
-import UiStatusDot from "../../common/ui/UiStatusDot.vue";
+import { UiStatusDot } from "../ui/UiStatusDot/index.ts";
 import { useRouter } from "vue-router";
 import type {
   LaunchAction,

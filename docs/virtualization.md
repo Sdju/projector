@@ -1,6 +1,6 @@
 # Виртуализация списков
 
-`packages/client/common/ui/UiVirtualList.vue` — универсальный Vue-компонент без собственной разметки,
+`packages/client/modules/ui/UiVirtualList/UiVirtualList.vue` — универсальный Vue-компонент без собственной разметки,
 на основе `@tanstack/vue-virtual`. Первое применение — таблица горячих клавиш:
 `packages/client/modules/ide/ui/KeybindingsTable.vue`. В DOM находятся видимые строки, запас
 по краям и, при необходимости, строка с активным фокусом.

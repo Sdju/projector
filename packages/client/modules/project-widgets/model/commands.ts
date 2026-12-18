@@ -1,4 +1,4 @@
-import type { CommandScope } from "../../../common/utilities/commands.ts";
+import type { CommandScope } from "../../ui/commands/index.ts";
 import { loadProjectWidgets } from "../api.ts";
 
 export function registerProjectWidgetCommands(scope: CommandScope, projectId: () => string): void {

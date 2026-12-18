@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import type { WorkflowDescriptor } from "@ai-projector/core/modules/workflows/index.ts";
 import { sourceLabel } from "../model/presentation.ts";
 import { relativeProjectPath } from "../model/store.ts";

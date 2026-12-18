@@ -5,9 +5,9 @@ import type {
   BotGroup,
   BotGroupReplyMode,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { RoleAvatar } from "../../agent-roles/index.ts";
 
 const props = defineProps<{

@@ -1,6 +1,6 @@
 /** Agent-facing commands that generate a session trajectory and open it as a tab or panel. */
 
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import { chatsOf } from "../../agent-core/index.ts";
 import {
   generateTrajectoryDocument,

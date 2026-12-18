@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { nextTick, ref, watch } from "vue";
-import UiDisclosureSummary from "../../../common/ui/UiDisclosureSummary.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { UiDisclosureSummary } from "../../ui/UiDisclosureSummary/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 
 const props = defineProps<{
   text: string;

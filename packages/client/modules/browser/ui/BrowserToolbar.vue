@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
-import UiToolbar from "../../../common/ui/UiToolbar.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
+import { UiToolbar } from "../../ui/UiToolbar/index.ts";
 import type { ProxyMode } from "../model/browser-types.ts";
 
 defineProps<{

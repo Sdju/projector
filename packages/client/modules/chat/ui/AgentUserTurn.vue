@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { zenMode } from "../../../common/utilities/zen-mode.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { zenMode } from "../../ui/runtime/index.ts";
 import { chipIcon, chipLabel, chipTitle } from "../lib/chips.ts";
 import {
   versionsOf,

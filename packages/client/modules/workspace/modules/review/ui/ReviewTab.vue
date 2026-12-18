@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiArticle from "../../../../../common/ui/UiArticle.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiViewerPage from "../../../../../common/ui/UiViewerPage.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiArticle } from "../../../../ui/UiArticle/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiViewerPage } from "../../../../ui/UiViewerPage/index.ts";
 import { computed, inject, ref } from "vue";
-import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
+import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
 import { useFileIconTheme } from "../../../../file-icons/index.ts";
 import { formatCommentCount, formatFileCount, formatLineRange } from "../lib/review-message.ts";
 import { groupReviewComments, reviewStatusOf } from "../lib/review-groups.ts";

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
 import type { TerminalClipboardFailure } from "../lib/clipboard.ts";
 

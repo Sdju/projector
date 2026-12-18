@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
+import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorSelection, EditorState, Prec } from "@codemirror/state";

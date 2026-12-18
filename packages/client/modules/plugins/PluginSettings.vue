@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import PluginCatalog from "./PluginCatalog.vue";
 import PluginPackage from "./PluginPackage.vue";
 import PluginSourcePreview from "./PluginSourcePreview.vue";

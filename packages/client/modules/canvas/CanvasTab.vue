@@ -2,7 +2,7 @@
 import CanvasContent from "./CanvasContent.vue";
 import { computed, provide, ref, shallowRef, watch } from "vue";
 import type { CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
-import { useTabReadout } from "../../common/utilities/tab-readout.ts";
+import { useTabReadout } from "../ui/runtime/index.ts";
 import { ensureProjectWidgets, widgetProjectKey } from "../widget-runtime/index.ts";
 
 import { canvasRequest, changes, subscribeCanvas } from "./api.ts";

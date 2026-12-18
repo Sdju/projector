@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { roleChatTime, type BotPanelEntry } from "../lib/roles-panel.ts";
 
 defineProps<{ bots: BotPanelEntry[] }>();

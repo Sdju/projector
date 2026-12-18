@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import ProjectorIcon from "../../../../common/icons/ProjectorIcon.vue";
-import { hasIcon } from "../../../../common/icons/registry.ts";
+import { ProjectorIcon } from "../../../ui/icons/index.ts";
+import { hasIcon } from "../../../ui/icons/index.ts";
 
 type Tone = "neutral" | "info" | "success" | "warning" | "danger" | "accent";
 

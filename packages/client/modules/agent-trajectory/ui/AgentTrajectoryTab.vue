@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { watchEffect } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { useTrajectoryDocument } from "../model/store.ts";
 import AgentTrajectoryPanel from "./AgentTrajectoryPanel.vue";
 

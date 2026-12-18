@@ -5,7 +5,7 @@ import {
   writeAgentPreset,
 } from "../api.ts";
 import { startWorkflowPreset } from "./workflow-launch.ts";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 import type {
   AgentPreset,

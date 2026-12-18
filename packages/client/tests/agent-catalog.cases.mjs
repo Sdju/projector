@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import { registerBuiltinClientAgents } from "../app/agents.ts";
-import { hasIcon } from "../common/icons/registry.ts";
+import { hasIcon } from "../modules/ui/icons/registry.ts";
 import {
   clientAgents,
   iconFromSvg,

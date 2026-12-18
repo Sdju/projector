@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiCard from "../../../../common/ui/UiCard.vue";
+import { UiCard } from "../../../ui/UiCard/index.ts";
 
 defineProps<{ title?: string; hint?: string; tone?: "neutral" | "warning" }>();
 </script>

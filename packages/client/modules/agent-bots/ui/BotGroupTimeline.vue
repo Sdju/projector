@@ -6,7 +6,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { ChatConversation } from "../../chat/index.ts";
 import type { AgentTurn } from "../../agent-core/index.ts";
 

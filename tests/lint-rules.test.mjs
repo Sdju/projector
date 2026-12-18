@@ -79,13 +79,13 @@ test("a Vue script block is checked like a module", () => {
 
 test("the registry itself and unrelated imports stay clean", () => {
   const diagnostics = lint({
-    "packages/client/common/icons/sets.ts": [
+    "packages/client/modules/ui/icons/sets.ts": [
       'import IconX from "~icons/lucide/x";',
       "export const icons = { x: IconX };",
     ].join("\n"),
     "packages/client/modules/example/ui/Clean.vue": [
       '<script setup lang="ts">',
-      'import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";',
+      'import { ProjectorIcon } from "../../../modules/ui/icons/index.ts";',
       "</script>",
       '<template><ProjectorIcon name="x" /></template>',
     ].join("\n"),

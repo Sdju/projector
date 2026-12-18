@@ -1,9 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId } from "vue";
-import {
-  commandArgs,
-  optionalStringArg,
-  useCommandScope,
-} from "../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, useCommandScope } from "../ui/commands/index.ts";
 import { pickFolder } from "../project/index.ts";
 import {
   appearanceThemes,

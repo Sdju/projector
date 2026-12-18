@@ -25,7 +25,7 @@ const settingsHtml = `<!doctype html><link rel="icon" href="data:," /><meta name
 import "/packages/client/app/styles.css"
 import {createApp,ref,h} from "vue"
 import {createMemoryHistory,createRouter} from "vue-router"
-import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
 import Editor from "/packages/client/modules/agent-bots/ui/AgentBotSettings.vue"
 const bot=${JSON.stringify(bot)}
 const now=Date.now()
@@ -86,7 +86,7 @@ const itemRowHtml = `<!doctype html><link rel="icon" href="data:," /><meta name=
 <script type="module">
 import "/packages/client/app/styles.css"
 import {createApp,h} from "vue"
-import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
 import Row from "/packages/client/modules/agent/modules/jobs/ui/AgentInboxRow.vue"
 const now=Date.now()
 const fixture=window.fixture={answered:[],error:""}

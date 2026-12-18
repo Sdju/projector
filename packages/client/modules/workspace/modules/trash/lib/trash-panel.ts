@@ -3,7 +3,7 @@ import {
   optionalStringArg,
   useCommandRegistrar,
   useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import type { TrashEntry } from "@ai-projector/core/modules/workspace/index.ts";
 import {
   listWorkspaceTrashDirectory,

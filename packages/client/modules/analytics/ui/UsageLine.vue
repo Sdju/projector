@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiLineChart from "../../../common/ui/UiLineChart.vue";
+import { UiLineChart } from "../../ui/UiLineChart/index.ts";
 
 const props = withDefaults(
   defineProps<{

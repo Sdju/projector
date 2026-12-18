@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
 import { computed, ref, watch, useId } from "vue";
-import UiCard from "../../../../../common/ui/UiCard.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiCard } from "../../../../ui/UiCard/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import type { RewindSummary } from "../../../../agent-core/index.ts";
 import type { RewindScope } from "../../../../agent-core/index.ts";
 

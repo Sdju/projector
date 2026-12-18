@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from "vue";
-import { usePointerDrag } from "../../../common/utilities/pointer-drag.ts";
+import { usePointerDrag } from "../../ui/runtime/index.ts";
 
 const DEFAULT_OVERVIEW_HEIGHT = 96;
 const MIN_OVERVIEW_HEIGHT = 60;

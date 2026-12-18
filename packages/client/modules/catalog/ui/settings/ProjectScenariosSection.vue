@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../ui/icons/index.ts";
 import { computed } from "vue";
-import UiControl from "../../../../common/ui/UiControl.vue";
-import UiInline from "../../../../common/ui/UiInline.vue";
-import UiStack from "../../../../common/ui/UiStack.vue";
-import UiField from "../../../../common/ui/UiField.vue";
-import UiHint from "../../../../common/ui/UiHint.vue";
-import UiButton from "../../../../common/ui/UiButton.vue";
-import UiMessage from "../../../../common/ui/UiMessage.vue";
-import UiDisclosureSummary from "../../../../common/ui/UiDisclosureSummary.vue";
+import { UiControl } from "../../../ui/UiControl/index.ts";
+import { UiInline } from "../../../ui/UiInline/index.ts";
+import { UiStack } from "../../../ui/UiStack/index.ts";
+import { UiField } from "../../../ui/UiField/index.ts";
+import { UiHint } from "../../../ui/UiHint/index.ts";
+import { UiButton } from "../../../ui/UiButton/index.ts";
+import { UiMessage } from "../../../ui/UiMessage/index.ts";
+import { UiDisclosureSummary } from "../../../ui/UiDisclosureSummary/index.ts";
 import { useProjectSettingsForm } from "../../model/project-settings-form.ts";
 import { projectSettingsSection, scenarioSection } from "../../model/project-settings-nav.ts";
 import type { LaunchMode, ProjectCommand } from "../../../project/index.ts";

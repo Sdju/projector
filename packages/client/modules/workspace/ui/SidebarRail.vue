@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import type { SidebarAlign, SidebarLayout, SidebarSide } from "../lib/sidebar-layout.ts";
 import type { SidebarItem } from "../lib/sidebar-item.ts";
 import type { SidebarTabGroup } from "../lib/sidebar-tabs.ts";

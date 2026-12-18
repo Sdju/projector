@@ -7,12 +7,12 @@ import {
   paletteCommands,
   type PaletteCommand,
 } from "@ai-projector/core/modules/ide/index.ts";
-import { commandHostKey } from "../../common/utilities/commands.ts";
+import { commandHostKey } from "../ui/commands/index.ts";
 import { fullscreenAvailable, installApp, toggleFullscreen, usePwa } from "../pwa/index.ts";
-import { toggleZenMode, zenAvailable } from "../../common/utilities/zen-mode.ts";
+import { toggleZenMode, zenAvailable } from "../ui/runtime/index.ts";
 import { appearanceFonts, applyAppearanceFonts, saveAppearanceFonts } from "../appearance/index.ts";
-import { commandArgs, type CommandHost } from "../../common/utilities/commands.ts";
-import { reportError as showError } from "../../common/utilities/notice.ts";
+import { commandArgs, type CommandHost } from "../ui/commands/index.ts";
+import { reportError as showError } from "../ui/runtime/index.ts";
 import {
   clampAppearanceFont,
   type AppearanceFonts,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiResizeHandle from "../../../common/ui/UiResizeHandle.vue";
+import { UiResizeHandle } from "../../ui/UiResizeHandle/index.ts";
 import { computed, inject, ref } from "vue";
-import { usePointerDrag } from "../../../common/utilities/pointer-drag.ts";
+import { usePointerDrag } from "../../ui/runtime/index.ts";
 import { setSplitSizes, type DockNode as DockNodeData, type DockSplit } from "../model/layout.ts";
 import { dockKey } from "./context.ts";
 import DockGroupView from "./DockGroupView.vue";

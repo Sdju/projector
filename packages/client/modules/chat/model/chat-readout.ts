@@ -1,4 +1,4 @@
-import { readoutLines, useTabReadout } from "../../../common/utilities/tab-readout.ts";
+import { readoutLines, useTabReadout } from "../../ui/runtime/index.ts";
 import type { Ref } from "vue";
 import type { AgentBackendId, AgentControl, AgentTurn } from "../../agent-core/index.ts";
 

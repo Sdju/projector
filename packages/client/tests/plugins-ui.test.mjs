@@ -10,7 +10,7 @@ import '/packages/client/app/styles.css';
 import {createApp,nextTick,ref} from 'vue';
 import PluginSettings from '/packages/client/modules/plugins/PluginSettings.vue';
 import {createCommandService} from '/packages/core/modules/ide/index.ts';
-import {commandHostKey} from '/packages/client/common/utilities/commands.ts';
+import {commandHostKey} from '/packages/client/modules/ui/commands/commands.ts';
 const check=(value,label)=>{if(!value)throw new Error(label);};
 const originalFetch=window.fetch;
 const wait=async(condition,label)=>{const until=Date.now()+8000;while(!condition()){if(Date.now()>until)throw new Error(label);await originalFetch('/__tick');}};

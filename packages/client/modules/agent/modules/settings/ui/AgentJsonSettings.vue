@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiField from "../../../../../common/ui/UiField.vue";
-import UiSettingsSection from "../../../../../common/ui/UiSettingsSection.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiField } from "../../../../ui/UiField/index.ts";
+import { UiSettingsSection } from "../../../../ui/UiSettingsSection/index.ts";
 
 /** JSON file editor shared by agent settings: MCP servers, hooks and similar user files. */
 const props = defineProps<{

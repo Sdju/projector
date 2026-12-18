@@ -6,11 +6,11 @@ import {
   type AgentRoleView,
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { loadAgentRouters } from "../../agent-routers/index.ts";
 import {
   AgentRoleAgentTab,

@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import { computed, nextTick, ref, useId } from "vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiDialog from "../../../../../common/ui/UiDialog.vue";
-import UiDialogActions from "../../../../../common/ui/UiDialogActions.vue";
-import UiControl, { type UiControlHandle } from "../../../../../common/ui/UiControl.vue";
-import UiField from "../../../../../common/ui/UiField.vue";
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiDialog } from "../../../../ui/UiDialog/index.ts";
+import { UiDialogActions } from "../../../../ui/UiDialogActions/index.ts";
+import { UiControl, type UiControlHandle } from "../../../../ui/UiControl/index.ts";
+import { UiField } from "../../../../ui/UiField/index.ts";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
 import type { ImportConflict } from "../../../../workspace-api/index.ts";
 import type { ImportChoice } from "../lib/tree-import.ts";
 

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import type { WorkflowInputSchema } from "@ai-projector/core/modules/workflows/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiDisclosureSummary from "../../../common/ui/UiDisclosureSummary.vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiDisclosureSummary } from "../../ui/UiDisclosureSummary/index.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import {
   asInputSchema,
   findInputDraft,

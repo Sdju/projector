@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiDisclosureSummary from "../../../../../common/ui/UiDisclosureSummary.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiDisclosureSummary } from "../../../../ui/UiDisclosureSummary/index.ts";
 import { computed } from "vue";
 import type { PlanItem } from "../../../../agent-core/index.ts";
-import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
+import { UiSpinner } from "../../../../ui/UiSpinner/index.ts";
 
 const props = defineProps<{ items: PlanItem[]; busy: boolean; embedded?: boolean }>();
 const done = computed(() => props.items.filter((item) => item.status === "completed").length);

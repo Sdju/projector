@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { GithubRepository } from "@ai-projector/core/modules/github/index.ts";
 import { absoluteTime } from "../../../common/utilities/commit-format.ts";
-import { readoutLines } from "../../../common/utilities/tab-readout.ts";
+import { readoutLines } from "../../ui/runtime/index.ts";
 import { RepositoryOverview, type RepositoryOverviewModel } from "../../integration-api/index.ts";
 
 const props = withDefaults(defineProps<{ repository: GithubRepository; snapshot?: boolean }>(), {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiMeter from "../../../../common/ui/UiMeter.vue";
+import { UiMeter } from "../../../ui/UiMeter/index.ts";
 import { computed } from "vue";
 
 const props = defineProps<{ items: { label: string; value: number }[]; unit?: string }>();

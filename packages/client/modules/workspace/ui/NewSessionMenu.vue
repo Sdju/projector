@@ -1,21 +1,21 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiIslandFooter from "../../../common/ui/UiIslandFooter.vue";
-import UiIslandLabel from "../../../common/ui/UiIslandLabel.vue";
-import UiIslandHeader from "../../../common/ui/UiIslandHeader.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiActionRow from "../../../common/ui/UiActionRow.vue";
-import UiActionCopy from "../../../common/ui/UiActionCopy.vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiIslandFooter } from "../../ui/UiIslandFooter/index.ts";
+import { UiIslandLabel } from "../../ui/UiIslandLabel/index.ts";
+import { UiIslandHeader } from "../../ui/UiIslandHeader/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiActionRow } from "../../ui/UiActionRow/index.ts";
+import { UiActionCopy } from "../../ui/UiActionCopy/index.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import { computed, useId, ref, watch } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import {
   AgentUsageIndicators,
   providerBalanceSummary,
 } from "../../agents-integration/status-bar/index.ts";
-import { useCompactViewport } from "../../../common/utilities/compact-viewport.ts";
+import { useCompactViewport } from "../../ui/runtime/index.ts";
 import { loadChatRoles, RoleAvatar } from "../../agent-roles/index.ts";
 import { roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";

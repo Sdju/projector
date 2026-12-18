@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiFormGrid from "../../../common/ui/UiFormGrid.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiFormGrid } from "../../ui/UiFormGrid/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
 import { THINKING_STYLES, type ProviderPreset } from "../model/presets.ts";
 import type { ProviderKindExtra } from "../model/kind-extra.ts";
 import type {

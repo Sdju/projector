@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
-import { zenMode } from "../../../common/utilities/zen-mode.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
+import { zenMode } from "../../ui/runtime/index.ts";
 
 /** Read-only task frame: kind icon, title, elapsed meta, host tools and owner actions; the body stays with the owner. */
 withDefaults(

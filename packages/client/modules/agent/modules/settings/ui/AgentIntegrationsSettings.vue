@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiStack from "../../../../../common/ui/UiStack.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiField from "../../../../../common/ui/UiField.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiStack } from "../../../../ui/UiStack/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiField } from "../../../../ui/UiField/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import { ref } from "vue";
 import { guiAgents, hasGui, useAgentModes } from "../../../../agent-core/index.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 
 /** One agent's settings page passes its backend; the overview and commands still cover them all. */
 const props = defineProps<{ agentId?: string }>();

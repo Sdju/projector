@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed, nextTick, ref, watch } from "vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiSpinner } from "../../../../ui/UiSpinner/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
 import { AgentMarkdown } from "../../../../chat/index.ts";
 import type { SideQuestion } from "../model/side-question.ts";
 

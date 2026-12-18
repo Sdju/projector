@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiInline from "../../../../../common/ui/UiInline.vue";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
 import type { Reaction } from "@ai-projector/core/modules/workspace/index.ts";
 import {
   REACTION_EMOJI,

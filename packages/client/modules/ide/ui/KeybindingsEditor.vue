@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiPanel from "../../../common/ui/UiPanel.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
 import { computed, nextTick, onMounted, ref, useId } from "vue";
 import KeybindingsTable from "./KeybindingsTable.vue";
 import type { KeybindingRow as Row } from "./keybinding-row.ts";
@@ -11,14 +11,14 @@ import {
   recordedKey,
   type Keybinding,
 } from "@ai-projector/core/modules/ide/index.ts";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
-import { readoutLines, useTabReadout } from "../../../common/utilities/tab-readout.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiDialog from "../../../common/ui/UiDialog.vue";
-import UiDialogActions from "../../../common/ui/UiDialogActions.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiKbd from "../../../common/ui/UiKbd.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
+import { readoutLines, useTabReadout } from "../../ui/runtime/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiDialog } from "../../ui/UiDialog/index.ts";
+import { UiDialogActions } from "../../ui/UiDialogActions/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiKbd } from "../../ui/UiKbd/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
 defineProps<{ embedded?: boolean }>();
 const { api, revision } = useIdeCommands();
 const search = ref("");

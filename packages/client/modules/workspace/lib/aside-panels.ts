@@ -1,6 +1,6 @@
 import { computed, ref, type Ref } from "vue";
 import { useMediaQuery } from "@vueuse/core";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import type {
   SidebarRegistry,
   SidebarType,

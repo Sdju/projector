@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import UiActionRow from "../../../common/ui/UiActionRow.vue";
-import UiControl, { type UiControlHandle } from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { UiActionRow } from "../../ui/UiActionRow/index.ts";
+import { UiControl, type UiControlHandle } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useIdeCommands } from "../ide.ts";
-import UiDialog from "../../../common/ui/UiDialog.vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import UiKbd from "../../../common/ui/UiKbd.vue";
+import { UiDialog } from "../../ui/UiDialog/index.ts";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { UiKbd } from "../../ui/UiKbd/index.ts";
 const { api, palette, reportError } = useIdeCommands();
 const route = useRoute();
 const dialogRef = ref<InstanceType<typeof UiDialog>>();

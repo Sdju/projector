@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import { copyWithNotice } from "../../common/utilities/notice.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
-import { readoutLines, useTabReadout } from "../../common/utilities/tab-readout.ts";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { copyWithNotice } from "../ui/runtime/index.ts";
+import { useCommandScope } from "../ui/commands/index.ts";
+import { readoutLines, useTabReadout } from "../ui/runtime/index.ts";
 import { registerAppUpdateCommands } from "./commands.ts";
 import { checkAppUpdateNow, copyUpdateCommand, useAppUpdate } from "./model.ts";
 

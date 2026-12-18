@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, type StyleValue } from "vue";
-import UiResizeHandle from "../../../common/ui/UiResizeHandle.vue";
+import { UiResizeHandle } from "../../ui/UiResizeHandle/index.ts";
 import type { MobileSurface } from "../lib/mobile-surfaces.ts";
 
 defineProps<{

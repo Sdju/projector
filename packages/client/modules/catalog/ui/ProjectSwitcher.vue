@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
-import UiActionCopy from "../../../common/ui/UiActionCopy.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import ContextMenu from "../../../common/ui/ContextMenu.vue";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
-import UiControl, { type UiControlHandle } from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
-import UiIslandLabel from "../../../common/ui/UiIslandLabel.vue";
-import UiIslandFooter from "../../../common/ui/UiIslandFooter.vue";
+import { UiActionCopy } from "../../ui/UiActionCopy/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { ContextMenu } from "../../ui/ContextMenu/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
+import { UiControl, type UiControlHandle } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
+import { UiIslandLabel } from "../../ui/UiIslandLabel/index.ts";
+import { UiIslandFooter } from "../../ui/UiIslandFooter/index.ts";
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 import { onClickOutside } from "@vueuse/core";
 import { useRouter } from "vue-router";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import {
   createLauncherClient,

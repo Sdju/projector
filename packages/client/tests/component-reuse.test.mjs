@@ -15,8 +15,8 @@ import AgentUsageIndicator from '/packages/client/modules/agents-integration/usa
 import {usageRefreshMenuItem} from '/packages/client/modules/agents-integration/usage/usage-actions.ts';
 import {agentUsageSummary} from '/packages/client/modules/agents-integration/_/usage-summary.ts';
 import {iconFromSvg} from '/packages/client/modules/agents-integration/catalog/index.ts';
-import {registerIcon} from '/packages/client/common/icons/registry.ts';
-import {commandHostKey} from '/packages/client/common/utilities/commands.ts';
+import {registerIcon} from '/packages/client/modules/ui/icons/registry.ts';
+import {commandHostKey} from '/packages/client/modules/ui/commands/commands.ts';
 const check=(value,label)=>{if(!value)throw new Error(label);};
 const wait=async(condition,label)=>{const until=Date.now()+8000;while(!condition()){if(Date.now()>until)throw new Error(label);await fetch('/__tick');}};
 const author={login:'tester',avatarUrl:''};

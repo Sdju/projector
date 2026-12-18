@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { AgentInboxBell } from "../../agent/index.ts";
 import { DOCK_ACTION_DELEGATES, type DockItem } from "../lib/dock-items.ts";
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, provide, unref, watch } from "vue";
-import UiButton from "../../../../common/ui/UiButton.vue";
+import { UiButton } from "../../../ui/UiButton/index.ts";
 import { formChromeKey, formPresetKey, useWidgetReply } from "../../../widget-runtime/index.ts";
 import { createForm, formKey } from "../../_/form.ts";
 

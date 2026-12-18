@@ -4,13 +4,13 @@ import {
   CHATGPT_BASE_URL,
   CHATGPT_USAGE_URL,
 } from "@ai-projector/core/modules/providers/chatgpt/index.ts";
-import UiButton from "../../../../common/ui/UiButton.vue";
-import UiControl from "../../../../common/ui/UiControl.vue";
-import UiHint from "../../../../common/ui/UiHint.vue";
-import UiInline from "../../../../common/ui/UiInline.vue";
-import UiMessage from "../../../../common/ui/UiMessage.vue";
-import UiStack from "../../../../common/ui/UiStack.vue";
-import { useCommandScope } from "../../../../common/utilities/commands.ts";
+import { UiButton } from "../../../ui/UiButton/index.ts";
+import { UiControl } from "../../../ui/UiControl/index.ts";
+import { UiHint } from "../../../ui/UiHint/index.ts";
+import { UiInline } from "../../../ui/UiInline/index.ts";
+import { UiMessage } from "../../../ui/UiMessage/index.ts";
+import { UiStack } from "../../../ui/UiStack/index.ts";
+import { useCommandScope } from "../../../ui/commands/index.ts";
 import type { OpenAIProviderPublic } from "../../../provider/index.ts";
 import { useProviders } from "../../../provider/index.ts";
 import {

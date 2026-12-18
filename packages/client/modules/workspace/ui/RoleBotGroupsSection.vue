@@ -6,8 +6,8 @@ import {
   type BotGroup,
   type BotGroupReplyMode,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
 import {
   agentBotGroupsCatalog,
   applyBotGroups,

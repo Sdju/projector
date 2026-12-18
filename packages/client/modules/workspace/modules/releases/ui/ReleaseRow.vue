@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiBadge from "../../../../../common/ui/UiBadge.vue";
-import UiListRow from "../../../../../common/ui/UiListRow.vue";
+import { UiBadge } from "../../../../ui/UiBadge/index.ts";
+import { UiListRow } from "../../../../ui/UiListRow/index.ts";
 import type { Release } from "@ai-projector/core/modules/workspace/index.ts";
 import { relativeTime } from "../../../../../common/utilities/commit-format.ts";
 import { countRu } from "../../../../../common/utilities/plural.ts";

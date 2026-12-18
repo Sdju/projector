@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import type { Failure } from "../../../../../common/utilities/notice.ts";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import type { Failure } from "../../../../ui/runtime/index.ts";
 
 const props = defineProps<{ failure: Failure }>();
 const emit = defineEmits<{ dismiss: [] }>();

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, provide, ref, useId, watch } from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
+import { useCommandScope } from "../ui/commands/index.ts";
 import CanvasQuestion from "./CanvasQuestion.vue";
-import UiButton from "../../common/ui/UiButton.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
 import { createForm, formKey } from "../agent-widgets/form/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
 import { startWorkflowRun, statusLabel, useWorkflowRunLive } from "../workflows/index.ts";

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiControl, { type UiControlHandle } from "../../../common/ui/UiControl.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiControl, type UiControlHandle } from "../../ui/UiControl/index.ts";
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { fetchDirectories, parseProjectRef, projectRefSegments } from "../../project/index.ts";
 import { clientGitHostForPath, clientGitHostForRef } from "../../git-hosts/index.ts";
-import { useCommandScope, commandArgs } from "../../../common/utilities/commands.ts";
+import { useCommandScope, commandArgs } from "../../ui/commands/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import PathDropdown from "./PathDropdown.vue";
 import { useDirectoryListing } from "../model/directory-listing.ts";

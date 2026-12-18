@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { SettingsSection } from "./sections.ts";
-import UiIsland from "../../common/ui/UiIsland.vue";
-import UiIslandLabel from "../../common/ui/UiIslandLabel.vue";
-import type { useIslandMenu } from "../../common/utilities/island-menu.ts";
+import { UiIsland } from "../ui/UiIsland/index.ts";
+import { UiIslandLabel } from "../ui/UiIslandLabel/index.ts";
+import type { useIslandMenu } from "../ui/runtime/index.ts";
 
 defineProps<{
   groups: { group: string; sections: SettingsSection[] }[];

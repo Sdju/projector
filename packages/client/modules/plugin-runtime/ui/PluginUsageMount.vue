@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
-import { commandHostKey } from "../../../common/utilities/commands.ts";
+import { commandHostKey } from "../../ui/commands/index.ts";
 import { deviceBase } from "../../../common/utilities/device-url.ts";
 import { mountAgentUsage } from "../mount.ts";
 

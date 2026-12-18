@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed, shallowReactive, ref } from "vue";
 import type { SidebarRegistry, WorkspaceCapabilities } from "../../workspace-api/index.ts";
 import type { GitBranchesState, GitHistoryState, GitOverviewState } from "../modules/git/index.ts";
@@ -12,7 +12,7 @@ import type { PanelHosts } from "../panel-hosts.ts";
 import type { SidebarLayout, SidebarSide } from "../lib/sidebar-layout.ts";
 import SidebarTabs from "./SidebarTabs.vue";
 import SidebarSection from "./SidebarSection.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 
 type SidebarPanel = {
   refresh?: () => unknown;

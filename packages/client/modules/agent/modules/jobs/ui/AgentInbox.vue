@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import { sectionRefreshKey } from "../../../../sidebar/index.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiScrollArea } from "../../../../ui/UiScrollArea/index.ts";
+import { sectionRefreshKey } from "../../../../ui/sidebar/index.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
-import { failures, notify, reportError } from "../../../../../common/utilities/notice.ts";
+import { failures, notify, reportError } from "../../../../ui/runtime/index.ts";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import { deviceRoute } from "../../../../../common/utilities/device-url.ts";
 import { computed, inject, ref } from "vue";

@@ -18,7 +18,7 @@ const shellHtml = `<!doctype html>
       import { createMemoryHistory, createRouter } from "vue-router";
       import { provideIdeCommands } from "/packages/client/modules/ide/index.ts";
       import AppShell from "/packages/client/app/layouts/AppShell.vue";
-      import { syncAppViewport } from "/packages/client/common/utilities/app-viewport.ts";
+      import { syncAppViewport } from "/packages/client/modules/ui/runtime/app-viewport.ts";
 
       const Page = {
         render: () => h("div", { class: "project-page", "data-surface": "agent" }, "agent"),
@@ -107,7 +107,7 @@ const chatHtml = `<!doctype html>
       import AppShell from "/packages/client/app/layouts/AppShell.vue";
       import ProjectWorkspace from "/packages/client/modules/workspace/ui/ProjectWorkspace.vue";
       import { defineTab, registerWorkspaceProfile, workspaceUtility } from "/packages/client/modules/workspace-api/index.ts";
-      import { syncAppViewport } from "/packages/client/common/utilities/app-viewport.ts";
+      import { syncAppViewport } from "/packages/client/modules/ui/runtime/app-viewport.ts";
 
       registerBuiltinClientAgents();
       registerWorkspaceProfile(${JSON.stringify(projectId)}, {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, useId } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
-import { useDictation } from "../../dictation/index.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
+import { useDictation } from "../modules/dictation/index.ts";
 import { appSettingsSection } from "../../settings/index.ts";
 
 const props = defineProps<{

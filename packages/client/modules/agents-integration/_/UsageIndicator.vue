@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiInline from "../../../common/ui/UiInline.vue";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import { computed, useId } from "vue";
 import UsageMeter from "./UsageMeter.vue";
 import type { UsagePaceTone } from "./usage-pace.ts";

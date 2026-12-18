@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import type {
   PullRequestApprovals,
   PullRequestDetail,

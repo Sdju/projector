@@ -1,6 +1,6 @@
 import { onMounted, ref, useId } from "vue";
 import type { AntigravitySkillState } from "@ai-projector/core/modules/agents-integration/antigravity/index.ts";
-import { useCommandScope } from "../../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../../ui/commands/index.ts";
 import {
   installAntigravitySkill,
   readAntigravitySkill,

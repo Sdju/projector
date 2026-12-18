@@ -1,8 +1,4 @@
-import {
-  commandArgs,
-  optionalStringArg,
-  useCommandScope,
-} from "../../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, useCommandScope } from "../../ui/commands/index.ts";
 import type { Project } from "../../project/index.ts";
 import { useRunner } from "./session.ts";
 

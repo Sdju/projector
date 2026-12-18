@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, useAttrs } from "vue";
-import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
+import { UiScrollArea } from "../../ui/UiScrollArea/index.ts";
 import { FileTree } from "../modules/tree/index.ts";
 
 /** Sidebar section «Файлы»: the tree in the section frame; props and listeners go to the tree. */

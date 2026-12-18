@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import type { ReleaseAsset } from "@ai-projector/core/modules/workspace/index.ts";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import { downloadsLabel, sizeLabel } from "../../../../../common/utilities/release-format.ts";

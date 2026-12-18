@@ -4,7 +4,7 @@ import {
   groupSidebar,
   type SidebarRegistry,
 } from "../../workspace-api/index.ts";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import type { RegisterWorkspaceCommand } from "./right-panel.ts";
 import { useHiddenActions } from "./hidden-actions.ts";
 import { reorderVisible, useActionOrder } from "./action-order.ts";

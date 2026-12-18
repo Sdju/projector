@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import UiPanel from "../../../common/ui/UiPanel.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import {
   SettingsWorkbench,
   type SettingsReadoutState,
   type SettingsSection,
 } from "../../settings/index.ts";
-import { readoutLines } from "../../../common/utilities/tab-readout.ts";
+import { readoutLines } from "../../ui/runtime/index.ts";
 import type { Project } from "../../project/index.ts";
 import { shortcutKey } from "@ai-projector/core/modules/ide/index.ts";
 import {

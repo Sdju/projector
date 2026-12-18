@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiDisclosureSummary from "../../../common/ui/UiDisclosureSummary.vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import UiIslandHeader from "../../../common/ui/UiIslandHeader.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiDisclosureSummary } from "../../ui/UiDisclosureSummary/index.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { UiIslandHeader } from "../../ui/UiIslandHeader/index.ts";
 import { useElementVisibility, useEventListener } from "@vueuse/core";
 import { computed, ref, watch, type ComponentPublicInstance } from "vue";
-import { useCompactViewport } from "../../../common/utilities/compact-viewport.ts";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { useCompactViewport } from "../../ui/runtime/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import { formatElapsed, useElapsedClock } from "../../agent-core/index.ts";
 import { inputHint } from "../../agent-core/index.ts";
 import { skillCallName, toolLabel } from "../../agent-core/index.ts";
@@ -14,7 +14,7 @@ import type { AgentWorkItem } from "../../agent-core/index.ts";
 import type { AgentLens } from "../model/lens.ts";
 import AgentLensPanel from "./AgentLens.vue";
 import AgentWorkBody from "./AgentWorkBody.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 
 const props = defineProps<{
   items: AgentWorkItem[];

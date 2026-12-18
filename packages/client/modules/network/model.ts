@@ -1,10 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId } from "vue";
 import { isNetworkMode, type NetworkMode } from "@ai-projector/core/modules/network-mode/index.ts";
-import {
-  commandArgs,
-  optionalStringArg,
-  useCommandScope,
-} from "../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, useCommandScope } from "../ui/commands/index.ts";
 import {
   networkServerPid,
   readNetworkState,

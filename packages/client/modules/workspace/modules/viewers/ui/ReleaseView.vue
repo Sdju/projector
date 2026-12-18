@@ -1,21 +1,21 @@
 <script setup lang="ts">
-import UiArticle from "../../../../../common/ui/UiArticle.vue";
-import UiAvatar from "../../../../../common/ui/UiAvatar.vue";
-import UiDetailHeader from "../../../../../common/ui/UiDetailHeader.vue";
-import UiViewerPage from "../../../../../common/ui/UiViewerPage.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
+import { UiArticle } from "../../../../ui/UiArticle/index.ts";
+import { UiAvatar } from "../../../../ui/UiAvatar/index.ts";
+import { UiDetailHeader } from "../../../../ui/UiDetailHeader/index.ts";
+import { UiViewerPage } from "../../../../ui/UiViewerPage/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
 import { computed } from "vue";
 import { relativeTime, absoluteTime } from "../../../../../common/utilities/commit-format.ts";
-import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
+import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
 import { downloadsLabel, sizeLabel } from "../../../../../common/utilities/release-format.ts";
 import {
   commandArgs,
   useCommandRegistrar,
   useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import { useReleaseDetail } from "../lib/release-detail.ts";
 import VisualMarkdownEditor from "./VisualMarkdownEditor.vue";
 import ReleaseAssets from "./ReleaseAssets.vue";

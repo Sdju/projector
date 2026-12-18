@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed } from "vue";
-import { zenMode } from "../../../common/utilities/zen-mode.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
+import { zenMode } from "../../ui/runtime/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
 import { useElapsedClock } from "../../agent-core/index.ts";
 import {
   resolveTaskRun,

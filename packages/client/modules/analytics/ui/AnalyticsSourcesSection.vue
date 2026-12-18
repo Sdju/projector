@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { UsageSource } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 
 interface SourceRow extends UsageSource {
   statusLabel: string;

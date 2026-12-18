@@ -4,9 +4,9 @@ import type {
   WorkflowRun,
   WorkflowPendingQuestion,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiControl from "../../common/ui/UiControl.vue";
+import { useCommandScope } from "../ui/commands/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
 import { answerWorkflowRun } from "../workflows/index.ts";
 
 const props = defineProps<{

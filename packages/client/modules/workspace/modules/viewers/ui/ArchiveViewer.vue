@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiTable from "../../../../../common/ui/UiTable.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiStack from "../../../../../common/ui/UiStack.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiEmpty from "../../../../../common/ui/UiEmpty.vue";
+import { UiScrollArea } from "../../../../ui/UiScrollArea/index.ts";
+import { UiTable } from "../../../../ui/UiTable/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiStack } from "../../../../ui/UiStack/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiEmpty } from "../../../../ui/UiEmpty/index.ts";
 import { sizeLabel } from "../../../../../common/utilities/release-format.ts";
 import { computed, ref } from "vue";
 import type { ArchiveContent, ArchiveEntry } from "@ai-projector/core/modules/workspace/index.ts";

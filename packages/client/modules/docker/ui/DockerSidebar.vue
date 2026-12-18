@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import { UiSidebarHeader } from "../../sidebar/index.ts";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
+import { UiScrollArea } from "../../ui/UiScrollArea/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { UiSidebarHeader } from "../../ui/sidebar/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
 import DockerDaemonNotice from "./DockerDaemonNotice.vue";
 import { useDockerState } from "../model.ts";
 const {

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiIslandLabel from "../../../common/ui/UiIslandLabel.vue";
-import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
-import { useCompactViewport } from "../../../common/utilities/compact-viewport.ts";
-import { useSheetDismiss } from "../../../common/utilities/sheet-dismiss.ts";
-import { zenMode } from "../../../common/utilities/zen-mode.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiIslandLabel } from "../../ui/UiIslandLabel/index.ts";
+import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
+import { useCompactViewport } from "../../ui/runtime/index.ts";
+import { useSheetDismiss } from "../../ui/runtime/index.ts";
+import { zenMode } from "../../ui/runtime/index.ts";
 import { ActivityIsland } from "../../agent/index.ts";
 import { HubNavigation } from "../../hub/index.ts";
 import { fullscreenAvailable, usePwa } from "../../pwa/index.ts";

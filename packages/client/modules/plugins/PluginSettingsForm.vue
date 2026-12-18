@@ -6,9 +6,9 @@ import type {
   PluginSettingsState,
   PluginSettingValue,
 } from "@ai-projector/core/modules/plugins/index.ts";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import type { PluginInfo } from "./client.ts";
 
 const props = defineProps<{

@@ -1,8 +1,8 @@
 import { nextTick, onBeforeUnmount, type ComputedRef, type Ref } from "vue";
 import { guiCommand, requestChatTab, requestJobTab } from "../../../../agent/index.ts";
 import { useIdeCommands } from "../../../../ide/index.ts";
-import { copyWithNotice } from "../../../../../common/utilities/notice.ts";
-import { commandArgs, type useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { copyWithNotice } from "../../../../ui/runtime/index.ts";
+import { commandArgs, type useCommandScope } from "../../../../ui/commands/index.ts";
 import { confirmDialog } from "../../../../../common/utilities/dialog.ts";
 import { type Tree, keyOf } from "./worktrees.ts";
 

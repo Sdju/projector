@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
-import UiActionRow from "../../../common/ui/UiActionRow.vue";
-import UiActionCopy from "../../../common/ui/UiActionCopy.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
+import { UiActionRow } from "../../ui/UiActionRow/index.ts";
+import { UiActionCopy } from "../../ui/UiActionCopy/index.ts";
 import { computed, nextTick, ref, watch } from "vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import type { McpServer } from "../../agent-core/index.ts";
 import { selectedProviderOption, type AgentControl } from "../../agent-core/index.ts";
 

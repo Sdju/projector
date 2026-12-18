@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import UiControl, { type UiControlHandle } from "../../../common/ui/UiControl.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
+import { UiControl, type UiControlHandle } from "../../ui/UiControl/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import { computed, nextTick, ref, watch } from "vue";
 import type { AgentRecentChat, AgentSessionInfo } from "../../agent-core/index.ts";
 import { sessionHistory, type HistoryEntry } from "../model/session-history.ts";

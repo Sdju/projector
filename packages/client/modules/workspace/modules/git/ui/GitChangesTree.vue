@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import MiddleTruncate from "../../../../../common/ui/MiddleTruncate.vue";
-import UiActionRow from "../../../../../common/ui/UiActionRow.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { MiddleTruncate } from "../../../../ui/MiddleTruncate/index.ts";
+import { UiActionRow } from "../../../../ui/UiActionRow/index.ts";
 import { computed, ref } from "vue";
 import { FileIcon, useFileIconTheme } from "../../../../file-icons/index.ts";
 import {

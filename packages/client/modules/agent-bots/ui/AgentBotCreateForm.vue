@@ -2,10 +2,10 @@
 import { computed, ref, watch } from "vue";
 import type { AgentRoleView } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { Project } from "@ai-projector/core/modules/project/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
 import type { ClientAgent } from "../../agents-integration/catalog/index.ts";
 import type { CreateBotInput } from "../api/bots.ts";
 

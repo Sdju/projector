@@ -6,7 +6,7 @@ import {
   pluginHttpUrl,
   projectPluginId,
 } from "../../core/modules/plugins/index.ts";
-import { commandHostKey } from "../common/utilities/commands.ts";
+import { commandHostKey } from "../modules/ui/commands/commands.ts";
 import {
   provideWidgetChat,
   useWidgetApi,

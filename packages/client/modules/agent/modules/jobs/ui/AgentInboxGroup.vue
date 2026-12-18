@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import type { InboxGroup, InboxItem } from "../model/inbox.ts";
 import { isItemAttention, isItemUnread } from "../model/inbox.ts";
 import AgentInboxRow from "./AgentInboxRow.vue";

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import ContextMenu from "../../../common/ui/ContextMenu.vue";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { ContextMenu } from "../../ui/ContextMenu/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import { useHiddenActions } from "../lib/hidden-actions.ts";
 import type { SidebarLayout, SidebarSide } from "../lib/sidebar-layout.ts";
 import type { SidebarItem } from "../lib/sidebar-item.ts";

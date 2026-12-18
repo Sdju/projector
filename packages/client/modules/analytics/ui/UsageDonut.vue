@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiDonut from "../../../common/ui/UiDonut.vue";
+import { UiDonut } from "../../ui/UiDonut/index.ts";
 
 defineProps<{
   items: { label: string; value: number; share?: number }[];

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import type { WorkflowStepRecord } from "@ai-projector/core/modules/workflows/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import ImageViewport from "../../../common/ui/ImageViewport.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { ImageViewport } from "../../ui/ImageViewport/index.ts";
 import { computeWorkflowGraphLayout } from "../model/graph-layout.ts";
 import {
   formatWorkflowDuration,

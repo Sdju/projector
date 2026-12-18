@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiPanel from "../../../../../common/ui/UiPanel.vue";
-import UiToolbar from "../../../../../common/ui/UiToolbar.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiPanel } from "../../../../ui/UiPanel/index.ts";
+import { UiToolbar } from "../../../../ui/UiToolbar/index.ts";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import SplitPanes from "./SplitPanes.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 const CodeViewer = defineAsyncComponent(() => import("./CodeViewer.vue"));
 const props = defineProps<{
   path: string;

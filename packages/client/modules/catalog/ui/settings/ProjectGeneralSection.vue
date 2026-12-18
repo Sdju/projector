@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import UiControl from "../../../../common/ui/UiControl.vue";
-import UiStack from "../../../../common/ui/UiStack.vue";
-import UiField from "../../../../common/ui/UiField.vue";
-import UiHint from "../../../../common/ui/UiHint.vue";
+import { UiControl } from "../../../ui/UiControl/index.ts";
+import { UiStack } from "../../../ui/UiStack/index.ts";
+import { UiField } from "../../../ui/UiField/index.ts";
+import { UiHint } from "../../../ui/UiHint/index.ts";
 import { useProjectSettingsForm } from "../../model/project-settings-form.ts";
 
 const { draft, project, busy } = useProjectSettingsForm();

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { MarkdownView } from "../markdown/index.ts";
 import type { PluginInfo, PluginSearchResult, PluginSourcePreview } from "./client.ts";
 import PluginFeatures from "./PluginFeatures.vue";

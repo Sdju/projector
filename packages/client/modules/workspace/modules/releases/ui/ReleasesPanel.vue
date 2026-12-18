@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiListSection } from "../../../../sidebar/index.ts";
+import { UiListSection } from "../../../../ui/sidebar/index.ts";
 import type { Release } from "@ai-projector/core/modules/workspace/index.ts";
 import { useReleases } from "../lib/releases.ts";
 import { useReleasesPanel } from "../lib/release-panel.ts";

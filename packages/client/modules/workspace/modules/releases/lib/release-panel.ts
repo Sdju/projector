@@ -3,7 +3,7 @@ import {
   commandArgs,
   useCommandRegistrar,
   useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import type { useReleases } from "./releases.ts";
 
 export interface ReleasesPanelOptions {

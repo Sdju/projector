@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
 
 defineProps<{
   loading: boolean;

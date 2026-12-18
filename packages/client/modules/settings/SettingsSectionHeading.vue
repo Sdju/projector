@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
 
 interface SectionHeading {
   title: string;

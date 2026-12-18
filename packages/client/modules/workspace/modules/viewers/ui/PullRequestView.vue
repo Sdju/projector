@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import { computed } from "vue";
 import { countRu } from "../../../../../common/utilities/plural.ts";
-import { useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
-import { useCommandRegistrar, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { useTabReadout } from "../../../../ui/runtime/index.ts";
+import { useCommandRegistrar, useCommandScope } from "../../../../ui/commands/index.ts";
 import type { SidebarType } from "../../../../workspace-api/index.ts";
 import { usePullActions } from "../lib/pull-actions.ts";
 import { useTrackerDetail } from "../lib/tracker-detail.ts";

@@ -13,7 +13,7 @@ import {
   type PropType,
 } from "vue";
 import type { ProjectWidgetDefinition } from "@ai-projector/core/modules/widget-catalog/index.ts";
-import UiLoader from "../../common/ui/UiLoader.vue";
+import { UiLoader } from "../ui/UiLoader/index.ts";
 import { useWidgetApi } from "./api.ts";
 import { useWidgetReply } from "./bridge.ts";
 import {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import UiSkeleton from "../../../common/ui/UiSkeleton.vue";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
+import { UiSkeleton } from "../../ui/UiSkeleton/index.ts";
 
 /** Каркас рабочей области, пока проект открывается: раскладка не прыгает, когда приходят данные. */
 const rows = ["62%", "48%", "70%", "54%", "66%", "44%", "58%"];

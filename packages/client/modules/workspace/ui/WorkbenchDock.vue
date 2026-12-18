@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
 import { computed } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import IconFinishFlag from "../../../common/ui/IconFinishFlag.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { IconFinishFlag } from "../../ui/IconFinishFlag/index.ts";
 import { DockView } from "../../dock/index.ts";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 import { TerminalView } from "../../terminal/index.ts";
 import { ActivityIsland, AgentInboxBell } from "../../agent/index.ts";
 import type { useOpenFiles } from "../lib/open-files.ts";

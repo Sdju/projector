@@ -1,6 +1,6 @@
 import type { Ref } from "vue";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
-import { commandArgs, type CommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, type CommandScope } from "../../ui/commands/index.ts";
 import type { UpdateBotInput } from "../api/bots.ts";
 
 export interface BotSettingsCommandHandlers {

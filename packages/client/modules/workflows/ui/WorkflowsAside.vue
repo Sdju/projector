@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { WorkflowDescriptor } from "@ai-projector/core/modules/workflows/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiScrollArea from "../../../common/ui/UiScrollArea.vue";
-import { UiSidebarHeader } from "../../sidebar/index.ts";
-import UiSidebarSearch from "../../../common/ui/UiSidebarSearch.vue";
-import UiSidebarSection from "../../../common/ui/UiSidebarSection.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiScrollArea } from "../../ui/UiScrollArea/index.ts";
+import { UiSidebarHeader } from "../../ui/sidebar/index.ts";
+import { UiSidebarSearch } from "../../ui/UiSidebarSearch/index.ts";
+import { UiSidebarSection } from "../../ui/UiSidebarSection/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
 import {
   forkWorkflowScript,
   setProjectWorkflowsTrust,

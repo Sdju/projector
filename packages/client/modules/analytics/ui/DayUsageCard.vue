@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { UsageDayAnalytics } from "@ai-projector/core/modules/usage-analytics/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiStat from "../../../common/ui/UiStat.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiStat } from "../../ui/UiStat/index.ts";
 import { countRu } from "../../../common/utilities/plural.ts";
 import { usageTokenSeries, type BreakdownRow } from "../model/rows.ts";
 import {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
 import {
   providerModelCapabilityTitle,
   providerModelKindTitle,

@@ -1,5 +1,5 @@
 import { onMounted, ref, useId } from "vue";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import { readAgentWeb, writeAgentWeb, type AgentWeb, type WebSearchProvider } from "../api/web.ts";
 
 /** The search service behind the Projector agent's `web_search`. */

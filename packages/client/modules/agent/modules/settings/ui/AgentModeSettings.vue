@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiStack from "../../../../../common/ui/UiStack.vue";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiStack } from "../../../../ui/UiStack/index.ts";
 
-import UiField from "../../../../../common/ui/UiField.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiField } from "../../../../ui/UiField/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import { guiAgents, useAgentModes, type AgentSessionMode } from "../../../../agent-core/index.ts";
 
 /** One agent's settings page passes its backend; without one the section lists every agent. */

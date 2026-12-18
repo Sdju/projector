@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiListRow from "../../../../../common/ui/UiListRow.vue";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { UiListRow } from "../../../../ui/UiListRow/index.ts";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import type { Pipeline } from "@ai-projector/core/modules/workspace/index.ts";
 import { relativeTime, shortHash } from "../../../../../common/utilities/commit-format.ts";
 import {

@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { useRoute, useRouter } from "vue-router";
 import type { GithubRepository } from "@ai-projector/core/modules/github/index.ts";
 import { ProjectWorkspace, integrationTabViews, type TabViews } from "../workspace/index.ts";
 import { settingsTabViews } from "../app-settings/index.ts";
 import { useRemoteWorkspace } from "../integration-api/index.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
-import UiButton from "../../common/ui/UiButton.vue";
+import { useCommandScope } from "../ui/commands/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
 import { formatProjectRef, projectRoute } from "../project/index.ts";
 import { GithubClone, GithubConnection } from "../github/index.ts";
 import { GithubRequestError, readRepository } from "./client.ts";

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { formatAmount } from "../model/format-balance.ts";
 import { resetCountdown } from "../../../common/utilities/reset-time.ts";
 import type { ProviderBalance, ProviderUsage } from "../model/types.ts";

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiLabel from "../../../../../common/ui/UiLabel.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiLabel } from "../../../../ui/UiLabel/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
 import { useId } from "vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 
 /** Поля параметров просмотра SVG; `bar` — строка панели на десктопе, `sheet` — вертикальный список острова. */
 defineProps<{ variant: "bar" | "sheet" }>();

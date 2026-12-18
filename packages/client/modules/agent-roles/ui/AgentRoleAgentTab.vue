@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
 import { computed } from "vue";
 import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
 import type { ClientAgent } from "../../agents-integration/catalog/index.ts";

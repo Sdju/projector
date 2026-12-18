@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import { UiSidebarHeader } from "../../../../sidebar/index.ts";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiScrollArea } from "../../../../ui/UiScrollArea/index.ts";
+import { UiSidebarHeader } from "../../../../ui/sidebar/index.ts";
 import { computed, ref } from "vue";
-import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
-import { toastErrors } from "../../../../../common/utilities/notice.ts";
-import { useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { ContextMenu } from "../../../../ui/ContextMenu/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import type { ContextMenuItem } from "../../../../ui/ContextMenu/index.ts";
+import { toastErrors } from "../../../../ui/runtime/index.ts";
+import { useCommandScope } from "../../../../ui/commands/index.ts";
 import type { GitOverviewState } from "../lib/git-overview.ts";
 import type { GitBranchesState } from "../lib/git-branches.ts";
 import type { GitHistoryState } from "../lib/git-history.ts";

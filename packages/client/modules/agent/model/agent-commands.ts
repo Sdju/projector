@@ -1,4 +1,4 @@
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import { text, turnArg } from "../../agent-core/index.ts";
 import { registerBranchCommands } from "./branch-commands.ts";
 import { chatsOf, resolveChat, type ChatRef } from "../../agent-core/index.ts";

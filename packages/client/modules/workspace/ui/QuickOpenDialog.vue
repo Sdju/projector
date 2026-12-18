@@ -5,19 +5,15 @@ import {
   type FileScope,
   type ProjectPath,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiActionRow from "../../../common/ui/UiActionRow.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl, { type UiControlHandle } from "../../../common/ui/UiControl.vue";
-import UiDialog from "../../../common/ui/UiDialog.vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiActionRow } from "../../ui/UiActionRow/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl, type UiControlHandle } from "../../ui/UiControl/index.ts";
+import { UiDialog } from "../../ui/UiDialog/index.ts";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import { FileIcon, useFileIconTheme } from "../../file-icons/index.ts";
-import {
-  commandArgs,
-  optionalStringArg,
-  type useCommandScope,
-} from "../../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, type useCommandScope } from "../../ui/commands/index.ts";
 import {
   workspaceCapabilities,
   workspaceProfile,

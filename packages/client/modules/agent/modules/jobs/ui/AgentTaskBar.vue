@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed, ref } from "vue";
-import UiDisclosureSummary from "../../../../../common/ui/UiDisclosureSummary.vue";
+import { UiDisclosureSummary } from "../../../../ui/UiDisclosureSummary/index.ts";
 import type { AgentBackendId, AgentSelection, AgentTask } from "../../../../agent-core/index.ts";
 import { AgentStatusIcon } from "../../../../chat/index.ts";
 import AgentTaskRow from "./AgentTaskRow.vue";

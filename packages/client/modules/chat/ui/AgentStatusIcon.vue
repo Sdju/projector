@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 
 /** One status glyph for jobs, tasks and activity: spinner, waiting shield, error, stop or check. */
 defineProps<{ status: string; label?: string }>();

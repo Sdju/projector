@@ -1,9 +1,6 @@
 import { ref, watch, type Ref } from "vue";
 import type { SidebarType } from "../../workspace-api/index.ts";
-import {
-  provideTabSidebarHost,
-  type TabSidebarSpec,
-} from "../../../common/utilities/tab-sidebar.ts";
+import { provideTabSidebarHost, type TabSidebarSpec } from "../../ui/runtime/index.ts";
 import { createPanelHosts } from "../panel-hosts.ts";
 import PanelHost from "../ui/PanelHost.vue";
 import type { SidebarSide } from "./sidebar-layout.ts";

@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import UiArticle from "../../../../../common/ui/UiArticle.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiViewerPage from "../../../../../common/ui/UiViewerPage.vue";
+import { UiArticle } from "../../../../ui/UiArticle/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiViewerPage } from "../../../../ui/UiViewerPage/index.ts";
 import { computed, ref, watch } from "vue";
 import type { GitCommitDetail } from "@ai-projector/core/modules/workspace/index.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
-import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
+import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
 import CommitFiles from "./CommitFiles.vue";
 import CommitMeta from "./CommitMeta.vue";
 import { useCommitDiffs } from "../lib/commit-diffs.ts";
 import { workspaceRequest, workspaceCapabilities } from "../../../../workspace-api/index.ts";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 
 /** Вкладка «Обзор коммита»: сообщение, метаданные и все файлы коммита с числом строк. */
 const props = defineProps<{

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiActionRow from "../../common/ui/UiActionRow.vue";
-import UiStatusDot from "../../common/ui/UiStatusDot.vue";
+import { UiActionRow } from "../ui/UiActionRow/index.ts";
+import { UiStatusDot } from "../ui/UiStatusDot/index.ts";
 import { deviceUrl } from "../../common/utilities/device-url.ts";
 import type { LaunchItem } from "@ai-projector/core/modules/launcher/index.ts";
 import { launchSectionTitles } from "@ai-projector/core/modules/launcher/index.ts";

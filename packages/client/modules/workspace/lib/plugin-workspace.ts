@@ -6,7 +6,7 @@ import {
   type TabRegistry,
 } from "../../workspace-api/index.ts";
 import { clientAgents } from "../../agents-integration/catalog/index.ts";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import type { SidebarHost, SidebarViews } from "./sidebar-views.ts";
 import { registerProjectPluginCommands } from "../../project-plugins/index.ts";
 import {

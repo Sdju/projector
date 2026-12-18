@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { concatPcm, downsamplePcm, encodeWav } from "../modules/dictation/index.ts";
+import { concatPcm, downsamplePcm, encodeWav } from "../modules/chat/modules/dictation/index.ts";
 
 test("PCM is downsampled without aliasing adjacent samples", () => {
   const result = downsamplePcm(new Float32Array([1, 0, 0, -1, 0, 0]), 48_000, 16_000);

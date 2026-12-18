@@ -5,16 +5,16 @@ import {
   type AgentRouter,
   type AgentRouterCandidate,
 } from "@ai-projector/core/modules/agent-router/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiCard from "../../../common/ui/UiCard.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiCard } from "../../ui/UiCard/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import {
   primaryControlIdOf,
   usesRoutingTelemetry,

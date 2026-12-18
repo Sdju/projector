@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiPanel from "../../../common/ui/UiPanel.vue";
-import ImageModal from "../../../common/ui/ImageModal.vue";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
+import { ImageModal } from "../../ui/ImageModal/index.ts";
 import { computed, ref } from "vue";
 import { activateChat } from "../../agent-core/index.ts";
 import {

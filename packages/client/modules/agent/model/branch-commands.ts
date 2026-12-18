@@ -1,4 +1,4 @@
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import { fetchRecentChats } from "../../agent-core/index.ts";
 import { chatTabCommand } from "../../agent-core/index.ts";
 import type { ChatBranch, ChatRef, RegisterCommand } from "../../agent-core/index.ts";

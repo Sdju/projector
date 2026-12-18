@@ -427,7 +427,7 @@ test("tab reader lists panels and reads files, diffs, terminals and rejects unkn
 test("tab reader prefers the live view readout over the kind's static reader", async () => {
   const { registerTabReader } = await import("../modules/workspace/lib/tab-reader.ts");
   const { createTabRegistry, defineTab } = await import("../modules/workspace-api/tabs.ts");
-  const { registerTabReadout } = await import("../common/utilities/tab-readout.ts");
+  const { registerTabReadout } = await import("../modules/ui/runtime/tab-readout.ts");
   const tabTypes = createTabRegistry([
     defineTab({
       id: "note",
@@ -481,7 +481,7 @@ test("tab reader prefers the live view readout over the kind's static reader", a
 test("nested readouts keep the tab owner over child views and survive their unmount", async () => {
   const { createRenderer, defineComponent, h, ref, nextTick } = await import("vue");
   const { provideTabReadout, readTabReadout, useTabReadout } =
-    await import("../common/utilities/tab-readout.ts");
+    await import("../modules/ui/runtime/tab-readout.ts");
   // A minimal headless renderer exercises the real component lifecycle without a DOM.
   const node = () => ({});
   const renderer = createRenderer({
@@ -532,7 +532,8 @@ test("nested readouts keep the tab owner over child views and survive their unmo
 });
 
 test("a nested readout is used only while the owner has nothing to say", async () => {
-  const { readTabReadout, registerTabReadout } = await import("../common/utilities/tab-readout.ts");
+  const { readTabReadout, registerTabReadout } =
+    await import("../modules/ui/runtime/tab-readout.ts");
   const key = "readout:fallback";
   const disposeOwner = registerTabReadout(key, () => undefined);
   const disposeNested = registerTabReadout(key, () => ({ text: "nested" }));

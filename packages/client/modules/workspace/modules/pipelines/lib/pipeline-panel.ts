@@ -3,7 +3,7 @@ import {
   commandArgs,
   useCommandRegistrar,
   useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import { ciTabParams, tabRecordId } from "../../../../workspace-api/index.ts";
 import { PIPELINE_FILTERS, type PipelineFilter, type usePipelines } from "./pipelines.ts";
 

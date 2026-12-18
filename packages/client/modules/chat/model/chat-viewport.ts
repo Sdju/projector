@@ -1,5 +1,5 @@
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from "vue";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import type { AgentTurn } from "../../agent-core/index.ts";
 
 import { useChatScroll } from "./chat-scroll.ts";

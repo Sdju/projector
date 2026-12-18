@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiActionRow from "../../../common/ui/UiActionRow.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
-import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiActionRow } from "../../ui/UiActionRow/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
+import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
 import type { DirectoryEntry } from "@ai-projector/core/modules/directories/index.ts";
 import { useRouter } from "vue-router";
 import { projectRoute } from "../../project/index.ts";

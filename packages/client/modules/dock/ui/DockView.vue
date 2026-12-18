@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, provide, useSlots, watch, type Slots } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { tabDrag } from "../../../common/utilities/tab-drag.ts";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import { tabDrag } from "../../ui/runtime/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 import { dockGroups, toggleMaximized, type DockLayout, type DockTarget } from "../model/layout.ts";
 import { dockKey, type DockTabInfo } from "./context.ts";
 import DockTree from "./DockTree.vue";

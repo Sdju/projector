@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import { computed } from "vue";
 import type { HistoryEntry } from "../model/session-history.ts";
 

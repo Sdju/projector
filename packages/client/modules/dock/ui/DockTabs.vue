@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed, nextTick, ref, useId, watch } from "vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
-import { tabDrag } from "../../../common/utilities/tab-drag.ts";
-import ContextMenu from "../../../common/ui/ContextMenu.vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
+import { tabDrag } from "../../ui/runtime/index.ts";
+import { ContextMenu } from "../../ui/ContextMenu/index.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import DockTabItem from "./DockTabItem.vue";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 import {
   registerTabCommands,
   tabCommandId,

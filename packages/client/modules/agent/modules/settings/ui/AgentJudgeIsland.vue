@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, useId, type ComponentPublicInstance } from "vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiIsland from "../../../../../common/ui/UiIsland.vue";
-import UiIslandLabel from "../../../../../common/ui/UiIslandLabel.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiStack from "../../../../../common/ui/UiStack.vue";
-import { useIslandMenu } from "../../../../../common/utilities/island-menu.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiIsland } from "../../../../ui/UiIsland/index.ts";
+import { UiIslandLabel } from "../../../../ui/UiIslandLabel/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiStack } from "../../../../ui/UiStack/index.ts";
+import { useIslandMenu } from "../../../../ui/runtime/index.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import {
   JUDGE_DEFAULTS,
   normalizeJudgeOverride,

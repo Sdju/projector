@@ -1,6 +1,6 @@
 import { computed, ref, watch, type Ref } from "vue";
-import { useCompactViewport } from "../../../common/utilities/compact-viewport.ts";
-import { commandArgs, type useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCompactViewport } from "../../ui/runtime/index.ts";
+import { commandArgs, type useCommandScope } from "../../ui/commands/index.ts";
 import { fullscreenAvailable, toggleFullscreen } from "../../pwa/index.ts";
 import type { WorkspaceCapabilities } from "../../workspace-api/index.ts";
 

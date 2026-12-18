@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watchEffect } from "vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { trajectoryDocumentFrom } from "../model/documents.ts";
 import { storeTrajectoryDocument } from "../model/store.ts";
 import AgentTrajectoryPanel from "./AgentTrajectoryPanel.vue";

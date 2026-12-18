@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
 import { providerModelCapabilityTitle } from "@ai-projector/core/modules/providers/catalog/index.ts";
 import type { ProviderModelCapability } from "../model/types.ts";
 import { type ModelSortKey, capabilityIcon } from "../model/model-facts.ts";

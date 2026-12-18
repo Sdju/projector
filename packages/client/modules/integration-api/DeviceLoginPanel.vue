@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiButton from "../../common/ui/UiButton.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
 import type { DeviceLogin } from "./client.ts";
 
 /** Code and link of an active Device Flow login; the owner runs the cancel command. */

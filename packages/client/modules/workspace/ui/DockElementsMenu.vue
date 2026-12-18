@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, inject, shallowRef, useId } from "vue";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import UiIslandHeader from "../../../common/ui/UiIslandHeader.vue";
-import UiIslandLabel from "../../../common/ui/UiIslandLabel.vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { UiIslandHeader } from "../../ui/UiIslandHeader/index.ts";
+import { UiIslandLabel } from "../../ui/UiIslandLabel/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import {
   DOCK_ACTION_DELEGATES,
   useDockCatalog,

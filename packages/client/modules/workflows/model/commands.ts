@@ -1,6 +1,6 @@
 import type { WorkflowSlotId } from "@ai-projector/core/modules/workflows/index.ts";
 import { useId } from "vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import {
   answerWorkflowRun,
   fetchWorkflowCatalog,

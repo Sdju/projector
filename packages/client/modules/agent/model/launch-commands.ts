@@ -2,7 +2,7 @@ import {
   parseAgentLaunchOverride,
   type AgentLaunchOverride,
 } from "@ai-projector/core/modules/agent-launch/index.ts";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import type { RegisterCommand } from "../../agent-core/index.ts";
 import { readAgentLaunch, resetAgentLaunch, writeAgentLaunch } from "../modules/settings/index.ts";
 

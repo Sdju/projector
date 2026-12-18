@@ -7,7 +7,7 @@ const html = `<!doctype html><link rel="icon" href="data:," /><meta name="viewpo
 <script type="module">
 import "/packages/client/app/styles.css"
 import {createApp,h,ref} from "vue"
-import {commandHostKey} from "/packages/client/common/utilities/commands.ts"
+import {commandHostKey} from "/packages/client/modules/ui/commands/commands.ts"
 import BotGroupChat from "/packages/client/modules/agent-bots/ui/BotGroupChat.vue"
 import {ChatConversation, ChatComposer} from "/packages/client/modules/chat/index.ts"
 const role={roleId:"role-1",name:"Middle",displayName:"Middle",selection:{}}

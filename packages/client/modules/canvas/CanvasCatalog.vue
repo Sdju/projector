@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { CanvasDocument, CanvasSummary } from "@ai-projector/core/modules/canvas/index.ts";
-import UiButton from "../../common/ui/UiButton.vue";
-import { useTabReadout } from "../../common/utilities/tab-readout.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { useTabReadout } from "../ui/runtime/index.ts";
 import { changes, subscribeCanvas } from "./api.ts";
 
 const props = defineProps<{

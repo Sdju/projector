@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { setImmediate } from "node:timers/promises";
 import { createRenderer, ref } from "vue";
 import { createCommandService } from "../../core/modules/ide/index.ts";
-import { commandHostKey } from "../common/utilities/commands.ts";
+import { commandHostKey } from "../modules/ui/commands/commands.ts";
 import { useNetworkSettings } from "../modules/network/model.ts";
 import { waitForNetworkRestart } from "../modules/network/client.ts";
 

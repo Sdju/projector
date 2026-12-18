@@ -8,7 +8,7 @@ const html = `<!doctype html><link rel="icon" href="data:," /><meta name="viewpo
 import "/packages/client/app/styles.css"
 import {createApp,ref} from "vue"
 import {createMemoryHistory,createRouter} from "vue-router"
-import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
 import Editor from "/packages/client/modules/agent-bots/ui/AgentBotSettings.vue"
 const fixture=window.fixture={bots:[],memory:"",error:""}
 const role={id:"role-g",name:"Reviewer",kind:"chat",agent:"projector",selection:{},inherited:false}
@@ -93,7 +93,7 @@ const roleBotHtml = `<!doctype html><link rel="icon" href="data:," /><meta name=
 import "/packages/client/app/styles.css"
 import {createApp,ref,h} from "vue"
 import {createMemoryHistory,createRouter} from "vue-router"
-import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
 import Unified from "/packages/client/modules/app-settings/AgentRolesAndBotsSettings.vue"
 const fixture=window.fixture={bots:[],memory:"",error:""}
 const role={id:"role-g",name:"Reviewer",kind:"chat",agent:"projector",selection:{},inherited:false}
@@ -184,7 +184,7 @@ const settingsNavHtml = `<!doctype html><link rel="icon" href="data:," /><meta n
 import "/packages/client/app/styles.css"
 import {createApp,ref,h} from "vue"
 import {createMemoryHistory,createRouter} from "vue-router"
-import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
 import SettingsPanel from "/packages/client/modules/app-settings/SettingsPanel.vue"
 const fixture=window.fixture={error:""}
 const role={id:"role-g",name:"Reviewer",kind:"chat",agent:"projector",selection:{},inherited:false}

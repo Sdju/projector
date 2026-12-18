@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiLabel from "../../common/ui/UiLabel.vue";
-import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiLabel } from "../ui/UiLabel/index.ts";
+import { UiSettingsGroup } from "../ui/UiSettingsGroup/index.ts";
 
 defineProps<{
   busy: boolean;

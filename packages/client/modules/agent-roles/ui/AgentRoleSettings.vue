@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiSettingsSection from "../../../common/ui/UiSettingsSection.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiSettingsSection } from "../../ui/UiSettingsSection/index.ts";
 import AgentChatRoleCard from "./AgentChatRoleCard.vue";
 import AgentRolesOverview, { type RoleBotSummary } from "./AgentRolesOverview.vue";
 import AgentServiceRoleCard from "./AgentServiceRoleCard.vue";

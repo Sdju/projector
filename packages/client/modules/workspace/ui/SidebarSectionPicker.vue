@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import type { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import type { useIslandMenu } from "../../ui/runtime/index.ts";
 import type { SidebarItem } from "../lib/sidebar-item.ts";
 
 defineProps<{

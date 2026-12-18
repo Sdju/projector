@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, nextTick } from "vue";
 import { isDeviceId, hubReturnPath, type HubDevice } from "@ai-projector/core/modules/hub/index.ts";
-import { useCommandScope, commandArgs } from "../../common/utilities/commands.ts";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiCard from "../../common/ui/UiCard.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiField from "../../common/ui/UiField.vue";
-import UiControl, { type UiControlHandle } from "../../common/ui/UiControl.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiStatusDot from "../../common/ui/UiStatusDot.vue";
-import UiSpinner from "../../common/ui/UiSpinner.vue";
+import { useCommandScope, commandArgs } from "../ui/commands/index.ts";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiCard } from "../ui/UiCard/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiField } from "../ui/UiField/index.ts";
+import { UiControl, type UiControlHandle } from "../ui/UiControl/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiStatusDot } from "../ui/UiStatusDot/index.ts";
+import { UiSpinner } from "../ui/UiSpinner/index.ts";
 import { hubRequest, logoutHub } from "./client.ts";
 import HubLoginLink from "./HubLoginLink.vue";
 import HubToken from "./HubToken.vue";

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../../modules/ui/icons/index.ts";
+import { UiMessage } from "../../modules/ui/UiMessage/index.ts";
 import { computed, h, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -19,7 +19,7 @@ import {
   useProjectCommands,
 } from "../../modules/catalog/index.ts";
 import { RunMenu, useProjectRunCommands } from "../../modules/runner/index.ts";
-import { DevcontainerTrust } from "../../modules/devcontainer/index.ts";
+import { DevcontainerTrust } from "../../modules/docker/index.ts";
 import {
   ProjectWorkspace,
   integrationTabViews,
@@ -34,9 +34,9 @@ import {
   createGitlabEnabledLocalProfile,
   GitlabRepositoryInfoLoader,
 } from "../../modules/gitlab-workspace/index.ts";
-import { useCommandScope } from "../../common/utilities/commands.ts";
+import { useCommandScope } from "../../modules/ui/commands/index.ts";
 import { bindProjectAppearance } from "../../modules/appearance/index.ts";
-import UiButton from "../../common/ui/UiButton.vue";
+import { UiButton } from "../../modules/ui/UiButton/index.ts";
 import { projectInitPrompt, requestChatTab, useAgent } from "../../modules/agent/index.ts";
 import { settingsTabViews } from "../../modules/app-settings/index.ts";
 import { fetchOnboardingState } from "../../modules/onboarding/index.ts";

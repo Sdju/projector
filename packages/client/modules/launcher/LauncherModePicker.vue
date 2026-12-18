@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../common/ui/UiControl.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
 
 defineProps<{ disabled: boolean }>();
 const mode = defineModel<string>({ required: true });

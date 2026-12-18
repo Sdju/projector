@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { computed, onMounted, ref, watch } from "vue";
 import { guiAgents, useAgentModes } from "../../agent-core/index.ts";
 import {

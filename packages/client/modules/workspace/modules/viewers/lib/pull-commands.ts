@@ -4,7 +4,7 @@ import {
   commandArgs,
   type CommandScope,
   type useCommandRegistrar,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 
 export interface PullCommandDeps {
   scope: CommandScope;

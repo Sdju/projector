@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useIdeCommands } from "../../ide/index.ts";
-import { useCommandScope, commandArgs } from "../../../common/utilities/commands.ts";
-import { useCompactViewport } from "../../../common/utilities/compact-viewport.ts";
-import { useSheetDismiss } from "../../../common/utilities/sheet-dismiss.ts";
-import UiPopupSurface from "../../../common/ui/UiPopupSurface.vue";
+import { useCommandScope, commandArgs } from "../../ui/commands/index.ts";
+import { useCompactViewport } from "../../ui/runtime/index.ts";
+import { useSheetDismiss } from "../../ui/runtime/index.ts";
+import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
 import {
   useProjects,
   projectRoute,

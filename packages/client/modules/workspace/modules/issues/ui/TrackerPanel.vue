@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiListSection } from "../../../../sidebar/index.ts";
+import { UiListSection } from "../../../../ui/sidebar/index.ts";
 import { computed } from "vue";
 import type { TrackerState } from "../lib/paged-list.ts";
 

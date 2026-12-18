@@ -1,6 +1,6 @@
 import { getCurrentInstance } from "vue";
 import { botAllowsProject } from "@ai-projector/core/modules/agent-bot/index.ts";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import {
   applyBots,
   botHomeTarget,

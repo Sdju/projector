@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted } from "vue";
-import { notify } from "../../../../../common/utilities/notice.ts";
+import { notify } from "../../../../ui/runtime/index.ts";
 import {
   subscribeWorkspace,
   watchWorkspace,

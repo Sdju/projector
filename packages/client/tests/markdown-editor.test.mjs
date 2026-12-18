@@ -15,7 +15,7 @@ test.concurrent(
     import '/packages/client/app/styles.css';
     import MarkdownViewer from '/packages/client/modules/workspace/modules/viewers/ui/MarkdownViewer.vue';
     import { DockView } from '/packages/client/modules/dock/index.ts';
-    import { commandHostKey } from '/packages/client/common/utilities/commands.ts';
+    import { commandHostKey } from '/packages/client/modules/ui/commands/commands.ts';
     import {createCommandService, defaultKeybindings} from '/packages/core/modules/ide/index.ts';
     const initial = "# Title\\r\\n\\r\\nA **bold** paragraph.\\r\\n\\r\\n![Alt text](../image.png)\\r\\n\\r\\n| A | B |\\r\\n| - | - |\\r\\n| One | Two |\\r\\n\\r\\n~~~js\\r\\nconst value = 1;\\r\\n~~~\\r\\n\\r\\n~~~mermaid\\r\\nflowchart LR\\r\\n  A[Начало] --> B[Готово]\\r\\n~~~\\r\\n\\r\\n\\u003cdetails>\\u003csummary>More\\u003c/summary>Raw HTML\\u003c/details>\\r\\n\\r\\n\\u003cscript>window.unsafeMarkdown = true\\u003c/script>\\r\\n";
     const editable = ref(true); const content = ref(initial); let changes = 0; let failure = ''; let saves = 0; let saved = ''; let sourceRequests = 0; const opened = [];

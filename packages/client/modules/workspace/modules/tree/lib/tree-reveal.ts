@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import type { CommandScope } from "../../../../../common/utilities/commands.ts";
+import type { CommandScope } from "../../../../ui/commands/index.ts";
 import { isLiveScope } from "@ai-projector/core/modules/workspace/index.ts";
 import type { FileEntry, FileScope } from "@ai-projector/core/modules/workspace/index.ts";
 import { revealWorkspaceEntry, workspaceCapabilities } from "../../../../workspace-api/index.ts";

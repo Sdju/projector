@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 import type { DockTab } from "../lib/tab-commands.ts";
 
 defineProps<{

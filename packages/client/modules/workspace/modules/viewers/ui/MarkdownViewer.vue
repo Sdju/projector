@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiPanel from "../../../../../common/ui/UiPanel.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiPanel } from "../../../../ui/UiPanel/index.ts";
 import { defineAsyncComponent, ref } from "vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import EditorTopbarActions from "./EditorTopbarActions.vue";
 import VisualMarkdownEditor from "./VisualMarkdownEditor.vue";
 import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";

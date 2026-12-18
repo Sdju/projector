@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiTooltip from "../../../common/ui/UiTooltip.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiTooltip } from "../../ui/UiTooltip/index.ts";
 import type { AgentRecentChat } from "../../agent-core/index.ts";
 import { roleChatTime } from "../lib/roles-panel.ts";
 

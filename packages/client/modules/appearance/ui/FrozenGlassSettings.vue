@@ -2,11 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { frozenGlass, frozenGlassStyle } from "@ai-projector/core/modules/appearance/index.ts";
 import type { ThemeValues } from "@ai-projector/core/modules/plugins/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiHint from "../../../common/ui/UiHint.vue";
-import UiLabel from "../../../common/ui/UiLabel.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiHint } from "../../ui/UiHint/index.ts";
+import { UiLabel } from "../../ui/UiLabel/index.ts";
 import FrozenGlassSeedField from "./FrozenGlassSeedField.vue";
 
 const props = defineProps<{ disabled: boolean }>();

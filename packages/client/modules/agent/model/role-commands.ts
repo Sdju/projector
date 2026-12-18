@@ -1,7 +1,7 @@
 import { previewAgentRouterApi } from "../../agent-routers/index.ts";
 import { getCurrentInstance } from "vue";
 import { newId } from "../../../common/utilities/new-id.ts";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import {
   applyAgentRoles,

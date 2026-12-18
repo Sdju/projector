@@ -1,19 +1,15 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
-import UiActionRow from "../../../../../common/ui/UiActionRow.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiIsland from "../../../../../common/ui/UiIsland.vue";
-import UiIslandLabel from "../../../../../common/ui/UiIslandLabel.vue";
-import UiSpinner from "../../../../../common/ui/UiSpinner.vue";
-import {
-  commandArgs,
-  optionalStringArg,
-  useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
-import { useIslandMenu } from "../../../../../common/utilities/island-menu.ts";
+import { UiActionRow } from "../../../../ui/UiActionRow/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiIsland } from "../../../../ui/UiIsland/index.ts";
+import { UiIslandLabel } from "../../../../ui/UiIslandLabel/index.ts";
+import { UiSpinner } from "../../../../ui/UiSpinner/index.ts";
+import { commandArgs, optionalStringArg, useCommandScope } from "../../../../ui/commands/index.ts";
+import { useIslandMenu } from "../../../../ui/runtime/index.ts";
 import { useAgentActivity, type AgentActivityItem } from "../model/activity.ts";
 import { requestChatTab, requestJobTab } from "../../../../agent-core/index.ts";
 import { formatElapsed, useElapsedClock } from "../../../../agent-core/index.ts";

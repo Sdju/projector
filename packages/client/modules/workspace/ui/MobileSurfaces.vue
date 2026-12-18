@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed } from "vue";
 import { inboxAttention, useAgentActivity } from "../../agent/index.ts";
 

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { HubNavigation } from "../modules/hub/index.ts";
-import UiPopupSurface from "../common/ui/UiPopupSurface.vue";
-import UiControl, { type UiControlHandle } from "../common/ui/UiControl.vue";
-import UiInline from "../common/ui/UiInline.vue";
-import UiSpinner from "../common/ui/UiSpinner.vue";
+import { UiPopupSurface } from "../modules/ui/UiPopupSurface/index.ts";
+import { UiControl, type UiControlHandle } from "../modules/ui/UiControl/index.ts";
+import { UiInline } from "../modules/ui/UiInline/index.ts";
+import { UiSpinner } from "../modules/ui/UiSpinner/index.ts";
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { isLauncherWindow, LauncherResults, LaunchDetailPanel } from "../modules/launcher/index.ts";

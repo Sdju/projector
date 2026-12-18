@@ -2,16 +2,16 @@
 import { ref, shallowRef, onMounted, onBeforeUnmount, computed } from "vue";
 import { isDeviceId } from "@ai-projector/core/modules/hub/index.ts";
 import { deviceBase } from "../../common/utilities/device-url.ts";
-import { useCommandScope, commandArgs } from "../../common/utilities/commands.ts";
-import { useSectionAction } from "../../common/utilities/use-section-action.ts";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiField from "../../common/ui/UiField.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiStatusDot from "../../common/ui/UiStatusDot.vue";
+import { useCommandScope, commandArgs } from "../ui/commands/index.ts";
+import { useSectionAction } from "../ui/runtime/index.ts";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiField } from "../ui/UiField/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiStatusDot } from "../ui/UiStatusDot/index.ts";
 import { hubRequest } from "./client.ts";
 import HubLoginLink from "./HubLoginLink.vue";
 interface State {

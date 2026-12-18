@@ -1,5 +1,5 @@
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
-import { commandArgs, type CommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, type CommandScope } from "../../ui/commands/index.ts";
 import { openExternalLink } from "../../../common/utilities/open-external-link.ts";
 import type { useTerminalSearch } from "./search.ts";
 

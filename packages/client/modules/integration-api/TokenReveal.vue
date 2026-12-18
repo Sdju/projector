@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../common/ui/UiControl.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
 import { onBeforeUnmount, ref } from "vue";
-import UiButton from "../../common/ui/UiButton.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
 import { integrationRequest } from "./client.ts";
 
 const props = defineProps<{ integration: string; label: string; disabled?: boolean }>();

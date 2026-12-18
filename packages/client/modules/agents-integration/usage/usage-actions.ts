@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 
 /**
  * The dock menu does not know command scopes, so an indicator exposes its own "refresh now" action

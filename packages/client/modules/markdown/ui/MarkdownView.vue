@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import ImageModal from "../../../common/ui/ImageModal.vue";
+import { ImageModal } from "../../ui/ImageModal/index.ts";
 import { renderSafeMarkdown } from "../lib/markdown.ts";
 import { createMermaidBlock, type MermaidBlock } from "../lib/mermaid.ts";
 import MermaidModal from "./MermaidModal.vue";

@@ -220,7 +220,13 @@ export default {
   roots: {
     "packages/client": {
       dependencies: ["packages/core", "packages/plugin-api"],
-      transitModules: ["agents-integration", "agent-widgets", "provider-kinds", "git-host-kinds"],
+      transitModules: [
+        "agents-integration",
+        "agent-widgets",
+        "provider-kinds",
+        "git-host-kinds",
+        "ui",
+      ],
       extra: { confine: [...nodeOnly, ...adapters, ...realtimeTransport, ...gitHostBoundaries] },
     },
     "packages/hub": { layers: backendLayers, dependencies: ["packages/core"] },

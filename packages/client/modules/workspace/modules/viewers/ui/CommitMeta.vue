@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
 import { computed } from "vue";
 import type { GitCommitDetail } from "@ai-projector/core/modules/workspace/index.ts";
-import { copyWithNotice } from "../../../../../common/utilities/notice.ts";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { copyWithNotice } from "../../../../ui/runtime/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import {
   absoluteTime,
   relativeTime,

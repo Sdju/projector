@@ -5,11 +5,7 @@ import type {
   MediaState,
 } from "@ai-projector/core/modules/media/index.ts";
 import { isMediaCapability, MEDIA_CAPABILITIES } from "@ai-projector/core/modules/media/index.ts";
-import {
-  commandArgs,
-  optionalStringArg,
-  type CommandScope,
-} from "../../../common/utilities/commands.ts";
+import { commandArgs, optionalStringArg, type CommandScope } from "../../ui/commands/index.ts";
 import {
   cancelMediaJob,
   fetchMediaJob,

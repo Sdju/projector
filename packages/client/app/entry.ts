@@ -17,7 +17,7 @@ import { authedFetch } from "../common/utilities/lan-auth.ts";
 import { initAppearance } from "../modules/appearance/index.ts";
 import { initAppUpdate } from "../modules/app-update/index.ts";
 import { initPwa } from "../modules/pwa/index.ts";
-import { initAppViewport } from "../common/utilities/app-viewport.ts";
+import { initAppViewport } from "../modules/ui/runtime/index.ts";
 import "./styles.css";
 
 window.fetch = authedFetch as typeof fetch;

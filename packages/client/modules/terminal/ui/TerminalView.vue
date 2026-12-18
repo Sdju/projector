@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { openTerminalSocket, type TerminalSocket } from "../lib/socket.ts";
-import UiPanel from "../../../common/ui/UiPanel.vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Terminal, type IDisposable } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";

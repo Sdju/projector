@@ -5,7 +5,7 @@ import type {
   DockerAction,
 } from "@ai-projector/core/modules/docker/index.ts";
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
-import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../ui/commands/index.ts";
 import { openExternalLink } from "../../common/utilities/open-external-link.ts";
 import { confirmDockerAction, dockerRequest } from "./client.ts";
 import { useDockerSync } from "./sync.ts";

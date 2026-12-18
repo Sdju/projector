@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiMessage from "../../../common/ui/UiMessage.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiSpinner from "../../../common/ui/UiSpinner.vue";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiSpinner } from "../../ui/UiSpinner/index.ts";
 import type { DockerDaemonState } from "@ai-projector/core/modules/docker/index.ts";
 
 /** Docker error with the way out: start the daemon here, or the steps to do it by hand. */

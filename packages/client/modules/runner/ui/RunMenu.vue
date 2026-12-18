@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
-import UiIslandHeader from "../../../common/ui/UiIslandHeader.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiActionRow from "../../../common/ui/UiActionRow.vue";
-import UiActionCopy from "../../../common/ui/UiActionCopy.vue";
-import UiIsland from "../../../common/ui/UiIsland.vue";
-import { useIslandMenu } from "../../../common/utilities/island-menu.ts";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
+import { UiIslandHeader } from "../../ui/UiIslandHeader/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiActionRow } from "../../ui/UiActionRow/index.ts";
+import { UiActionCopy } from "../../ui/UiActionCopy/index.ts";
+import { UiIsland } from "../../ui/UiIsland/index.ts";
+import { useIslandMenu } from "../../ui/runtime/index.ts";
 import { computed, useId } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
 import { projectSettingsSection } from "../../catalog/index.ts";
 import type { Project } from "../../project/index.ts";

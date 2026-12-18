@@ -6,8 +6,8 @@ import {
   type InjectionKey,
   type ShallowRef,
 } from "vue";
-import type { IconName } from "../../../common/icons/registry.ts";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
+import type { IconName } from "../../ui/icons/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
 import { useAgentModes } from "../../agent/index.ts";
 import { usageBarItems } from "../../agents-integration/status-bar/index.ts";
 import {

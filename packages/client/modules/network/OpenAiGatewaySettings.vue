@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiChoiceGroup from "../../common/ui/UiChoiceGroup.vue";
-import UiChoiceRow from "../../common/ui/UiChoiceRow.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiLabel from "../../common/ui/UiLabel.vue";
-import UiHint from "../../common/ui/UiHint.vue";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiChoiceGroup } from "../ui/UiChoiceGroup/index.ts";
+import { UiChoiceRow } from "../ui/UiChoiceRow/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiLabel } from "../ui/UiLabel/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
 import { useGatewaySettings } from "./gateway-model.ts";
 
 const {

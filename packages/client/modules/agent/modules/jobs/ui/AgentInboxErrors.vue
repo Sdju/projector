@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import {
   clearFailures,
   dismissFailure,
   failures,
   type Failure,
-} from "../../../../../common/utilities/notice.ts";
+} from "../../../../ui/runtime/index.ts";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import AgentInboxError from "./AgentInboxError.vue";
 

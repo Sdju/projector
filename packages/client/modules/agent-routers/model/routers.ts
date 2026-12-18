@@ -1,7 +1,7 @@
 import { computed, reactive, ref, useId } from "vue";
 import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
 import { clientAgents, hasGlobalControls } from "../../agents-integration/catalog/index.ts";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import {
   createAgentRouterApi,
   previewAgentRouterApi,
@@ -15,11 +15,11 @@ import {
   firstProjectId,
   readControls,
   type RoleControl as RouterControl,
-} from "../../agent-selection/index.ts";
+} from "../../agent-core/index.ts";
 export type {
   RoleControl as RouterControl,
   RoleControlOption as RouterControlOption,
-} from "../../agent-selection/index.ts";
+} from "../../agent-core/index.ts";
 const state = reactive({
   data: { routers: [], file: "" } as AgentRouterSettingsData,
   loaded: false,

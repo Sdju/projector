@@ -2,10 +2,10 @@
 import { computed, onMounted, ref, useId } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
-import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
+import { commandArgs, useCommandScope } from "../ui/commands/index.ts";
 import {
   AgentBotSettings,
   AgentRoleBotTab,

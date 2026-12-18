@@ -17,7 +17,7 @@ const html = `<!doctype html>
   <script type="module">
     import "/packages/client/app/styles.css";
     import { createApp, nextTick, ref } from "vue";
-    import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+    import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
     import { createCommandService } from "/packages/core/modules/ide/index.ts";
     import WorkflowRunTab from "/packages/client/modules/workflows/ui/WorkflowRunTab.vue";
     import WorkflowDetailTab from "/packages/client/modules/workflows/ui/WorkflowDetailTab.vue";

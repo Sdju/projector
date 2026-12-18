@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiHint from "../../../common/ui/UiHint.vue";
+import { UiHint } from "../../ui/UiHint/index.ts";
 import type { BotActivity } from "../api/routines.ts";
 import { formatRoutineDate } from "../model/routines.ts";
 import AgentBotRoutineStatus from "./AgentBotRoutineStatus.vue";

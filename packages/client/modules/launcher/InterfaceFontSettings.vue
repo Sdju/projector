@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiSettingsGroup } from "../ui/UiSettingsGroup/index.ts";
 import { useId } from "vue";
 import { useAppearanceFontSettings } from "../appearance/index.ts";
 const chatSizeId = useId();

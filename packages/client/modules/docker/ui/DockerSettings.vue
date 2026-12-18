@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import UiHeading from "../../../common/ui/UiHeading.vue";
-import UiStack from "../../../common/ui/UiStack.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { UiHeading } from "../../ui/UiHeading/index.ts";
+import { UiStack } from "../../ui/UiStack/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 
 import { onMounted, ref } from "vue";
 import type { DockerSnapshot } from "@ai-projector/core/modules/docker/index.ts";
 import DockerDaemonNotice from "./DockerDaemonNotice.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import { useCommandScope, commandArgs } from "../../../common/utilities/commands.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { useCommandScope, commandArgs } from "../../ui/commands/index.ts";
 import { dockerRequest } from "../client.ts";
 const snapshot = ref<DockerSnapshot>();
 const enabled = ref(false),

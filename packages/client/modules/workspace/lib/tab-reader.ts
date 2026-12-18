@@ -1,5 +1,5 @@
-import { commandArgs } from "../../../common/utilities/commands.ts";
-import { readTabReadout } from "../../../common/utilities/tab-readout.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
+import { readTabReadout } from "../../ui/runtime/index.ts";
 import type { DockGroup, DockLayout } from "../../dock/index.ts";
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
 import type { TabRegistry } from "../../workspace-api/index.ts";

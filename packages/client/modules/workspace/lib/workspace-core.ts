@@ -6,7 +6,7 @@ import {
   type SidebarType,
   type WorkspaceCapability,
 } from "../../workspace-api/index.ts";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { useGitOverview, useGitHistory, useGitBranches } from "../modules/git/index.ts";
 import { useSidebarResize } from "./sidebar-resize.ts";
 import { useOpenFiles } from "./open-files.ts";

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import { ref } from "vue";
 import type { Pipeline } from "@ai-projector/core/modules/workspace/index.ts";
 import { relativeTime } from "../../../../../common/utilities/commit-format.ts";
-import { useCommandRegistrar, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { useCommandRegistrar, useCommandScope } from "../../../../ui/commands/index.ts";
 import {
   durationLabel,
   PIPELINE_STATUS_LABEL,

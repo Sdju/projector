@@ -5,7 +5,7 @@ import {
   type AgentRoleSelection,
   type AgentRoleView,
 } from "@ai-projector/core/modules/agent-role/index.ts";
-import { commandArgs, type CommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, type CommandScope } from "../../ui/commands/index.ts";
 import type { ListenerState } from "../api/roles.ts";
 import type { AgentRoleSettings } from "../api/roles.ts";
 

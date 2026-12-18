@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import type {
   AgentBackendId,
   AgentJobView,
@@ -14,7 +14,8 @@ import type {
   RewindSummary,
   WorktreeInfo,
 } from "../../agent-core/index.ts";
-import { AgentSecretShow, type AgentSecretShowItem } from "../../agent-secret-show/index.ts";
+import type { AgentSecretShowItem } from "../model/secret-shows.ts";
+import AgentSecretShow from "./AgentSecretShow.vue";
 import { AgentPermissions, AgentQuestions, AgentSecrets } from "../../chat/index.ts";
 import { AgentJobRequests, AgentActivityDock } from "../modules/jobs/index.ts";
 import { AgentRewind, AgentSideQuestion, AgentWorktree } from "../modules/panels/index.ts";

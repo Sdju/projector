@@ -1,5 +1,5 @@
 import { getCurrentInstance } from "vue";
-import { commandArgs } from "../../../common/utilities/commands.ts";
+import { commandArgs } from "../../ui/commands/index.ts";
 import {
   answerJob,
   discardJobWorktree,

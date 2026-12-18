@@ -8,11 +8,11 @@ export interface ChangesSummary {
 }
 </script>
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiActionRow from "../../../../../common/ui/UiActionRow.vue";
-import MiddleTruncate from "../../../../../common/ui/MiddleTruncate.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiScrollArea } from "../../../../ui/UiScrollArea/index.ts";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiActionRow } from "../../../../ui/UiActionRow/index.ts";
+import { MiddleTruncate } from "../../../../ui/MiddleTruncate/index.ts";
 import { computed, ref, useId, watch } from "vue";
 import type { FileChange } from "@ai-projector/core/modules/workspace/index.ts";
 import {

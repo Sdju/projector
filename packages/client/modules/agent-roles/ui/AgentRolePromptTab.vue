@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
 import {
   ROLE_LIMITS,
   ROLE_TEMPLATE_VARIABLES,

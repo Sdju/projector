@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import UiHint from "../../../../../common/ui/UiHint.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
 import { computed, ref, watch } from "vue";
 import { countRu } from "../../../../../common/utilities/plural.ts";
 import type {
   CommitComparison,
   GitCommitDetail,
 } from "@ai-projector/core/modules/workspace/index.ts";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import ChangedFilesHead from "./ChangedFilesHead.vue";
 import { useFileIconTheme } from "../../../../file-icons/index.ts";
 import ChangedFileRow from "./ChangedFileRow.vue";

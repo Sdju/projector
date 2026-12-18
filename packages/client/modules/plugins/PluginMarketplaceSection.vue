@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiEmpty from "../../common/ui/UiEmpty.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiEmpty } from "../ui/UiEmpty/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiSettingsGroup } from "../ui/UiSettingsGroup/index.ts";
 import type { PluginCatalog, PluginSearchResult } from "./client.ts";
 
 const props = defineProps<{

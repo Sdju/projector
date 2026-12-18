@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiScrollArea from "../../../../../common/ui/UiScrollArea.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiScrollArea } from "../../../../ui/UiScrollArea/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import { computed, ref, watch } from "vue";
 import FileTree from "./FileTree.vue";
 import { workspaceRequest } from "../../../../workspace-api/index.ts";

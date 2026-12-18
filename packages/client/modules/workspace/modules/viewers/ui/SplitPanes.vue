@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiResizeHandle from "../../../../../common/ui/UiResizeHandle.vue";
+import { UiResizeHandle } from "../../../../ui/UiResizeHandle/index.ts";
 import { computed, ref, watch } from "vue";
-import { usePointerDrag } from "../../../../../common/utilities/pointer-drag.ts";
+import { usePointerDrag } from "../../../../ui/runtime/index.ts";
 const props = withDefaults(
   defineProps<{
     topLabel?: string;

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiInline from "../../../common/ui/UiInline.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
 import AgentPresetChipPreview from "./AgentPresetChipPreview.vue";
 import { AGENT_PRESET_LIMITS } from "@ai-projector/core/modules/agent-preset/index.ts";
 import type { PresetCanvasSummary, PresetWorkflowOption } from "../api.ts";

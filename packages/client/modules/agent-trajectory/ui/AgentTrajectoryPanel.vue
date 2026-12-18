@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import UiEmpty from "../../../common/ui/UiEmpty.vue";
-import UiResizeHandle from "../../../common/ui/UiResizeHandle.vue";
+import { UiEmpty } from "../../ui/UiEmpty/index.ts";
+import { UiResizeHandle } from "../../ui/UiResizeHandle/index.ts";
 import {
   deriveTrajectoryTimeline,
   focusIdsFromTimeline,

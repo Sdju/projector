@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { canRememberPermission, permissionRiskClass } from "../lib/permission-risk.ts";
 import { isEditTool } from "../../agent-core/index.ts";
 import AgentCodeBlock from "./AgentCodeBlock.vue";

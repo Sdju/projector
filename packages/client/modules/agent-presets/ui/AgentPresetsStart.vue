@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { computed } from "vue";
 import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
 

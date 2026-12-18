@@ -1,5 +1,5 @@
 import { computed, ref } from "vue";
-import type { IconName } from "../../../common/icons/registry.ts";
+import type { IconName } from "../../ui/icons/index.ts";
 import { useActionOrder } from "./action-order.ts";
 import { useHiddenActions } from "./hidden-actions.ts";
 

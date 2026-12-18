@@ -5,7 +5,7 @@ import {
   commandArgs,
   useCommandRegistrar,
   type useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import type { GitBranchesState } from "./git-branches.ts";
 
 export interface SyncCommandContext {

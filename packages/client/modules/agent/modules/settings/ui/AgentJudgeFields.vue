@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiField from "../../../../../common/ui/UiField.vue";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiField } from "../../../../ui/UiField/index.ts";
 import type { JudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
 
 defineProps<{ disabled?: boolean }>();

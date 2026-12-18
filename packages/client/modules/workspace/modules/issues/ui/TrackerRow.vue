@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiListRow from "../../../../../common/ui/UiListRow.vue";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiListRow } from "../../../../ui/UiListRow/index.ts";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import type { IssueLabel, IssueUser } from "@ai-projector/core/modules/workspace/index.ts";
-import EmojiText from "../../../../../common/ui/EmojiText.vue";
-import UiAvatar from "../../../../../common/ui/UiAvatar.vue";
+import { EmojiText } from "../../../../ui/EmojiText/index.ts";
+import { UiAvatar } from "../../../../ui/UiAvatar/index.ts";
 
 /** Строка списка (issue, pull request); клики и двойные клики обрабатывает родитель. */
 defineProps<{ number: number; title: string; labels: IssueLabel[]; author: IssueUser }>();

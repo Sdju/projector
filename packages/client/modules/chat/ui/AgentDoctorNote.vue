@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed } from "vue";
-import UiTooltip from "../../../common/ui/UiTooltip.vue";
+import { UiTooltip } from "../../ui/UiTooltip/index.ts";
 import type { AgentDoctorProgress, AgentDoctorReport } from "../../agent-core/index.ts";
 
 /** The answer mark that shows why and how Answer Doctor touched the visible markup. */

@@ -1,4 +1,4 @@
-import { commandArgs } from "../../common/utilities/commands.ts";
+import { commandArgs } from "../ui/commands/index.ts";
 import { defineTab, singletonTab } from "../workspace-api/index.ts";
 import { canvasRequest } from "./api.ts";
 export { default as CanvasTab } from "./CanvasTab.vue";

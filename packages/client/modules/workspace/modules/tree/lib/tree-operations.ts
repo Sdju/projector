@@ -1,5 +1,5 @@
 import { computed, nextTick, useId } from "vue";
-import { useCommandScope, commandArgs } from "../../../../../common/utilities/commands.ts";
+import { useCommandScope, commandArgs } from "../../../../ui/commands/index.ts";
 import { treeMenuItems } from "./tree-menu.ts";
 import {
   workspaceRequest,

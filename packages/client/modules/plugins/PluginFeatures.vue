@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiEmpty from "../../common/ui/UiEmpty.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import UiInline from "../../common/ui/UiInline.vue";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiEmpty } from "../ui/UiEmpty/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
 import { currentAppearance } from "../appearance/index.ts";
 import type { PluginInfo } from "./client.ts";
 import {

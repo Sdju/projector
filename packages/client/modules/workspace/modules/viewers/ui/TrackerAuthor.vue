@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiInline from "../../../../../common/ui/UiInline.vue";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
 import type { IssueUser } from "@ai-projector/core/modules/workspace/index.ts";
-import UiAvatar from "../../../../../common/ui/UiAvatar.vue";
+import { UiAvatar } from "../../../../ui/UiAvatar/index.ts";
 defineProps<{ author: IssueUser; size: 16 | 18 }>();
 </script>
 

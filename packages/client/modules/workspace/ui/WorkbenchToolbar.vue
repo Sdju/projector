@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import type { WorkspaceCapabilities } from "../../workspace-api/index.ts";
-import UiButton from "../../../common/ui/UiButton.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { AgentInboxBell } from "../../agent/index.ts";
 import LayoutMenu from "./LayoutMenu.vue";
 import NewSessionMenu from "./NewSessionMenu.vue";
 import type { LayoutPreset } from "../lib/workbench-layout.ts";
 import { computed, defineComponent, onBeforeUnmount, ref, useSlots } from "vue";
-import ContextMenu from "../../../common/ui/ContextMenu.vue";
-import type { ContextMenuItem } from "../../../common/ui/context-menu.ts";
-import { useCommandScope } from "../../../common/utilities/commands.ts";
+import { ContextMenu } from "../../ui/ContextMenu/index.ts";
+import type { ContextMenuItem } from "../../ui/ContextMenu/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 import { useHiddenActions } from "../lib/hidden-actions.ts";
 import { useActionDrag } from "../lib/action-drag.ts";
 import { useActionOrder } from "../lib/action-order.ts";

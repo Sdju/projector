@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../common/icons/ProjectorIcon.vue";
+import { ProjectorIcon } from "../../../ui/icons/index.ts";
 import { inject, ref } from "vue";
-import UiButton from "../../../../common/ui/UiButton.vue";
-import UiCard from "../../../../common/ui/UiCard.vue";
-import UiInline from "../../../../common/ui/UiInline.vue";
-import UiSecretValue from "../../../../common/ui/UiSecretValue.vue";
+import { UiButton } from "../../../ui/UiButton/index.ts";
+import { UiCard } from "../../../ui/UiCard/index.ts";
+import { UiInline } from "../../../ui/UiInline/index.ts";
+import { UiSecretValue } from "../../../ui/UiSecretValue/index.ts";
 import { widgetProjectKey } from "../../../widget-runtime/index.ts";
 
 const props = defineProps<{ script: string; label?: string; comment?: string }>();

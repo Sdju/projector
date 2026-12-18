@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiDisclosureSummary from "../../../common/ui/UiDisclosureSummary.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiDisclosureSummary } from "../../ui/UiDisclosureSummary/index.ts";
 import { computed } from "vue";
 import { formatElapsed, useElapsedClock } from "../../agent-core/index.ts";
 import { inputHint } from "../../agent-core/index.ts";

@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiField from "../../common/ui/UiField.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiStack from "../../common/ui/UiStack.vue";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiField } from "../ui/UiField/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiStack } from "../ui/UiStack/index.ts";
 
 import { onMounted, ref } from "vue";
-import { useCommandScope } from "../../common/utilities/commands.ts";
+import { useCommandScope } from "../ui/commands/index.ts";
 import { connectGithubToken } from "./connect.ts";
-import UiButton from "../../common/ui/UiButton.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
 import {
   DeviceLoginPanel,
   fetchIntegrations,

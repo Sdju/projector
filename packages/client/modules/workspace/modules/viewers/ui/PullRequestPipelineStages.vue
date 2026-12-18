@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import { computed } from "vue";
 import { durationLabel, PIPELINE_STATUS_TONE } from "@ai-projector/core/modules/workspace/index.ts";
 import { groupPipelineStages } from "../../../../workspace-api/index.ts";

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
-import UiLoader from "../../../common/ui/UiLoader.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
+import { UiLoader } from "../../ui/UiLoader/index.ts";
 import { ref } from "vue";
 import type { RoleMcpServer, RoleResources, RoleSkill } from "../model/resources.ts";
 import type { RoleDraft } from "../model/role-draft.ts";

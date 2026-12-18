@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../../common/ui/UiBadge.vue";
-import UiStatusDot from "../../../common/ui/UiStatusDot.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiBadge } from "../../ui/UiBadge/index.ts";
+import { UiStatusDot } from "../../ui/UiStatusDot/index.ts";
 import type { WorkflowRunSummary } from "@ai-projector/core/modules/workflows/index.ts";
 import {
   formatWorkflowDuration,

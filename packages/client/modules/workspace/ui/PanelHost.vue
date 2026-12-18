@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UiPanel from "../../../common/ui/UiPanel.vue";
+import { UiPanel } from "../../ui/UiPanel/index.ts";
 import { onBeforeUnmount, onMounted, ref, computed } from "vue";
 import type { PanelHosts } from "../panel-hosts.ts";
 

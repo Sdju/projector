@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import UiHeading from "../../../common/ui/UiHeading.vue";
+import { UiHeading } from "../../ui/UiHeading/index.ts";
 import { nextTick, useId, ref, watch } from "vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiDialog from "../../../common/ui/UiDialog.vue";
-import UiDialogActions from "../../../common/ui/UiDialogActions.vue";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiDialog } from "../../ui/UiDialog/index.ts";
+import { UiDialogActions } from "../../ui/UiDialogActions/index.ts";
 import type { TerminalSession } from "@ai-projector/core/modules/terminal/index.ts";
 
 const props = defineProps<{ session: TerminalSession | null; busy: boolean }>();

@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiPanel from "../../../../../common/ui/UiPanel.vue";
-import UiToolbar from "../../../../../common/ui/UiToolbar.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiPanel } from "../../../../ui/UiPanel/index.ts";
+import { UiToolbar } from "../../../../ui/UiToolbar/index.ts";
 import { computed, defineAsyncComponent, onBeforeUnmount, ref } from "vue";
 import { useEventListener } from "@vueuse/core";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiIsland from "../../../../../common/ui/UiIsland.vue";
-import { useIslandMenu } from "../../../../../common/utilities/island-menu.ts";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
-import { useCompactViewport } from "../../../../../common/utilities/compact-viewport.ts";
-import ImageViewport from "../../../../../common/ui/ImageViewport.vue";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiIsland } from "../../../../ui/UiIsland/index.ts";
+import { useIslandMenu } from "../../../../ui/runtime/index.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
+import { useCompactViewport } from "../../../../ui/runtime/index.ts";
+import { ImageViewport } from "../../../../ui/ImageViewport/index.ts";
 import SplitPanes from "./SplitPanes.vue";
 import SvgParameters from "./SvgParameters.vue";
 import { svgPreview } from "../lib/svg-preview.ts";

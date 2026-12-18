@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiControl from "../../../common/ui/UiControl.vue";
-import UiField from "../../../common/ui/UiField.vue";
+import { UiControl } from "../../ui/UiControl/index.ts";
+import { UiField } from "../../ui/UiField/index.ts";
 import RoleAvatarPicker from "./RoleAvatarPicker.vue";
 import { ROLE_LIMITS } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { RoleDraft } from "../model/role-draft.ts";

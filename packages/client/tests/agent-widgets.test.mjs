@@ -416,7 +416,7 @@ test("the permanent guide spends its space on Field, not on old field aliases", 
 test("every InlineIcon name its prompt documents exists in the shared registry", async () => {
   const { INLINE_ICON_NAMES } =
     await import("../../core/modules/agent-widgets/inline-icon/index.ts");
-  const { hasIcon, resolveIcon } = await import("../common/icons/registry.ts");
+  const { hasIcon, resolveIcon } = await import("../modules/ui/icons/registry.ts");
   for (const name of INLINE_ICON_NAMES) expect(hasIcon(name), name).toBe(true);
   expect(hasIcon("not-a-real-icon")).toBe(false);
   expect(resolveIcon("not-a-real-icon")).toBeTruthy();

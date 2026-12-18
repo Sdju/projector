@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import UiInline from "../../../common/ui/UiInline.vue";
-import { zenMode } from "../../../common/utilities/zen-mode.ts";
+import { UiInline } from "../../ui/UiInline/index.ts";
+import { zenMode } from "../../ui/runtime/index.ts";
 import type { AgentTurn } from "../../agent-core/index.ts";
 import { RoleAvatar } from "../../agent-roles/index.ts";
 import {

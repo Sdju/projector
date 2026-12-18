@@ -1,5 +1,5 @@
 import { onMounted, ref, useId } from "vue";
-import { commandArgs, useCommandScope } from "../../../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../../../ui/commands/index.ts";
 import { readAgentHooks, writeAgentHooks, type AgentHooks } from "../api/hooks.ts";
 
 /** Hooks of the Projector agent: commands the user runs before and after tools and at the end of an answer. */

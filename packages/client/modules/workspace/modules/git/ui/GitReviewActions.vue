@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import { useGitReview } from "../lib/git-review.ts";
 
 defineProps<{ writable: boolean; available: boolean; changesCount: number }>();

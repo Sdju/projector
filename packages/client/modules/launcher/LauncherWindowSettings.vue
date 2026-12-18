@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiControl from "../../common/ui/UiControl.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
 import { computed, onMounted, ref, useId } from "vue";
-import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
+import { UiSettingsGroup } from "../ui/UiSettingsGroup/index.ts";
 import LauncherModePicker from "./LauncherModePicker.vue";
-import UiButton from "../../common/ui/UiButton.vue";
+import { UiButton } from "../ui/UiButton/index.ts";
 import { rightPanelPreference, saveRightPanelPreference } from "../workspace/index.ts";
-import { useSectionAction } from "../../common/utilities/use-section-action.ts";
+import { useSectionAction } from "../ui/runtime/index.ts";
 const shortcutId = useId();
 const mode = ref("native");
 const saved = ref("native");

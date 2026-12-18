@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
-import { zenMode } from "../../../common/utilities/zen-mode.ts";
+import { zenMode } from "../../ui/runtime/index.ts";
 import { chatProjectKey, chatImageTurnKey } from "../model/image-context.ts";
 import {
   notifyChatMessageMount,

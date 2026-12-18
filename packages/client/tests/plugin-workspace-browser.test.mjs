@@ -46,7 +46,7 @@ import {registerWorkspaceProfile} from '/packages/client/modules/workspace-api/i
 import {createGithubEnabledLocalProfile} from '/packages/client/modules/github-workspace/index.ts';
 import {createGitlabEnabledLocalProfile} from '/packages/client/modules/gitlab-workspace/index.ts';
 import {registerClientAgent} from '/packages/client/modules/agents-integration/catalog/index.ts';
-import {failures} from '/packages/client/common/utilities/notice.ts';
+import {failures} from '/packages/client/modules/ui/runtime/notice.ts';
 import ProjectWorkspace from '/packages/client/modules/workspace/ui/ProjectWorkspace.vue';
 import {applyRuntimeCatalog,runtimeIssues,pluginPanelCommandId,pluginTabCommandId} from '/packages/client/modules/plugin-runtime/index.ts';
 let ide;

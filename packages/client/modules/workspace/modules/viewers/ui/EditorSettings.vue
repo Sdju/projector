@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import UiLabel from "../../../../../common/ui/UiLabel.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
+import { UiLabel } from "../../../../ui/UiLabel/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
 import { computed, defineAsyncComponent, onMounted, ref, useId } from "vue";
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
 import { editorThemes, type EditorTheme } from "@ai-projector/core/modules/editor-themes/index.ts";
 import { editorTheme, applyEditorTheme, loadEditorTheme } from "../lib/editor-theme.ts";
 import { useAppearanceFontSettings } from "../../../../appearance/index.ts";
-import { useSectionAction } from "../../../../../common/utilities/use-section-action.ts";
+import { useSectionAction } from "../../../../ui/runtime/index.ts";
 defineProps<{ embedded?: boolean }>();
 const titleId = useId();
 const themeId = useId();

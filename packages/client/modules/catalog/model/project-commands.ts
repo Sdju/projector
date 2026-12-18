@@ -1,5 +1,5 @@
 import { newId } from "../../../common/utilities/new-id.ts";
-import { commandArgs, useCommandScope } from "../../../common/utilities/commands.ts";
+import { commandArgs, useCommandScope } from "../../ui/commands/index.ts";
 import {
   duplicateCommand as duplicateScenario,
   inspectCommands,

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiEmpty from "../../common/ui/UiEmpty.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiEmpty } from "../ui/UiEmpty/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import type { PluginCatalog, PluginInfo, PluginSearchResult } from "./client.ts";
 import PluginMarketplaceSection from "./PluginMarketplaceSection.vue";
 import PluginInstallSection from "./PluginInstallSection.vue";
@@ -17,7 +17,7 @@ import {
   type PluginKindFilter,
   type ThemeModeFilter,
 } from "./kinds.ts";
-import UiSettingsGroup from "../../common/ui/UiSettingsGroup.vue";
+import { UiSettingsGroup } from "../ui/UiSettingsGroup/index.ts";
 
 const props = defineProps<{
   catalog: PluginCatalog;

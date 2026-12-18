@@ -1,4 +1,4 @@
-import { commandArgs } from "../../../../../common/utilities/commands.ts";
+import { commandArgs } from "../../../../ui/commands/index.ts";
 import { attachChipsToChat, attachTextToChat } from "../../../../agent/index.ts";
 import type { WorkspaceCapability } from "../../../../workspace-api/index.ts";
 import { formatReviewMessage, reviewChips } from "./review-message.ts";

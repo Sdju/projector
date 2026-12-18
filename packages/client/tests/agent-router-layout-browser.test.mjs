@@ -7,7 +7,7 @@ const html = `<!doctype html><link rel="icon" href="data:," /><meta name="viewpo
 <script type="module">
 import "/packages/client/app/styles.css"
 import {createApp,ref} from "vue"
-import { commandHostKey } from "/packages/client/common/utilities/commands.ts";
+import { commandHostKey } from "/packages/client/modules/ui/commands/commands.ts";
 import Editor from "/packages/client/modules/agent-routers/ui/AgentRouterSettings.vue"
 const fixture=window.fixture={previews:0}
 const candidates=["one","two"].map(id=>({id,backend:"projector",selection:{provider:"local:"+id}}))

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiDialog from "../../../common/ui/UiDialog.vue";
-import UiMessage from "../../../common/ui/UiMessage.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiDialog } from "../../ui/UiDialog/index.ts";
+import { UiMessage } from "../../ui/UiMessage/index.ts";
 import { AgentFormPanel } from "../../chat/index.ts";
 
 const props = defineProps<{

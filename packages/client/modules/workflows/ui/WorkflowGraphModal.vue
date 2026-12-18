@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import type { WorkflowStepRecord } from "@ai-projector/core/modules/workflows/index.ts";
-import ProjectorIcon from "../../../common/icons/ProjectorIcon.vue";
-import ImageViewport from "../../../common/ui/ImageViewport.vue";
-import UiButton from "../../../common/ui/UiButton.vue";
-import UiDialog from "../../../common/ui/UiDialog.vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
+import { ImageViewport } from "../../ui/ImageViewport/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
+import { UiDialog } from "../../ui/UiDialog/index.ts";
 import { computeWorkflowGraphLayout } from "../model/graph-layout.ts";
 import WorkflowGraph from "./WorkflowGraph.vue";
 

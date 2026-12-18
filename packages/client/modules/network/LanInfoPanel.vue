@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import UiCard from "../../common/ui/UiCard.vue";
-import UiLabel from "../../common/ui/UiLabel.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiStack from "../../common/ui/UiStack.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiLoader from "../../common/ui/UiLoader.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
+import { UiCard } from "../ui/UiCard/index.ts";
+import { UiLabel } from "../ui/UiLabel/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiStack } from "../ui/UiStack/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { computed, ref, useId } from "vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import { commandArgs } from "../../common/utilities/commands.ts";
-import { readoutLines, useTabReadout } from "../../common/utilities/tab-readout.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { commandArgs } from "../ui/commands/index.ts";
+import { readoutLines, useTabReadout } from "../ui/runtime/index.ts";
 import { useNetworkSettings } from "./model.ts";
 import { lanAddressQrSvg } from "./qr.ts";
 

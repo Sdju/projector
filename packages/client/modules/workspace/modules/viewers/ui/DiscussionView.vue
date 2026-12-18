@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import UiHint from "../../../../../common/ui/UiHint.vue";
-import EmojiText from "../../../../../common/ui/EmojiText.vue";
+import { UiHint } from "../../../../ui/UiHint/index.ts";
+import { EmojiText } from "../../../../ui/EmojiText/index.ts";
 import { computed } from "vue";
 import type { DiscussionComment } from "@ai-projector/core/modules/workspace/index.ts";
-import { readoutLines, useTabReadout } from "../../../../../common/utilities/tab-readout.ts";
+import { readoutLines, useTabReadout } from "../../../../ui/runtime/index.ts";
 import { useTrackerDetail } from "../lib/tracker-detail.ts";
 import TrackerComments, { type TrackerComment } from "./TrackerComments.vue";
 import TrackerDetail from "./TrackerDetail.vue";

@@ -5,7 +5,7 @@ import {
   type AppearanceFontKey,
   type AppearanceFonts,
 } from "@ai-projector/core/modules/appearance/index.ts";
-import { useSectionAction } from "../../../common/utilities/use-section-action.ts";
+import { useSectionAction } from "../../ui/runtime/index.ts";
 import {
   appearanceFonts,
   applyAppearanceFonts,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import { UiSidebarHeader } from "../../../../sidebar/index.ts";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiSidebarHeader } from "../../../../ui/sidebar/index.ts";
 
 defineProps<{
   waiting: number;

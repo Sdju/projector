@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
-import ProjectorIcon from "../../common/icons/ProjectorIcon.vue";
-import UiBadge from "../../common/ui/UiBadge.vue";
-import UiButton from "../../common/ui/UiButton.vue";
-import UiCard from "../../common/ui/UiCard.vue";
-import UiControl from "../../common/ui/UiControl.vue";
-import UiHeading from "../../common/ui/UiHeading.vue";
-import UiHint from "../../common/ui/UiHint.vue";
-import UiInline from "../../common/ui/UiInline.vue";
-import UiMessage from "../../common/ui/UiMessage.vue";
-import UiSpinner from "../../common/ui/UiSpinner.vue";
-import UiStack from "../../common/ui/UiStack.vue";
-import { commandArgs, useCommandScope } from "../../common/utilities/commands.ts";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { UiCard } from "../ui/UiCard/index.ts";
+import { UiControl } from "../ui/UiControl/index.ts";
+import { UiHeading } from "../ui/UiHeading/index.ts";
+import { UiHint } from "../ui/UiHint/index.ts";
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
+import { UiSpinner } from "../ui/UiSpinner/index.ts";
+import { UiStack } from "../ui/UiStack/index.ts";
+import { commandArgs, useCommandScope } from "../ui/commands/index.ts";
 import StartProvidersSection from "./StartProvidersSection.vue";
 import { useOnboarding, type OnboardingChatTarget } from "./model.ts";
 

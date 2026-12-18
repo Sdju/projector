@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import UiHeading from "../../../../../common/ui/UiHeading.vue";
-import UiStatusDot from "../../../../../common/ui/UiStatusDot.vue";
+import { UiHeading } from "../../../../ui/UiHeading/index.ts";
+import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
 import type { PipelineJobStep } from "@ai-projector/core/modules/workspace/index.ts";
 import {
   durationLabel,

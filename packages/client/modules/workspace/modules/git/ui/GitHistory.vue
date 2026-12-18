@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import GitSectionHeader from "./GitSectionHeader.vue";
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import UiControl from "../../../../../common/ui/UiControl.vue";
-import UiInline from "../../../../../common/ui/UiInline.vue";
-import UiLoader from "../../../../../common/ui/UiLoader.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import { copyWithNotice, toastErrors } from "../../../../../common/utilities/notice.ts";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { UiControl } from "../../../../ui/UiControl/index.ts";
+import { UiInline } from "../../../../ui/UiInline/index.ts";
+import { UiLoader } from "../../../../ui/UiLoader/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import { copyWithNotice, toastErrors } from "../../../../ui/runtime/index.ts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useDebounceFn } from "@vueuse/core";
 import { layoutGraph } from "@ai-projector/core/modules/workspace/index.ts";
-import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
+import { ContextMenu } from "../../../../ui/ContextMenu/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import type { ContextMenuItem } from "../../../../ui/ContextMenu/index.ts";
 import {
   commandArgs,
   useCommandRegistrar,
   type useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
+} from "../../../../ui/commands/index.ts";
 import type { GitHistoryState } from "../lib/git-history.ts";
 import GitCommitRow from "./GitCommitRow.vue";
 

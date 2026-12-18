@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import type { GitOverview } from "@ai-projector/core/modules/workspace/index.ts";
-import ProjectorIcon from "../../../../../common/icons/ProjectorIcon.vue";
-import ContextMenu from "../../../../../common/ui/ContextMenu.vue";
-import UiButton from "../../../../../common/ui/UiButton.vue";
-import UiMessage from "../../../../../common/ui/UiMessage.vue";
-import type { ContextMenuItem } from "../../../../../common/ui/context-menu.ts";
+import { ProjectorIcon } from "../../../../ui/icons/index.ts";
+import { ContextMenu } from "../../../../ui/ContextMenu/index.ts";
+import { UiButton } from "../../../../ui/UiButton/index.ts";
+import { UiMessage } from "../../../../ui/UiMessage/index.ts";
+import type { ContextMenuItem } from "../../../../ui/ContextMenu/index.ts";
 import {
   commandArgs,
   optionalStringArg,
   useCommandRegistrar,
   type useCommandScope,
-} from "../../../../../common/utilities/commands.ts";
-import { notify } from "../../../../../common/utilities/notice.ts";
+} from "../../../../ui/commands/index.ts";
+import { notify } from "../../../../ui/runtime/index.ts";
 import {
   commitWorkspaceGit,
   generateWorkspaceCommitMessage,
