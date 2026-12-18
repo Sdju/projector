@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
 import { expect, test } from "vite-plus/test";
 import { acpProgram } from "../modules/agents/acp/acp-programs.ts";
 import { createPluginAgent } from "../modules/agents/plugin/index.ts";
@@ -93,4 +95,38 @@ test("a plugin agent carries defaultFeatures from the manifest", () => {
     defaultFeatures: ["widgets", "web-search"],
   });
   expect(backend.defaultFeatures).toEqual(["widgets", "web-search"]);
+});
+
+test("a plugin agent resolves ${plugin} in args to an absolute root with spaces", () => {
+  const pluginRoot = join(tmpdir(), "plugin root with spaces $& $$");
+  const args = ["${plugin}", "${plugin}" + sep + "agent.js", "--plain=value", "plain arg"];
+  const backend = createPluginAgent(
+    {
+      id: "fixture-plugin-root",
+      title: "Plugin Root Fixture",
+      command: "node",
+      args,
+    },
+    pluginRoot,
+  );
+
+  const expectedRoot = resolve(pluginRoot);
+  expect(acpProgram(backend.id).args).toEqual([
+    expectedRoot,
+    join(expectedRoot, "agent.js"),
+    "--plain=value",
+    "plain arg",
+  ]);
+  expect(args).toEqual(["${plugin}", "${plugin}" + sep + "agent.js", "--plain=value", "plain arg"]);
+});
+
+test("a plugin agent refuses ${plugin} when the package root is unknown", () => {
+  expect(() =>
+    createPluginAgent({
+      id: "fixture-no-root",
+      title: "No Root Fixture",
+      command: "node",
+      args: ["${plugin}/agent.js"],
+    }),
+  ).toThrow(/корень пакета неизвестен/);
 });

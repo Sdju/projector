@@ -7,6 +7,7 @@ import { afterAll, beforeAll, onTestFinished, test, expect, vi } from "vite-plus
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { projectPluginId } from "../../core/modules/plugins/index.ts";
 import { listAgentBackends } from "../modules/agent/index.ts";
+import { acpProgram } from "../modules/agents/acp/acp-programs.ts";
 import {
   clearProjectPluginCode,
   discoverProjectPlugins,
@@ -22,7 +23,7 @@ const previousDataHome = process.env.XDG_DATA_HOME;
 let dataHome = "";
 
 beforeAll(async () => {
-  dataHome = await mkdtemp(join(tmpdir(), "projector-project-plugin-data-"));
+  dataHome = await mkdtemp(join(tmpdir(), "projector project plugin data-"));
   process.env.XDG_DATA_HOME = dataHome;
 });
 
@@ -32,50 +33,50 @@ afterAll(async () => {
   else process.env.XDG_DATA_HOME = previousDataHome;
 });
 
-async function projectFixture() {
+async function projectFixture(overrides = {}) {
   const directory = await mkdtemp(join(tmpdir(), "projector-project-plugin-"));
   const root = join(directory, "repo");
-  const packageRoot = join(root, ".projector", "plugins", "board");
+  const packageRoot = join(root, ".projector", "plugins", overrides.folder ?? "board");
   await mkdir(join(packageRoot, "dist"), { recursive: true });
-  await writeFile(
-    join(packageRoot, "package.json"),
-    JSON.stringify({
-      name: "@tests/project-board",
-      version: "1.0.0",
-      projector: {
-        apiVersion: 1,
-        browser: "dist/browser.mjs",
-        server: "dist/server.cjs",
-        contributes: {
-          agents: [{ id: "board-helper", title: "Board Helper" }],
-          http: [{ id: "ping", path: "ping" }],
-        },
+  const manifest = overrides.manifest ?? {
+    name: "@tests/project-board",
+    version: "1.0.0",
+    projector: {
+      apiVersion: 1,
+      browser: "dist/browser.mjs",
+      server: "dist/server.cjs",
+      contributes: {
+        agents: [{ id: "board-helper", title: "Board Helper" }],
+        http: [{ id: "ping", path: "ping" }],
       },
-    }),
-  );
-  await writeFile(
-    join(packageRoot, "dist", "browser.mjs"),
-    "export default { apiVersion: 1, activate() {} };\n",
-  );
-  await writeFile(
-    join(packageRoot, "dist", "server.cjs"),
-    [
-      "exports.createPlugin = (api) => {",
-      "  api.http.register({",
-      '    id: "ping",',
-      "    handle: async (context) =>",
-      "      context.json(200, {",
-      "        ok: true,",
-      "        projectId: api.projectId ?? null,",
-      "        projectRoot: api.projectRoot ?? null,",
-      '        resolvedRoot: (await api.host.projectRoot(api.projectId ?? "")) ?? null,',
-      '        missingRoot: (await api.host.projectRoot("missing-project")) ?? null,',
-      "      }),",
-      "  });",
-      '  return { agents: [{ id: "board-helper", label: "Board Helper", run: async () => {} }] };',
-      "};",
-    ].join("\n"),
-  );
+    },
+  };
+  await writeFile(join(packageRoot, "package.json"), JSON.stringify(manifest));
+  if (!overrides.manifest) {
+    await writeFile(
+      join(packageRoot, "dist", "browser.mjs"),
+      "export default { apiVersion: 1, activate() {} };\n",
+    );
+    await writeFile(
+      join(packageRoot, "dist", "server.cjs"),
+      [
+        "exports.createPlugin = (api) => {",
+        "  api.http.register({",
+        '    id: "ping",',
+        "    handle: async (context) =>",
+        "      context.json(200, {",
+        "        ok: true,",
+        "        projectId: api.projectId ?? null,",
+        "        projectRoot: api.projectRoot ?? null,",
+        '        resolvedRoot: (await api.host.projectRoot(api.projectId ?? "")) ?? null,',
+        '        missingRoot: (await api.host.projectRoot("missing-project")) ?? null,',
+        "      }),",
+        "  });",
+        '  return { agents: [{ id: "board-helper", label: "Board Helper", run: async () => {} }] };',
+        "};",
+      ].join("\n"),
+    );
+  }
   const projectId = `project-plugin-test-${Date.now()}`;
   await mkdir(dirname(join(dataDir(), "projects.json")), { recursive: true });
   await writeFile(
@@ -189,4 +190,36 @@ test("a project plugin stays inert until its exact content is trusted", async ()
   await expect(setProjectPluginEnabled(projectId, "@tests/project-board", true)).rejects.toThrow(
     "доверие",
   );
+});
+
+test("a trusted project declarative agent resolves ${plugin} with spaces in the package root", async () => {
+  const { packageRoot, projectId } = await projectFixture({
+    manifest: {
+      name: "@tests/project-declarative",
+      version: "1.0.0",
+      projector: {
+        apiVersion: 1,
+        contributes: {
+          agents: [
+            {
+              id: "declarative-helper",
+              title: "Declarative Helper",
+              command: "node",
+              args: ["${plugin}/agent.js", "plain arg"],
+            },
+          ],
+        },
+      },
+    },
+  });
+  await setProjectPluginTrust(projectId, "@tests/project-declarative", true);
+  const catalog = await discoverProjectPlugins(projectId);
+  expect(catalog.plugins[0].status).toBe("enabled");
+  const trustedRoot = catalog.plugins[0].path;
+  expect(trustedRoot).toContain(" ");
+  expect(trustedRoot).not.toBe(packageRoot);
+
+  const agentId = projectPluginId(projectId, "declarative-helper");
+  expect(listAgentBackends(projectId).some((agent) => agent.id === agentId)).toBe(true);
+  expect(acpProgram(agentId).args).toEqual([trustedRoot + "/agent.js", "plain arg"]);
 });

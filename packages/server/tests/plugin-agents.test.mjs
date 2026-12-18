@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
@@ -31,6 +31,7 @@ import {
 } from "../modules/plugins/index.ts";
 import { ensureAgentsReady, registerBuiltinAgents, syncPluginAgents } from "../app/agents.ts";
 import { handleApi } from "../app/api.ts";
+import { acpProgram } from "../modules/agents/acp/acp-programs.ts";
 
 const fixture = fileURLToPath(new URL("fixtures/agent-plugin", import.meta.url));
 const pluginId = "@projector-tests/agent-plugin";
@@ -98,6 +99,24 @@ test("an agent plugin cannot be enabled before trust, and trust alone leaves it 
   expect(plugin.status).toBe("enabled");
   expect(plugin.enabled).toBe(true);
   expect(plugin.trusted).toBe(true);
+});
+
+test("an enabled global declarative agent resolves ${plugin} with spaces in the package root", async () => {
+  const source = await tempFixture((manifest) => {
+    manifest.projector.contributes.agents[0].args = ["${plugin}/agent.js", "plain arg"];
+  });
+  const folder = join(pluginsDirectory(), "fixture plugin with spaces");
+  await mkdir(pluginsDirectory(), { recursive: true });
+  await cp(source, folder, { recursive: true });
+  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+
+  registerBuiltinAgents();
+  await ensureAgentsReady();
+  await trustPlugin(pluginId);
+  await setPluginEnabled(pluginId, true);
+  await syncPluginAgents();
+
+  expect(acpProgram(agentId).args).toEqual([resolve(folder) + "/agent.js", "plain arg"]);
 });
 
 test("enabled plugin agents join the live registry and disappear on disable", async () => {

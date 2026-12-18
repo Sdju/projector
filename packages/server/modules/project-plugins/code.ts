@@ -169,11 +169,14 @@ async function reconcileProjectPluginCode(projectId: string, entries: PluginInfo
       } else {
         for (const agent of entry.agents) {
           const scopedId = projectPluginId(projectId, agent.id);
-          const backend = createPluginAgent({
-            ...agent,
-            id: scopedId,
-            program: agent.program ?? agent.id,
-          });
+          const backend = createPluginAgent(
+            {
+              ...agent,
+              id: scopedId,
+              program: agent.program ?? agent.id,
+            },
+            entry.path,
+          );
           await applyDescriptor(backend, agent, entry, projectId);
           registered.push(backend);
         }

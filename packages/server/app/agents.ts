@@ -149,7 +149,7 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
       }
       for (const agent of candidate.agents)
         try {
-          const backend = createPluginAgent(agent);
+          const backend = createPluginAgent(agent, candidate.path);
           await applyDescriptor(backend, candidate, agent);
           resolved.push({ plugin, candidate, agent, backend });
         } catch (error) {

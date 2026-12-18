@@ -21,7 +21,7 @@
 - [cursor-acp.md](cursor-acp.md) — оставшиеся пункты ACP Cursor: форк и подпись модели; ограничения CLI (`--trust`, Team MCP) описаны в [usage](../usage.md).
 - [agent-roadmap.md](agent-roadmap.md) — открытые пункты штатного агента Projector (кэш OpenRouter, расход, расписание, MCP/веб/навыки/хуки, очередь делегирования и проверки Судьи).
 - [plugin-agent-loop.md](plugin-agent-loop.md) — граница API v1 (оболочка, не ход): сверка с DSH/Cordis на 2026-12-14, что не порт и какие пробелы ещё решать.
-- [plugin-agents.md](plugin-agents.md) — что осталось у агентов-плагинов: `usage.kind: "http"`, `${plugin}` в `args`, пресеты диалектов, перенос OpenCode и Codex и статус «чат без данных» в аналитике.
+- [plugin-agents.md](plugin-agents.md) — что осталось у агентов-плагинов: `usage.kind: "http"`, пресеты диалектов, перенос OpenCode и Codex и статус «чат без данных» в аналитике.
 - [plugin-server-routes.md](plugin-server-routes.md) — маршруты плагинов: вариант A с `contributes.http` и rou3-шаблонами реализован in-process; остались стриминг и helper аутентификации для внешних webhook.
 - [plugin-provider-usage.md](plugin-provider-usage.md) — модель временных окон `windows` в `ProviderUsage`, история провайдерских квот в `analytics.sqlite` и адаптеры Zen и Z.AI.
 - [plugin-subagent-spawn.md](plugin-subagent-spawn.md) — запуск субагентов из плагина: `selection`/`model` в `ide.agent.job.start`, оркестратор в ядре и опциональный `api.jobs` поверх agent-jobs.

@@ -1,9 +1,20 @@
+import { resolve } from "node:path";
 import {
   isPluginIconFile,
   type PluginAgentContribution,
 } from "@ai-projector/core/modules/plugins/index.ts";
 import type { AgentBackend } from "../../agent/index.ts";
 import { createAcpBackend, usageReportOf, type AcpProgram } from "../acp/index.ts";
+
+const pluginRootPlaceholder = "${plugin}";
+
+function resolveAgentArgs(args: string[] | undefined, pluginRoot: string | undefined): string[] {
+  if (!args?.length) return [];
+  if (args.every((arg) => !arg.includes(pluginRootPlaceholder))) return [...args];
+  if (!pluginRoot) throw new Error("Агент использует ${plugin}, но корень пакета неизвестен");
+  const root = resolve(pluginRoot);
+  return args.map((arg) => arg.replaceAll(pluginRootPlaceholder, () => root));
+}
 
 /**
  * A plugin's declarative ACP agent: the manifest names the command and its terminal, so the
@@ -35,14 +46,17 @@ export {
   type PluginWidgetApi,
 } from "./code.ts";
 
-export function createPluginAgent(agent: PluginAgentContribution): AgentBackend {
+export function createPluginAgent(
+  agent: PluginAgentContribution,
+  pluginRoot?: string,
+): AgentBackend {
   if (!agent.command) throw new Error("Декларативный агент плагина должен указать command");
   const program = agent.program ?? agent.id;
   const acp: AcpProgram = {
     id: agent.id,
     label: agent.title,
     command: agent.command,
-    args: agent.args ?? [],
+    args: resolveAgentArgs(agent.args, pluginRoot),
     ...(agent.binary === undefined ? {} : { binary: agent.binary }),
     terminal: {
       program,
