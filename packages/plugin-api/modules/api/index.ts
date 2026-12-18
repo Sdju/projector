@@ -300,6 +300,7 @@ export type PluginHostFeature =
   | "http"
   | "chat.hooks"
   | "chat.data-attrs"
+  | "notify"
   | "overlays.shell";
 
 export interface PluginApi {
@@ -311,6 +312,8 @@ export interface PluginApi {
   readonly device: string;
   /** Additive capability probe for evolving `apiVersion: 1` hosts. */
   has(feature: PluginHostFeature | (string & {})): boolean;
+  /** Show a transient plain-text notice near the focused control. Defaults to success. */
+  notify(text: string, kind?: "success" | "error"): void;
   /** URL relative to the browser entry directory; relative paths only. */
   assetUrl(relative: string): string;
   readonly languages: LanguageApi;

@@ -230,6 +230,7 @@ export function useAgentRoleSettings() {
     role: string,
     provider: string,
     prompt?: string,
+    language?: string,
   ): Promise<AgentRoleSettings> {
     const known = state.data.roles.find((item) => item.id === role && item.kind === "service");
     if (!known) throw new Error(`Неизвестная служебная роль: ${role}`);
@@ -241,6 +242,7 @@ export function useAgentRoleSettings() {
           role,
           selection,
           known.media && prompt === undefined ? known.prompt : prompt,
+          language,
         );
         applyAgentRoles(data);
         await loadListener().catch(() => undefined);

@@ -11,6 +11,7 @@ import {
   serializePluginStorageValue,
 } from "@ai-projector/core/modules/plugins/index.ts";
 import { PLUGIN_API_VERSION, type PluginApi } from "@ai-projector/plugin-api";
+import { notify } from "../ui/runtime/index.ts";
 import { deviceBase, deviceUrl } from "../../common/utilities/device-url.ts";
 import {
   assetUrlFactory,
@@ -39,6 +40,7 @@ const HOST_FEATURES = new Set<string>([
   "http",
   "chat.hooks",
   "chat.data-attrs",
+  "notify",
   "overlays.shell",
 ]);
 
@@ -131,6 +133,12 @@ export function createApi(plugin: RuntimePluginInfo, scope: Scope): PluginApi {
     packageVersion: plugin.version ?? "0.0.0",
     ...(plugin.projectId ? { projectId: plugin.projectId } : {}),
     device: deviceBase().split("/")[2] ?? "",
+    notify(text, kind = "success") {
+      assertActive();
+      if (typeof text !== "string" || !text.trim()) throw new Error("Укажите текст уведомления");
+      if (kind !== "success" && kind !== "error") throw new Error("Неизвестный тип уведомления");
+      notify(undefined, text.trim(), kind);
+    },
     has(feature) {
       return typeof feature === "string" && HOST_FEATURES.has(feature);
     },

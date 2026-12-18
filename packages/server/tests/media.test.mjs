@@ -140,7 +140,11 @@ describe("QwenCloud parsing", () => {
   test("sends the audio format required by Qwen ASR", async () => {
     globalThis.fetch = async (_url, options) => {
       const body = JSON.parse(options.body);
-      expect(body.parameters).toMatchObject({ format: "wav", sample_rate: "16000" });
+      expect(body.parameters).toMatchObject({
+        format: "wav",
+        sample_rate: "16000",
+        asr_options: { language: "ru" },
+      });
       expect(body.input.messages[0].content[0].input_audio.data).toMatch(
         /^data:audio\/wav;base64,/,
       );
@@ -159,7 +163,7 @@ describe("QwenCloud parsing", () => {
         capability: "speech.transcribe",
         model: "qwen-audio-3.1-asr-flash",
         input: { audio: { base64: "UklGRg==", mime: "audio/wav" } },
-        options: { sample_rate: "16000" },
+        options: { sample_rate: "16000", language: "ru" },
       },
     );
     expect(result.artifacts[0].text).toBe("привет");

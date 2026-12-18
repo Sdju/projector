@@ -21,12 +21,12 @@
 - [cursor-acp.md](cursor-acp.md) — оставшиеся пункты ACP Cursor: форк и подпись модели; ограничения CLI (`--trust`, Team MCP) описаны в [usage](../usage.md).
 - [agent-roadmap.md](agent-roadmap.md) — открытые пункты штатного агента Projector (кэш OpenRouter, расход, расписание, MCP/веб/навыки/хуки, очередь делегирования и проверки Судьи).
 - [plugin-agent-loop.md](plugin-agent-loop.md) — граница API v1 (оболочка, не ход): сверка с DSH/Cordis на 2026-12-14, что не порт и какие пробелы ещё решать.
-- [plugin-agents.md](plugin-agents.md) — что осталось у агентов-плагинов: `usage.kind: "http"`, `${plugin}` в `args`, смысл `usageReporting`, пресеты диалектов, перенос OpenCode и Codex и статус «чат без данных» в аналитике.
+- [plugin-agents.md](plugin-agents.md) — что осталось у агентов-плагинов: `usage.kind: "http"`, `${plugin}` в `args`, пресеты диалектов, перенос OpenCode и Codex и статус «чат без данных» в аналитике.
 - [plugin-server-routes.md](plugin-server-routes.md) — маршруты плагинов: вариант A с `contributes.http` и rou3-шаблонами реализован in-process; остались стриминг и helper аутентификации для внешних webhook.
 - [plugin-provider-usage.md](plugin-provider-usage.md) — модель временных окон `windows` в `ProviderUsage`, история провайдерских квот в `analytics.sqlite` и адаптеры Zen и Z.AI.
 - [plugin-subagent-spawn.md](plugin-subagent-spawn.md) — запуск субагентов из плагина: `selection`/`model` в `ide.agent.job.start`, оркестратор в ядре и опциональный `api.jobs` поверх agent-jobs.
 - [plugin-tool-guards.md](plugin-tool-guards.md) — миграция встроенных `guard*` и `projector-hooks` в `agent-guards`, декларативные правила `contributes.policy`, сервис `judgeAction` и ограничение для чужих ACP-агентов.
-- [plugin-ui-overlay.md](plugin-ui-overlay.md) — слот `chat.message.actions`, уведомления в `PluginContext` и открытые вопросы по overlay/текстовым расширениям чата.
+- [plugin-ui-overlay.md](plugin-ui-overlay.md) — слот `chat.message.actions`, открытые вопросы по overlay/текстовым расширениям чата.
 - [plugin-storage-settings.md](plugin-storage-settings.md) — настройки и файлы плагина: `api.storage`, `contributes.settings` и секреты через `vault` уже реализованы; остался возможный `api.files` для изменяемых файлов.
 - [plugin-distribution-trust.md](plugin-distribution-trust.md) — первый выпуск/OIDC для `@ai-projector/plugin-api`, относительные картинки в `PluginSourcePreview.vue`, lock/integrity в `deps.ts`, приватные реестры/theme-only доверие и недоработки проектных плагинов.
 - [analytics-agent-logs.md](analytics-agent-logs.md) — дедупликация между агентами, читатели терминальных логов, каталог цен, расход фоновых заданий и тесты на обезличенных реальных логах.
@@ -34,6 +34,6 @@
 - [gitlab-client-roadmap.md](gitlab-client-roadmap.md) — что осталось у GitLab после паритета с GitHub: Snippets, Wiki, несколько инстансов и проверки.
 - [npm-release.md](npm-release.md) — проверки выпуска `0.16.0` и первый релиз/OIDC для `@ai-projector/plugin-api` и `@ai-projector/workflow-api`, чистая установка, `projector-install-desktop`, 2FA и сбой правки ролей на Windows.
 - [qwencloud-media-integration.md](qwencloud-media-integration.md) — оставшиеся пункты медиа-API и QwenCloud: загрузка локальных файлов (M2), экспорт в проект (M3), OpenAI-шлюз и `api.media.registerAdapter` (M4), очистка/персистентность задач, TTS streaming/длинный ASR и живые проверки аккаунта.
-- [dictation.md](dictation.md) — живой прогон провайдеров диктовки, выбор языка, словарь терминов и проверка микрофона в настройках.
+- [dictation.md](dictation.md) — живой прогон провайдеров диктовки, словарь терминов и проверка микрофона в настройках.
 - [agent-errors.md](agent-errors.md) — интеграция `readAgentUsageLimits`, восстановление headless-хода после рестарта сервера и этап 6 (ретраи ACP).
 - [workflow-alternatives.md](workflow-alternatives.md) — развитие workflows: разделение checkpoint/preview, версионирование resume, Step/Attempt, идемпотентность, `ask` после рестарта, scheduler/бюджеты и Crew UI.

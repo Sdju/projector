@@ -34,6 +34,7 @@ export interface PluginAgentContribution {
   binary?: string;
   clientCapabilities?: Record<string, unknown>;
   usage?: PluginAgentUsageCommand | { kind: "none" };
+  /** Optional metadata. ACP projector/usage is always processed under its canonical name. */
   usageReporting?: string;
   defaultFeatures?: string[];
 }

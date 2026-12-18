@@ -59,6 +59,7 @@ const activate = () => commands.scope.activate();
 /** Fallback selection when mounted standalone without SettingsWorkbench navigation. */
 const localRoleId = ref("");
 const drafts = ref<Record<string, string>>({});
+const listenerLanguage = ref<string>();
 const prompts = ref<Record<string, string>>({});
 
 const activeRoleId = computed(() => (props.onOpen ? (props.roleId ?? "") : localRoleId.value));
@@ -98,16 +99,25 @@ function editPrompt(role: { id: string }, prompt: string) {
 }
 
 function canReset(role: AgentRoleView) {
-  return canResetServiceRole(role, drafts.value, prompts.value);
+  return (
+    (role.id === "listener" && (!!role.language || listenerLanguage.value !== undefined)) ||
+    canResetServiceRole(role, drafts.value, prompts.value)
+  );
 }
 
 function clearServiceDraft(role: { id: string }) {
   delete drafts.value[role.id];
+  if (role.id === "listener") listenerLanguage.value = undefined;
   delete prompts.value[role.id];
 }
 
 async function saveServiceRole(role: { id: string }) {
-  await setService(role.id, providerOf(role), prompts.value[role.id])
+  await setService(
+    role.id,
+    providerOf(role),
+    prompts.value[role.id],
+    role.id === "listener" ? listenerLanguage.value : undefined,
+  )
     .then(() => clearServiceDraft(role))
     .catch(() => undefined);
 }
@@ -193,6 +203,8 @@ onMounted(() => void load().catch(() => undefined));
         :busy="busy === selectedRole.id"
         :provider="providerOf(selectedRole)"
         :prompt="promptOf(selectedRole)"
+        :language="listenerLanguage ?? selectedRole.language ?? ''"
+        @language="listenerLanguage = $event"
         :model-options="modelOptions"
         :media-options="selectedRole.media ? mediaOptionsFor(selectedRole) : []"
         :listener="listener"

@@ -28,7 +28,7 @@ description: Создание локальных и проектных плаг�
 1. **Во время разработки:** плагин ставит `@ai-projector/plugin-api` как `devDependency` и импортирует типы через `import type` (в итоговый bundle они не попадают; для серверного кода аналогичные типы лежат в `packages/server/modules/plugin-api/index.ts`).
 2. **На стороне хоста:** сам Projector реализует этот интерфейс (в браузере — `createApi` в `packages/client/modules/plugin-runtime/api.ts`, соответствие контракту проверяется TypeScript при сборке хоста).
 3. **В рантайме:** хост читает `projector.contributes` из `package.json`, загружает `dist/browser.js` через `import()`, сверяет `apiVersion === 1` и передаёт собранный объект `api` аргументом в `activate(api)` (на сервере — в `createPlugin(api)` / `createAgents(api)`).
-4. **Проверка возможностей хоста:** чтобы безопасно использовать фичи, добавленные поверх `apiVersion: 1`, плагин вызывает `api.has(feature)` (`"settings"`, `"storage"`, `"http"`, `"chat.hooks"`, `"chat.data-attrs"`, `"overlays.shell"`).
+4. **Проверка возможностей хоста:** чтобы безопасно использовать фичи, добавленные поверх `apiVersion: 1`, плагин вызывает `api.has(feature)` (`"settings"`, `"storage"`, `"http"`, `"chat.hooks"`, `"chat.data-attrs"`, `"overlays.shell"`, `"notify"`).
 
 ## 3. Базовый пример плагина
 
@@ -163,7 +163,8 @@ exports.createPlugin = (api) => {
 - **Настройки и хранилище (`contributes.settings` + `api.settings`, `api.storage`):**
   - `api.settings` (`get`, `getAll`, `set`, `hasSecret`) работает с декларативными настройками; поля с типом `secret` хранятся в vault хоста и не возвращаются в браузер.
   - `api.storage` (`get`, `set`, `delete`, `keys`) — key-value JSON-хранилище на диске с квотой 1 МБ на пакет (не для секретов).
-- **Проверка возможностей (`api.has(feature)`):** проверяет поддержку `"settings"`, `"storage"`, `"http"`, `"chat.hooks"`, `"chat.data-attrs"`, `"overlays.shell"` перед использованием в `apiVersion: 1`.
+- **Уведомления**. Если `api.has("notify")`, можно вызвать `api.notify("Сохранено")` или `api.notify("Сбой", "error")`.
+- **Проверка возможностей (`api.has(feature)`):** проверяет поддержку `"settings"`, `"storage"`, `"http"`, `"chat.hooks"`, `"chat.data-attrs"`, `"overlays.shell"`, `"notify"` перед использованием в `apiVersion: 1`.
 
 ## 7. Возможности серверного кода (`projector.server`)
 

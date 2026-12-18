@@ -7,8 +7,7 @@ import { createAcpBackend, usageReportOf, type AcpProgram } from "../acp/index.t
 
 /**
  * A plugin's declarative ACP agent: the manifest names the command and its terminal, so the
- * adapter only turns it into an `AcpProgram`. No plugin code runs, and nothing beyond plain ACP
- * is added — dialects, forms, extensions and usage reporting stay off.
+ * adapter accepts projector/usage regardless of the optional usageReporting metadata.
  */
 export {
   createServerScope,

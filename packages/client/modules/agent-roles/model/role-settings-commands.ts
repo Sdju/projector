@@ -21,7 +21,12 @@ export interface RoleSettingsCommandsOptions {
   listener: Ref<ListenerState | null>;
   loadRoles: () => Promise<AgentRoleSettings>;
   loadListener: () => Promise<unknown>;
-  setService: (role: string, provider: string, prompt?: string) => Promise<unknown>;
+  setService: (
+    role: string,
+    provider: string,
+    prompt?: string,
+    language?: string,
+  ) => Promise<unknown>;
   resetService: (role: string) => Promise<unknown>;
   createChat: () => Promise<unknown>;
   saveChat: (id: string, role: Partial<AgentRole>) => Promise<unknown>;
@@ -55,6 +60,7 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
           selection: role.selection,
           media: role.media,
           prompt: role.prompt,
+          language: role.language,
           template: role.template,
           skills: role.skills,
           mcp: role.mcp,
@@ -73,6 +79,8 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
     arguments: {
       role: "string: id служебной роли из ide.agent.roles.list",
       provider: "string: provider:model из настроек провайдеров; пустая строка — автоматически",
+      language:
+        "string: язык диктовки listener (ru, en и т. д.), пустая строка для автоопределения",
       prompt: "string: контекст listener или системный промпт commit-message (необязательно)",
     },
     enabled: () => !busy.value,
@@ -83,7 +91,9 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
       if (typeof args.provider !== "string")
         throw new Error("provider: строка provider:model или пустая строка");
       const prompt = typeof args.prompt === "string" ? args.prompt : undefined;
-      return options.setService(args.role, args.provider, prompt);
+      if (args.language !== undefined && typeof args.language !== "string")
+        throw new Error("language: ожидается код языка или пустая строка");
+      return options.setService(args.role, args.provider, prompt, args.language);
     },
   });
   commands.scope.registerCommand({

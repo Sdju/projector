@@ -164,6 +164,7 @@ test("listener sends the chosen model and the role context as a hint", async () 
       body: JSON.stringify({
         selection: { provider: "stub:gpt-4o-mini-transcribe" },
         prompt: "Projector, Sdju, TypeScript",
+        language: "ru",
       }),
     });
     expect(saved.status).toBe(200);
@@ -173,7 +174,6 @@ test("listener sends the chosen model and the role context as a hint", async () 
       headers: { "Content-Type": "application/json", Origin: origin },
       body: JSON.stringify({
         audio: { base64: audio, mime: "audio/wav" },
-        language: "ru",
         hints: "епта",
       }),
     });
@@ -187,14 +187,41 @@ test("listener sends the chosen model and the role context as a hint", async () 
     expect(body).toContain("gpt-4o-mini-transcribe");
     expect(body).toContain("Projector, Sdju, TypeScript");
     expect(body).toContain("епта");
-    expect(body).toContain("ru");
+    expect(body).toContain('name="language"\r\n\r\nru');
+    const override = await fetch(`${origin}/api/agent/listener/transcribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ audio: { base64: audio, mime: "audio/wav" }, language: "en" }),
+    });
+    expect(override.status).toBe(200);
+    expect(provider.requests[1].body).toContain('name="language"\r\n\r\nen');
 
     const state = await (await fetch(`${origin}/api/agent/listener`)).json();
     expect(state).toMatchObject({
       model: "gpt-4o-mini-transcribe",
       auto: false,
       context: "Projector, Sdju, TypeScript",
+      language: "ru",
     });
+  });
+});
+
+test("listener stores a language alone, preserves it on model changes and clears it for auto detection", async () => {
+  await withServer(async ({ origin }) => {
+    const update = async (body, status = 200) => {
+      const response = await fetch(origin + "/api/agent/roles/listener", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(status);
+      return (await response.json()).roles?.find((item) => item.id === "listener");
+    };
+    expect((await update({ language: "RU" })).language).toBe("ru");
+    await update({ language: "invalid" }, 400);
+    expect((await update({ selection: { provider: "stub:whisper-1" } })).language).toBe("ru");
+    expect((await update({ language: "" })).language).toBeUndefined();
+    expect((await update({})).language).toBeUndefined();
   });
 });
 

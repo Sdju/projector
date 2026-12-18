@@ -26,24 +26,29 @@ test("projector/usage keeps tokens, model and a recorded cost", () => {
   expect(usageReportOf({ input: -1, output: "30" })).toBeUndefined();
 });
 
-test("a plugin agent forwards the usage notification as the chat's usage event", () => {
-  createPluginAgent({
-    id: "usage-report-fixture",
-    title: "Usage Fixture",
-    command: "example-agent",
-    args: ["acp"],
-  });
-  const program = acpProgram("usage-report-fixture");
-  const emitted = [];
-  program.notifications["projector/usage"](
-    {
-      message: "",
-      emit: (event, data) => emitted.push([event, data]),
-      history: [],
-    },
-    { input: 10, output: 5, cacheRead: 3, cacheWrite: 2, model: "m" },
-  );
-  expect(emitted).toEqual([
-    ["usage", { input: 10, output: 5, cacheRead: 3, cacheWrite: 2, model: "m" }],
-  ]);
-});
+test.each([undefined, "projector/usage", "acme/usage_v1"])(
+  "plugin forwards projector/usage with usageReporting=%s",
+  (usageReporting) => {
+    const id = "usage-report-fixture-" + (usageReporting?.split("/")[0] ?? "unset");
+    createPluginAgent({
+      id,
+      usageReporting,
+      title: "Usage Fixture",
+      command: "example-agent",
+      args: ["acp"],
+    });
+    const program = acpProgram(id);
+    const emitted = [];
+    program.notifications["projector/usage"](
+      {
+        message: "",
+        emit: (event, data) => emitted.push([event, data]),
+        history: [],
+      },
+      { input: 10, output: 5, cacheRead: 3, cacheWrite: 2, model: "m" },
+    );
+    expect(emitted).toEqual([
+      ["usage", { input: 10, output: 5, cacheRead: 3, cacheWrite: 2, model: "m" }],
+    ]);
+  },
+);

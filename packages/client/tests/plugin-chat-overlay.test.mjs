@@ -35,6 +35,7 @@ describe("browser plugin api.has, api.chat and api.overlays", () => {
     const scope = createScope();
     const api = createApi(plugin, scope);
 
+    expect(api.has("notify")).toBe(true);
     expect(api.has("settings")).toBe(true);
     expect(api.has("storage")).toBe(true);
     expect(api.has("http")).toBe(true);
@@ -43,7 +44,10 @@ describe("browser plugin api.has, api.chat and api.overlays", () => {
     expect(api.has("overlays.shell")).toBe(true);
     expect(api.has("nonexistent.feature")).toBe(false);
 
+    expect(() => api.notify("  ")).toThrow(/текст/);
+    expect(() => api.notify("test", "unknown")).toThrow(/тип/);
     scope.dispose();
+    expect(() => api.notify("test")).toThrow(/выключен/);
   });
 
   test("api.chat delivers already-mounted messages, live updates, unmounts and cleans up on scope dispose", () => {

@@ -27,6 +27,7 @@ const props = defineProps<{
   busy: boolean;
   provider: string;
   prompt: string;
+  language: string;
   modelOptions: RoleControlOption[];
   mediaOptions: RoleMediaOption[];
   listener?: ListenerState | null;
@@ -35,10 +36,24 @@ const props = defineProps<{
 const emit = defineEmits<{
   provider: [value: string];
   prompt: [value: string];
+  language: [value: string];
   save: [];
   reset: [];
 }>();
 
+const languages: Record<string, string> = {
+  ru: "Русский",
+  en: "Английский",
+  de: "Немецкий",
+  es: "Испанский",
+  fr: "Французский",
+  it: "Итальянский",
+  zh: "Китайский",
+  ko: "Корейский",
+  pt: "Португальский",
+  uk: "Украинский",
+  ja: "Японский",
+};
 const isCommitMessage = computed(() => props.role.id === COMMIT_MESSAGE_ROLE);
 const icon = computed(() => SERVICE_ICONS[props.role.id] ?? "settings");
 
@@ -137,6 +152,20 @@ const mediaSummary = computed(() => {
             {{ option.name }}
           </option>
         </template>
+      </UiControl>
+    </UiField>
+
+    <UiField v-if="role.id === 'listener'" v-slot="{ control }" label="язык диктовки">
+      <UiControl
+        as="select"
+        v-bind="control"
+        :value="language"
+        :disabled="busy"
+        @change="emit('language', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">Определять автоматически</option>
+        <option v-for="(name, code) in languages" :key="code" :value="code">{{ name }}</option>
+        <option v-if="language && !languages[language]" :value="language">{{ language }}</option>
       </UiControl>
     </UiField>
 

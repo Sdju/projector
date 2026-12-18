@@ -1,6 +1,7 @@
 import {
   MEDIA_ROLE_CONTEXT_LIMIT,
   mediaModelSelection,
+  type AgentRoleSelection,
   type ServiceRoleId,
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import { HttpError } from "../http/index.ts";
@@ -10,7 +11,7 @@ import {
   transcribeMedia,
   type MediaTranscription,
 } from "../media/index.ts";
-import { serviceRolePrompt, serviceRoleSelection } from "./store.ts";
+import { readAgentRole } from "./store.ts";
 import { recordMediaSpend } from "../spend/index.ts";
 
 /** The built-in role that turns a recording into text. */
@@ -30,6 +31,7 @@ export interface ListenerState extends Partial<ListenerTarget> {
   configured: boolean;
   /** The context the role sends with every recording, when it has one. */
   context: string;
+  language?: string;
 }
 
 /**
@@ -38,7 +40,11 @@ export interface ListenerState extends Partial<ListenerTarget> {
  * adapter reports `speech.transcribe` is used, which keeps the role working before setup.
  */
 export async function listenerTarget(): Promise<ListenerTarget | undefined> {
-  const chosen = mediaModelSelection(await serviceRoleSelection(LISTENER));
+  return resolveTarget((await readAgentRole(LISTENER))?.selection ?? {});
+}
+
+async function resolveTarget(selection: AgentRoleSelection): Promise<ListenerTarget | undefined> {
+  const chosen = mediaModelSelection(selection);
   if (chosen) {
     const state = await mediaProviders().catch(() => undefined);
     const provider = state?.providers.find((item) => item.id === chosen.providerId);
@@ -63,11 +69,13 @@ export async function listenerTarget(): Promise<ListenerTarget | undefined> {
 
 /** What the settings and the composer need to show about Listener without sending audio. */
 export async function listenerState(): Promise<ListenerState> {
-  const [target, prompt] = await Promise.all([listenerTarget(), serviceRolePrompt(LISTENER)]);
+  const role = await readAgentRole(LISTENER);
+  const target = await resolveTarget(role?.selection ?? {});
   return {
     configured: target !== undefined,
     ...target,
-    context: prompt ?? "",
+    context: role?.prompt ?? "",
+    ...(role?.language ? { language: role.language } : {}),
   };
 }
 
@@ -85,9 +93,11 @@ export async function listenerTranscribe(input: {
   language?: string | undefined;
   hints?: string | undefined;
 }): Promise<ListenerTranscription> {
-  const target = await listenerTarget();
+  const role = await readAgentRole(LISTENER);
+  const target = await resolveTarget(role?.selection ?? {});
   if (!target) throw new HttpError(409, "Listener не настроен: нет модели распознавания речи");
-  const prompt = [(await serviceRolePrompt(LISTENER)) ?? "", input.hints ?? ""]
+  const language = input.language ?? role?.language;
+  const prompt = [role?.prompt ?? "", input.hints ?? ""]
     .map((part) => part.trim())
     .filter(Boolean)
     .join("\n")
@@ -96,7 +106,7 @@ export async function listenerTranscribe(input: {
     providerId: target.providerId,
     model: target.model,
     audio: input.audio,
-    ...(input.language ? { language: input.language } : {}),
+    ...(language ? { language } : {}),
     ...(prompt ? { prompt } : {}),
   });
   recordMediaSpend("dictation", result, {

@@ -29,10 +29,11 @@ export function writeServiceRole(
   role: string,
   selection: AgentRoleSelection,
   prompt?: string,
+  language?: string,
 ): Promise<AgentRoleSettings> {
   return call<AgentRoleSettings>(`/api/agent/roles/${encodeURIComponent(role)}`, {
     method: "PUT",
-    body: JSON.stringify({ selection, ...(prompt === undefined ? {} : { prompt }) }),
+    body: JSON.stringify({ selection, prompt, language }),
   });
 }
 
@@ -54,6 +55,7 @@ export interface ListenerState {
   auto?: boolean;
   /** The context the role sends with each recording. */
   context: string;
+  language?: string;
 }
 
 export function readListenerState(): Promise<ListenerState> {

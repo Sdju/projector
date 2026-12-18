@@ -22,6 +22,7 @@ const plugin = {
 };
 const code = `export default {apiVersion:1,activate(api){
   window.pluginProbe ??= {mounts:0,cleanups:0,stops:0};
+  window.pluginNotify = api.notify;
   api.languages.register({id:'fict',rules:[{pattern:'let\\\\b',token:'keyword'},{pattern:'[0-9]+',token:'number'}]});
   const command=api.commands.prefix+'echo';
   api.commands.register({id:command,title:'Echo plugin command',description:'Returns arguments to the plugin view',run:args=>({probe:args.probe,value:42})});
@@ -46,6 +47,7 @@ import {registerWorkspaceProfile} from '/packages/client/modules/workspace-api/i
 import {createGithubEnabledLocalProfile} from '/packages/client/modules/github-workspace/index.ts';
 import {createGitlabEnabledLocalProfile} from '/packages/client/modules/gitlab-workspace/index.ts';
 import {registerClientAgent} from '/packages/client/modules/agents-integration/catalog/index.ts';
+import {UiNoticeHost} from '/packages/client/modules/ui/UiNoticeHost/index.ts';
 import {failures} from '/packages/client/modules/ui/runtime/notice.ts';
 import ProjectWorkspace from '/packages/client/modules/workspace/ui/ProjectWorkspace.vue';
 import {applyRuntimeCatalog,runtimeIssues,pluginPanelCommandId,pluginTabCommandId} from '/packages/client/modules/plugin-runtime/index.ts';
@@ -67,7 +69,7 @@ const profiles = {
 registerWorkspaceProfile(projectId, profiles[profile]?.() ?? fixtureProfile);
 if (profile)
   registerClientAgent({ backend:'codex', program:'codex', title:'Codex', caption:'', icon:'terminal' });
-const app=createApp({setup(){ide=provideIdeCommands(); return ()=>h(ProjectWorkspace,{projectId:'plugin-fixture'});}});
+const app=createApp({setup(){ide=provideIdeCommands(); return ()=>[h(ProjectWorkspace,{projectId:'plugin-fixture'}),h(UiNoticeHost)];}});
 const vueErrors=[];
 app.config.errorHandler=(error,instance,info)=>{
  const summarize=node=>({type:typeof node.type==='string'?node.type:node.type?.__file||node.type?.__name||String(node.type),key:node.key,flag:node.shapeFlag,component:!!node.component,tag:node.el?.tagName});
@@ -118,6 +120,12 @@ test(
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
     };
+    await browser.evaluate("window.pluginNotify('Saved')");
+    await waitFor("document.querySelector('.notice.success')?.textContent === 'Saved'");
+    await browser.evaluate("window.pluginNotify('Failed','error')");
+    await waitFor("document.querySelector('.notice.error')?.textContent === 'Failed'");
+    await browser.click(".notice.error");
+    await waitFor("!document.querySelector('.notice.error')");
     await browser.evaluate("window.fixture.run('ide.editor.path.open',{path:'probe.fict'})");
     await waitFor(
       "document.querySelector('.editor-status-line')?.textContent.includes('Fixture Fict')",

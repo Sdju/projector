@@ -102,6 +102,7 @@ const html = `<!doctype html>
               ...item,
               selection: body.selection ?? {},
               prompt: body.prompt,
+              language: body.language ?? item.language,
               inherited: !body.selection?.provider,
             }
           : item,
@@ -110,7 +111,7 @@ const html = `<!doctype html>
     }
     if (href.endsWith("/reset") && init.method === "POST") {
       current = current.map((item) =>
-        item.id === roleId ? { ...item, selection: {}, prompt: undefined, inherited: true } : item,
+        item.id === roleId ? { ...item, selection: {}, prompt: undefined, language: undefined, inherited: true } : item,
       );
       return { ok: true, json: async () => ({ roles: current, file: "/tmp/roles.json" }) };
     }
@@ -200,6 +201,9 @@ test.concurrent(
       const select = card.querySelector("select");
       select.value = "openai:whisper-1";
       select.dispatchEvent(new Event("change", { bubbles: true }));
+      const language = card.querySelectorAll("select")[1];
+      language.value = "ru";
+      language.dispatchEvent(new Event("change", { bubbles: true }));
       const area = card.querySelector("textarea");
       area.value = "Projector, TypeScript";
       area.dispatchEvent(new Event("input", { bubbles: true }));
@@ -208,6 +212,7 @@ test.concurrent(
     await wait("window.fixture.saved.length === 1");
     expect(await browser.evaluate("window.fixture.saved[0]")).toEqual({
       selection: { provider: "openai:whisper-1" },
+      language: "ru",
       prompt: "Projector, TypeScript",
     });
 
@@ -216,6 +221,7 @@ test.concurrent(
       provider: "openai:gpt-4o-mini-transcribe"
     })`);
     await wait("window.fixture.saved.length === 2");
+    expect(await browser.evaluate('document.querySelectorAll(".role select")[1].value')).toBe("ru");
     expect(await browser.evaluate("window.fixture.saved[1]")).toEqual({
       selection: { provider: "openai:gpt-4o-mini-transcribe" },
       prompt: "Projector, TypeScript",
@@ -226,6 +232,7 @@ test.concurrent(
       [...card.querySelectorAll("button")].find((button) => button.textContent.includes("Автоматически")).click();
     })()`);
     await wait("window.fixture.listen.length === 4");
+    expect(await browser.evaluate('document.querySelectorAll(".role select")[1].value')).toBe("");
     expect(
       await browser.evaluate(
         '[...document.querySelectorAll(".role")].find((card) => card.textContent.includes("Listener")).querySelector("textarea").value',

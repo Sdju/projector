@@ -101,10 +101,9 @@ export interface AgentRoleSnapshot {
 
 /** A role as the settings show it: whether its model comes from the chat. */
 export interface AgentRoleView extends AgentRole {
-  /**
-   * No model of its own: a chat-model role follows the chat or the active provider, and a media
-   * role takes the first available model of its capability.
-   */
+  /** Listener recognition language. Omitted for automatic detection. */
+  language?: string;
+  /** Uses the chat, active provider or first compatible media model. */
   inherited: boolean;
 }
 

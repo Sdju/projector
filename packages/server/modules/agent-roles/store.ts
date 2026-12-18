@@ -29,6 +29,7 @@ export const rolesFile = () => join(dataDir(), "agent", "roles.json");
 interface ServiceRoleOverride {
   selection: AgentRoleSelection;
   prompt?: string;
+  language?: string;
 }
 
 interface StoredRoles {
@@ -65,10 +66,21 @@ function stateOf(text: string): StoredRoles {
       if (!row || typeof row !== "object" || Array.isArray(row)) continue;
       const selection = normalizeRoleSelection((row as { selection?: unknown }).selection);
       const prompt = normalizeServicePrompt(id, (row as { prompt?: unknown }).prompt);
-      if (Object.keys(selection).length || prompt)
-        builtins[id] = { selection, ...(prompt ? { prompt } : {}) };
+      const language = normalizeLanguage(id, (row as { language?: unknown }).language);
+      if (Object.keys(selection).length || prompt || language)
+        builtins[id] = {
+          selection,
+          ...(prompt ? { prompt } : {}),
+          ...(language ? { language } : {}),
+        };
     }
   return { version: 1, roles, builtins };
+}
+
+function normalizeLanguage(id: ServiceRoleId, value: unknown): string | undefined {
+  if (id !== "listener" || typeof value !== "string") return undefined;
+  const code = value.trim().toLowerCase();
+  return /^[a-z]{2}$/.test(code) ? code : undefined;
 }
 
 function normalizeServicePrompt(id: ServiceRoleId, value: unknown): string | undefined {
@@ -97,6 +109,7 @@ function serviceRoleView(role: AgentRole, stored?: ServiceRoleOverride): AgentRo
   return {
     ...role,
     selection,
+    ...(stored?.language ? { language: stored.language } : {}),
     ...(stored?.prompt ? { prompt: stored.prompt } : {}),
     inherited: serviceRoleInheritsModel({ selection }),
   };
@@ -148,24 +161,33 @@ export async function saveServiceRole(
   id: string,
   value: unknown,
   prompt?: unknown,
+  language?: unknown,
 ): Promise<AgentRoleSettings> {
   if (!isServiceRoleId(id)) throw new Error(`Неизвестная служебная роль: ${id}`);
   const selection = normalizeRoleSelection(value);
+  const code = normalizeLanguage(id, language);
+  if (language !== undefined && language !== "" && !code)
+    throw new Error("Для Listener укажите двухбуквенный код языка или пустую строку");
   return withFileLock(rolesFile(), async () => {
     const state = await readState();
     const nextPrompt =
       id === COMMIT_MESSAGE_ROLE && prompt === undefined
         ? state.builtins[id]?.prompt
         : normalizeServicePrompt(id, prompt);
-    if (Object.keys(selection).length || nextPrompt)
-      state.builtins[id] = { selection, ...(nextPrompt ? { prompt: nextPrompt } : {}) };
+    const nextLanguage = language === undefined ? state.builtins[id]?.language : code;
+    if (Object.keys(selection).length || nextPrompt || nextLanguage)
+      state.builtins[id] = {
+        selection,
+        ...(nextPrompt ? { prompt: nextPrompt } : {}),
+        ...(nextLanguage ? { language: nextLanguage } : {}),
+      };
     else delete state.builtins[id];
     await writeState(state);
     return roleSettings();
   });
 }
 
-/** Clears the service role's model and prompt overrides. */
+/** Clears the service role's model, prompt and language overrides. */
 export async function resetServiceRole(id: string): Promise<AgentRoleSettings> {
   if (!isServiceRoleId(id)) throw new Error(`Неизвестная служебная роль: ${id}`);
   return withFileLock(rolesFile(), async () => {

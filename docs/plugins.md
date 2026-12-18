@@ -62,7 +62,7 @@
 - `terminal?` (`executable`, `title`), `clientCapabilities?` (передаются в ACP `initialize`).
 - `usage?` — `{"kind":"command","command":"...","args":[...],"timeoutMs":10000}`; команда возвращает JSON `{ status, checkedAt, windows }` (окна `rolling`, `weekly`, `monthly`, `daily`, каждое `{ usedPercent, resetsAt?, limited? }`). Ошибка/таймаут дают «лимиты недоступны» без влияния на чат.
 - Токенная аналитика без серверного кода — через ACP-уведомление `projector/usage` (`{ input, output, cacheRead, cacheWrite, model?, cost? }`).
-- `usageReporting` зарезервирован схемой.
+- `usageReporting` — необязательные метаданные манифеста. Хост обрабатывает корректные `projector/usage` при любом значении поля и без него. Поле не меняет имя уведомления и не включает сбор данных само по себе.
 - **Запрещённые поля в манифесте агента:** `capabilities`, `env`, `secrets`, `dialect`, `extensions`, `forms`, `plan`, `settings`, `shell`.
 
 ### Языки, панели, вкладки, настройки (`contributes.*`)
@@ -112,7 +112,8 @@
 - **Оверлеи и чат:** `api.overlays.register` (слой `shell.overlay`); `api.chat` (`onMessageMount|Update|Unmount`, `getMessages` → `ChatMessageSnapshot`).
 - **Команды (`api.commands.register`):** ID начинается с `api.commands.prefix` (`ide.plugin.command.<package-key>.`); обязательны `title` и `description`. Доступны агенту и проектным виджетам (`api.plugins.runCommand`).
 - **Языки (`api.languages.register`):** построчные regex-правила `{ pattern, token?, caseInsensitive? }` (без пустого совпадения); хост компилирует `StreamLanguage` и переключает `Compartment` без пересоздания `EditorView`. Приоритет: `priority` → пакет → `id`; fallback — `@codemirror/language-data`.
-- **Агенты, темы, настройки, утилиты:** `api.agents.register` (`plan`, `mountUsage`, `toolLabel`), `api.themeSettings.register`, `api.settings` (`get`, `getAll`, `set`, `hasSecret`), `api.storage`, `api.httpUrl(path)`, `api.assetUrl(rel)` (от `dist/`), `api.has(feature)` (`"settings"`, `"storage"`, `"http"`, `"chat.hooks"`, `"chat.data-attrs"`, `"overlays.shell"`).
+- **Агенты, темы, настройки, утилиты:** `api.agents.register` (`plan`, `mountUsage`, `toolLabel`), `api.themeSettings.register`, `api.settings` (`get`, `getAll`, `set`, `hasSecret`), `api.storage`, `api.httpUrl(path)`, `api.assetUrl(rel)` (от `dist/`), `api.has(feature)` (`"settings"`, `"storage"`, `"http"`, `"chat.hooks"`, `"chat.data-attrs"`, `"overlays.shell"`, `"notify"`).
+- **Уведомления**. Если `api.has("notify")`, браузерный плагин может вызвать `api.notify("Сохранено")` или `api.notify("Не удалось сохранить", "error")`. Непустой текст появляется рядом с фокусом. По умолчанию используется `"success"`. Уведомления исчезают автоматически, их можно закрыть кликом.
 
 ## Хранение на диске, `api.storage` и доставка ассетов
 
