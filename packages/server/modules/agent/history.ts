@@ -105,6 +105,8 @@ const turnSchema: z.ZodType<StoredTurn> = z.lazy(() =>
             cacheWrite: z.number(),
           })
           .optional(),
+        /** Plugin agents report the model with projector/usage, without a context update. */
+        model: z.string().optional(),
         cost: z.number().optional(),
       })
       .optional(),

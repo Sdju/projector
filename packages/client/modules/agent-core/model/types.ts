@@ -216,6 +216,8 @@ export interface ChatUsage {
 export interface AgentUsage extends AgentTokens {
   /** The answer's first request: whether the conversation so far was found in the cache. */
   first?: AgentTokens;
+  /** Model the request used, reported by plugin agents with projector/usage. */
+  model?: string;
   /** What the answer cost at the model's price, in the currency of its tariff; unset without a price. */
   cost?: number;
 }
