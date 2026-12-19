@@ -14,7 +14,8 @@ await mkdir(work, { recursive: true });
 const { dueResume, sweepChatResumes } = await import("../modules/agent/chat-resume.ts");
 const { registerAgentBackend } = await import("../modules/agent/registry.ts");
 const { writeAgentHistory } = await import("../modules/agent/history.ts");
-const { listRecentRuns, recordRecentRun } = await import("../modules/agent/recent-runs.ts");
+const { listRecentRuns, recordRecentRun, setRecentRunResume } =
+  await import("../modules/agent/recent-runs.ts");
 const { closeHistoryStore } = await import("../modules/agent/history-store.ts");
 
 afterAll(async () => {
@@ -44,6 +45,30 @@ test("dueResume accepts a plan after the grace period and only for a recent usag
   expect(dueResume(planned({ status: "done" }), now)).toBe(false);
   expect(dueResume(planned(), now + 24 * 60 * 60 * 1000)).toBe(false);
   expect(dueResume(planned({ chat: "" }), now)).toBe(false);
+});
+
+test("a delayed quota lookup cannot schedule a newer turn", async () => {
+  const chat = "quota-race";
+  const now = Date.now();
+  const plan = { at: now + 60000, auto: true };
+  await recordRecentRun({
+    id: "new",
+    chat,
+    topic: "quota",
+    projectId: "p",
+    backend: "test",
+    status: "error",
+    failure: { class: "usage_limit", message: "quota", code: "http_429", retryable: true },
+    startedAt: now,
+    endedAt: now,
+  });
+  expect(await setRecentRunResume(chat, plan, "old")).toBeUndefined();
+  expect((await listRecentRuns()).find((item) => item.chat === chat)?.resume).toBeUndefined();
+  expect(await setRecentRunResume(chat, plan, "new")).toMatchObject({
+    resume: plan,
+    failure: { resetAt: plan.at },
+  });
+  await setRecentRunResume(chat, null);
 });
 
 test("a due chat is continued once in the background and its result replaces the failure", async () => {

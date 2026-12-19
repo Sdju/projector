@@ -27,6 +27,7 @@ import type { RunDriver } from "./run-hub.ts";
 import { driveRun } from "./run-hub.ts";
 import { listRecentRuns, setRecentRunResume } from "./recent-runs.ts";
 import type { RecentRun } from "./recent-runs.ts";
+import { supplementFailureQuotaReset } from "./failure.ts";
 import { preferences } from "../preferences/index.ts";
 import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 import { withRequestOrigin } from "../access/index.ts";
@@ -61,6 +62,16 @@ export function dueResume(entry: ResumeCandidate, now: number): boolean {
   // A plan missed for a day is stale: sending "continue" long after the reset may be wrong.
   if (now - plan.at >= RESUME_OVERDUE_MS) return false;
   return !!entry.chat && !!entry.projectId;
+}
+
+/** Finds the recent run for a chat and supplements its missing quota reset from the limits watch. */
+export async function prepareChatResume(chat: string): Promise<RecentRun | undefined> {
+  const recent = (await listRecentRuns()).find((item) => item.chat === chat);
+  if (recent?.failure?.class !== "usage_limit" || recent.failure.resetAt !== undefined)
+    return recent;
+  const failure = await supplementFailureQuotaReset(recent.failure, recent.backend);
+  if (failure === recent.failure) return recent;
+  return { ...recent, failure };
 }
 
 const clip = (text: string) =>
@@ -128,9 +139,12 @@ async function startResume(entry: RecentRun): Promise<void> {
   let runId: string | undefined;
   let driver: RunDriver | undefined;
   let untrack: (() => void) | undefined;
-  const result = collectRunResult((session) => {
-    if (runId) void rememberSession(runId, session).catch(() => {});
-  });
+  const result = collectRunResult(
+    (session) => {
+      if (runId) void rememberSession(runId, session).catch(() => {});
+    },
+    { backend },
+  );
   try {
     activeResumes.set(chat, abort);
     // The plan is claimed before anything else: a page that wakes up now must not send too.
@@ -223,7 +237,7 @@ async function startResume(entry: RecentRun): Promise<void> {
     });
   } catch (error) {
     // An emitted failure is the agent's own verdict; a thrown one is classified here.
-    result.fail(error);
+    await result.fail(error);
   } finally {
     driver?.finish();
     untrack?.();

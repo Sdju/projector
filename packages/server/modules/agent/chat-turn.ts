@@ -171,9 +171,12 @@ export async function runHeadlessChatTurn(
   await clearRecentRunForChat(chat).catch(() => {});
   void setRecentRunResume(chat, null).catch(() => {});
 
-  const result = collectRunResult((session) => {
-    void rememberSession(runId, session).catch(() => {});
-  });
+  const result = collectRunResult(
+    (session) => {
+      void rememberSession(runId, session).catch(() => {});
+    },
+    { backend },
+  );
   const content = collectAnswer(backend, prior);
   let approvalBridges: ReturnType<typeof createHeadlessApprovalBridges> | undefined;
   const emit = result.capture((event, data) => {
@@ -225,7 +228,7 @@ export async function runHeadlessChatTurn(
     try {
       await runAgent(options);
     } catch (error) {
-      result.fail(error);
+      await result.fail(error);
       content.answer.failure ??= error instanceof Error ? error.message : "Ошибка агента";
     } finally {
       unregisterOverlay?.();

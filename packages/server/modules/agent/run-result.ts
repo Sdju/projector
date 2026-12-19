@@ -1,15 +1,15 @@
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
-import {
-  isAgentFailure,
-  type AgentFailure,
-} from "@ai-projector/core/modules/agent-failure/index.ts";
+import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import type { AgentEmitter } from "./backend.ts";
-import { failureFromError, makeFailure } from "./failure.ts";
+import { failureFromError, failureFromEvent, supplementFailureQuotaReset } from "./failure.ts";
 import { hasAnswerForm, recordRecentRun, type RecentRun } from "./recent-runs.ts";
 
 type ResultFields = "status" | "error" | "failure" | "resultPreview" | "awaitingReply" | "endedAt";
 
-export function collectRunResult(onSession: (session: string) => void) {
+export function collectRunResult(
+  onSession: (session: string) => void,
+  options: { backend?: string } = {},
+) {
   let collected = "";
   let finalText: string | undefined;
   let failure: AgentFailure | undefined;
@@ -20,13 +20,7 @@ export function collectRunResult(onSession: (session: string) => void) {
       const body = (data ?? {}) as Record<string, unknown>;
       if (event === "error") {
         // The page and the saved turn get the same safe failure.
-        failure = isAgentFailure(body.failure)
-          ? body.failure
-          : makeFailure({
-              message: typeof body.error === "string" ? body.error : "Ошибка агента",
-              status: typeof body.status === "number" ? body.status : null,
-              code: typeof body.code === "string" ? body.code : null,
-            });
+        failure = failureFromEvent(body);
         data = { error: failure.message, failure };
       } else if (event === "session" && typeof body.id === "string") {
         session = body.id;
@@ -43,8 +37,10 @@ export function collectRunResult(onSession: (session: string) => void) {
     get session() {
       return session;
     },
-    fail(error: unknown) {
-      failure ??= failureFromError(error);
+    async fail(error: unknown) {
+      if (failure) return;
+      const first = failureFromError(error);
+      failure = options.backend ? await supplementFailureQuotaReset(first, options.backend) : first;
     },
     async record(entry: Omit<RecentRun, ResultFields>, aborted: boolean) {
       const status = aborted ? "stopped" : failure ? "error" : "done";

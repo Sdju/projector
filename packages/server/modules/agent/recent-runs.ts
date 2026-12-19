@@ -209,6 +209,7 @@ export async function listRecentRuns(now = Date.now()): Promise<RecentRun[]> {
 export async function setRecentRunResume(
   chat: string,
   resume: RecentRun["resume"] | null,
+  expectedRunId?: string,
 ): Promise<RecentRun | undefined> {
   if (!chat) return;
   const path = recentRunsPath();
@@ -218,6 +219,16 @@ export async function setRecentRunResume(
     const index = list.findIndex((item) => item.chat === chat);
     if (index < 0) return;
     const item = { ...list[index]! };
+    // A provider lookup may finish after another turn has replaced this one.
+    if (expectedRunId !== undefined && item.id !== expectedRunId) return;
+    if (
+      resume &&
+      expectedRunId &&
+      item.failure?.class === "usage_limit" &&
+      item.failure.resetAt === undefined
+    ) {
+      item.failure = { ...item.failure, resetAt: resume.at };
+    }
     if (resume) item.resume = resume;
     else delete item.resume;
     list[index] = item;

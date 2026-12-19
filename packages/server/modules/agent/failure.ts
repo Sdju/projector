@@ -3,6 +3,7 @@ import {
   failureFromStatus,
   failureFromText,
   failureResetFromText,
+  isAgentFailure,
   sanitizeFailureText,
   failureRetryable,
   type AgentFailure,
@@ -200,6 +201,90 @@ function resetFromHeaders(headers: Record<string, string> | undefined): number |
   if (Number.isFinite(seconds)) return Date.now() + seconds * 1000;
   const date = Date.parse(value);
   return Number.isFinite(date) ? date : undefined;
+}
+
+/** The failure an error event carries; plain error text becomes a classified failure. */
+export function failureFromEvent(data: unknown): AgentFailure {
+  const body = (data ?? {}) as {
+    failure?: unknown;
+    error?: unknown;
+    status?: unknown;
+    code?: unknown;
+  };
+  if (isAgentFailure(body.failure)) return body.failure;
+  return makeFailure({
+    message: typeof body.error === "string" ? body.error : "Ошибка агента",
+    status: typeof body.status === "number" ? body.status : null,
+    code: typeof body.code === "string" ? body.code : null,
+  });
+}
+
+/** How old a limits snapshot may be to supply a quota reset. */
+export const QUOTA_RESET_MAX_AGE_MS = 15 * 60_000;
+
+/** Reads an agent's limits; composition wires usage-watch here to avoid an agent ↔ usage cycle. */
+export type AgentUsageLimitsReader = (backend: string) => Promise<unknown>;
+
+let usageLimitsReader: AgentUsageLimitsReader | undefined;
+
+/** Points quota failures at the shared limits watch; called by the server composition. */
+export function configureAgentUsageLimits(reader: AgentUsageLimitsReader | undefined): void {
+  usageLimitsReader = reader;
+}
+
+const recordOf = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+/**
+ * The reset time of the only exhausted window of a fresh limits snapshot, in ms since the epoch.
+ * Snapshots store window resets in Unix seconds; unavailable, stale or ambiguous windows give no
+ * reset instead of a guess.
+ */
+export function quotaResetFromUsage(value: unknown, now: number): number | undefined {
+  const usage = recordOf(value);
+  if (!usage || usage.status !== "ready") return;
+  const windows = recordOf(usage.windows);
+  if (!windows) return;
+  const checkedAt = usage.checkedAt;
+  if (typeof checkedAt !== "number" || !Number.isFinite(checkedAt) || checkedAt <= 0) return;
+  const age = now - checkedAt;
+  if (!Number.isFinite(age) || age < 0 || age > QUOTA_RESET_MAX_AGE_MS) return;
+  const exhausted: Record<string, unknown>[] = [];
+  for (const item of Object.values(windows)) {
+    const window = recordOf(item);
+    if (!window) continue;
+    const used = typeof window.usedPercent === "number" ? window.usedPercent : 0;
+    if (window.limited === true || used >= 100) exhausted.push(window);
+  }
+  if (exhausted.length !== 1) return;
+  const resetsAt = exhausted[0]!.resetsAt;
+  if (typeof resetsAt !== "number" || !Number.isFinite(resetsAt) || resetsAt <= 0) return;
+  const resetAt = resetsAt * 1000;
+  if (!Number.isSafeInteger(resetAt) || resetAt <= now || resetAt - now >= 31 * 86400000) return;
+  return resetAt;
+}
+
+/**
+ * Fills a `usage_limit` failure without a reset from the agent's limits provider. A reset already
+ * present in the error (Retry-After, provider text or an ISO date) always wins.
+ */
+export async function supplementFailureQuotaReset(
+  failure: AgentFailure,
+  backend: string,
+  now?: number,
+): Promise<AgentFailure> {
+  if (failure.class !== "usage_limit" || failure.resetAt !== undefined || !usageLimitsReader)
+    return failure;
+  let usage: unknown;
+  try {
+    usage = await usageLimitsReader(backend);
+  } catch {
+    return failure;
+  }
+  const resetAt = quotaResetFromUsage(usage, now ?? Date.now());
+  return resetAt === undefined ? failure : { ...failure, resetAt };
 }
 
 /** Kept for callers that only have a failure and want the chat's retry policy. */
