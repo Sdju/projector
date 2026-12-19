@@ -33,6 +33,7 @@ import {
 import {
   connectMcp,
   expandSlash,
+  exaApprovalMemory,
   listSkills,
   loadHooks,
   runStopHooks,
@@ -65,6 +66,7 @@ async function run(options: AgentRunOptions): Promise<void> {
     options.run,
     {
       runner: RUNNER,
+      approvalMemory: (request) => exaApprovalMemory(options, request),
       cwd: options.cwd || process.cwd(),
       env: { ...process.env, PROJECTOR_REQUEST_ORIGIN: getRequestOrigin() },
     },
@@ -110,6 +112,7 @@ async function turn(
           createBashReviewer(quietModel, options.cwd, options.abort, charge("review"))(command)
       : undefined;
   const guard = {
+    projectId: options.projectId,
     cwd: options.cwd,
     approve: options.approve,
     trusting: mode === "bypassPermissions",

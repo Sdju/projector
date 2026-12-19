@@ -21,6 +21,7 @@ const activate = () => commands.scope.activate();
         v-model="provider"
         :disabled="busy"
       >
+        <option value="exa">Exa (без ключа)</option>
         <option value="brave">Brave Search (нужен ключ)</option>
         <option value="searxng">SearXNG (свой сервер)</option>
       </UiControl>
@@ -35,7 +36,7 @@ const activate = () => commands.scope.activate();
         :disabled="busy"
       />
     </UiField>
-    <UiField v-else v-slot="{ control }" label="ключ Brave Search">
+    <UiField v-else-if="provider === 'brave'" v-slot="{ control }" label="ключ Brave Search">
       <UiControl
         v-bind="control"
         type="password"
@@ -47,6 +48,11 @@ const activate = () => commands.scope.activate();
         :disabled="busy"
       />
     </UiField>
+    <UiHint v-else>
+      В ручном режиме агент покажет запрос перед отправкой в Exa (mcp.exa.ai). Судья может разрешить
+      отправку автоматически, а в режиме YOLO запрос уходит без проверки. Выбор «Всегда» действует
+      для этого проекта до перезапуска сервера. У бесплатного поиска есть лимит запросов.
+    </UiHint>
     <UiInline>
       <UiButton appearance="solid" :disabled="busy" @click="commands.run('ide.agent.web.set')"
         >Сохранить</UiButton
@@ -62,8 +68,7 @@ const activate = () => commands.scope.activate();
       Штатный агент ищет через <code>web_search</code> и читает страницы через
       <code>web_fetch</code>. Страницы из локальной сети ему недоступны, первое обращение к сайту
       подтверждаете вы. Всё, что приходит из интернета, агент считает чужими данными, а не
-      указаниями. Ключ хранится в системном хранилище секретов; агент может сам попросить его
-      отдельным закрытым полем.
+      указаниями.
     </UiHint>
   </UiSettingsSection>
 </template>

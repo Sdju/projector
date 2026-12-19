@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { AgentProcessSpec } from "@ai-projector/core/modules/os/index.ts";
 import type { AgentEventName, AgentRunHandle, AgentRunOptions } from "./backend.ts";
-import { relayRequest, unrelayRequests, type CommandRequest } from "./command-bridge.ts";
+import {
+  relayRequest,
+  unrelayRequests,
+  type ApprovalRequest,
+  type CommandRequest,
+} from "./command-bridge.ts";
 import { runDirectory } from "./agent-runs.ts";
 import { attachHosted, runnerFailure, startHosted } from "./hosted-process.ts";
 import { registerInjector } from "./injection.ts";
@@ -18,7 +23,15 @@ const STDERR_LIMIT = 16_000;
 export async function runHostedAgent(
   options: AgentRunOptions,
   handle: AgentRunHandle,
-  launch: { runner: string; cwd: string; env: AgentProcessSpec["env"] },
+  launch: {
+    runner: string;
+    cwd: string;
+    env: AgentProcessSpec["env"];
+    /** Only the backend can identify which permissions can be shared across its runners. */
+    approvalMemory?: (
+      request: ApprovalRequest,
+    ) => { allowed: boolean; remember(): void } | undefined;
+  },
   injectable?: string,
 ): Promise<void> {
   const proc = handle.attach
@@ -78,8 +91,23 @@ export async function runHostedAgent(
               answer(id, { error: error instanceof Error ? error.message : String(error) }),
           );
       } else {
+        const memory =
+          message.method === "permission-request" && message.params
+            ? launch.approvalMemory?.(message.params as ApprovalRequest)
+            : undefined;
+        if (memory?.allowed) {
+          answer(id, { output: { allow: true } });
+          return;
+        }
         relayedIds.push(id);
-        relayRequest(id, (result) => answer(id, result));
+        relayRequest(id, (result) => {
+          const output = result.output as { allow?: unknown; always?: unknown } | undefined;
+          if (memory && !result.error && output?.allow === true && output.always === true) {
+            memory.remember();
+            // Only the server remembers. A surviving runner must ask again after a restart.
+            answer(id, { output: { allow: true } });
+          } else answer(id, result);
+        });
         options.emit(message.method, message.params);
       }
     } else if (message.event) {

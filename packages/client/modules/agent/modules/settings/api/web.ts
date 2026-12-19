@@ -1,4 +1,4 @@
-export type WebSearchProvider = "brave" | "searxng";
+export type WebSearchProvider = "exa" | "brave" | "searxng";
 
 export interface AgentWeb {
   provider: WebSearchProvider;

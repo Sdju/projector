@@ -4,8 +4,8 @@ import { readAgentWeb, writeAgentWeb, type AgentWeb, type WebSearchProvider } fr
 
 /** The search service behind the Projector agent's `web_search`. */
 export function useAgentWebSettings() {
-  const web = ref<AgentWeb>({ provider: "brave", url: "", hasKey: false });
-  const provider = ref<WebSearchProvider>("brave");
+  const web = ref<AgentWeb>({ provider: "exa", url: "", hasKey: false });
+  const provider = ref<WebSearchProvider>("exa");
   const url = ref("");
   /** Typed key; kept here only until it is saved. */
   const apiKey = ref("");
@@ -42,7 +42,7 @@ export function useAgentWebSettings() {
     id: "ide.agent.web.get",
     title: "Прочитать настройки веб-поиска агента",
     description:
-      "Возвращает поисковый сервис штатного агента Projector (brave или searxng), адрес SearXNG и сохранён ли ключ. Сам ключ не возвращается.",
+      "Возвращает поисковый сервис штатного агента Projector (exa, brave или searxng), адрес SearXNG и сохранён ли ключ. Сам ключ не возвращается.",
     enabled: () => !busy.value,
     run: () => perform(async () => adopt(await readAgentWeb())),
   });
@@ -50,10 +50,10 @@ export function useAgentWebSettings() {
     id: "ide.agent.web.set",
     title: "Выбрать веб-поиск агента",
     description:
-      "Задаёт поисковый сервис штатного агента: provider brave (нужен ключ Brave Search, его вводит пользователь на экране или в запросе секрета) или searxng (url своего сервера). Без аргументов сохраняет выбор с экрана. Ключ через команду не передаётся.",
+      "Задаёт поисковый сервис штатного агента: provider exa (без ключа), brave (нужен ключ Brave Search, его вводит пользователь на экране или в запросе секрета) или searxng (url своего сервера). Без аргументов сохраняет выбор с экрана. Ключ через команду не передаётся.",
     arguments: {
-      provider: "brave или searxng",
-      url: "Адрес сервера SearXNG, для brave не нужен",
+      provider: "exa, brave или searxng",
+      url: "Адрес сервера SearXNG, нужен только для searxng",
     },
     enabled: () => !busy.value,
     run: (value) => {
@@ -61,7 +61,13 @@ export function useAgentWebSettings() {
       const chosen = (args.provider ?? provider.value) as WebSearchProvider;
       const address = typeof args.url === "string" ? args.url : url.value;
       return perform(async () =>
-        adopt(await writeAgentWeb({ provider: chosen, url: address, apiKey: apiKey.value })),
+        adopt(
+          await writeAgentWeb({
+            provider: chosen,
+            url: address,
+            apiKey: chosen === "brave" ? apiKey.value : undefined,
+          }),
+        ),
       );
     },
   });

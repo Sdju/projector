@@ -1,4 +1,5 @@
 import type { ApprovalAnswer, ApprovalRequest } from "../../../../agent/index.ts";
+import { hotState } from "../../../../hot-state/index.ts";
 import { commandIsSafe } from "@ai-projector/core/modules/ide/index.ts";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -6,6 +7,7 @@ import * as os from "node:os";
 export interface GuardOptions {
   /** Where the project's remembered decisions are kept. */
   cwd?: string;
+  projectId?: string;
   approve?: (request: ApprovalRequest) => Promise<ApprovalAnswer>;
   /** The user chose not to be asked. */
   trusting: boolean;
@@ -250,4 +252,35 @@ export async function guardMcpTool(
     title: `MCP ${call.server}: ${call.tool}`,
     detail: JSON.stringify(call.input ?? {}, null, 2),
   });
+}
+
+/** Shared by direct turns and the server side of hosted turns. */
+export function exaApprovalMemory(
+  scope: Pick<GuardOptions, "projectId" | "cwd">,
+  request: ApprovalRequest,
+) {
+  if (
+    request.tool !== "web_search" ||
+    !request.persistent ||
+    (request.input as { provider?: unknown } | null)?.provider !== "exa"
+  )
+    return;
+  const key = scope.projectId ? `project:${scope.projectId}` : scope.cwd && `cwd:${scope.cwd}`;
+  if (!key) return;
+  const projects = hotState("projectorExaApprovals", () => new Set<string>());
+  return { allowed: projects.has(key), remember: () => projects.add(key) };
+}
+
+/** Consent to send search queries is independent of opening pages on the same host. */
+export async function guardExaSearch(options: GuardOptions, query: string): Promise<void> {
+  const request: ApprovalRequest = {
+    tool: "web_search",
+    input: { provider: "exa", query },
+    title: "Отправить поисковый запрос в Exa (mcp.exa.ai)?",
+    detail: query,
+    persistent: !!(options.projectId || options.cwd),
+  };
+  const memory = exaApprovalMemory(options, request);
+  if (memory?.allowed) return;
+  if ((await ask(options, request)) === "always") memory?.remember();
 }

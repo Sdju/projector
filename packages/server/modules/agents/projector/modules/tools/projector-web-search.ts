@@ -1,18 +1,18 @@
 import {
   fieldText,
   integrationConfig,
+  type IntegrationConfig,
   updateIntegration,
 } from "../../../../integration-store/index.ts";
 
+import { guardExaSearch, type GuardOptions } from "./projector-guard.ts";
+import { searchExa, type SearchResult } from "./projector-exa.ts";
+
 export const WEB_SEARCH_ID = "web-search";
-export const SEARCH_PROVIDERS = ["brave", "searxng"] as const;
+export const SEARCH_PROVIDERS = ["exa", "brave", "searxng"] as const;
 export type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
 
-export interface SearchResult {
-  title: string;
-  url: string;
-  snippet: string;
-}
+export type { SearchResult } from "./projector-exa.ts";
 
 export interface WebSearchSettings {
   provider: SearchProvider;
@@ -23,8 +23,13 @@ export interface WebSearchSettings {
 
 /** What the settings page shows; the key itself never leaves the server. */
 export async function webSearchSettings(): Promise<WebSearchSettings> {
-  const config = await integrationConfig(WEB_SEARCH_ID);
-  const provider = SEARCH_PROVIDERS.find((item) => item === config.settings.provider) ?? "brave";
+  return settingsFor(await integrationConfig(WEB_SEARCH_ID));
+}
+
+function settingsFor(config: IntegrationConfig): WebSearchSettings {
+  const provider =
+    SEARCH_PROVIDERS.find((item) => item === config.settings.provider) ??
+    (config.credentials.token || config.settings.provider ? "brave" : "exa");
   return { provider, url: config.settings.url ?? "", hasKey: !!config.credentials.token };
 }
 
@@ -35,7 +40,7 @@ export async function configureWebSearch(input: {
   apiKey?: unknown;
 }): Promise<WebSearchSettings> {
   const provider = SEARCH_PROVIDERS.find((item) => item === input.provider);
-  if (!provider) throw new Error("Поиск: brave или searxng");
+  if (!provider) throw new Error("Поиск: exa, brave или searxng");
   const url = fieldText(input.url).replace(/\/+$/, "");
   if (provider === "searxng" && !/^https?:\/\/.+/.test(url))
     throw new Error("Для SearXNG укажите адрес сервера: http:// или https://");
@@ -75,10 +80,16 @@ export async function webSearch(
   query: string,
   count = 8,
   signal?: AbortSignal,
+  guard: GuardOptions = { trusting: false },
 ): Promise<SearchResult[]> {
   const config = await integrationConfig(WEB_SEARCH_ID);
-  const settings = await webSearchSettings();
+  const settings = settingsFor(config);
   const limit = Math.min(Math.max(count, 1), 20);
+  if (settings.provider === "exa") {
+    signal?.throwIfAborted();
+    await guardExaSearch(guard, query);
+    return searchExa(query, limit, signal);
+  }
   if (settings.provider === "searxng") {
     if (!settings.url) throw new Error("Веб-поиск не настроен: укажите адрес SearXNG в настройках");
     const url = new URL(`${settings.url}/search`);

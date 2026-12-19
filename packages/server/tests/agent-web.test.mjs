@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   fetchPage,
   htmlToText,
@@ -14,18 +14,21 @@ import {
   webSearch,
   webSearchSettings,
 } from "../modules/agents/projector/modules/tools/projector-web-search.ts";
-import { guardWebFetch } from "../modules/agents/projector/modules/tools/projector-guard.ts";
+import {
+  exaApprovalMemory,
+  guardWebFetch,
+} from "../modules/agents/projector/modules/tools/projector-guard.ts";
 
-let previous;
+let directory;
 beforeEach(async () => {
-  previous = process.env.XDG_DATA_HOME;
-  process.env.XDG_DATA_HOME = await mkdtemp(join(tmpdir(), "projector-web-"));
-  process.env.PROJECTOR_SECRET_STORE = "file";
+  directory = await mkdtemp(join(tmpdir(), "projector-web-"));
+  vi.stubEnv("XDG_DATA_HOME", directory);
+  vi.stubEnv("PROJECTOR_SECRET_STORE", "file");
 });
-afterEach(() => {
-  if (previous === undefined) delete process.env.XDG_DATA_HOME;
-  else process.env.XDG_DATA_HOME = previous;
-  delete process.env.PROJECTOR_SECRET_STORE;
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 describe("agent web access", () => {
@@ -88,6 +91,138 @@ describe("agent web access", () => {
     ).rejects.toThrow();
   });
 
+  it("keeps legacy Brave credentials and an explicit choice of Exa", async () => {
+    await storeSearchKey("legacy");
+    expect(await webSearchSettings()).toMatchObject({ provider: "brave", hasKey: true });
+    await configureWebSearch({ provider: "exa" });
+    expect(await webSearchSettings()).toEqual({ provider: "exa", hasKey: true, url: "" });
+  });
+
+  it("requires consent before contacting Exa and scopes remembered approval to the project", async () => {
+    expect((await webSearchSettings()).provider).toBe("exa");
+    const calls = [];
+    const remote = vi.fn(async (url, init) => {
+      expect(String(url)).toBe("https://mcp.exa.ai/mcp?tools=web_search_exa");
+      const { method, params, id } = JSON.parse(init.body);
+      if (method === "notifications/initialized") return new Response(null, { status: 202 });
+      if (method === "tools/call") calls.push(params);
+      const result =
+        method === "initialize"
+          ? {
+              protocolVersion: params.protocolVersion,
+              capabilities: { tools: {} },
+              serverInfo: { name: "test", version: "1" },
+            }
+          : {
+              content: [
+                {
+                  type: "text",
+                  text:
+                    "Title: Test\nURL: https://example.org/\nPublished: N/A\nAuthor: A\nHighlights:\n" +
+                    "x".repeat(2000) +
+                    "\nTitle: Invalid\nURL: javascript:void(0)\nTitle: Two\nURL: https://example.com/\nText: Second",
+                },
+              ],
+            };
+      return Response.json({ jsonrpc: "2.0", id, result });
+    });
+    vi.stubGlobal("fetch", remote);
+    const approve = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce("always")
+      .mockResolvedValue(false);
+    const guard = { cwd: "/project", trusting: false, approve };
+    await expect(webSearch("test", 1, undefined, guard)).rejects.toThrow();
+    expect(remote).not.toHaveBeenCalled();
+    expect(approve.mock.calls[0][0]).toMatchObject({ tool: "web_search", detail: "test" });
+    expect(await webSearch("test", 1, undefined, guard)).toEqual([
+      { title: "Test", url: "https://example.org/", snippet: "x".repeat(1200) },
+    ]);
+    expect(calls[0]).toMatchObject({
+      name: "web_search_exa",
+      arguments: { query: "test", numResults: 1 },
+    });
+    expect(await webSearch("again", 3, undefined, guard)).toHaveLength(2);
+    expect(approve).toHaveBeenCalledTimes(2);
+    await expect(webSearch("other", 1, undefined, { ...guard, cwd: "/other" })).rejects.toThrow();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("remembers Exa approval across hosted runners only for this project and server", async () => {
+    const { createRun } = await import("../modules/agent/agent-runs.ts");
+    const { runHostedAgent } = await import("../modules/agent/hosted-run.ts");
+    const { completeCommandRequest } = await import("../modules/agent/command-bridge.ts");
+    const { resetHotState } = await import("../modules/hot-state/index.ts");
+    const cwd = directory;
+    const runner = join(cwd, "search.mjs");
+    const hosted = new URL("../modules/agent/hosted-runner.ts", import.meta.url);
+    const guard = new URL(
+      "../modules/agents/projector/modules/tools/projector-guard.ts",
+      import.meta.url,
+    );
+    await writeFile(
+      runner,
+      `
+      import { runHostedRunner } from "${hosted}";
+      import { guardExaSearch } from "${guard}";
+      runHostedRunner(async options => {
+        await guardExaSearch(options, "test");
+        options.emit("done", {});
+      });
+    `,
+    );
+    const prompts = [];
+    async function turn(projectId, always) {
+      const record = {
+        backend: "projector",
+        projectId,
+        cwd,
+        message: "hi",
+        history: [],
+        approvals: true,
+      };
+      const id = await createRun(record);
+      const events = [];
+      await runHostedAgent(
+        {
+          ...record,
+          emit(event, data) {
+            if (event === "permission-request") {
+              prompts.push(projectId);
+              completeCommandRequest(data.id, { output: { allow: true, always } });
+            } else events.push({ event, data });
+          },
+        },
+        { id, attach: false },
+        {
+          runner,
+          cwd,
+          env: process.env,
+          approvalMemory: (request) => exaApprovalMemory(record, request),
+        },
+      );
+      expect(events).toContainEqual({ event: "done", data: {} });
+    }
+    await turn("one", true);
+    await turn("one", false);
+    await turn("two", false);
+    await turn("two", false);
+    expect(prompts).toEqual(["one", "two", "two"]);
+    resetHotState("projectorExaApprovals");
+    await turn("one", false);
+    expect(prompts.at(-1)).toBe("one");
+  }, 30000);
+
+  it("reports Exa throttling without a fallback or a retry", async () => {
+    const remote = vi.fn(async () => new Response("Too many requests", { status: 429 }));
+    vi.stubGlobal("fetch", remote);
+    await expect(
+      webSearch("test", 1, undefined, { trusting: false, approve: async () => true }),
+    ).rejects.toThrow(/лимит Exa/);
+    expect(remote).toHaveBeenCalledTimes(1);
+  });
+
   it("searches through SearXNG and keeps the Brave key out of the settings", async () => {
     const seen = [];
     const searx = createServer((req, res) => {
@@ -105,6 +240,7 @@ describe("agent web access", () => {
     await new Promise((done) => searx.listen(0, "127.0.0.1", done));
     const { port } = searx.address();
     try {
+      await configureWebSearch({ provider: "brave" });
       await expect(webSearch("что-то")).rejects.toThrow(/Brave/);
       await expect(configureWebSearch({ provider: "searxng", url: "ftp://x" })).rejects.toThrow();
       await configureWebSearch({ provider: "searxng", url: `http://127.0.0.1:${port}/` });

@@ -266,7 +266,7 @@ export const settingsSections: SettingsSection[] = [
         title: "Веб-поиск",
         icon: "search",
         description: "Поисковый сервис, через который штатный агент ищет в интернете.",
-        keywords: "веб поиск интернет search brave searxng агент Projector ключ",
+        keywords: "веб поиск интернет search exa brave searxng агент Projector ключ",
         component: AgentWebSettings,
       },
       {
