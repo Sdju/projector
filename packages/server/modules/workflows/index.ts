@@ -23,15 +23,12 @@ export {
 } from "./loader.ts";
 export {
   answerWorkflowRun,
-  deleteWorkflowRun,
-  listWorkflowRuns,
-  readWorkflowRun,
   runSlotWorkflow,
   runWorkflowAndWait,
   startWorkflow,
-  stopWorkflowRun,
   type StartWorkflowOptions,
 } from "./runner.ts";
+export { deleteWorkflowRun, listWorkflowRuns, readWorkflowRun, stopWorkflowRun } from "./runs.ts";
 export { reconcileStaleWorkflowRuns } from "./stale.ts";
 export {
   readSlotOverrides,

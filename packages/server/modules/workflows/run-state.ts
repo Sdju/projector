@@ -15,11 +15,14 @@ export interface ActiveWorkflowRun {
 
 interface GlobalWorkflowState {
   active: Map<string, ActiveWorkflowRun>;
+  /** Finished runs whose final record could not be written; kept for in-memory access. */
+  retained?: Map<string, WorkflowRun>;
   broadcastTimer?: ReturnType<typeof setTimeout>;
 }
 
 export const workflowRunState = hotState<GlobalWorkflowState>("projectorWorkflowRuns", () => ({
   active: new Map<string, ActiveWorkflowRun>(),
+  retained: new Map<string, WorkflowRun>(),
 }));
 
 export function scheduleWorkflowBroadcast(): void {
@@ -32,4 +35,23 @@ export function scheduleWorkflowBroadcast(): void {
 
 export function isLiveWorkflowRun(id: string): boolean {
   return workflowRunState.active.has(id);
+}
+
+export function retainWorkflowRun(run: WorkflowRun): void {
+  if (!workflowRunState.retained) workflowRunState.retained = new Map();
+  workflowRunState.retained.set(run.id, run);
+}
+
+export function readRetainedWorkflowRun(id: string): WorkflowRun | undefined {
+  return workflowRunState.retained?.get(id);
+}
+
+export function removeRetainedWorkflowRun(id: string): WorkflowRun | undefined {
+  const run = workflowRunState.retained?.get(id);
+  workflowRunState.retained?.delete(id);
+  return run;
+}
+
+export function listRetainedWorkflowRuns(): WorkflowRun[] {
+  return [...(workflowRunState.retained?.values() ?? [])];
 }

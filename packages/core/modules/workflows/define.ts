@@ -18,6 +18,7 @@ export function summarizeWorkflowRun(run: WorkflowRun): WorkflowRunSummary {
     endedAt: run.endedAt,
     stepCount: run.steps.length,
     error: run.error,
+    saveError: run.saveError,
     pending: run.pending,
     parentRunId: run.parentRunId,
     parentStepId: run.parentStepId,

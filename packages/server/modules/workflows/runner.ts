@@ -6,32 +6,28 @@ import {
   type WorkflowPendingQuestion,
   type WorkflowRun,
   type WorkflowRunStatus,
-  type WorkflowRunSummary,
   type WorkflowSlotId,
   type WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { HttpError } from "../http/index.ts";
 import { loadProjects } from "../projects/index.ts";
 import { createCanvasTask, checkTaskBinding, checkCanvasAnswer } from "./canvas-task.ts";
-import { bindWorkflowCanvas, ownsTask } from "./canvas.ts";
+import { bindWorkflowCanvas } from "./canvas.ts";
 import { createWorkflowContext } from "./context.ts";
 import { resolveRunInput } from "./input.ts";
 import { closeOpenWorkflowSteps } from "./finalize.ts";
 import { resolveSlotWorkflow, resolveWorkflow } from "./loader.ts";
 import {
+  readRetainedWorkflowRun,
+  retainWorkflowRun,
   scheduleWorkflowBroadcast,
   workflowRunState,
   type ActiveWorkflowRun,
 } from "./run-state.ts";
-import { persistFinalWorkflowRun, STOPPED_WORKFLOW_ERROR } from "./stale.ts";
+import { STOPPED_WORKFLOW_ERROR } from "./stale.ts";
 import { buildCheckpointMap } from "./checkpoints.ts";
-import {
-  listRunRecords,
-  pruneOldWorkflowRuns,
-  readRunRecord,
-  removeRunRecord,
-  writeRunRecord,
-} from "./store.ts";
+import { createWorkflowRunPersistence, workflowSaveErrorMessage } from "./run-persistence.ts";
+import { pruneOldWorkflowRuns, readRunRecord } from "./store.ts";
 
 async function resolveProjectCwd(
   projectId?: string,
@@ -74,7 +70,8 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   const nextCallStack = [...callStack, definition.id];
   const cwd = await resolveProjectCwd(options.projectId, options.cwd);
   const previous = options.resumeFromRunId
-    ? await readRunRecord(options.resumeFromRunId)
+    ? (readRetainedWorkflowRun(options.resumeFromRunId) ??
+      (await readRunRecord(options.resumeFromRunId)))
     : undefined;
   if (options.resumeFromRunId && !previous)
     throw new HttpError(404, `Запуск "${options.resumeFromRunId}" не найден.`);
@@ -124,14 +121,15 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   await checkTaskBinding(run, options, previous);
   const canvas = bindWorkflowCanvas(run, options, controller.signal, previous);
   let lastNotifiedStatus: WorkflowRunStatus = run.status;
-  let persistChain = writeRunRecord(run).catch(() => undefined);
+  const persistence = createWorkflowRunPersistence(run);
+  void persistence.persistCurrent();
   const persist = () => {
     run.rev += 1;
     if (run.status !== lastNotifiedStatus) {
       lastNotifiedStatus = run.status;
       options.onStatusChange?.(run.status);
     }
-    persistChain = persistChain.then(() => writeRunRecord(run).catch(() => undefined));
+    void persistence.persistCurrent();
     scheduleWorkflowBroadcast();
   };
 
@@ -214,9 +212,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
       });
 
       const activeChild = workflowRunState.active.get(child.id);
-      const finalChild = activeChild
-        ? await activeChild.done
-        : ((await readRunRecord(child.id)) ?? child);
+      const finalChild = activeChild ? await activeChild.done : child;
 
       if (finalChild.status === "error") {
         throw new Error(
@@ -269,26 +265,50 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   });
 
   entry.done = (async () => {
+    let finalStatus: WorkflowRunStatus;
+    let finalError: string | undefined;
+    let finalOutput: unknown;
     try {
       const rawOutput = await definition.run(ctx, parsedInput);
-      const output = definition.output ? definition.output.parse(rawOutput) : rawOutput;
-      run.output = output;
-      run.status = controller.signal.aborted ? "stopped" : "done";
-      run.endedAt = Date.now();
+      finalOutput = definition.output ? definition.output.parse(rawOutput) : rawOutput;
+      finalStatus = controller.signal.aborted ? "stopped" : "done";
     } catch (error) {
-      run.status = controller.signal.aborted ? "stopped" : "error";
-      run.error = error instanceof Error ? error.message : String(error);
-      run.endedAt = Date.now();
-    } finally {
-      run.pending = undefined;
-      if (isWorkflowRunFinished(run.status)) {
-        closeOpenWorkflowSteps(run, run.error, run.endedAt ?? Date.now());
-      }
-      persist();
-      await persistChain;
+      finalStatus = controller.signal.aborted ? "stopped" : "error";
+      finalError = error instanceof Error ? error.message : String(error);
+    }
+    const endedAt = Date.now();
+    run.pending = undefined;
+    run.endedAt = endedAt;
+    if (isWorkflowRunFinished(finalStatus)) closeOpenWorkflowSteps(run, finalError, endedAt);
+    if (finalStatus === "done") run.output = finalOutput;
+    run.rev += 1;
+    const saved = await persistence.persistCurrent((snapshot) => {
+      snapshot.status = finalStatus;
+      snapshot.pending = undefined;
+      snapshot.endedAt = endedAt;
+      if (finalStatus !== "done") delete snapshot.output;
+      if (finalError !== undefined) snapshot.error = finalError;
+      else delete snapshot.error;
+    });
+    if (saved.ok) {
+      run.status = finalStatus;
+      if (finalError !== undefined) run.error = finalError;
+      else delete run.error;
       workflowRunState.active.delete(id);
       void pruneOldWorkflowRuns();
+    } else {
+      const message = workflowSaveErrorMessage(saved.error);
+      run.status = finalStatus === "done" ? "error" : finalStatus;
+      run.error = finalStatus === "done" ? message : (finalError ?? message);
+      run.saveError = message;
+      workflowRunState.active.delete(id);
+      retainWorkflowRun(run);
     }
+    if (run.status !== lastNotifiedStatus) {
+      lastNotifiedStatus = run.status;
+      options.onStatusChange?.(run.status);
+    }
+    scheduleWorkflowBroadcast();
     return run;
   })();
 
@@ -302,7 +322,7 @@ export async function runWorkflowAndWait<TOutput = unknown>(
 ): Promise<{ run: WorkflowRun; output: TOutput }> {
   const started = await startWorkflow(options);
   const active = workflowRunState.active.get(started.id);
-  const finalRun = active ? await active.done : ((await readRunRecord(started.id)) ?? started);
+  const finalRun = active ? await active.done : started;
   if (finalRun.status === "error") {
     throw new HttpError(500, finalRun.error || "Ошибка выполнения workflow");
   }
@@ -335,31 +355,6 @@ export async function runSlotWorkflow<TOutput = unknown>(
   });
 }
 
-export async function readWorkflowRun(id: string): Promise<WorkflowRun | undefined> {
-  const live = workflowRunState.active.get(id);
-  if (live) return live.run;
-  return readRunRecord(id);
-}
-
-export async function listWorkflowRuns(filter?: {
-  projectId?: string;
-  workflowId?: string;
-}): Promise<WorkflowRunSummary[]> {
-  return listRunRecords(filter);
-}
-
-export async function stopWorkflowRun(id: string): Promise<WorkflowRun> {
-  const live = workflowRunState.active.get(id);
-  if (!live) {
-    const stored = await readRunRecord(id);
-    if (!stored) throw new HttpError(404, `Запуск workflow "${id}" не найден.`);
-    if (isWorkflowRunFinished(stored.status)) return stored;
-    return persistFinalWorkflowRun(stored, "stopped", STOPPED_WORKFLOW_ERROR);
-  }
-  live.controller.abort();
-  return live.done;
-}
-
 export async function answerWorkflowRun(
   id: string,
   value: string,
@@ -378,17 +373,4 @@ export async function answerWorkflowRun(
   return live.run;
 }
 
-export async function deleteWorkflowRun(id: string): Promise<void> {
-  if (workflowRunState.active.has(id)) {
-    throw new HttpError(409, "Нельзя удалить выполняющийся запуск workflow.");
-  }
-  const existing = await readRunRecord(id);
-  if (!existing) throw new HttpError(404, `Запуск workflow "${id}" не найден.`);
-  if (!isWorkflowRunFinished(existing.status)) {
-    throw new HttpError(409, "Нельзя удалить незавершённый запуск workflow.");
-  }
-  if (existing.taskWorktree && ownsTask(existing))
-    throw new HttpError(409, "Сначала примите или отклоните изменения на Canvas");
-  await removeRunRecord(id);
-  scheduleWorkflowBroadcast();
-}
+export { deleteWorkflowRun, listWorkflowRuns, readWorkflowRun, stopWorkflowRun } from "./runs.ts";

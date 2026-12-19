@@ -116,6 +116,8 @@ export interface WorkflowRun {
   input?: unknown;
   output?: unknown;
   error?: string;
+  /** Failure to write the run history; shown while the in-memory run remains available. */
+  saveError?: string;
   steps: WorkflowStepRecord[];
   pending?: WorkflowPendingQuestion;
   resumedFromRunId?: string;
@@ -137,6 +139,7 @@ export interface WorkflowRunSummary {
   endedAt?: number;
   stepCount: number;
   error?: string;
+  saveError?: string;
   pending?: WorkflowPendingQuestion;
   parentRunId?: string;
   parentStepId?: string;

@@ -86,6 +86,7 @@ useTabReadout(() => {
     ),
   ];
   if (current.error) lines.push(`Ошибка: ${current.error}`);
+  if (current.saveError) lines.push(`Сохранение: ${current.saveError}`);
   return { text: lines.join("\n") };
 });
 
@@ -279,6 +280,18 @@ async function handleDelete(): Promise<void> {
         <span>Workflow завершён успешно, но не вернул итогового значения.</span>
       </div>
 
+      <div
+        v-if="run.saveError && run.saveError !== run.error"
+        class="wf-notice is-warning"
+        role="alert"
+      >
+        <ProjectorIcon name="circle-alert" />
+        <div>
+          <strong>История запуска не сохраняется</strong>
+          <p>{{ run.saveError }}</p>
+        </div>
+      </div>
+
       <div v-if="run.error" class="wf-notice is-danger" role="alert">
         <ProjectorIcon name="circle-alert" />
         <div>
@@ -427,6 +440,12 @@ async function handleDelete(): Promise<void> {
   border-color: color-mix(in srgb, var(--err) 50%, var(--line));
   background: color-mix(in srgb, var(--err) 7%, var(--bg-2));
   color: var(--err);
+}
+
+.wf-notice.is-warning {
+  border-color: color-mix(in srgb, var(--warn) 50%, var(--line));
+  background: color-mix(in srgb, var(--warn) 7%, var(--bg-2));
+  color: var(--warn);
 }
 
 .wf-notice p {

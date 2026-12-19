@@ -17,9 +17,8 @@
 1. **Сохранение истории ещё не означает восстановление выполнения.** `run.json` атомарно перезаписывается, но активные контроллеры и Promise ожидающего ответа живут только в памяти процесса. После перезапуска нельзя продолжить тот же run или ответить на сохранённый `pending`; `resumeFromRunId` создаёт новый запуск. См. [ActiveWorkflowRun и in-memory state](../../packages/server/modules/workflows/runner.ts), [onAsk](../../packages/server/modules/workflows/runner.ts), [store](../../packages/server/modules/workflows/store.ts).
 2. **Checkpoint смешан с UI-preview.** При завершении шага в `run.steps[].output` пишется `truncatePreview(result)`; при resume именно это значение попадает в checkpoint. Длинные строки и большие структуры поэтому могут восстановиться уже усечёнными. См. [запись output](../../packages/server/modules/workflows/context.ts), [buildCheckpointMap](../../packages/server/modules/workflows/runner.ts), [лимиты preview](../../packages/server/modules/workflows/context-io.ts).
 3. **Resume не связывает checkpoint с версией определения.** Нужно явно решить, что происходит при смене workflow id, hash, порядка автоматически создаваемых шагов, DAG или числа итераций. Сейчас соответствие опирается на step id и порядок сохранённых записей.
-4. **Ошибки записи run не попадают в состояние запуска.** Цепочка persist подавляет ошибки записи; при недоступном диске UI может показать завершение, которого нет в истории. См. [persistChain](../../packages/server/modules/workflows/runner.ts).
-5. **Нет общего планировщика и бюджета.** `parallel` и `dag` используют `Promise.all`; общего ограничения параллельных agent/LLM-шагов, token/cost/time budget запуска и очереди нет. Есть локальные retry/timeout, cap цикла 100 и глубина вложенных workflows 10.
-6. **Доверие — граница безопасности, а не sandbox.** Проектные файлы проверяются по aggregate hash и требуют доверия, FS API ограничивает пути и секретные имена, но сам TS-модуль выполняется в серверном процессе и через `ctx.step`/imports остаётся полноценным кодом Node. См. [trust](../../packages/server/modules/workflows/trust.ts), [dynamic import](../../packages/server/modules/workflows/loader.ts), [FS policy](../../packages/server/modules/workflows/context-io.ts).
+4. **Нет общего планировщика и бюджета.** `parallel` и `dag` используют `Promise.all`; общего ограничения параллельных agent/LLM-шагов, token/cost/time budget запуска и очереди нет. Есть локальные retry/timeout, cap цикла 100 и глубина вложенных workflows 10.
+5. **Доверие — граница безопасности, а не sandbox.** Проектные файлы проверяются по aggregate hash и требуют доверия, FS API ограничивает пути и секретные имена, но сам TS-модуль выполняется в серверном процессе и через `ctx.step`/imports остаётся полноценным кодом Node. См. [trust](../../packages/server/modules/workflows/trust.ts), [dynamic import](../../packages/server/modules/workflows/loader.ts), [FS policy](../../packages/server/modules/workflows/context-io.ts).
 
 ## Сравнение альтернатив
 
@@ -92,7 +91,6 @@
 
 - [ ] Разделить **полный checkpoint value** и **ограниченный UI preview**; не использовать усечённый output для resume.
 - [ ] Связать resume с `workflowId`, hash/version определения и стабильными step ids; описать правила для изменённых DAG/loop/parallel.
-- [ ] Перестать молча подавлять ошибки сохранения: показать degradation и проверить финальную запись перед `done`.
 - [ ] Добавить run-wide ограничения concurrency, агрегированные token/cost/time budgets и отмену всей ветки при terminal failure по выбранной политике.
 
 ### P1 — модель выполнения и массовый fan-out
