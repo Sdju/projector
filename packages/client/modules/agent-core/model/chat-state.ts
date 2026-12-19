@@ -1,3 +1,4 @@
+export { summarize } from "@ai-projector/core/modules/agent-answer/index.ts";
 import { reactive } from "vue";
 import type { JudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
@@ -23,6 +24,8 @@ export const createState = () =>
     turns: [] as AgentTurn[],
     /** The saved conversation is being fetched: the turns are not the chat's yet. */
     loading: false,
+    continuationRevision: 0,
+    preserveQueue: false,
     draft: "",
     draftParts: [] as MessagePart[],
     busy: false,
@@ -86,28 +89,6 @@ export function restoredQueue(value: unknown): QueuedMessage[] {
   });
 }
 
-export function summarize(value: unknown): string {
-  if (value == null) return "";
-  if (typeof value === "string") return value.slice(0, 8000);
-  try {
-    const json = JSON.stringify(value, null, 2);
-    if (json.length <= 8000) return json;
-    if (typeof value === "object" && !Array.isArray(value)) {
-      const trimmed = Object.fromEntries(
-        Object.entries(value).map(([key, item]) => [
-          key,
-          typeof item === "string" && item.length > 3500 ? `${item.slice(0, 3500)}…` : item,
-        ]),
-      );
-      const compact = JSON.stringify(trimmed, null, 2);
-      if (compact.length <= 8000) return compact;
-    }
-    return json.slice(0, 8000);
-  } catch {
-    return "";
-  }
-}
-
 /**
  * Closing a chat aborts its request, but a remount of the same chat (hot module replacement,
  * moving the tab) must not: the abort is delayed and cancelled when the chat comes back.
@@ -120,7 +101,7 @@ interface ChatRegistry {
   viewers: Map<string, number>;
   sessions: Map<string, ChatState>;
   loads: Map<string, Promise<void>>;
-  saves: Map<string, Promise<void>>;
+  saves: Map<string, Promise<boolean>>;
   /** Chats with a save waiting behind the running one. */
   queued: Set<string>;
 }

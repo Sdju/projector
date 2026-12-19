@@ -1,30 +1,11 @@
 import { computed, getCurrentScope, onScopeDispose } from "vue";
 import type { AgentJobView } from "../../../../agent-core/index.ts";
-import { jobShortTitle } from "../lib/job-name.ts";
 import { useJobsFeed } from "./jobs-feed.ts";
-
-/** Jobs already continued in this page: a reload or a second watcher must not repeat the turn. */
-export const continued = new Set<string>();
-
-/** What the Projector chat sends to itself when a job it started has finished. */
-export function continuationPrompt(job: AgentJobView, name = jobShortTitle(job.task)): string {
-  return [
-    `Фоновое задание «${name}» (${job.id}, ${job.backend}) завершилось: ${job.status}.`,
-    job.error ? `Ошибка: ${job.error}` : "",
-    "Проверь результат командами ide.agent.job.result, ide.agent.job.diff и ide.agent.job.log, сверь с заданием и скажи пользователю, что изменилось и чем это проверено.",
-    job.worktree
-      ? "Работа шла в изолированной копии: слияние — ide.agent.job.merge, только по просьбе пользователя."
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
 
 /**
  * The background jobs of a project as they change. The page's shared feed holds the lists, which
  * the server updates over the event stream; this watcher only filters them by project and reports
- * what changed. A chat uses it to show what runs, to answer job requests and to continue after a
- * job it started.
+ * what changed.
  */
 export function useProjectJobs(
   projectId: string,

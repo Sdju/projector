@@ -139,7 +139,7 @@ export {
   failureRetryable,
   makeFailure,
 } from "./failure.ts";
-export { readAgentHistory, writeAgentHistory } from "./history.ts";
+export { historyMeta, readAgentHistory, writeAgentHistory } from "./history.ts";
 export { moveProjectChat } from "./history-move.ts";
 export {
   failInterruptedChatTurn,
@@ -155,6 +155,7 @@ export {
 } from "./harness-turns.ts";
 export { readAgentUsage, type AgentUsageRecord } from "./usage-history.ts";
 export {
+  continuationRevision,
   chatMetaOf,
   chatTitle,
   closeHistoryStore,
@@ -223,6 +224,16 @@ export {
   settleJobWorktree,
 } from "./jobs-worktree.ts";
 export { followUpJob } from "./jobs-followup.ts";
+export {
+  canChatContinueJobs,
+  continueJobChat,
+  jobContinuationPrompt,
+  jobContinuationTitle,
+  shouldContinueJobChat,
+  startJobContinuation,
+  stopJobContinuation,
+} from "./jobs-continue.ts";
+export { chatChanged } from "./change-events.ts";
 export { jobDiff, PATCH_LIMIT, type JobDiff } from "./jobs-diff.ts";
 export { trackEventStream, detachEventStream, bindAgentEventStreams } from "./event-streams.ts";
 export { partsFrom, requestFrom } from "./request.ts";

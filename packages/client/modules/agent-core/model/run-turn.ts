@@ -1,3 +1,4 @@
+import { ChatBusy } from "../api/event-stream.ts";
 import { AgentRunGone } from "../api/client.ts";
 import { findRejoinRun } from "../api/runs.ts";
 import type { ChatState } from "./chat-state.ts";
@@ -103,6 +104,7 @@ export async function streamOrRecoverAnswer(options: {
     await streamAnswer(assistant, start, onEvent, signal, firstAttach);
     return true;
   } catch (err) {
+    if (err instanceof ChatBusy) throw err;
     if (err instanceof AgentRunGone) {
       assistant.run = undefined;
       const restored = await recover(assistant);

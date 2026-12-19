@@ -8,9 +8,6 @@ import type {
 
 interface Options {
   projectId: string;
-  chat: string;
-  continueJobs: () => boolean;
-  send: (text: string, options?: { auto?: string; autoTitle?: string }) => Promise<void>;
   permissions: { readonly value: AgentPermission[] };
   questions: { readonly value: AgentQuestionRequest[] };
   secrets: { readonly value: AgentSecretRequest[] };
@@ -18,11 +15,7 @@ interface Options {
 
 /** The jobs of this chat together with the requests they are waiting for. */
 export function useChatJobs(options: Options) {
-  const { jobs, refresh, open } = useJobChat(options.projectId, {
-    continueJobs: options.continueJobs,
-    chat: options.chat,
-    send: options.send,
-  });
+  const { jobs, refresh, open } = useJobChat(options.projectId);
   const hasRequests = computed(
     () =>
       options.permissions.value.length > 0 ||

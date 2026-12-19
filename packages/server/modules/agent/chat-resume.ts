@@ -1,3 +1,4 @@
+import { reserveChat } from "./chat-reservation.ts";
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
@@ -131,9 +132,10 @@ async function startResume(entry: RecentRun): Promise<void> {
     if (runId) void rememberSession(runId, session).catch(() => {});
   });
   try {
-    // The plan is claimed before anything else: a page that wakes up now must not send too.
-    if (!(await setRecentRunResume(chat, null))) return;
     activeResumes.set(chat, abort);
+    // The plan is claimed before anything else: a page that wakes up now must not send too.
+    if (!(await setRecentRunResume(chat, null)) || abort.signal.aborted) return;
+
     // An agent replaying the saved chat starts from it; an external one continues its native session.
     // The judge still reads the saved transcript so it sees prior context for external agents too.
     const replaysHistory = agentNeedsClientHistory(backend);
@@ -252,14 +254,14 @@ async function startResume(entry: RecentRun): Promise<void> {
 }
 
 // Vite reloads this module without stopping its starts: the guard lives across reloads.
-const starting = hotState("projectorChatResumesStarting", () => new Set<string>());
+const starting = hotState("projectorChatResumePromises", () => new Map<string, Promise<void>>());
 /** Live continuations by chat, so a new message can stop one before it and the user race. */
 const activeResumes = hotState("projectorChatResumeRuns", () => new Map<string, AbortController>());
 
 /** A person wrote in the chat: the headless continuation must not keep writing in the same folder. */
-export function abortChatResume(chat: string): void {
+export function abortChatResume(chat: string): Promise<void> | undefined {
   activeResumes.get(chat)?.abort();
-  activeResumes.delete(chat);
+  return starting.get(chat);
 }
 
 /**
@@ -286,13 +288,18 @@ export async function sweepChatResumes(now = Date.now()): Promise<void> {
     } catch {
       continue;
     }
-    starting.add(entry.chat);
-    void withRequestOrigin(
+    const release = reserveChat(entry.chat);
+    if (!release) continue;
+    const task = withRequestOrigin(
       entry.resume?.requestOrigin ?? (entry.resume?.localOrigin ? "local" : "unknown"),
       () => startResume(entry),
     )
       .catch(() => {})
-      .finally(() => starting.delete(entry.chat));
+      .finally(() => {
+        release();
+        starting.delete(entry.chat);
+      });
+    starting.set(entry.chat, task);
   }
 }
 

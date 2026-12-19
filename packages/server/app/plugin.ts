@@ -21,6 +21,8 @@ import {
   recoverJobs,
   bindAgentEventStreams,
   startChatResume,
+  startJobContinuation,
+  stopJobContinuation,
   stopUnavailableHostedAgents,
 } from "../modules/agent/index.ts";
 import { ensureAgentsReady, registerBuiltinAgents } from "./agents.ts";
@@ -182,6 +184,7 @@ export function bindRuntime(
           console.error("Проверка зависших ходов:", error instanceof Error ? error.message : error),
         );
         startChatResume();
+        startJobContinuation(prepareAgent);
         return pruneRuns();
       })
       .catch(() => {});
@@ -208,6 +211,7 @@ export function bindRuntime(
   else httpServer.once("listening", listening);
   return () => {
     httpServer.off("listening", listening);
+    stopJobContinuation();
     stopBotRoutines();
     closeRoutineStore();
     stopUsageWatch();

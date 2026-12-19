@@ -8,6 +8,7 @@ export const EVENT_NAMES = [
   "watch-error",
   "jobs-changed",
   "runs-changed",
+  "chat-changed",
   "plugins-changed",
   "trust-notices-changed",
   "hub-devices",

@@ -1,14 +1,13 @@
-import type { AgentTaskPatch } from "@ai-projector/core/modules/agent-task/index.ts";
+import type { AnswerEvent } from "@ai-projector/core/modules/agent-answer/index.ts";
 import type { JudgeVerdict } from "@ai-projector/core/modules/agent-judge/index.ts";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import type { Project } from "../../project/index.ts";
-import type { JudgeNote } from "./judge-note.ts";
+
 import type {
   AgentCommand,
   AgentCommandRequest,
   AgentContext,
   AgentControl,
-  AgentNotice,
   AgentQuestionRequest,
   AgentSecretRequest,
   AgentSessionRef,
@@ -16,6 +15,8 @@ import type {
 } from "./types.ts";
 
 export type AgentEvent =
+  | AnswerEvent
+  | { event: "history-committed"; data: { revision: number; assistantId: string } }
   | { event: "command-request"; data: AgentCommandRequest }
   | {
       event: "permission-request";
@@ -29,7 +30,6 @@ export type AgentEvent =
         judge?: JudgeVerdict;
       };
     }
-  | { event: "judge"; data: JudgeNote }
   | { event: "question-request"; data: AgentQuestionRequest }
   | { event: "secret-request"; data: AgentSecretRequest }
   | { event: "run"; data: { id: string } }
@@ -54,27 +54,7 @@ export type AgentEvent =
         reason?: string;
       };
     }
-  | { event: "input"; data: { text: string; inputId?: string } }
-  | { event: "notice"; data: AgentNotice }
-  | { event: "text"; data: { text: string } }
-  | {
-      event: "tool";
-      data: {
-        id: string;
-        name: string;
-        input: unknown;
-        kind?: string;
-        label?: string;
-        paths?: string[];
-        parent?: string;
-      };
-    }
-  | { event: "tool-output"; data: { id: string; chunk: string } }
-  | { event: "tool-result"; data: { id: string; name: string; output?: unknown; error?: string } }
-  | { event: "task"; data: AgentTaskPatch }
-  | { event: "thought"; data: { text: string } }
   | { event: "project"; data: Project }
-  | { event: "done"; data: { text: string; stopped?: "steps" | "loop" | "tokens" | "time" } }
   | { event: "error"; data: { error: string; failure?: AgentFailure } };
 
 export function statusPhaseText(data: Extract<AgentEvent, { event: "status" }>["data"]): string {

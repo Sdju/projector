@@ -1,10 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { effectScope } from "vue";
-import {
-  continuationPrompt,
-  useProjectJobs,
-} from "../modules/agent/modules/jobs/model/project-jobs.ts";
-import { shouldContinue } from "../modules/agent/modules/jobs/model/job-chat.ts";
+import { useProjectJobs } from "../modules/agent/modules/jobs/model/project-jobs.ts";
 import { resolveJobTitle, useJobTitles } from "../modules/agent/modules/jobs/model/job-titles.ts";
 import { jobShortTitle } from "../modules/agent/modules/jobs/lib/job-name.ts";
 import {
@@ -64,40 +60,6 @@ test("a failed poll keeps the last known jobs and reports the reason", async () 
   expect(watcher.error.value).toBe("нет связи");
   expect(watcher.jobs.value).toEqual([]);
   scope.stop();
-});
-
-test("only a fresh finished job of this chat continues it once", () => {
-  const now = Date.now();
-  const running = job({ status: "running", origin: "p1", createdAt: now });
-  const done = job({ status: "done", origin: "p1", createdAt: now });
-  expect(shouldContinue(done, running, "p1", now)).toBe(true);
-  expect(shouldContinue(done, undefined, "p1", now)).toBe(true);
-  expect(shouldContinue(done, undefined, "other", now)).toBe(false);
-  expect(shouldContinue(job({ status: "done", origin: "p1" }), undefined, "p1", now)).toBe(false);
-  expect(shouldContinue(done, done, "p1", now)).toBe(false);
-  expect(shouldContinue(job({ status: "stopped", origin: "p1" }), running, "p1", now)).toBe(false);
-  expect(shouldContinue(done, undefined, "p1", now + 60_000)).toBe(false);
-  // A long job that finished while the tab was away is still fresh by its end time.
-  const finished = job({
-    status: "done",
-    origin: "p1",
-    createdAt: now - 20 * 60_000,
-    endedAt: now,
-  });
-  expect(shouldContinue(finished, undefined, "p1", now)).toBe(true);
-});
-
-test("the continuation prompt names the job and asks for the diff", () => {
-  const text = continuationPrompt(job({ status: "done", worktree: { id: "x", branch: "b" } }));
-  expect(text).toContain("aaaaaaaaaaaa");
-  expect(text).toContain("ide.agent.job.diff");
-  expect(text).toContain("изолированной копии");
-  const named = continuationPrompt(job({ status: "done" }), "Починить guard");
-  expect(named).toContain("«Починить guard»");
-  expect(named).toContain("aaaaaaaaaaaa");
-  const failed = continuationPrompt(job({ status: "error", error: "boom" }));
-  expect(failed).toContain("Ошибка: boom");
-  expect(failed).not.toContain("изолированной копии");
 });
 
 test("a finished job shows its end time and when its isolated copy was cleaned", () => {

@@ -6,6 +6,8 @@ import type { AgentEvent } from "../model/types.ts";
 /** The events stream of the page is not open: the answer has to come in the response instead. */
 export const EVENTS_UNAVAILABLE = Symbol("events unavailable");
 
+export class ChatBusy extends Error {}
+
 /** The server refused to start the answer; `status` tells why (404: the run to rejoin is gone). */
 export class EventStreamRefused extends Error {
   status: number;
@@ -70,7 +72,8 @@ export async function streamViaEvents(
       signal,
     });
     if (response.status === 409) {
-      await discardResponseBody(response);
+      const conflict = await response.json().catch(() => null);
+      if (conflict?.code === "chat_busy") throw new ChatBusy(conflict.error);
       return EVENTS_UNAVAILABLE;
     }
     if (!response.ok) {

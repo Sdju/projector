@@ -53,9 +53,12 @@ export const routes: RouteDefinition[] = [
       const projectId = asString(body.projectId);
       const request = commandCall(body.request);
       const runId = asString(body.runId);
-      const overlay = !projectId && runId ? runCommandOverlay(runId) : undefined;
+      const overlay = runId ? runCommandOverlay(runId) : undefined;
+      if (overlay && (overlay.projectId ?? "") !== projectId)
+        throw new HttpError(403, "Ход агента относится к другому проекту");
       if (overlay) {
-        if (request.operation === "execute") await approveAgentMcpCommand(runId, "", request);
+        if (request.operation === "execute")
+          await approveAgentMcpCommand(runId, projectId, request);
         json(res, 200, { output: await withCommandOverlay(overlay)(request) });
         return;
       }

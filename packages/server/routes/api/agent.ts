@@ -25,11 +25,10 @@ import {
   listAgentBackends,
   injectMessage,
   worktreeCwd,
+  continuationRevision,
   readAgentHistory,
   readChatFeatures,
-  readChatJudge,
-  readChatQueue,
-  readChatRole,
+  historyMeta,
   readRecentChats,
   readAttachment,
   saveAttachment,
@@ -163,17 +162,11 @@ async function defaultsState() {
   return { defaults: (await preferences()).agentDefaults };
 }
 
-function historyMeta(id: string) {
-  return {
-    features: readChatFeatures(id) ?? null,
-    judge: readChatJudge(id) ?? null,
-    queue: readChatQueue(id) ?? null,
-    role: readChatRole(id) ?? null,
-  };
-}
-
 /** Settle stale background rows and drop harness-only user turns before the chat paints them. */
-async function loadHistoryForClient(id: string) {
+async function loadHistoryForClient(
+  id: string,
+): Promise<{ turns: Awaited<ReturnType<typeof readAgentHistory>>; continuationRevision: number }> {
+  const revision = continuationRevision(id);
   const turns = await readAgentHistory(id);
   let changed = false;
   if (id.startsWith("kimi:")) {
@@ -186,13 +179,15 @@ async function loadHistoryForClient(id: string) {
     const { settleOpenCodeHistoryTasks } = await import("../../modules/agents/opencode/index.ts");
     if (settleOpenCodeHistoryTasks(turns)) changed = true;
   }
-  return changed ? writeAgentHistory(id, turns) : turns;
+  if (revision !== continuationRevision(id)) return loadHistoryForClient(id);
+  if (changed) await writeAgentHistory(id, turns);
+  return { turns, continuationRevision: revision };
 }
 
 export const routes: RouteDefinition[] = [
   route("GET", "/api/agent/history/:id", async ({ res, params }) => {
     const id = decodeURIComponent(params.id!);
-    json(res, 200, { turns: await loadHistoryForClient(id), ...historyMeta(id) });
+    json(res, 200, { ...(await loadHistoryForClient(id)), ...historyMeta(id) });
   }),
   route("PUT", "/api/agent/history/:id", async ({ req, res, params }) => {
     const id = decodeURIComponent(params.id!);
@@ -200,6 +195,10 @@ export const routes: RouteDefinition[] = [
     const project = asString(body.projectId);
     const backend = asString(body.backend);
     const title = asString(body.title);
+    if ((body.continuationRevision ?? 0) !== continuationRevision(id)) {
+      json(res, 409, { error: "Чат продолжен сервером", code: "chat_continued" });
+      return;
+    }
     await writeAgentHistory(
       id,
       body.turns,

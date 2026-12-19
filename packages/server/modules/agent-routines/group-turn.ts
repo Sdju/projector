@@ -145,13 +145,16 @@ export async function executeGroupTurn(options: {
         updateBotGroupTurn(turn.id, { runId });
       },
     });
+    const parts = result.parts.filter(
+      (part) => part.type === "text" || part.type === "thought" || part.type === "tool",
+    );
     const endedAt = Date.now();
     if (signal.aborted || result.status === "stopped") {
       updateBotGroupTurn(turn.id, {
         status: "stopped",
         text: result.text,
         tools: result.tools,
-        parts: result.parts,
+        parts,
         error: null,
         endedAt,
       });
@@ -160,7 +163,7 @@ export async function executeGroupTurn(options: {
         status: "done",
         text: result.text,
         tools: result.tools,
-        parts: result.parts,
+        parts,
         error: null,
         endedAt,
       });
@@ -169,7 +172,7 @@ export async function executeGroupTurn(options: {
         status: "error",
         text: result.text,
         tools: result.tools,
-        parts: result.parts,
+        parts,
         error: result.error || "Ошибка ответа бота",
         endedAt,
       });

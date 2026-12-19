@@ -1,3 +1,4 @@
+import { enqueueContinuation } from "./jobs-continuation-store.ts";
 import { createApprovalBridge, createQuestionBridge } from "./command-bridge.ts";
 import { createRun, readRun, removeRun, stopRun, trackRun } from "./agent-runs.ts";
 import type { AgentRunRecord } from "./agent-runs.ts";
@@ -46,6 +47,11 @@ async function finish(entry: Live): Promise<void> {
   delete job.operation;
   job.endedAt = Date.now();
   if (job.runId) await removeRun(job.runId).catch(() => {});
+  try {
+    enqueueContinuation({ ...job, status }, entry.journal);
+  } catch (error) {
+    console.error("Не удалось сохранить продолжение задания", error);
+  }
   change(entry, status);
   await persist(entry);
   await flushJournal(entry);

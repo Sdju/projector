@@ -27,7 +27,7 @@ export function useChatActions(
     send: (
       text?: string,
       chips?: MessagePart[],
-      options?: { auto?: string; autoTitle?: string; form?: AgentFormAnswer },
+      options?: { queuedId?: string; auto?: string; autoTitle?: string; form?: AgentFormAnswer },
     ) => Promise<void>;
     stop: () => void;
   },
@@ -56,14 +56,14 @@ export function useChatActions(
       return;
     }
     state.interrupting = false;
-    const next = state.queue.shift()!;
+    const next = state.queue[0]!;
     const options = {
+      queuedId: next.id,
       ...(next.auto ? { auto: next.auto } : {}),
       ...(next.autoTitle ? { autoTitle: next.autoTitle } : {}),
       ...(next.form ? { form: next.form } : {}),
     };
-    if (Object.keys(options).length) void send(next.text, next.parts, options);
-    else void send(next.text, next.parts);
+    void send(next.text, next.parts, options);
   }
 
   /** Stops the answer in progress and sends this queued message instead. */
@@ -72,8 +72,9 @@ export function useChatActions(
     if (index < 0) return;
     const [item] = state.queue.splice(index, 1);
     state.queue.unshift(item!);
-    if (!state.busy) return drainQueue(false);
+    // Explicit retry also overrides the error that paused automatic delivery.
     state.interrupting = true;
+    if (!state.busy) return drainQueue(false);
     stop();
   }
 

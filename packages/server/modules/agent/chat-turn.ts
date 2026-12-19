@@ -1,20 +1,23 @@
+import { collectAnswer, committedAnswer } from "./saved-answer.ts";
 import { randomUUID } from "node:crypto";
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
-import { createRun, rememberSession, removeRun } from "./agent-runs.ts";
+import { createRun, rememberSession, removeRun, trackRun } from "./agent-runs.ts";
+import { chatChanged } from "./change-events.ts";
+import { createHeadlessApprovalBridges } from "./chat-turn-bridges.ts";
 import { clearRecentRunForChat, setRecentRunResume } from "./recent-runs.ts";
-import { readAgentHistory, writeAgentHistory } from "./history.ts";
+import { readAgentHistory, writeHistory } from "./history.ts";
 import { readChatFeatures } from "./history-store.ts";
 import { readChatJudge } from "./judge-store.ts";
 import { readChatRole } from "./role-store.ts";
 import { collectRunResult } from "./run-result.ts";
 import { registerRunCommandOverlay } from "./run-commands.ts";
+import { driveRun, type RunDriver } from "./run-hub.ts";
 import { runAgent, agentNeedsClientHistory } from "./registry.ts";
 import {
   historyFrom,
   sessionOf,
-  summarize,
   withChatLock,
   type SavedTool,
   type SavedTurn,
@@ -45,6 +48,12 @@ export interface HeadlessChatTurnInput {
   hidden?: boolean;
   /** The server serves the safe bot command subset for this headless turn. */
   serverCommands?: boolean;
+  /** Enables approval, question and secret cards routed through the run hub to open pages. */
+  approvals?: boolean;
+  /** Routes IDE command requests of a hosted built-in agent through `commands` on the server. */
+  commandOverlay?: boolean;
+  continuationKey?: string;
+  releaseChat?: () => void;
   commands?: (request: import("./command-bridge.ts").CommandRequest) => Promise<unknown>;
   signal?: AbortSignal;
   onTurnIds?: (ids: {
@@ -82,14 +91,26 @@ export async function runHeadlessChatTurn(
   const userTurnId = randomUUID();
   const assistantTurnId = randomUUID();
   const startedAt = Date.now();
+  const abort = new AbortController();
+  const onExternalAbort = () => abort.abort();
+  if (input.signal) {
+    if (input.signal.aborted) abort.abort();
+    else input.signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
   let runId = "";
+  let driver: RunDriver | undefined;
+  let untrack: (() => void) | undefined;
+  let prior: SavedTurn[] = [];
   let previousHistory: AgentHistoryTurn[] = [];
+  let judgeHistory: AgentHistoryTurn[] = [];
   let sessionId: string | undefined;
   let storedRole: AgentRoleSnapshot | undefined;
   try {
     await withChatLock(chat, async () => {
       const saved = (await readAgentHistory(chat)) as unknown as SavedTurn[];
-      previousHistory = agentNeedsClientHistory(backend) ? historyFrom(saved) : [];
+      prior = saved;
+      judgeHistory = historyFrom(saved);
+      previousHistory = agentNeedsClientHistory(backend) ? judgeHistory : [];
       sessionId = sessionOf(saved, backend);
       storedRole = readChatRole(chat) ?? input.role;
       runId = await createRun({
@@ -100,7 +121,7 @@ export async function runHeadlessChatTurn(
         cwd,
         projectId,
         chat,
-        approvals: false,
+        approvals: input.approvals === true,
         role: storedRole,
         features: readChatFeatures(chat),
         judge: readChatJudge(chat),
@@ -110,6 +131,7 @@ export async function runHeadlessChatTurn(
         ...(input.selection ? { selection: input.selection } : {}),
         ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
         ...(input.serverCommands ? { serverCommands: true } : {}),
+        ...(input.commandOverlay ? { commandBridge: true } : {}),
         startedAt,
       });
       const userTurn: SavedTurn = {
@@ -128,18 +150,20 @@ export async function runHeadlessChatTurn(
         tools: [],
         run: runId,
       };
-      await writeAgentHistory(
-        chat,
-        [...saved, userTurn, assistantTurn],
-        input.hidden ? undefined : { project: projectId, backend },
-        undefined,
-        undefined,
-        storedRole ?? undefined,
-        undefined,
-      );
+      writeHistory(chat, [...saved, userTurn, assistantTurn], {
+        index: input.hidden ? undefined : { project: projectId, backend },
+        role: storedRole ?? undefined,
+        continuation: input.continuationKey ? { key: input.continuationKey } : undefined,
+      });
     });
+    driver = driveRun(runId, { emit() {}, close() {} });
+    untrack = trackRun(runId, () => abort.abort());
+    chatChanged(chat);
     if (input.onTurnIds) await input.onTurnIds({ runId, userTurnId, assistantTurnId });
   } catch (error) {
+    driver?.finish();
+    untrack?.();
+    input.signal?.removeEventListener("abort", onExternalAbort);
     if (runId) await removeRun(runId).catch(() => {});
     throw error;
   }
@@ -150,66 +174,25 @@ export async function runHeadlessChatTurn(
   const result = collectRunResult((session) => {
     void rememberSession(runId, session).catch(() => {});
   });
-  let collected = "";
-  let finalText: string | undefined;
-  let finalSession: string | undefined;
-  let lastError: string | undefined;
-  let failure: AgentFailure | undefined;
-  const tools: SavedTool[] = [];
-  const parts: NonNullable<SavedTurn["parts"]> = [];
+  const content = collectAnswer(backend, prior);
+  let approvalBridges: ReturnType<typeof createHeadlessApprovalBridges> | undefined;
   const emit = result.capture((event, data) => {
-    const body = (data ?? {}) as Record<string, unknown>;
-    if (event === "session" && typeof body.id === "string") finalSession = body.id;
-    else if (event === "text" && typeof body.text === "string") {
-      collected += body.text;
-      const previous = parts.at(-1) as { type?: string; text?: string } | undefined;
-      if (previous?.type === "text" && typeof previous.text === "string") {
-        previous.text += body.text;
-      } else {
-        parts.push({ type: "text", text: body.text });
-      }
-    } else if (event === "done" && typeof body.text === "string" && body.text)
-      finalText = body.text;
-    else if (event === "error") {
-      lastError = typeof body.error === "string" ? body.error : "Ошибка агента";
-      failure = body.failure as AgentFailure | undefined;
-    } else if (event === "tool" && typeof body.id === "string") {
-      const existing = tools.find((tool) => tool.id === body.id);
-      const detail = summarize(body.input);
-      if (existing) {
-        if (existing.status === "running") existing.detail = detail;
-        existing.input = detail;
-        if (typeof body.kind === "string") existing.kind = body.kind;
-        if (typeof body.label === "string") existing.label = body.label;
-        if (Array.isArray(body.paths) && body.paths.length) existing.paths = body.paths as string[];
-      } else {
-        tools.push({
-          id: body.id,
-          name: typeof body.name === "string" ? body.name : "tool",
-          status: "running",
-          input: detail,
-          detail,
-          startedAt: Date.now(),
-          ...(typeof body.kind === "string" ? { kind: body.kind } : {}),
-          ...(typeof body.label === "string" ? { label: body.label } : {}),
-          ...(Array.isArray(body.paths) && body.paths.length
-            ? { paths: body.paths as string[] }
-            : {}),
-          ...(typeof body.parent === "string" ? { parent: body.parent } : {}),
-        });
-      }
-      parts.push({ type: "tool", id: body.id });
-    } else if (event === "tool-result" && typeof body.id === "string") {
-      const tool = tools.find((item) => item.id === body.id);
-      if (tool) {
-        tool.status = body.error ? "error" : "done";
-        tool.detail = summarize(body.error ?? body.output);
-        tool.endedAt = Date.now();
-      }
-    }
+    approvalBridges?.observe(event, data);
+    driver?.publish(event, data);
+    content.observe(event, data);
     input.onEvent?.(event, data);
   });
 
+  if (input.approvals) {
+    approvalBridges = createHeadlessApprovalBridges({
+      chat,
+      cwd,
+      backend,
+      history: judgeHistory,
+      signal: abort.signal,
+      emit,
+    });
+  }
   const options: AgentRunOptions = {
     backend,
     message,
@@ -226,160 +209,124 @@ export async function runHeadlessChatTurn(
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     ...(sessionId ? { sessionId } : {}),
     ...(input.serverCommands ? { serverCommands: true } : {}),
+    ...(input.commandOverlay ? { commandOverlay: true } : {}),
     ...(input.commands ? { commands: input.commands } : {}),
+    ...(approvalBridges ? approvalBridges.options : {}),
     run: { id: runId, attach: false },
-    abort: input.signal,
+    abort: abort.signal,
     emit,
   };
   // Without a project no page serves the built-in MCP process of an external agent.
   const unregisterOverlay =
-    input.commands && !projectId
-      ? registerRunCommandOverlay(runId, { scopes: new Set(), commands: input.commands })
+    input.commands && (!projectId || input.commandOverlay)
+      ? registerRunCommandOverlay(runId, { projectId, scopes: new Set(), commands: input.commands })
       : undefined;
   try {
-    await runAgent(options);
-  } catch (error) {
-    result.fail(error);
-    lastError ??= error instanceof Error ? error.message : "Ошибка агента";
-  } finally {
-    unregisterOverlay?.();
-  }
+    try {
+      await runAgent(options);
+    } catch (error) {
+      result.fail(error);
+      content.answer.failure ??= error instanceof Error ? error.message : "Ошибка агента";
+    } finally {
+      unregisterOverlay?.();
+      untrack?.();
+      input.signal?.removeEventListener("abort", onExternalAbort);
+    }
 
-  const answer = (finalText ?? collected).trim();
-  if (answer && !parts.some((part) => (part as { type?: string }).type === "text")) {
-    parts.push({ type: "text", text: answer });
-  }
-  const session = finalSession ?? result.session ?? sessionId;
-  const aborted = input.signal?.aborted === true;
-  const failed = !!lastError || !!failure;
-  const status: HeadlessChatTurnResult["status"] = aborted ? "stopped" : failed ? "error" : "done";
-  const failureMessage = lastError ?? failure?.message;
-  const failureInfo: AgentFailure | undefined =
-    failure ??
-    (failureMessage
-      ? { class: "unknown", message: failureMessage, code: null, retryable: null }
-      : undefined);
+    const finished = content.finish();
+    const {
+      text: answer,
+      parts,
+      tools: finalTools,
+      failure: lastError,
+      failureInfo: failure,
+    } = finished;
+    const session = finished.session?.id ?? result.session ?? sessionId;
+    const aborted = abort.signal.aborted === true;
+    const failed = !!lastError || !!failure;
+    const status: HeadlessChatTurnResult["status"] = aborted
+      ? "stopped"
+      : failed
+        ? "error"
+        : "done";
+    const failureMessage = lastError ?? failure?.message;
+    const failureInfo: AgentFailure | undefined =
+      failure ??
+      (failureMessage
+        ? { class: "unknown", message: failureMessage, code: null, retryable: null }
+        : undefined);
 
-  const finalTools = tools.map((tool) => ({
-    ...tool,
-    ...(tool.status === "running"
-      ? { status: "error" as const, detail: "Выполнение прервано", endedAt: Date.now() }
-      : {}),
-  }));
-  await withChatLock(chat, async () => {
-    const saved = (await readAgentHistory(chat)) as unknown as SavedTurn[];
-    let changed = false;
-    const next = saved.map((turn): SavedTurn => {
-      if (turn.id !== assistantTurnId) return turn;
-      changed = true;
-      const { run: _run, ...rest } = turn;
-      return {
-        ...rest,
-        text: answer,
-        tools: finalTools,
-        parts,
+    await withChatLock(chat, async () => {
+      const saved = (await readAgentHistory(chat)) as unknown as SavedTurn[];
+      const index = saved.findIndex((turn) => turn.id === assistantTurnId);
+      const finalTurn: SavedTurn = {
+        ...(index >= 0 ? saved[index] : {}),
+        id: assistantTurnId,
+        role: "assistant",
+        at: startedAt,
+        run: undefined,
+        ...finished,
         ...(session ? { session: { backend, id: session } } : {}),
         ...(status === "stopped" ? { stopped: true } : {}),
         ...(failureMessage ? { failure: failureMessage } : {}),
         ...(failureInfo ? { failureInfo } : {}),
       };
+      if (index >= 0) saved[index] = finalTurn;
+      else
+        saved.push(
+          {
+            id: userTurnId,
+            role: "user",
+            text: message,
+            at: startedAt,
+            tools: [],
+            ...(input.auto ? { auto: input.auto.id, autoTitle: input.auto.title } : {}),
+          },
+          finalTurn,
+        );
+      writeHistory(chat, saved, { continuation: input.continuationKey ? "finished" : undefined });
+      if (input.continuationKey)
+        driver?.publish("history-committed", committedAnswer(chat, assistantTurnId));
     });
-    if (!changed) {
-      next.push(
-        {
-          id: userTurnId,
-          role: "user",
-          text: message,
-          at: startedAt,
-          tools: [],
-          ...(input.auto ? { auto: input.auto.id, autoTitle: input.auto.title } : {}),
-        },
-        {
-          id: assistantTurnId,
-          role: "assistant",
-          text: answer,
-          at: Date.now(),
-          tools: finalTools,
-          parts,
-          ...(session ? { session: { backend, id: session } } : {}),
-          ...(status === "stopped" ? { stopped: true } : {}),
-          ...(failureMessage ? { failure: failureMessage } : {}),
-          ...(failureInfo ? { failureInfo } : {}),
-        },
-      );
-    }
-    await writeAgentHistory(chat, next);
-  });
 
-  const preview = answerPreview(answer, 300);
-  await result
-    .record(
-      {
-        id: runId,
-        backend,
-        projectId,
-        chat,
-        topic: message.trim().slice(0, 120),
-        ...(session ? { session } : {}),
-        cwd,
-        ...(input.selection ? { selection: input.selection } : {}),
-        ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
-        startedAt,
-      },
-      aborted,
-    )
-    .catch(() => {});
-  await removeRun(runId).catch(() => {});
+    const preview = answerPreview(answer, 300);
+    await result
+      .record(
+        {
+          id: runId,
+          backend,
+          projectId,
+          chat,
+          topic: message.trim().slice(0, 120),
+          ...(session ? { session } : {}),
+          cwd,
+          ...(input.selection ? { selection: input.selection } : {}),
+          ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+          startedAt,
+        },
+        aborted,
+      )
+      .catch(() => {});
+    await removeRun(runId).catch(() => {});
 
-  return {
-    status,
-    text: answer,
-    tools: finalTools,
-    parts,
-    ...(failureMessage ? { error: failureMessage } : {}),
-    ...(failureInfo ? { failure: failureInfo } : {}),
-    ...(session ? { session } : {}),
-    runId,
-    userTurnId,
-    assistantTurnId,
-    resultPreview: preview,
-  };
+    return {
+      status,
+      text: answer,
+      tools: finalTools,
+      parts,
+      ...(failureMessage ? { error: failureMessage } : {}),
+      ...(failureInfo ? { failure: failureInfo } : {}),
+      ...(session ? { session } : {}),
+      runId,
+      userTurnId,
+      assistantTurnId,
+      resultPreview: preview,
+    };
+  } finally {
+    input.releaseChat?.();
+    driver?.finish();
+    chatChanged(chat);
+  }
 }
 
-/** Marks a headless answer left open by a server restart as interrupted instead of retrying it. */
-export async function failInterruptedChatTurn(
-  chat: string,
-  assistantTurnId: string | undefined,
-  message = "Выполнение прервано перезапуском сервера",
-): Promise<void> {
-  if (!assistantTurnId) return;
-  await withChatLock(chat, async () => {
-    const saved = (await readAgentHistory(chat)) as unknown as SavedTurn[];
-    let changed = false;
-    const next = saved.map((turn): SavedTurn => {
-      if (turn.id !== assistantTurnId || turn.role !== "assistant" || turn.failure) return turn;
-      changed = true;
-      return {
-        ...turn,
-        tools: turn.tools.map((tool) =>
-          tool.status === "running"
-            ? {
-                ...tool,
-                status: "error" as const,
-                detail: "Выполнение прервано",
-                endedAt: Date.now(),
-              }
-            : tool,
-        ),
-        failure: message,
-        failureInfo: {
-          class: "transport_error",
-          message,
-          code: "server_restart",
-          retryable: true,
-        },
-      };
-    });
-    if (changed) await writeAgentHistory(chat, next);
-  });
-}
+export { failInterruptedChatTurn } from "./chat-turn-history.ts";

@@ -47,3 +47,9 @@ export function jobsChanged(): void {
 export function runsChanged(): void {
   schedule("runs", "runs-changed");
 }
+
+/** The server wrote to a saved chat (e.g. a background continuation): open tabs sync and rejoin. */
+export function chatChanged(chat: string): void {
+  if (!chat) return;
+  broadcastEvent("chat-changed", { chat, at: Date.now() });
+}

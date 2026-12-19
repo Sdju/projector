@@ -21,10 +21,19 @@ export function loadHistory(url: string, state: ChatState, quiet = false): Promi
         throw new Error(`Не удалось загрузить историю чата: ${detail}`);
       }
       const data = await response.json();
+      if (quiet && (state.busy || (data.continuationRevision ?? 0) < state.continuationRevision))
+        return;
+      state.continuationRevision = data.continuationRevision ?? 0;
       const features = Array.isArray(data.features) ? data.features : undefined;
       const judge = data.judge && typeof data.judge === "object" ? data.judge : undefined;
       const role = normalizeRoleSnapshot(data.role);
       const queue = restoredQueue(data.queue);
+      if (state.preserveQueue) {
+        queue.unshift(
+          ...state.queue.filter((item) => !queue.some((saved) => saved.id === item.id)),
+        );
+        state.preserveQueue = false;
+      }
       // A refresh of an unchanged chat must not re-render it. A missing saved role is not a
       // change: a new chat gets its role from the tab before the first save. The tab's snapshot
       // is the same preset even when the saved copy is slightly older.

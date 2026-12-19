@@ -1,3 +1,4 @@
+import { getRequestOrigin } from "../access/index.ts";
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import type { AgentHistoryTurn } from "../providers/index.ts";
@@ -55,6 +56,7 @@ export async function followUpJob(id: string, text: string): Promise<AgentJob | 
     delete job.operation;
     job.pending = [];
     job.messageId = randomUUID();
+    job.requestOrigin = getRequestOrigin();
     const entry = open(job, journal);
     record(entry, "input", { text: message, followUp: true });
     change(entry, "running");

@@ -1,3 +1,5 @@
+import { collectAnswer, savePageAnswer } from "./saved-answer.ts";
+import { reserveChat } from "./chat-reservation.ts";
 import { captureChatImages } from "./chat-images.ts";
 import type { ServerResponse } from "node:http";
 import {
@@ -35,21 +37,35 @@ import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/ind
 import { readLiveChatJudge } from "./judge-store.ts";
 import { createJudgeContext, createJudgedApproval, readJudgeSettings } from "../judge/index.ts";
 
+interface RunInput {
+  res: ServerResponse;
+  body: Record<string, unknown>;
+  botCommands?: (botId: string, chat: string) => CommandOverlay;
+}
+
 /**
  * Starts an answer, or rejoins one that a hosted process is still producing. A page that opens
  * the same chat watches the run this server already drives: attaching to the host again would
  * replace the socket of the page that got there first.
  */
-export async function handleAgentRun({
-  res,
-  body,
-  botCommands,
-}: {
-  res: ServerResponse;
-  body: Record<string, unknown>;
-  /** The server-side catalog of a universal bot, whose Home Chat has no project page to ask. */
-  botCommands?: (botId: string, chat: string) => CommandOverlay;
-}): Promise<void> {
+export async function handleAgentRun(input: RunInput): Promise<void> {
+  const chat = asString(input.body.chat);
+  if (!chat || asString(input.body.attach)) return serveRun(input);
+  const resume = abortChatResume(chat);
+  if (resume) await resume;
+  const release = reserveChat(chat);
+  if (!release) {
+    json(input.res, 409, { code: "chat_busy", error: "В чате уже выполняется ход" });
+    return;
+  }
+  try {
+    await serveRun(input, release);
+  } finally {
+    release();
+  }
+}
+
+async function serveRun({ res, body, botCommands }: RunInput, release?: () => void): Promise<void> {
   // A page with its own events stream asks for the answer there: the request returns at once and
   // holds no connection (a browser allows few per origin for all its tabs). Others get an SSE body.
   const client = asString(body.client);
@@ -78,6 +94,11 @@ export async function handleAgentRun({
   };
   const backend = request.backend;
   const hosted = isHostedAgent(backend);
+  // Non-hosted agents cannot reconnect to a process. Only a live driver can replay them.
+  if (attachId && !hosted && !isRunDriven(attachId)) {
+    json(res, 404, { error: "Ход агента уже завершён" });
+    return;
+  }
   const startedAt = Date.now();
   const run = hosted
     ? { id: attachId || (await createRun(request)), attach: !!attachId }
@@ -89,7 +110,6 @@ export async function handleAgentRun({
   }
   // A new message is a decision to continue now: a plan waiting for the reset is no longer needed.
   if (!attachId && request.chat && !request.chat.startsWith(JOB_CHAT)) {
-    abortChatResume(request.chat);
     void setRecentRunResume(request.chat, null).catch(() => {});
   }
 
@@ -104,7 +124,7 @@ export async function handleAgentRun({
       ...(run ? { "X-Agent-Run": run.id } : {}),
     });
   // The newcomer gets the answer so far and then the live events, like the first page sees them.
-  if (run && attachId && isRunDriven(attachId)) {
+  if (attachId && isRunDriven(attachId)) {
     let closed = false;
     let untrackStream: (() => void) | undefined;
     let release: (() => void) | undefined;
@@ -180,9 +200,14 @@ export async function handleAgentRun({
     // Also save sessions produced after the last page detached.
     if (run && !run.attach) void rememberSession(run.id, session).catch(() => {});
   });
+  const content =
+    request.chat && request.assistantId && !request.chat.startsWith(JOB_CHAT)
+      ? collectAnswer(backend)
+      : undefined;
   const images = captureChatImages(request);
   const judgeContext = createJudgeContext(request);
   const emit = result.capture((event, data) => {
+    content?.observe(event, data);
     images?.observe(event, data);
     judgeContext.observe(event, data);
     if (driver) driver.publish(event, data);
@@ -238,38 +263,49 @@ export async function handleAgentRun({
   } finally {
     unregisterOverlay?.();
   }
-  await images?.finish();
-  driver?.finish();
-  untrack?.();
-  if (run && !request.chat?.startsWith(JOB_CHAT)) {
-    const session = result.session ?? request.session ?? request.sessionId;
-    await result.record(
-      {
-        id: run.id,
-        backend,
-        projectId: request.projectId ?? "",
-        chat: request.chat ?? "",
-        topic: request.message.trim().slice(0, 120),
-        ...(session ? { session } : {}),
-        ...(request.cwd ? { cwd: request.cwd } : {}),
-        ...(request.selection ? { selection: request.selection } : {}),
-        ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
-        startedAt: stored?.startedAt ?? startedAt,
-      },
-      abort.signal.aborted,
-    );
-  }
-  // The answer reached a page, or the user cancelled it: nothing is left to rejoin.
-  if (run) {
-    const removed =
-      ((driver?.delivered() ?? false) || abort.signal.aborted) &&
-      (await removeRun(run.id).catch(() => false));
-    if (!removed) schedulePrune();
-  }
-  if (!driver) {
-    if (viaEvents) {
-      untrackStream?.();
-      if (!detached) broadcastEvent("agent", { stream, event: "end", data: {} }, client);
-    } else if (!res.writableEnded) res.end();
+  try {
+    await images?.finish();
+    if (content && request.chat && request.assistantId) {
+      const committed = await savePageAnswer(request.chat, request.assistantId, content.finish());
+      if (committed) {
+        if (driver) driver.publish("history-committed", committed);
+        else if (!detached) send("history-committed", committed);
+      }
+    }
+    if (run && !request.chat?.startsWith(JOB_CHAT)) {
+      const session = result.session ?? request.session ?? request.sessionId;
+      await result.record(
+        {
+          id: run.id,
+          backend,
+          projectId: request.projectId ?? "",
+          chat: request.chat ?? "",
+          topic: request.message.trim().slice(0, 120),
+          ...(session ? { session } : {}),
+          ...(request.cwd ? { cwd: request.cwd } : {}),
+          ...(request.selection ? { selection: request.selection } : {}),
+          ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
+          startedAt: stored?.startedAt ?? startedAt,
+        },
+        abort.signal.aborted,
+      );
+    }
+    // The answer reached a page, or the user cancelled it: nothing is left to rejoin.
+    if (run) {
+      const removed =
+        ((driver?.delivered() ?? false) || abort.signal.aborted) &&
+        (await removeRun(run.id).catch(() => false));
+      if (!removed) schedulePrune();
+    }
+  } finally {
+    untrack?.();
+    release?.();
+    driver?.finish();
+    if (!driver) {
+      if (viaEvents) {
+        untrackStream?.();
+        if (!detached) broadcastEvent("agent", { stream, event: "end", data: {} }, client);
+      } else if (!res.writableEnded) res.end();
+    }
   }
 }

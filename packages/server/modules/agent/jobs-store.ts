@@ -90,6 +90,8 @@ export interface AgentJob {
   permissionMode?: AgentPermissionMode;
   /** The message id the backend keeps for this job; a follow-up written mid-run is delivered to it. */
   messageId: string;
+  /** The `messageId` whose completion already woke the originating chat on the server. */
+  continuedMessageId?: string;
   /** The user explicitly chose no questions: permissions are granted and questions skipped. */
   unattended: boolean;
   /** Trusted origin of the request that created the job, for recovery after a restart. */
@@ -135,6 +137,7 @@ export function publicJob(job: AgentJob): AgentJob {
   delete copy.history;
   delete copy.requestOrigin;
   delete copy.localOrigin;
+  delete copy.continuedMessageId;
   return copy;
 }
 
@@ -265,6 +268,7 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
   if (!optionalField(value, "selection", isStringMap)) return;
   for (const key of [
     "messageId",
+    "continuedMessageId",
     "error",
     "runId",
     "sessionId",

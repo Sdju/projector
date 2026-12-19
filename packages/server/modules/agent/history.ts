@@ -3,16 +3,19 @@ import { agentTaskSchema } from "@ai-projector/core/modules/agent-task/index.ts"
 import {
   importLegacyHistory,
   loadHistory,
+  readChatFeatures,
   saveChatFeatures,
   saveHistory,
 } from "./history-store.ts";
-import { saveChatJudge } from "./judge-store.ts";
-import { saveChatQueue } from "./queue-store.ts";
-import { saveChatRole } from "./role-store.ts";
+import { readChatJudge, saveChatJudge } from "./judge-store.ts";
+import { readChatQueue, saveChatQueue } from "./queue-store.ts";
+import { readChatRole, saveChatRole } from "./role-store.ts";
 import { normalizeJudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
 import { normalizeRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { ChatIndex } from "./history-store.ts";
 interface StoredTurn {
+  role?: "user" | "assistant";
+  worktree?: { id: string; branch: string };
   id: string;
   variants?: StoredTurn[][];
   auto?: string;
@@ -214,6 +217,15 @@ const turnSchema: z.ZodType<StoredTurn> = z.lazy(() =>
 );
 const schema = z.array(turnSchema);
 const featuresSchema = z.array(z.string().min(1).max(64)).max(50);
+export function historyMeta(id: string) {
+  return {
+    features: readChatFeatures(id) ?? null,
+    judge: readChatJudge(id) ?? null,
+    queue: readChatQueue(id) ?? null,
+    role: readChatRole(id) ?? null,
+  };
+}
+
 export async function readAgentHistory(id: string) {
   const saved = loadHistory(id) ?? (await importLegacyHistory(id, (value) => schema.parse(value)));
   return schema.parse(saved ?? []);
@@ -227,10 +239,32 @@ export async function writeAgentHistory(
   role?: unknown,
   queue?: unknown,
 ) {
+  return writeHistory(id, value, { index, features, judge, role, queue });
+}
+
+export function writeHistory(
+  id: string,
+  value: unknown,
+  {
+    index,
+    features,
+    judge,
+    role,
+    queue,
+    continuation,
+  }: {
+    index?: ChatIndex;
+    features?: unknown;
+    judge?: unknown;
+    role?: unknown;
+    queue?: unknown;
+    continuation?: { key: string } | "finished";
+  },
+) {
   const turns = schema.parse(value);
   // Parsed before anything is written: a broken queue must not leave the chat half saved.
   const queued = queue === undefined ? undefined : queue === null ? null : queueSchema.parse(queue);
-  saveHistory(id, turns, index);
+  saveHistory(id, turns, index, continuation);
   // `undefined` keeps the chat's choice; `null` clears it back to the user's defaults.
   if (features !== undefined)
     saveChatFeatures(id, features === null ? null : featuresSchema.parse(features));

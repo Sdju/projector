@@ -1,4 +1,4 @@
-import { chatImageSchema } from "./image-cleanup.ts";
+import { historySchema } from "./history-schema.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chmod, readFile, rename } from "node:fs/promises";
@@ -27,50 +27,6 @@ export interface ChatIndex {
 
 const ROOT = "";
 
-/**
- * Every turn of every version of a chat is a row: `parent` is the turn it follows, so a fork is
- * several rows with one parent. `pick` on the parent (or on `chats` for the first message) is the
- * child the chat currently shows; without it the newest child is shown.
- */
-const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS chats (
-    id TEXT PRIMARY KEY,
-    pick TEXT,
-    revision INTEGER NOT NULL DEFAULT 0
-  );
-  CREATE TABLE IF NOT EXISTS turns (
-    chat TEXT NOT NULL,
-    id TEXT NOT NULL,
-    parent TEXT NOT NULL,
-    ord INTEGER NOT NULL,
-    pick TEXT,
-    hash TEXT NOT NULL,
-    data TEXT NOT NULL,
-    PRIMARY KEY (chat, id)
-  );
-  CREATE INDEX IF NOT EXISTS turns_parent ON turns (chat, parent, ord);
-  ${chatImageSchema}
-  CREATE TABLE IF NOT EXISTS chat_index (
-    chat TEXT PRIMARY KEY,
-    scope TEXT NOT NULL,
-    backend TEXT NOT NULL,
-    title TEXT NOT NULL,
-    updated TEXT NOT NULL,
-    session TEXT
-  );
-  CREATE INDEX IF NOT EXISTS chat_index_scope ON chat_index (scope, backend, updated);
-  CREATE TABLE IF NOT EXISTS archives (
-    id TEXT PRIMARY KEY,
-    scope TEXT NOT NULL,
-    title TEXT NOT NULL,
-    updated TEXT NOT NULL,
-    pinned INTEGER NOT NULL DEFAULT 0,
-    project TEXT NOT NULL DEFAULT '',
-    backend TEXT NOT NULL DEFAULT ''
-  );
-  CREATE INDEX IF NOT EXISTS archives_scope ON archives (scope, pinned, updated);
-`;
-
 /** A column added after the table was first created; SQLite has no `ADD COLUMN IF NOT EXISTS`. */
 function ensureColumn(db: DatabaseSync, table: string, column: string, declaration: string) {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
@@ -88,7 +44,7 @@ export function historyDatabase(): DatabaseSync {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;");
-  db.exec(SCHEMA);
+  db.exec(historySchema);
   ensureColumn(db, "archives", "project", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "archives", "backend", "TEXT NOT NULL DEFAULT ''");
   // The native session a chat continues; older rows get it from their history on first read.
@@ -101,6 +57,7 @@ export function historyDatabase(): DatabaseSync {
   ensureColumn(db, "chats", "role", "TEXT");
   // Messages waiting for the answer, as JSON; NULL means the queue is empty.
   ensureColumn(db, "chats", "queue", "TEXT");
+  ensureColumn(db, "chats", "continuation_revision", "INTEGER NOT NULL DEFAULT 0");
   void chmod(file, 0o600).catch(() => {});
   databases.set(file, db);
   return db;
@@ -221,7 +178,12 @@ function rowOf(turn: HistoryTurn, parent: string, ord: number): Row {
 }
 
 /** Replaces the saved chat with `turns`, rewriting only the rows that changed. */
-export function saveHistory(chat: string, turns: HistoryTurn[], index?: ChatIndex): void {
+export function saveHistory(
+  chat: string,
+  turns: HistoryTurn[],
+  index?: ChatIndex,
+  continuation?: { key: string } | "finished",
+): void {
   const rows: Row[] = [];
   const pick = new Map<string, string>();
   flatten(turns, ROOT, rows, pick);
@@ -258,6 +220,17 @@ export function saveHistory(chat: string, turns: HistoryTurn[], index?: ChatInde
        ON CONFLICT (id) DO UPDATE SET pick = excluded.pick, revision = revision + 1`,
     ).run(chat, pick.get(ROOT) ?? null);
     if (index) saveIndex(db, chat, turns, index);
+    // Commit the receipt and the actual turn together. A stale worker must roll back.
+    if (continuation)
+      db.prepare("UPDATE chats SET continuation_revision = revision WHERE id = ?").run(chat);
+    if (continuation && continuation !== "finished") {
+      const receipt = db
+        .prepare(
+          "UPDATE job_continuations SET payload = NULL WHERE key = ? AND payload IS NOT NULL",
+        )
+        .run(continuation.key);
+      if (!receipt.changes) throw new Error("Продолжение уже обработано");
+    }
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -359,6 +332,14 @@ export function historyRevision(chat: string): number {
     | { revision: number }
     | undefined;
   return row?.revision ?? 0;
+}
+
+/** Only server continuations invalidate page snapshots. Streaming viewers save independently. */
+export function continuationRevision(chat: string): number {
+  return Number(
+    historyDatabase().prepare("SELECT continuation_revision FROM chats WHERE id = ?").get(chat)
+      ?.continuation_revision ?? 0,
+  );
 }
 
 export function deleteHistory(chat: string): void {

@@ -1,8 +1,13 @@
+import type {
+  AnswerContent,
+  AgentToolChip,
+} from "@ai-projector/core/modules/agent-answer/index.ts";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import { withFileLock } from "../atomic-files/index.ts";
 import type { AgentHistoryTurn } from "../providers/index.ts";
+import { readAgentHistory, writeAgentHistory } from "./history.ts";
 
 const HISTORY_TURNS = 30;
 const HISTORY_TEXT_LIMIT = 20_000;
@@ -11,36 +16,17 @@ const TOOL_TEXT_LIMIT = 4_000;
 export const clip = (text: string, limit = HISTORY_TEXT_LIMIT) =>
   text.length > limit ? text.slice(0, limit) : text;
 
-export interface SavedTool {
-  id: string;
-  name: string;
-  status: "running" | "done" | "error";
-  input?: string;
-  detail: string;
-  parent?: string;
-  kind?: string;
-  label?: string;
-  paths?: string[];
-  startedAt?: number;
-  endedAt?: number;
-}
+export type SavedTool = AgentToolChip;
 
-export type SavedPart = { type: "text" | "thought"; text: string } | { type: "tool"; id: string };
-
-export interface SavedTurn {
+export interface SavedTurn extends AnswerContent {
   id: string;
   role: "user" | "assistant";
-  text: string;
   at?: number;
-  tools: SavedTool[];
   session?: { backend: string; id: string };
   detached?: boolean;
   failure?: string;
   failureInfo?: AgentFailure;
   stopped?: boolean;
-  run?: string;
-  tasks?: unknown[];
-  parts?: SavedPart[];
   auto?: string;
   autoTitle?: string;
 }
@@ -80,17 +66,46 @@ export function sessionOf(turns: SavedTurn[], backend: string): string | undefin
   return undefined;
 }
 
-export function summarize(value: unknown, limit = 1_000): string {
-  if (typeof value === "string") return clip(value, limit);
-  try {
-    return clip(JSON.stringify(value ?? ""), limit);
-  } catch {
-    return "";
-  }
-}
-
 const chatLockFile = (chat: string) =>
   join(dataDir(), "agent", "chat-turns", `${encodeURIComponent(chat)}.lock`);
 
 export const withChatLock = <T>(chat: string, task: () => Promise<T>): Promise<T> =>
   withFileLock(chatLockFile(chat), task);
+
+/** Marks a headless answer left open by a server restart as interrupted instead of retrying it. */
+export async function failInterruptedChatTurn(
+  chat: string,
+  assistantTurnId: string | undefined,
+  message = "Выполнение прервано перезапуском сервера",
+): Promise<void> {
+  if (!assistantTurnId) return;
+  await withChatLock(chat, async () => {
+    const saved = (await readAgentHistory(chat)) as unknown as SavedTurn[];
+    let changed = false;
+    const next = saved.map((turn): SavedTurn => {
+      if (turn.id !== assistantTurnId || turn.role !== "assistant" || turn.failure) return turn;
+      changed = true;
+      return {
+        ...turn,
+        tools: turn.tools.map((tool) =>
+          tool.status === "running"
+            ? {
+                ...tool,
+                status: "error" as const,
+                detail: "Выполнение прервано",
+                endedAt: Date.now(),
+              }
+            : tool,
+        ),
+        failure: message,
+        failureInfo: {
+          class: "transport_error",
+          message,
+          code: "server_restart",
+          retryable: true,
+        },
+      };
+    });
+    if (changed) await writeAgentHistory(chat, next);
+  });
+}

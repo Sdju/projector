@@ -1,75 +1,13 @@
-import type { AgentJobView } from "../../../../agent-core/index.ts";
 import { useIdeCommands } from "../../../../ide/index.ts";
-import { jobFinished } from "../../../../agent-core/index.ts";
-import { resolveJobTitle } from "./job-titles.ts";
-import { continuationPrompt, continued, useProjectJobs } from "./project-jobs.ts";
-
-interface Options {
-  /** Only chats with Projector tools automatically continue after a job. */
-  continueJobs: () => boolean;
-  /** The key of this chat: only a job it started continues it. */
-  chat: string;
-  send: (text: string, options?: { auto?: string; autoTitle?: string }) => Promise<void>;
-}
-
-const KEY = (id: string) => `projector:job-continued:${id}`;
-
-/** Tabs share localStorage: a job continued in one tab is never continued again in another. */
-function marked(id: string): boolean {
-  try {
-    return localStorage.getItem(KEY(id)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function mark(id: string): void {
-  try {
-    localStorage.setItem(KEY(id), "1");
-  } catch {
-    // Private mode without storage: the in-memory set still guards this page.
-  }
-}
-
-/** Whether a job found by the watcher must continue the chat that started it. */
-export function shouldContinue(
-  job: AgentJobView,
-  before: AgentJobView | undefined,
-  chat: string,
-  since: number,
-): boolean {
-  if (job.origin !== chat) return false;
-  // A bot's job is continued by the server wake, even while its Home Chat tab is open.
-  if (job.botId) return false;
-  if (!jobFinished(job.status) || job.status === "stopped") return false;
-  if (before && jobFinished(before.status)) return false;
-  // A job older than this page may have finished long ago: only one that ended recently continues.
-  return !!before || (job.endedAt ?? job.createdAt) >= since - 5000;
-}
+import { useProjectJobs } from "./project-jobs.ts";
 
 /**
- * What a chat does with the background jobs of its project: shows them, opens them and, when it
- * has Projector tools, continues the conversation when a job it started has finished.
+ * What a chat does with the background jobs of its project: shows them and opens their tabs.
+ * Continuing the originating chat after a job finishes is handled on the server.
  */
-export function useJobChat(projectId: string, options: Options) {
+export function useJobChat(projectId: string) {
   const api = useIdeCommands().api;
-  const since = Date.now();
-  const { jobs, refresh } = useProjectJobs(projectId, (job, before) => {
-    if (!options.continueJobs() || !shouldContinue(job, before, options.chat, since)) return;
-    if (continued.has(job.id) || marked(job.id)) return;
-    continued.add(job.id);
-    mark(job.id);
-    void continueAfter(job);
-  });
-
-  async function continueAfter(job: AgentJobView): Promise<void> {
-    try {
-      const name = await resolveJobTitle(job);
-      await options.send(continuationPrompt(job, name), { auto: job.id, autoTitle: name });
-    } catch {
-      // The chat shows its own error; a failed continuation must not repeat on the next poll.
-    }
-  }
+  const { jobs, refresh } = useProjectJobs(projectId);
 
   function open(id: string): void {
     void api

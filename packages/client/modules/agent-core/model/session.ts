@@ -1,16 +1,11 @@
+import { chatRequests } from "./chat-requests.ts";
 import { AUTOMATIC_COMPACTION } from "@ai-projector/core/modules/agent-compaction/index.ts";
 import { newId } from "../../../common/utilities/new-id.ts";
 import { computed, reactive } from "vue";
 import { useProjects } from "../../project/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
-import {
-  answerPermission,
-  answerQuestion,
-  answerSecret,
-  cancelAgentRun,
-  loadSessionTurns,
-  streamAgent,
-} from "../api/client.ts";
+import { cancelAgentRun, loadSessionTurns, streamAgent } from "../api/client.ts";
+import { ChatBusy } from "../api/event-stream.ts";
 import { addVersion } from "./branches.ts";
 import { chatHistory } from "./chat-state.ts";
 import { chatKeyOf } from "./chat-key.ts";
@@ -23,7 +18,7 @@ import {
   notifyQuestion,
   requestNotifications,
 } from "../lib/notify.ts";
-import { chatPresence, createState, loads, queued, releases, sessions } from "./chat-state.ts";
+import { chatPresence, createState, loads, releases, sessions } from "./chat-state.ts";
 import { loadHistory } from "./load-history.ts";
 import { recoverTurn } from "./lost-answer.ts";
 import { isBuiltinAgent } from "./modes.ts";
@@ -50,6 +45,7 @@ import type {
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 
 type SendOptions = {
+  queuedId?: string;
   onAnswer?: (answer: string) => void;
   auto?: string;
   autoTitle?: string;
@@ -102,34 +98,6 @@ export function useAgent(
     useChatView(state);
 
   const external = useExternalAgent(state, { backend, projectId, ready, persist, key });
-  async function decide(id: string, allow: boolean, always = false): Promise<void> {
-    state.permissions = state.permissions.filter((item) => item.id !== id);
-    try {
-      await answerPermission(id, allow, always);
-    } catch (err) {
-      state.error = err instanceof Error ? err.message : "Не удалось передать решение";
-    }
-  }
-
-  async function answer(id: string, answers: Record<string, string[]> | null): Promise<void> {
-    state.questions = state.questions.filter((item) => item.id !== id);
-    try {
-      await answerQuestion(id, answers);
-    } catch (err) {
-      state.error = err instanceof Error ? err.message : "Не удалось передать ответ";
-    }
-  }
-
-  /** The value is passed on once and dropped: the chat state keeps only the request. */
-  async function answerSecretRequest(id: string, value: string | null): Promise<void> {
-    state.secrets = state.secrets.filter((item) => item.id !== id);
-    try {
-      await answerSecret(id, value);
-    } catch (err) {
-      state.error = err instanceof Error ? err.message : "Не удалось передать секрет";
-    }
-  }
-
   const actions = useChatActions(state, { backend, projectId, ready, persist, send, stop });
   const { drainQueue, worktreeId } = actions;
   /**
@@ -145,6 +113,7 @@ export function useAgent(
       attach?: string,
     ) => Promise<void>,
     firstAttach?: string,
+    onBusy?: () => void,
   ): Promise<boolean> {
     state.busy = true;
     state.phase = "думает";
@@ -175,6 +144,11 @@ export function useAgent(
       return (
         completed && !signal.aborted && !state.error && !assistant.failure && !assistant.stopped
       );
+    } catch (error) {
+      if (!(error instanceof ChatBusy) || !onBusy) throw error;
+      state.error = error.message;
+      onBusy();
+      return false;
     } finally {
       streamSave.stop();
       const stopped = signal.aborted;
@@ -190,7 +164,7 @@ export function useAgent(
       state.permissions = [];
       state.questions = [];
       state.secrets = [];
-      persist();
+      void persist();
       if (!stopped) notifyAnswer(assistant.text, !!state.error);
       // The answer is over and its edits are on disk: the workspace rereads Git.
       announceAgentTurnEnd(projectId);
@@ -201,6 +175,7 @@ export function useAgent(
   /** Sends the draft or text; a busy agent receives it at the next supported model boundary. */
   async function send(text?: string, chips?: MessagePart[], options?: SendOptions): Promise<void> {
     await ready;
+    if (options?.queuedId && (state.busy || state.queue[0]?.id !== options.queuedId)) return;
     if (!clientAgentByBackend(backend)) {
       state.error = "Агент недоступен";
       return;
@@ -252,38 +227,64 @@ export function useAgent(
       tools: [],
     });
     if (attached) assistant.worktree = { id: attached, branch: "projector/" + attached };
+    const queued = options?.queuedId ? state.queue.shift() : undefined;
     state.turns.push(userTurn, assistant);
     // Saved now, not only at the end: a reload or restart mid-answer must not lose the question
     // or the native session the next message resumes.
-    persist();
-    const completed = await runTurn(assistant, (onEvent, signal, attach) =>
-      streamAgent(message, previousHistory, onEvent, signal, {
-        projectId: projectId || undefined,
-        chat: key,
-        sessionId: resume,
-        commands,
-        backend,
-        permissionMode: state.permissionMode,
-        selection:
-          options?.auto === AUTOMATIC_COMPACTION
-            ? { ...state.selection, [AUTOMATIC_COMPACTION]: "true" }
-            : state.selection,
-        parts: content,
-        messageId: userTurn.id,
-        assistantId: assistant.id,
-        tail: branchFrom,
-        features: state.featureOverrides,
-        judge: state.judgeOverride,
-        role: state.roleSnapshot,
-        worktree: copy,
-        isolate,
-        attach,
-        // Kept before any event: a stream that dies at once still leaves a run to rejoin.
-        onRun: (id) => {
-          assistant.run = id;
-          persist();
-        },
-      }),
+    const saved = persist();
+    const completed = await runTurn(
+      assistant,
+      async (onEvent, signal, attach) => {
+        if (!attach) {
+          const readyToSend = await saved.catch(() => false);
+          if (!readyToSend)
+            throw new ChatBusy(
+              state.error || "Чат продолжен сервером. Сообщение осталось в очереди.",
+            );
+        }
+        return streamAgent(message, previousHistory, onEvent, signal, {
+          projectId: projectId || undefined,
+          chat: key,
+          sessionId: resume,
+          commands,
+          backend,
+          permissionMode: state.permissionMode,
+          selection:
+            options?.auto === AUTOMATIC_COMPACTION
+              ? { ...state.selection, [AUTOMATIC_COMPACTION]: "true" }
+              : state.selection,
+          parts: content,
+          messageId: userTurn.id,
+          assistantId: assistant.id,
+          tail: branchFrom,
+          features: state.featureOverrides,
+          judge: state.judgeOverride,
+          role: state.roleSnapshot,
+          worktree: copy,
+          isolate,
+          attach,
+          // Kept before any event: a stream that dies at once still leaves a run to rejoin.
+          onRun: (id) => {
+            assistant.run = id;
+            void persist();
+          },
+        });
+      },
+      undefined,
+      () => {
+        state.turns.splice(-2);
+        state.queue.unshift(
+          queued ?? {
+            id: userTurn.id,
+            text: message,
+            parts: content ?? [],
+            form: options?.form,
+            auto: options?.auto,
+            autoTitle: options?.autoTitle,
+          },
+        );
+        state.preserveQueue = true;
+      },
     );
     if (completed) options?.onAnswer?.(assistant.text);
   }
@@ -314,7 +315,7 @@ export function useAgent(
           attach,
           onRun: (id) => {
             assistant.run = id;
-            persist();
+            void persist();
           },
         }),
       assistant.run,
@@ -325,7 +326,7 @@ export function useAgent(
   /** Another page saved this chat (it may have started an answer): take it and rejoin the answer. */
   watchChat(
     key,
-    () => state.busy || state.loading || queued.has(key),
+    () => state.busy || state.loading,
     async () => {
       await ready;
       await loadHistory(historyUrl, state, true);
@@ -386,8 +387,6 @@ export function useAgent(
     discardCopy: actions.discardCopy,
     stop,
     ...chatPresence(key, () => state.abort?.abort()),
-    decide,
-    answer,
-    answerSecret: answerSecretRequest,
+    ...chatRequests(state),
   };
 }

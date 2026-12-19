@@ -5,12 +5,13 @@ type Commands = (request: CommandRequest) => Promise<unknown>;
 
 /** Commands the server answers for a run itself, ahead of the page: a universal bot's catalog. */
 export interface CommandOverlay {
+  projectId?: string;
   /** Describe and execute in these scopes never reach the page. */
   scopes: ReadonlySet<string>;
   commands: Commands;
 }
 
-interface CommandList {
+export interface CommandList {
   scopes?: unknown[];
   commands?: { id?: unknown }[];
 }
@@ -29,7 +30,7 @@ export function runCommandOverlay(runId: string): CommandOverlay | undefined {
   return overlays.get(runId);
 }
 
-function mergeLists(own: CommandList, page: CommandList | undefined): CommandList {
+export function mergeLists(own: CommandList, page: CommandList | undefined): CommandList {
   const ids = new Set((own.commands ?? []).map((command) => command.id));
   return {
     scopes: [...(own.scopes ?? []), ...(page?.scopes ?? [])],
