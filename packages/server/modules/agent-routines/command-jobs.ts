@@ -1,5 +1,6 @@
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
 import { botAllowsProject } from "@ai-projector/core/modules/agent-bot/index.ts";
+import { jobSelectionArgs } from "@ai-projector/core/modules/agent-job/index.ts";
 import {
   isAgentAvailable,
   isHostedAgent,
@@ -48,12 +49,15 @@ async function startBotJob(
   });
   const itemId = str(args.itemId) || str(args.item) || undefined;
   if (itemId && !readBotItem(itemId, bot.id)) throw new Error("Обязательство не найдено");
+  const picked = jobSelectionArgs(args.model, args.selection);
   const job = await launchProjectJob({
     projectId: targetProject,
     backend: str(args.agent),
     task,
     role,
     routed,
+    selection: picked.selection,
+    model: picked.model,
     isolate: args.isolate === true,
     origin: `${bot.agent}:${bot.projectId ?? ""}:${bot.homeChatId}`,
     botId: bot.id,
@@ -192,12 +196,15 @@ export const jobCommandSpecs: BotCommandSpec[] = [
     id: "ide.agent.job.start",
     title: "Делегировать фоновое задание",
     description:
-      "Запускает существующее фоновое задание внешнего агента в проекте бота, с необязательной ролью, изоляцией и связью с обязательством. Завершение разбудит бота; проверяйте итог через result/diff/log.",
+      "Запускает существующее фоновое задание внешнего агента в проекте бота, с необязательной ролью, моделью, безопасным selection, изоляцией и связью с обязательством. model перекрывает selection.model, выбор роли и router; selection принимает только безопасные настройки модели и усилия и не меняет режим разрешений или подтверждения. Завершение разбудит бота; проверяйте итог через result/diff/log.",
     arguments: {
       task: "Полное задание агенту",
       agent: "ID внешнего агента",
       projectId: "ID проекта (обязателен для универсального бота; список даёт ide.projects.list)",
       role: "ID chat-роли проекта",
+      model: "Модель задания: перекрывает selection.model, роль и router",
+      selection:
+        "Объект безопасных control id → value для модели и усилия; mode/permission-mode не принимаются",
       isolate: "true — изолированная git-копия",
       itemId: "Связанное обязательство",
     },

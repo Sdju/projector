@@ -1,4 +1,5 @@
 import { getCurrentInstance } from "vue";
+import { jobSelectionArgs } from "@ai-projector/core/modules/agent-job/index.ts";
 import { commandArgs } from "../../ui/commands/index.ts";
 import {
   answerJob,
@@ -64,6 +65,7 @@ export function registerJobCommands(
     "Запустить фонового агента",
     async (args) => {
       const options = commandArgs(args);
+      const picked = jobSelectionArgs(options.model, options.selection);
       const roleId = typeof options.role === "string" ? options.role.trim() : "";
       let agent = undefined;
       let isolate = options.isolate === true;
@@ -95,6 +97,8 @@ export function registerJobCommands(
         role: roleId || undefined,
         task: text(options, "task"),
         isolate,
+        ...(picked.model ? { model: picked.model } : {}),
+        ...(picked.selection ? { selection: picked.selection } : {}),
         origin: (chats.find((chat) => chat.busy()) ?? chats[0])?.key,
       });
       return describe(job);
@@ -102,13 +106,16 @@ export function registerJobCommands(
     () => true,
     undefined,
     {
-      description: `Запускает фонового агента (${agentTitles()}) с заданием в проекте: сервер ведёт его сам, вкладка чата не нужна, прогресс виден в острове активности. Возвращает идентификатор задания. Вместо agent можно указать role — chat-роль из ide.agent.roles.chat.list: её агент, модель и режим станут снимком задания, а isolate роли включит копию. Запросы разрешений и вопросы агента приходят как состояние needs-user и ждут ответа (ide.agent.job.answer). С isolate: true агент работает в изолированной git-копии проекта (слияние только по просьбе пользователя). Для длительных автономных задач можно запустить фонового агента. Проверяйте результат через ide.agent.job.result и ide.agent.job.diff.`,
+      description: `Запускает фонового агента (${agentTitles()}) с заданием в проекте: сервер ведёт его сам, вкладка чата не нужна, прогресс виден в острове активности. Возвращает идентификатор задания. Вместо agent можно указать role — chat-роль из ide.agent.roles.chat.list: её агент, модель и режим станут снимком задания, а isolate роли включит копию. model (или selection.model) выбирает модель задания и перекрывает выбор роли и router; selection принимает только безопасные настройки модели и усилия (model, provider, effort, thinking, reasoning_effort, fast, budget, steps), а режим разрешений и подтверждения не меняет. Запросы разрешений и вопросы агента приходят как состояние needs-user и ждут ответа (ide.agent.job.answer). С isolate: true агент работает в изолированной git-копии проекта (слияние только по просьбе пользователя). Для длительных автономных задач можно запустить фонового агента. Проверяйте результат через ide.agent.job.result и ide.agent.job.diff.`,
       arguments: {
         agent: `id агента: ${agentIds()}; необязателен, если указан role`,
         role: "id chat-роли из ide.agent.roles.chat.list (необязательно)",
         task: "Полное задание агенту: цель, файлы, критерии готовности",
         isolate:
           "true — работать в изолированной копии проекта (для независимых задач, которые идут параллельно)",
+        model: "Модель задания: перекрывает selection.model, выбор роли и router (необязательно)",
+        selection:
+          "Объект безопасных control id → value для модели и усилия; mode/permission-mode не принимаются",
       },
     },
   );

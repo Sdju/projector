@@ -23,6 +23,7 @@ await writeFile(
 
 const agent = await import("../modules/agent/index.ts");
 const { createBot, updateBot, deleteBot } = await import("../modules/agent-bots/index.ts");
+const { createChatRole, deleteChatRole } = await import("../modules/agent-roles/index.ts");
 const routines = await import("../modules/agent-routines/index.ts");
 const {
   readAgentHistory,
@@ -34,6 +35,7 @@ const {
 
 const calls = [];
 const jobCalls = [];
+const jobOptions = [];
 let orchestratedItemId = "";
 let orchestratedJobId = "";
 let capturedDiff = null;
@@ -116,6 +118,7 @@ registerAgentBackend({
   capabilities: { hosted: true },
   async run(options) {
     jobCalls.push(options.message);
+    jobOptions.push({ selection: options.selection, mode: options.permissionMode });
     options.emit("session", { id: `job-${options.message.length}`, backend: "fake-bot-job" });
     await writeFile(join(options.cwd, "job.txt"), "done by job\n");
     options.emit("done", { text: "job finished" });
@@ -406,6 +409,89 @@ describe("bot obligations, waits and delegation", () => {
       expect(routines.listBotWakes(bot.id).filter((wake) => wake.kind === "job")).toHaveLength(1);
     } finally {
       routines.stopBotRoutines();
+      await cleanup(bot);
+    }
+  });
+
+  test("bot job.start passes model and safe selection without changing permissions", async () => {
+    const bot = await createBot("Селектор", "fake-bot-work", "p1", snapshot());
+    const roleSettings = await createChatRole({
+      name: "Selector role",
+      agent: "fake-bot-job",
+      selection: { model: "role-model", provider: "role:model" },
+    });
+    const role = roleSettings.created;
+    expect(role).toBeTruthy();
+    try {
+      const commands = routines.createBotServerCommands({
+        botId: bot.id,
+        projectId: "p1",
+        chat: chatKey(bot),
+        scope: "editor:p1",
+      });
+      const started = await commands({
+        operation: "execute",
+        command: "ide.agent.job.start",
+        scope: "editor:p1",
+        args: {
+          task: "choose model",
+          agent: "fake-bot-job",
+          role: role.id,
+          model: "explicit-model",
+          selection: {
+            model: "ignored-model",
+            provider: "selected:model",
+            effort: "high",
+            thinking: "low",
+            reasoning_effort: "medium",
+            fast: "true",
+            budget: "1",
+            steps: "10",
+            mode: "bypassPermissions",
+            "permission-mode": "bypassPermissions",
+            approval: "never",
+          },
+        },
+      });
+      expect(started).toMatchObject({
+        backend: "fake-bot-job",
+        botId: bot.id,
+        unattended: false,
+        selection: {
+          model: "explicit-model",
+          provider: "selected:model",
+          effort: "high",
+          thinking: "low",
+          reasoning_effort: "medium",
+          fast: "true",
+          budget: "1",
+          steps: "10",
+        },
+      });
+      expect(started.selection).not.toHaveProperty("mode");
+      expect(started.selection).not.toHaveProperty("permission-mode");
+      expect(started.permissionMode).toBeUndefined();
+      await until(async () => (await agent.readJob(started.id))?.job.status === "done");
+      expect(jobOptions.at(-1)).toMatchObject({
+        selection: {
+          model: "explicit-model",
+          provider: "selected:model",
+          effort: "high",
+        },
+      });
+      expect(jobOptions.at(-1).mode).toBeUndefined();
+
+      const direct = await commands({
+        operation: "execute",
+        command: "ide.agent.job.start",
+        scope: "editor:p1",
+        args: { task: "old call", agent: "fake-bot-job" },
+      });
+      expect(direct).toMatchObject({ backend: "fake-bot-job", unattended: false });
+      expect(direct).not.toHaveProperty("permissionMode");
+      await until(async () => (await agent.readJob(direct.id))?.job.status === "done");
+    } finally {
+      await deleteChatRole(role.id);
       await cleanup(bot);
     }
   });

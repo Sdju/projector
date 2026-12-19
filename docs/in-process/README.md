@@ -24,7 +24,7 @@
 - [plugin-agents.md](plugin-agents.md) — что осталось у агентов-плагинов: `usage.kind: "http"`, пресеты диалектов, перенос OpenCode и Codex и статус «чат без данных» в аналитике.
 - [plugin-server-routes.md](plugin-server-routes.md) — маршруты плагинов: вариант A с `contributes.http` и rou3-шаблонами реализован in-process; остались стриминг и helper аутентификации для внешних webhook.
 - [plugin-provider-usage.md](plugin-provider-usage.md) — модель временных окон `windows` в `ProviderUsage`, история провайдерских квот в `analytics.sqlite` и адаптеры Zen и Z.AI.
-- [plugin-subagent-spawn.md](plugin-subagent-spawn.md) — запуск субагентов из плагина: `selection`/`model` в `ide.agent.job.start`, оркестратор в ядре и опциональный `api.jobs` поверх agent-jobs.
+- [plugin-subagent-spawn.md](plugin-subagent-spawn.md) — запуск субагентов из плагина: оркестратор в ядре и опциональный `api.jobs` поверх agent-jobs.
 - [plugin-tool-guards.md](plugin-tool-guards.md) — миграция встроенных `guard*` и `projector-hooks` в `agent-guards`, декларативные правила `contributes.policy`, сервис `judgeAction` и ограничение для чужих ACP-агентов.
 - [plugin-ui-overlay.md](plugin-ui-overlay.md) — слот `chat.message.actions`, открытые вопросы по overlay/текстовым расширениям чата.
 - [plugin-storage-settings.md](plugin-storage-settings.md) — настройки и файлы плагина: `api.storage`, `contributes.settings` и секреты через `vault` уже реализованы; остался возможный `api.files` для изменяемых файлов.

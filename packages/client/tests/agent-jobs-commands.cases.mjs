@@ -52,6 +52,69 @@ test("start sends the task of the project to the API and reports the job", async
   });
 });
 
+test("start carries model and only safe selection controls, keeping the old call", async () => {
+  const fetchMock = vi.fn(async () => reply({ job: job({ status: "queued" }) }));
+  vi.stubGlobal("fetch", fetchMock);
+  await commands.get("ide.agent.job.start").run({
+    agent: "kimi",
+    task: "fix it",
+    model: "kimi-k2",
+    selection: {
+      model: "ignored",
+      provider: "p:m",
+      effort: "high",
+      thinking: "low",
+      reasoning_effort: "medium",
+      fast: "true",
+      budget: "1",
+      steps: "10",
+      mode: "bypassPermissions",
+      "permission-mode": "bypassPermissions",
+      approval: "never",
+      bad: 1,
+    },
+  });
+  const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(sent).toMatchObject({
+    projectId: "p1",
+    backend: "kimi",
+    task: "fix it",
+    model: "kimi-k2",
+    selection: {
+      model: "ignored",
+      provider: "p:m",
+      effort: "high",
+      thinking: "low",
+      reasoning_effort: "medium",
+      fast: "true",
+      budget: "1",
+      steps: "10",
+    },
+  });
+  expect(sent.selection).not.toHaveProperty("mode");
+  expect(sent.selection).not.toHaveProperty("permission-mode");
+  expect(sent.selection).not.toHaveProperty("approval");
+  expect(sent).not.toHaveProperty("unattended");
+
+  fetchMock.mockClear();
+  await commands.get("ide.agent.job.start").run({ agent: "kimi", task: "old call", isolate: true });
+  const old = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(old).toMatchObject({
+    projectId: "p1",
+    backend: "kimi",
+    task: "old call",
+    isolate: true,
+  });
+  expect(old).not.toHaveProperty("model");
+  expect(old).not.toHaveProperty("selection");
+
+  fetchMock.mockClear();
+  await expect(
+    commands.get("ide.agent.job.start").run({ agent: "kimi", task: "x", model: 7 }),
+  ).rejects.toThrow(/model/);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 test("start belongs to the current chat even when its agent is external", async () => {
   const chat = {
     key: "kimi:p1:parent",

@@ -462,6 +462,106 @@ test("a merged copy with ignored files stays attached until explicitly discarded
   expect((await read()).worktree).toBeUndefined();
 });
 
+test("job start applies explicit model over selection, role and router and keeps direct custom controls", async () => {
+  const routerResponse = await request("/api/agent/routers", "POST", {
+    router: {
+      name: "Job selector",
+      strategy: "ordered",
+      candidates: [
+        {
+          id: "worker",
+          backend: "fake-api",
+          selection: { model: "router-model", effort: "low" },
+        },
+      ],
+    },
+  });
+  expect(routerResponse.status).toBe(201);
+  const router = (await routerResponse.json()).created;
+  const routedRoleResponse = await request("/api/agent/roles", "POST", {
+    role: {
+      name: "Routed job role",
+      agent: "projector",
+      routerId: router.id,
+      selection: { model: "role-model", provider: "old:model" },
+    },
+  });
+  expect(routedRoleResponse.status).toBe(201);
+  const routedRole = (await routedRoleResponse.json()).created;
+  const plainRoleResponse = await request("/api/agent/roles", "POST", {
+    role: {
+      name: "Plain job role",
+      agent: "fake-api",
+      selection: { model: "role-model", provider: "role:model" },
+    },
+  });
+  expect(plainRoleResponse.status).toBe(201);
+  const plainRole = (await plainRoleResponse.json()).created;
+  try {
+    const routed = await request("/api/agent/jobs", "POST", {
+      projectId: "p1",
+      role: routedRole.id,
+      task: "routed model",
+      model: "explicit-model",
+      selection: { model: "ignored-model", effort: "high" },
+    });
+    expect(routed.status).toBe(201);
+    const routedJob = (await routed.json()).job;
+    expect(routedJob.backend).toBe("fake-api");
+    expect(routedJob.selection).toEqual({ model: "explicit-model", effort: "high" });
+    expect(routedJob.permissionMode).toBeUndefined();
+
+    const plain = await request("/api/agent/jobs", "POST", {
+      projectId: "p1",
+      role: plainRole.id,
+      task: "role model",
+      selection: { effort: "high" },
+    });
+    expect(plain.status).toBe(201);
+    const plainJob = (await plain.json()).job;
+    expect(plainJob.backend).toBe("fake-api");
+    expect(plainJob.selection).toEqual({
+      model: "role-model",
+      provider: "role:model",
+      effort: "high",
+    });
+    expect(plainJob.permissionMode).toBeUndefined();
+
+    const direct = await request("/api/agent/jobs", "POST", {
+      projectId: "p1",
+      backend: "fake-api",
+      task: "direct model",
+      model: "direct-model",
+      selection: { model: "ignored-model", custom_control: "enabled", effort: "medium" },
+    });
+    expect(direct.status).toBe(201);
+    const directJob = (await direct.json()).job;
+    expect(directJob.selection).toEqual({
+      model: "direct-model",
+      custom_control: "enabled",
+      effort: "medium",
+    });
+    expect(directJob.permissionMode).toBeUndefined();
+
+    await until(async () => {
+      const found = await (await request(`/api/agent/jobs/${directJob.id}`)).json();
+      return found.job.status === "done";
+    });
+    expect(seen.at(-1)).toMatchObject({
+      selection: {
+        model: "direct-model",
+        custom_control: "enabled",
+        effort: "medium",
+      },
+      mode: undefined,
+    });
+  } finally {
+    await request(`/api/agent/roles/${routedRole.id}`, "DELETE");
+    await request(`/api/agent/roles/${plainRole.id}`, "DELETE");
+    await request(`/api/agent/routers/${router.id}`, "DELETE");
+  }
+});
+
 test("role cascades bind the same available model in background jobs and workflow steps", async () => {
   const { executeAgentStep } = await import("../modules/workflows/context-agent.ts");
   const created = await request("/api/agent/routers", "POST", {
