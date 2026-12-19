@@ -1,7 +1,9 @@
-import { expect, onTestFinished, test } from "vite-plus/test";
+import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { createCommandService } from "../../core/modules/ide/index.ts";
+import { registerBuiltinClientAgents } from "../app/agents.ts";
 import { registerChat } from "../modules/agent-core/model/chat-registry.ts";
 import { registerReviewCommands } from "../modules/workspace/modules/review/lib/review-commands.ts";
+import { loadReviewJobExecutors } from "../modules/workspace/modules/review/lib/review-job.ts";
 import {
   formatCommentCount,
   formatFileCount,
@@ -11,6 +13,98 @@ import {
   reviewChips,
 } from "../modules/workspace/modules/review/lib/review-message.ts";
 import { createReviewSession } from "../modules/workspace/modules/review/lib/review-session.ts";
+
+registerBuiltinClientAgents();
+afterEach(() => vi.unstubAllGlobals());
+
+const roleFixtures = [
+  {
+    id: "reviewer",
+    name: "reviewer",
+    displayName: "Ревьюер",
+    kind: "chat",
+    agent: "codex",
+    selection: { model: "fast" },
+    inherited: false,
+  },
+  {
+    id: "isolated",
+    name: "isolated",
+    displayName: "Изолированная",
+    kind: "chat",
+    agent: "codex",
+    isolate: true,
+    selection: {},
+    inherited: false,
+  },
+  {
+    id: "builtin-role",
+    name: "builtin-role",
+    kind: "chat",
+    agent: "projector",
+    selection: {},
+    inherited: false,
+  },
+];
+
+function jobReply(body, ok = true) {
+  const job = {
+    id: "aaaaaaaaaaaa",
+    backend: body?.backend || "codex",
+    task: body?.task || "",
+    projectId: body?.projectId || "review-project",
+    cwd: "/project",
+    unattended: false,
+    status: "queued",
+    rev: 1,
+    createdAt: Date.now(),
+    files: [],
+    pending: [],
+  };
+  return { ok, json: async () => (ok ? { job } : body) };
+}
+
+function mockJobFetch() {
+  const posts = [];
+  let failNext = false;
+  const fetchMock = vi.fn(async (url, init = {}) => {
+    const href = String(url);
+    if (href === "/api/agent/roles") {
+      return { ok: true, json: async () => ({ roles: roleFixtures, file: "/tmp/roles.json" }) };
+    }
+    if (href.startsWith("/api/agent/project-roles")) {
+      return {
+        ok: true,
+        json: async () => ({
+          projectId: "review-project",
+          path: "/project",
+          file: "",
+          exists: false,
+          trusted: false,
+          roles: [],
+        }),
+      };
+    }
+    if (href === "/api/agent/jobs" && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      posts.push(body);
+      if (failNext) {
+        failNext = false;
+        return jobReply({ error: "Сервер недоступен" }, false);
+      }
+      return jobReply(body);
+    }
+    throw new Error(`Неожиданный запрос: ${href}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return {
+    fetchMock,
+    posts,
+    failNext: () => {
+      failNext = true;
+    },
+  };
+}
 
 function reviewScope(session, projectId = "review-project") {
   const sdk = createCommandService();
@@ -177,4 +271,124 @@ test("comment status and viewed file marks update and reset on signature change"
   });
   expect(session.isViewed("src/app.ts", "v1")).toBe(true);
   expect(session.isViewed("src/app.ts", "v2")).toBe(false);
+});
+
+test("review remarks can be sent to an explicit background job in the current folder", async () => {
+  const comments = [
+    { path: "src/app.ts", from: 12, to: 14, text: "Пустой массив" },
+    { path: "src/bar.ts", from: 8, to: 8, text: "Опечатка" },
+  ];
+  const session = createReviewSession();
+  const openedJobs = [];
+  const { scope, opened } = reviewScope(session);
+  const { posts } = mockJobFetch();
+  await expect(scope.executeCommand("ide.review.toJob")).rejects.toThrow(/недоступна/);
+  for (const comment of comments) session.add(comment);
+
+  const dialog = await scope.executeCommand("ide.review.toJob");
+  expect(dialog).toEqual({ dialog: true, comments: 2 });
+  expect(session.jobDialogOpen.value).toBe(true);
+  await scope.executeCommand("ide.review.toJob.cancel");
+  expect(session.jobDialogOpen.value).toBe(false);
+
+  const sessionOpen = createReviewSession({}, { openJob: (id) => openedJobs.push(id) });
+  for (const comment of comments) sessionOpen.add(comment);
+  const withOpen = reviewScope(sessionOpen);
+  const result = await withOpen.scope.executeCommand("ide.review.toJob", { agent: "codex" });
+  expect(result).toEqual({ job: "aaaaaaaaaaaa", status: "queued", comments: 2 });
+  expect(posts).toEqual([
+    {
+      projectId: "review-project",
+      backend: "codex",
+      task: formatReviewMessage(sessionOpen.comments.value),
+      isolate: false,
+    },
+  ]);
+  expect(posts[0].task).toBe(
+    "Замечания ревью:\n\nsrc/app.ts:12–14\nПустой массив\n\nsrc/bar.ts:8\nОпечатка",
+  );
+  expect(sessionOpen.comments.value).toHaveLength(2);
+  expect(sessionOpen.job.value).toMatchObject({
+    id: "aaaaaaaaaaaa",
+    executor: "Codex",
+  });
+  expect(openedJobs).toEqual(["aaaaaaaaaaaa"]);
+  expect(opened).toEqual([]);
+
+  const reused = await withOpen.scope.executeCommand("ide.review.toJob", { agent: "codex" });
+  expect(reused).toEqual({ job: "aaaaaaaaaaaa", reused: true, comments: 2 });
+  expect(posts).toHaveLength(1);
+  expect(openedJobs).toEqual(["aaaaaaaaaaaa", "aaaaaaaaaaaa"]);
+
+  const openedAgain = await withOpen.scope.executeCommand("ide.review.job.open");
+  expect(openedAgain).toEqual({ job: "aaaaaaaaaaaa" });
+  expect(openedJobs.at(-1)).toBe("aaaaaaaaaaaa");
+});
+
+test("a review job can use a trusted role but rejects isolated roles and isolated launches", async () => {
+  const session = createReviewSession({}, { openJob: () => {} });
+  session.add({ path: "src/app.ts", from: 3, to: 3, text: "Проверить" });
+  const { scope } = reviewScope(session);
+  const { posts, fetchMock } = mockJobFetch();
+  const executors = await loadReviewJobExecutors("review-project");
+  expect(executors.some((item) => item.kind === "role" && item.id === "isolated")).toBe(false);
+  expect(executors.some((item) => item.kind === "role" && item.id === "builtin-role")).toBe(false);
+  expect(executors.find((item) => item.kind === "role" && item.id === "reviewer")).toMatchObject({
+    title: "Ревьюер",
+    backend: "codex",
+  });
+  expect(executors.some((item) => item.kind === "agent" && item.id === "codex")).toBe(true);
+
+  await expect(scope.executeCommand("ide.review.toJob", { role: "isolated" })).rejects.toThrow(
+    /изолированной копии/,
+  );
+  await expect(scope.executeCommand("ide.review.toJob", { agent: "projector" })).rejects.toThrow(
+    /внешнего агента/,
+  );
+  await expect(scope.executeCommand("ide.review.toJob", { role: "missing" })).rejects.toThrow(
+    /Неизвестная chat-роль/,
+  );
+  await expect(
+    scope.executeCommand("ide.review.toJob", { agent: "codex", isolate: true }),
+  ).rejects.toThrow(/изолированная копия/);
+  expect(posts).toHaveLength(0);
+  expect(session.comments.value).toHaveLength(1);
+
+  const result = await scope.executeCommand("ide.review.toJob", { role: "reviewer" });
+  expect(result).toEqual({ job: "aaaaaaaaaaaa", status: "queued", comments: 1 });
+  expect(posts[0]).toEqual({
+    projectId: "review-project",
+    backend: "codex",
+    role: "reviewer",
+    task: formatReviewMessage(session.comments.value),
+    isolate: false,
+  });
+  expect(fetchMock).toHaveBeenCalled();
+});
+
+test("a failed review job launch keeps remarks and retry works without duplicates", async () => {
+  const session = createReviewSession({}, { openJob: () => {} });
+  session.add({ path: "src/app.ts", from: 1, to: 1, text: "Первое" });
+  const { scope } = reviewScope(session);
+  const { posts, failNext } = mockJobFetch();
+  failNext();
+  await expect(scope.executeCommand("ide.review.toJob", { agent: "codex" })).rejects.toThrow(
+    /Сервер недоступен/,
+  );
+  expect(session.comments.value).toHaveLength(1);
+  expect(session.job.value).toBeUndefined();
+  expect(session.jobStarting.value).toBe(false);
+  expect(session.jobError.value).toBe("Сервер недоступен");
+
+  const first = scope.executeCommand("ide.review.toJob", { agent: "codex" });
+  await expect(scope.executeCommand("ide.review.toJob", { agent: "codex" })).rejects.toThrow(
+    /недоступна/,
+  );
+  const launched = await first;
+  expect(launched).toEqual({ job: "aaaaaaaaaaaa", status: "queued", comments: 1 });
+  expect(posts).toHaveLength(2);
+  expect(posts[1].isolate).toBe(false);
+  expect(session.comments.value).toHaveLength(1);
+  expect(session.job.value?.id).toBe("aaaaaaaaaaaa");
+  expect(session.jobError.value).toBe("");
 });

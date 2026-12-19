@@ -33,6 +33,15 @@ export {
   type ReviewRange,
 } from "./review-storage.ts";
 
+/** The last background job started for a batch of review remarks. */
+export interface ReviewJobLink {
+  id: string;
+  /** Executor and remark text the job was started with, for duplicate protection. */
+  key: string;
+  executor: string;
+  createdAt: number;
+}
+
 export interface ReviewSession {
   comments: Ref<ReviewComment[]>;
   /** Files marked as viewed in this review, keyed by path -> last-seen signature. */
@@ -43,6 +52,14 @@ export interface ReviewSession {
   editing: Ref<string | undefined>;
   /** Timestamp of the last send to chat; cleared when remarks change. */
   sentAt: Ref<number | undefined>;
+  /** Last background job launched from this review, if any. */
+  job: Ref<ReviewJobLink | undefined>;
+  /** True while a background job launch request is in flight. */
+  jobStarting: Ref<boolean>;
+  /** Error of the last background job launch; remarks stay intact for a retry. */
+  jobError: Ref<string>;
+  /** True while the executor picker dialog is open. */
+  jobDialogOpen: Ref<boolean>;
   /** Active or last workflow run triggered from the review slot. */
   agentRun: Ref<WorkflowRun | null>;
   /** Summary returned by the last completed agent review workflow. */
@@ -73,6 +90,12 @@ export interface ReviewSession {
   open(): void;
   /** Sends all remarks to the agent chat composer. */
   sendToChat(): Promise<unknown>;
+  /** Shows the explicit background job executor picker. */
+  openJobDialog(): void;
+  /** Hides the executor picker. */
+  closeJobDialog(): void;
+  /** Opens the tab of a background job started from this review. */
+  openJob(jobId: string): void;
   /** Runs the `review.diff` workflow slot and imports its comments when done. */
   startAgentReview(options?: AgentReviewStartOptions): Promise<WorkflowRun | undefined>;
   /** Stops the currently running agent review workflow. */
@@ -96,6 +119,7 @@ export function createReviewSession(
   options: {
     openTab?: () => void;
     sendToChat?: () => Promise<unknown>;
+    openJob?: (jobId: string) => void;
     startAgentReview?: (options?: AgentReviewStartOptions) => Promise<WorkflowRun | undefined>;
     stopAgentReview?: () => Promise<WorkflowRun | undefined>;
     openWorkflowRun?: (runId: string, title?: string) => void;
@@ -107,6 +131,10 @@ export function createReviewSession(
   const composing = ref<ReviewRange>();
   const editing = ref<string>();
   const sentAt = ref<number>();
+  const job = ref<ReviewJobLink>();
+  const jobStarting = ref(false);
+  const jobError = ref("");
+  const jobDialogOpen = ref(false);
   const agentRun = ref<WorkflowRun | null>(null);
   const agentSummary = ref("");
   const agentError = ref("");
@@ -121,6 +149,7 @@ export function createReviewSession(
     const comment: ReviewComment = { ...range, id: commentId(), text, createdAt: Date.now() };
     comments.value = [...comments.value, comment];
     sentAt.value = undefined;
+    jobError.value = "";
     return comment;
   }
 
@@ -156,9 +185,11 @@ export function createReviewSession(
       composing.value = undefined;
       editing.value = undefined;
       sentAt.value = undefined;
+      jobError.value = "";
     } else if (added.length) {
       comments.value = [...base, ...added];
       sentAt.value = undefined;
+      jobError.value = "";
     }
     return added;
   }
@@ -176,6 +207,7 @@ export function createReviewSession(
     comments.value = next;
     if (editing.value === id) editing.value = undefined;
     sentAt.value = undefined;
+    jobError.value = "";
     return updated;
   }
 
@@ -217,6 +249,10 @@ export function createReviewSession(
     composing,
     editing,
     sentAt,
+    job,
+    jobStarting,
+    jobError,
+    jobDialogOpen,
     agentRun,
     agentSummary,
     agentError,
@@ -231,6 +267,7 @@ export function createReviewSession(
       comments.value = next;
       if (editing.value === id) editing.value = undefined;
       if (!next.length) sentAt.value = undefined;
+      jobError.value = "";
     },
     clear() {
       const count = comments.value.length;
@@ -239,6 +276,10 @@ export function createReviewSession(
       composing.value = undefined;
       editing.value = undefined;
       sentAt.value = undefined;
+      job.value = undefined;
+      jobStarting.value = false;
+      jobError.value = "";
+      jobDialogOpen.value = false;
       agentSummary.value = "";
       agentError.value = "";
       return count;
@@ -278,6 +319,16 @@ export function createReviewSession(
     },
     open: () => options.openTab?.(),
     sendToChat: () => options.sendToChat?.() ?? Promise.resolve(),
+    openJobDialog() {
+      jobError.value = "";
+      jobDialogOpen.value = true;
+    },
+    closeJobDialog() {
+      jobDialogOpen.value = false;
+    },
+    openJob(jobId: string) {
+      options.openJob?.(jobId);
+    },
     startAgentReview: (startOptions) =>
       options.startAgentReview?.(startOptions) ?? Promise.resolve(undefined),
     stopAgentReview: () => options.stopAgentReview?.() ?? Promise.resolve(undefined),
@@ -299,6 +350,7 @@ export function useReviewSession(
   options: {
     openTab: () => void;
     sendToChat?: () => Promise<unknown>;
+    openJob?: (jobId: string) => void;
     openWorkflowRun?: (runId: string, title?: string) => void;
     openWorkflowSlots?: () => void;
   },
