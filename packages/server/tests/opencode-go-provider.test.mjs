@@ -16,6 +16,7 @@ import { normalizeStoredProvider } from "../modules/providers/provider-normalize
 import {
   chatProviderOptions,
   createChatModel,
+  generateProviderText,
   inferProviderKind,
   listProviderModels,
   providerKindDriver,
@@ -188,6 +189,42 @@ describe("Go usage HTTP", () => {
     const request = requests.find((item) => item.url === `${OPENCODE_GO_BASE_URL}/models`);
     expect(request?.headers["User-Agent"]).toBe(OPENCODE_GO_USER_AGENT);
     expect(request?.headers.Authorization).toBe("Bearer sk-go-secret");
+  });
+
+  test("Go chat sends a stable conversation session header", async () => {
+    let request;
+    globalThis.fetch = async (url, init) => {
+      request = { url, init };
+      return Response.json({
+        id: "chatcmpl-1",
+        object: "chat.completion",
+        created: 1_700_000_000,
+        model: "kimi-k3",
+        choices: [
+          { index: 0, message: { role: "assistant", content: "готово" }, finish_reason: "stop" },
+        ],
+        usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+      });
+    };
+    const model = createChatModel(
+      {
+        id: "go",
+        name: "OpenCode Go",
+        kind: OPENCODE_GO_PROVIDER_KIND,
+        thinkingStyle: "openai",
+        url: OPENCODE_GO_BASE_URL,
+        model: "kimi-k3",
+        modelName: "kimi-k3",
+        apiKey: "sk-go-secret",
+      },
+      "kimi-k3",
+      false,
+      "chat:project-1",
+    );
+    const result = await generateProviderText({ model, prompt: "привет", maxRetries: 0 });
+    expect(result.text).toBe("готово");
+    const headers = new Headers(request.init.headers);
+    expect(headers.get("x-opencode-session")).toBe("chat:project-1");
   });
 
   test("CLI usage fetch still maps 401 to opencode login", async () => {

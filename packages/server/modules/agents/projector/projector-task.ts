@@ -207,7 +207,7 @@ export async function runProjectorTask(
     const budget = turnBudget(TASK_LIMITS);
     const answer = await streamProjectorAnswer({
       targets,
-      modelFor: (target, id) => createChatModel(target, id),
+      modelFor: (target, id) => createChatModel(target, id, false, `task:${request.id}`),
       allowProviderFallback: !role.routerId,
       wanted: selection.thinking,
       ...(TASK_LIMITS.tokens > 0 ? { maxOutputTokens: TASK_LIMITS.tokens } : {}),

@@ -23,11 +23,14 @@ export const opencodeGoProviderDriver: ProviderKindDriver = {
       title: "Лимиты и модели в консоли OpenCode",
     },
   }),
-  createModel: (provider, modelId) =>
+  createModel: (provider, modelId, options) =>
     createOpenAICompatibleClient({
       openaiUrl: provider.url,
       openaiApiKey: provider.apiKey,
       kind: provider.kind,
-      headers: opencodeGoHeaders,
+      headers: {
+        ...opencodeGoHeaders,
+        "x-opencode-session": options?.sessionId || crypto.randomUUID(),
+      },
     }).chatModel(modelId),
 };

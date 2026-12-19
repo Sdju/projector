@@ -65,8 +65,12 @@ export async function resolveTurnRoute(options: AgentRunOptions): Promise<TurnRo
   return { targets: [{ resolved }] };
 }
 
-export function quietModelFor(provider: ResolvedOpenAIProvider, automaticCompaction: boolean) {
-  const base = createChatModel(provider, provider.model, automaticCompaction);
+export function quietModelFor(
+  provider: ResolvedOpenAIProvider,
+  automaticCompaction: boolean,
+  sessionId?: string,
+) {
+  const base = createChatModel(provider, provider.model, automaticCompaction, sessionId);
   const style = provider.thinking === false ? "none" : provider.thinkingStyle;
   const quietOptions = chatProviderOptions(provider.kind, quietThinkingBody(style));
   return quietOptions

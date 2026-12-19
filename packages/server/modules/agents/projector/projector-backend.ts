@@ -93,12 +93,13 @@ async function turn(
   const routePlan = await resolveTurnRoute(options);
   const { routerId, routerName, targets } = routePlan;
   const initialTarget = targets[0]!;
+  const sessionId = options.sessionId || options.chat;
   let activeResolved = initialTarget.resolved;
   const automaticCompaction =
     options.message.trim() === COMPACT_COMMAND &&
     options.selection?.[AUTOMATIC_COMPACTION] === "true";
   if (automaticCompaction) await assertProviderBackgroundAllowed(activeResolved);
-  let quietModel = quietModelFor(activeResolved, automaticCompaction);
+  let quietModel = quietModelFor(activeResolved, automaticCompaction, sessionId);
   const charge = (task: string) =>
     taskSpendRecorder(task, activeResolved.price, activeResolved.id, activeResolved.modelName);
   const mode = options.selection?.[TRUST] ?? options.permissionMode;
@@ -232,7 +233,7 @@ async function turn(
   const wanted = options.selection?.[THINKING];
   const answer = await streamProjectorAnswer({
     targets,
-    modelFor: (target, id) => createChatModel(target, id, automaticCompaction),
+    modelFor: (target, id) => createChatModel(target, id, automaticCompaction, sessionId),
     allowProviderFallback: !routerId,
     wanted,
     system,
@@ -244,7 +245,7 @@ async function turn(
     onLimit: (failedTarget, failure) => recordTurnLimit(routePlan, failedTarget, failure),
     onTargetSwitch: (nextTarget) => {
       activeResolved = nextTarget.resolved;
-      quietModel = quietModelFor(activeResolved, automaticCompaction);
+      quietModel = quietModelFor(activeResolved, automaticCompaction, sessionId);
       if (!side) {
         void controls({
           ...options.selection,

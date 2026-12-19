@@ -107,7 +107,7 @@ Projector не выбирает регион QwenCloud за пользовате
 
 Вид `opencode-go` вызывает модели подписки Go напрямую, без CLI OpenCode. Адрес зафиксирован: `https://opencode.ai/inference/go/openai/v1`. Ключ — личный или service account из [консоли OpenCode](https://opencode.ai/docs/console/go); он хранится в системном хранилище секретов, как у остальных API-ключей, и не записывается в `auth.json` CLI.
 
-- **Чат.** OpenAI-compatible Chat Completions; консоль переводит остальные нативные API. Список моделей — общий `GET …/models`. Диалект рассуждения по умолчанию — `openai`.
+- **Чат.** OpenAI-compatible Chat Completions; консоль переводит остальные нативные API. Список моделей — общий `GET …/models`. Диалект рассуждения по умолчанию — `openai`. Все запросы разговора, включая служебные и сжатие контекста, отправляют один стабильный `x-opencode-session`; у отдельной задачи идентификатор строится из её id.
 - **Лимиты.** Те же три окна, что у агента OpenCode (5 часов, неделя, месяц). Читатель использует ключ провайдера, не файл CLI. 401 — «ключ отклонён», 403 — «подписка недоступна».
 - **Код.** Константы — `packages/core/modules/providers/opencode-go.ts`; драйвер и расход — `packages/server/modules/provider-opencode-go`; пресет и карточка — `packages/client/modules/provider-opencode-go`.
 

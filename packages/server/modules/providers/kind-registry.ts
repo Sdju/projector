@@ -107,7 +107,7 @@ export interface ProviderKindDriver {
   createModel(
     provider: ResolvedOpenAIProvider,
     modelId: string,
-    options?: { background?: boolean },
+    options?: { background?: boolean; sessionId?: string },
   ): ProjectorChatModel;
   /** Maps a thinking body into AI SDK `providerOptions`. */
   providerOptions?(thinking: ThinkingBody): Record<string, ThinkingBody> | undefined;

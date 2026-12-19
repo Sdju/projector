@@ -14,9 +14,10 @@ export function createChatModel(
   provider: ResolvedOpenAIProvider,
   model = provider.model,
   background = false,
+  sessionId?: string,
 ): ProjectorChatModel {
   const driver = providerKindDriver(provider.kind);
-  if (driver) return driver.createModel(provider, model, { background });
+  if (driver) return driver.createModel(provider, model, { background, sessionId });
   return createOpenAICompatibleClient({
     openaiUrl: provider.url,
     openaiApiKey: provider.apiKey,

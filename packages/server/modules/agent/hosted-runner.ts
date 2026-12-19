@@ -126,6 +126,7 @@ async function main(answer: (options: AgentRunOptions) => Promise<void>): Promis
     message: record.message,
     parts: record.parts,
     projectId: record.projectId,
+    chat: record.chat,
     cwd: record.cwd,
     history: record.history,
     features: record.features,
