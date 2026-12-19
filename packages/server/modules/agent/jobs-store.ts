@@ -107,6 +107,9 @@ export interface AgentJob {
   error?: string;
   /** The same failure as data: class, code, retry advice and the quota reset, when known. */
   failure?: AgentFailure;
+  operation?: string;
+  usage?: { model?: string; provider?: string; totalTokens?: number; costUsd?: number };
+  sessionCost?: { amount: number; currency: string };
   files: string[];
   pending: JobPending[];
 }
@@ -217,6 +220,29 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
   if (!isJobStatus(value.status)) return;
   if (!isCount(value.rev) || !isCount(value.createdAt) || !isText(value.result)) return;
   if (!isTextList(value.files)) return;
+  if (!optionalField(value, "operation", isText)) return;
+  const amount = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+  if (
+    !optionalField(
+      value,
+      "usage",
+      (item) =>
+        isRecord(item) &&
+        optionalField(item, "provider", isText) &&
+        optionalField(item, "model", isText) &&
+        optionalField(item, "totalTokens", isCount) &&
+        optionalField(item, "costUsd", amount),
+    )
+  )
+    return;
+  if (
+    !optionalField(
+      value,
+      "sessionCost",
+      (item) => isRecord(item) && amount(item.amount) && isText(item.currency),
+    )
+  )
+    return;
   if (!Array.isArray(value.pending) || !value.pending.every(isJobPending)) return;
   if (
     !optionalField(

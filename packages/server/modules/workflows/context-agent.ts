@@ -208,21 +208,30 @@ export async function executeAgentStep(
     if (env.signal.aborted) throw new Error("Запуск workflow остановлен.");
 
     const { job, backend, selection, continued } = await launchAttempt(env, options);
-    const selectedModel = selection?.model ?? selection?.provider?.split(":").slice(1).join(":");
-    const selectedThinking = selection?.thinking ?? selection?.effort;
-    env.onStepUpdate(stepId, {
-      jobId: job.id,
-      status: "running",
-      ...(selectedModel || selectedThinking
-        ? {
-            usage: {
-              provider: selection?.provider?.split(":")[0] || backend,
-              ...(selectedModel ? { model: selectedModel } : {}),
-              ...(selectedThinking ? { thinking: selectedThinking } : {}),
-            },
-          }
-        : {}),
-    });
+    let lastRev = -1;
+    const publish = (current: AgentJob) => {
+      if (lastRev === current.rev) return;
+      lastRev = current.rev;
+      const chosen = current.selection ?? selection;
+      const [provider, ...model] = chosen?.provider?.split(":") ?? [];
+      env.onStepUpdate(stepId, {
+        jobId: current.id,
+        status: current.status === "needs-user" ? "needs-user" : "running",
+        agent: {
+          backend,
+          role: current.role?.displayName || current.role?.name || options.role,
+          operation: current.pending[0]?.title || current.operation,
+          files: current.files,
+          sessionCost: current.sessionCost,
+        },
+        usage: {
+          provider: provider || backend,
+          model: chosen?.model || model.join(":") || undefined,
+          thinking: chosen?.thinking ?? chosen?.effort,
+          ...current.usage,
+        },
+      });
+    };
 
     const cancel = () => {
       void stopJob(job.id).catch(() => {});
@@ -231,7 +240,9 @@ export async function executeAgentStep(
     let current = job;
     try {
       const seenPendingIds = new Set<string>();
-      while (!isFinished(current.status)) {
+      while (true) {
+        publish(current);
+        if (isFinished(current.status)) break;
         if (env.signal.aborted) {
           void stopJob(job.id).catch(() => {});
           throw new Error("Запуск workflow остановлен.");
@@ -254,9 +265,6 @@ export async function executeAgentStep(
         }
         if (autoAnswered) continue;
 
-        env.onStepUpdate(stepId, {
-          status: current.status === "needs-user" ? "needs-user" : "running",
-        });
         const next = await waitForJob(job.id, current.rev, 30);
         if (!next) break;
         current = next.job;

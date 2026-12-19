@@ -26,6 +26,7 @@ await writeFile(
 
 const { registerAgentBackend } = await import("../modules/agent/index.ts");
 const seen = [];
+const observedTool = Promise.withResolvers();
 registerAgentBackend({
   id: "fake-api",
   label: "Fake API",
@@ -34,6 +35,18 @@ registerAgentBackend({
   async run(options) {
     seen.push({ cwd: options.cwd, selection: options.selection, mode: options.permissionMode });
     options.emit("text", { text: "hi" });
+    if (options.message === "routed step") {
+      options.emit("status", { phase: "fallback", model: "actual" });
+      options.emit("usage", { input: 12, output: 3, cacheRead: 5 });
+      options.emit("tool", { name: "edit", id: "call", input: { path: join(work, "a.txt") } });
+      await Promise.race([
+        observedTool.promise,
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+      options.emit("tool-result", { id: "call", output: "ok" });
+      options.emit("usage", { input: 4, output: 1, cost: 0.02 });
+      options.emit("context", { used: 1234, size: 10000, cost: { amount: 0.1, currency: "USD" } });
+    }
     if (options.message === "hang") {
       if (!options.abort.aborted)
         await new Promise((resolve) =>
@@ -488,14 +501,35 @@ test("role cascades bind the same available model in background jobs and workflo
   await until(
     async () => (await (await request("/api/agent/jobs/" + job.id)).json()).job.status === "done",
   );
+  const updates = [];
   const env = {
     runId: "routed",
     projectId: "p1",
     cwd: work,
     signal: new AbortController().signal,
-    onStepUpdate() {},
+    onStepUpdate(id, patch) {
+      updates.push(patch);
+      if (patch.agent?.operation === "edit") observedTool.resolve();
+    },
   };
   await executeAgentStep(env, "step", { role: role.id, task: "routed step" });
+  expect(updates[0]).toMatchObject({
+    agent: { role: "Routed", backend: "fake-api" },
+    usage: { model: "worker" },
+  });
+  expect(updates[0].usage.totalTokens).toBeUndefined();
+  const live = updates.find((item) => item.agent.operation === "edit");
+  expect(live).toMatchObject({
+    status: "running",
+    agent: { files: ["a.txt"] },
+    usage: { model: "actual", totalTokens: 20 },
+  });
+  expect(live.usage.costUsd).toBeUndefined();
+  expect(updates.at(-1)).toMatchObject({
+    agent: { files: ["a.txt"], sessionCost: { amount: 0.1, currency: "USD" } },
+    usage: { model: "actual", totalTokens: 25, costUsd: 0.02 },
+  });
+  expect(updates.at(-1).agent.operation).toBeUndefined();
   expect(seen.at(-1).selection).toEqual({ model: "worker" });
   await executeAgentStep(env, "step2", {
     router: router.id,

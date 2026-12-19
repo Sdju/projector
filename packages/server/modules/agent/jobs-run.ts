@@ -43,6 +43,7 @@ async function finish(entry: Live): Promise<void> {
   job.pending = [];
   const changed = await changedSince(job.cwd, entry.snapshot);
   job.files = [...new Set([...job.files, ...changed, ...entry.touched])].sort().slice(0, 500);
+  delete job.operation;
   job.endedAt = Date.now();
   if (job.runId) await removeRun(job.runId).catch(() => {});
   change(entry, status);

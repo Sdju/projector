@@ -16,7 +16,12 @@ import CanvasQuestion from "./CanvasQuestion.vue";
 import { UiButton } from "../ui/UiButton/index.ts";
 import { createForm, formKey } from "../agent-widgets/form/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
-import { startWorkflowRun, statusLabel, useWorkflowRunLive } from "../workflows/index.ts";
+import {
+  WorkflowAgents,
+  startWorkflowRun,
+  statusLabel,
+  useWorkflowRunLive,
+} from "../workflows/index.ts";
 import { runCanvasAgent } from "./agent.ts";
 import { canvasRequest, focusBlock } from "./api.ts";
 import { canvasScopeKey } from "./scope.ts";
@@ -189,6 +194,7 @@ async function openRun() {
       @click="openRun"
       >{{ block.workflowId }} · {{ current ? statusLabel(current.status) : "загрузка" }}</UiButton
     >
+    <WorkflowAgents v-if="block.type === 'workflow' && current?.steps?.length" :run="current" />
     <p v-if="current?.taskResolution" role="status">
       {{ current.taskResolution === "merge" ? "Изменения приняты" : "Изменения отклонены" }}
     </p>

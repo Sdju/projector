@@ -27,6 +27,7 @@ export {
   workflowTabTypes,
 } from "./model/tab.ts";
 export { default as WorkflowDetailTab } from "./ui/WorkflowDetailTab.vue";
+export { default as WorkflowAgents } from "./ui/WorkflowAgents.vue";
 export { default as WorkflowGraph } from "./ui/WorkflowGraph.vue";
 export { default as WorkflowRunTab } from "./ui/WorkflowRunTab.vue";
 export { default as WorkflowsAside } from "./ui/WorkflowsAside.vue";

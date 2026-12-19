@@ -75,6 +75,13 @@ export interface WorkflowStepRecord {
   output?: unknown;
   error?: string;
   jobId?: string;
+  agent?: {
+    backend: string;
+    role?: string;
+    operation?: string;
+    files: string[];
+    sessionCost?: { amount: number; currency: string };
+  };
   childRunId?: string;
   childWorkflowId?: string;
   cached?: boolean;

@@ -24,7 +24,7 @@ import {
   writeSlotOverride,
 } from "../modules/workflows/index.ts";
 import { resolveRunInput } from "../modules/workflows/input.ts";
-import { writeRunRecord } from "../modules/workflows/store.ts";
+import { readRunRecord, writeRunRecord } from "../modules/workflows/store.ts";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
 import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
@@ -898,6 +898,10 @@ test("supports ctx.agent fresh and continueJobId modes inside ctx.loop", async (
         assignedSessionId: sessionId,
       });
       options.emit("session", { id: sessionId });
+      if (options.message === "implement feature") {
+        options.emit("tool", { id: "edit", name: "write_file", input: { path: "feature.ts" } });
+        options.emit("usage", { model: "resolved", input: 8, output: 4, cost: 0 });
+      }
       options.emit("done", { text: `reply:${sessionId}:${options.message}` });
     },
   });
@@ -945,11 +949,21 @@ test("supports ctx.agent fresh and continueJobId modes inside ctx.loop", async (
         });\n`,
     );
 
-    const { output } = await runWorkflowAndWait({
+    const { run, output } = await runWorkflowAndWait({
       workflowId: "user/agent-loop",
       projectId,
     });
 
+    const stored = await readRunRecord(run.id);
+    const agents = stored.steps.filter((step) => step.kind === "agent");
+    expect(agents[0]).toMatchObject({
+      status: "done",
+      endedAt: expect.any(Number),
+      agent: { backend: backendId, files: ["feature.ts"] },
+      usage: { model: "resolved", totalTokens: 12, costUsd: 0 },
+    });
+    expect(agents[2].usage.totalTokens).toBeUndefined();
+    expect(agents[2].usage.costUsd).toBeUndefined();
     expect(output.iterations).toBe(2);
     expect(output.value.devContinued).toBe(true);
     expect(output.value.devSessionId).toBe(calls[0].assignedSessionId);

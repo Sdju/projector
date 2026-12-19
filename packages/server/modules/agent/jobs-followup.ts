@@ -50,6 +50,9 @@ export async function followUpJob(id: string, text: string): Promise<AgentJob | 
     job.result = "";
     delete job.error;
     delete job.endedAt;
+    delete job.usage;
+    delete job.sessionCost;
+    delete job.operation;
     job.pending = [];
     job.messageId = randomUUID();
     const entry = open(job, journal);

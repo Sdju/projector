@@ -8,6 +8,7 @@ import type { AgentQuestion } from "./command-bridge.ts";
 import type { AgentEventName } from "./backend.ts";
 import type { GitSnapshot } from "./jobs-files.ts";
 import { normalizeTouchedPaths, pathsOfCall } from "./jobs-files.ts";
+import { asString } from "../transport/index.ts";
 import { hotState } from "../hot-state/index.ts";
 import {
   JOURNAL_LIMIT,
@@ -43,6 +44,7 @@ export interface Live {
   collected: string;
   snapshot?: GitSnapshot;
   touched: Set<string>;
+  tools?: Map<string, string>;
   saveTimer?: ReturnType<typeof setTimeout>;
   /** Set once the final status is visible; resolves after the record, journal and registry are settled. */
   finalizing?: Promise<void>;
@@ -172,16 +174,74 @@ export function dropPending(entry: Live, id: string): void {
   settle(entry);
 }
 
+const phases = new Map([
+  ["thinking", "Обдумывает"],
+  ["routing", "Выбирает модель"],
+  ["retrying", "Повторяет запрос"],
+  ["fallback", "Меняет модель"],
+  ["compacting", "Сжимает контекст"],
+  ["background", "Фоновая работа"],
+]);
+
+function observe(entry: Live, operation?: string, changed = false) {
+  const { job } = entry;
+  const next = entry.tools?.size ? [...entry.tools.values()].at(-1) : operation;
+  if (!changed && job.operation === next) return;
+  job.operation = next;
+  job.rev++;
+  wake(entry);
+}
+
 /** Folds one event of the agent into the job: the journal, the answer, the cards that wait. */
 export function onEvent(entry: Live, event: AgentEventName, data: unknown): void {
   const { job } = entry;
   const body = (data ?? {}) as Record<string, unknown>;
   switch (event) {
+    case "status":
+    case "context":
+    case "usage": {
+      const model = asString(body.model);
+      const provider = asString(body.provider);
+      if (model || provider) {
+        const usage = (job.usage ??= {});
+        if (model) usage.model = model;
+        if (provider) usage.provider = provider;
+      }
+      if (event === "usage") {
+        // Each report covers one request (or a backend's aggregate for the turn).
+        const counts = [body.input, body.output, body.cacheRead, body.cacheWrite].filter(
+          (n): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
+        );
+        const usage = (job.usage ??= {});
+        if (counts.length)
+          usage.totalTokens = counts.reduce((sum, n) => sum + n, usage.totalTokens ?? 0);
+        if (typeof body.cost === "number" && Number.isFinite(body.cost) && body.cost >= 0)
+          usage.costUsd = (usage.costUsd ?? 0) + body.cost;
+      }
+      // ACP context occupancy isn't spend. Its cost is for the session.
+      if (event === "context") {
+        const { amount, currency } = (body.cost ?? {}) as Record<string, unknown>;
+        if (
+          typeof amount === "number" &&
+          Number.isFinite(amount) &&
+          amount >= 0 &&
+          typeof currency === "string" &&
+          currency
+        )
+          job.sessionCost = { amount, currency };
+        else if (!model && !provider) return;
+      }
+      const phase = asString(body.phase);
+      observe(entry, event === "status" ? (phases.get(phase) ?? phase) : job.operation, true);
+      return;
+    }
     case "text":
+      observe(entry, "Пишет ответ");
       if (typeof body.text === "string") entry.collected += body.text;
       record(entry, event, { text: body.text });
       return;
     case "thought":
+      observe(entry, "Обдумывает");
       record(entry, event, { text: body.text });
       return;
     case "session": {
@@ -191,14 +251,22 @@ export function onEvent(entry: Live, event: AgentEventName, data: unknown): void
       return;
     }
     case "tool": {
-      const name = String(body.name ?? "");
+      const name = asString(body.name);
       const explicitPaths = normalizeTouchedPaths(body.paths, job.cwd);
       const paths = explicitPaths.length ? explicitPaths : pathsOfCall(name, body.input, job.cwd);
+      const tools = (entry.tools ??= new Map());
+      tools.set(asString(body.id) || name, name);
+      const size = entry.touched.size;
       for (const path of paths) entry.touched.add(path);
+      if (entry.touched.size !== size)
+        job.files = [...new Set([...job.files, ...entry.touched])].sort().slice(0, 500);
+      observe(entry, name, entry.touched.size !== size);
       record(entry, event, { ...body, input: shrink(body.input) });
       return;
     }
     case "tool-result":
+      entry.tools?.delete(asString(body.id) || asString(body.name));
+      observe(entry);
       record(entry, event, { ...body, output: shrink(body.output) });
       return;
     case "input":
