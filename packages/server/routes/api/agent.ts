@@ -18,7 +18,7 @@ import {
   canvasRequestPending,
   completeCommandRequest,
   cancelRun,
-  listRecentRuns,
+  prepareChatResume,
   runsChanged,
   setRecentRunResume,
   agentCatalogRevision,
@@ -366,15 +366,19 @@ export const routes: RouteDefinition[] = [
       json(res, 200, { resume: null });
       return;
     }
-    const recent = (await listRecentRuns()).find((item) => item.chat === chat);
+    const recent = await prepareChatResume(chat);
     const resetAt = recent?.failure?.class === "usage_limit" ? recent.failure.resetAt : undefined;
-    if (resetAt === undefined || resetAt <= Date.now())
+    if (!recent || resetAt === undefined || resetAt <= Date.now())
       throw new HttpError(400, "Нет сброса квоты, к которому можно привязать продолжение");
     const resume = { at: resetAt, auto: true };
-    const updated = await setRecentRunResume(chat, {
-      ...resume,
-      requestOrigin: getRequestOrigin(),
-    });
+    const updated = await setRecentRunResume(
+      chat,
+      {
+        ...resume,
+        requestOrigin: getRequestOrigin(),
+      },
+      recent.id,
+    );
     json(res, 200, { resume: updated ? resume : null });
   }),
   route("POST", "/api/agent/cancel", async ({ req, res }) => {

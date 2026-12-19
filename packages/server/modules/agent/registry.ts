@@ -9,6 +9,7 @@ import type {
 import { preferences } from "../preferences/index.ts";
 import { removeChatsWithSession } from "./recent-chats.ts";
 import { assertAgentStarting, stopping } from "./launch-state.ts";
+import { failureFromEvent, supplementFailureQuotaReset } from "./failure.ts";
 import { hotState } from "../hot-state/index.ts";
 
 export type { AgentEmitter, AgentEventName, AgentRunOptions } from "./backend.ts";
@@ -311,5 +312,24 @@ export async function runAgent(options: AgentRunOptions): Promise<void> {
     throw new Error("Этот агент отключён в настройках Projector");
   if (options.abort?.aborted) return;
   assertAgentRunnable(backend.id, options.projectId);
-  await backend.run(options);
+  let pending: Promise<void> | undefined;
+  const emit: AgentRunOptions["emit"] = (event, data) => {
+    const failure = event === "error" ? failureFromEvent(data) : undefined;
+    if (failure?.class === "usage_limit" && failure.resetAt === undefined) {
+      const publish = async () => {
+        const resolved = await supplementFailureQuotaReset(failure, backend.id);
+        options.emit("error", { error: resolved.message, failure: resolved });
+      };
+      pending = pending ? pending.then(publish) : publish();
+    } else if (pending) {
+      pending = pending.then(() => options.emit(event, data));
+    } else {
+      options.emit(event, data);
+    }
+  };
+  try {
+    await backend.run({ ...options, emit });
+  } finally {
+    if (pending) await pending;
+  }
 }

@@ -2,7 +2,7 @@ import { enqueueContinuation } from "./jobs-continuation-store.ts";
 import { createApprovalBridge, createQuestionBridge } from "./command-bridge.ts";
 import { createRun, readRun, removeRun, stopRun, trackRun } from "./agent-runs.ts";
 import type { AgentRunRecord } from "./agent-runs.ts";
-import { failureFromError } from "./failure.ts";
+import { failureFromError, supplementFailureQuotaReset } from "./failure.ts";
 import type { AgentEventName } from "./backend.ts";
 import type { AgentHistoryTurn } from "../providers/index.ts";
 import { changedSince, snapshotGit } from "./jobs-files.ts";
@@ -167,7 +167,7 @@ export async function drive(
     });
   } catch (error) {
     if (!entry.stopping) {
-      const failure = failureFromError(error);
+      const failure = await supplementFailureQuotaReset(failureFromError(error), job.backend);
       entry.failure = failure.message;
       entry.failureInfo = failure;
     }

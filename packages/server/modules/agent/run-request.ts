@@ -26,7 +26,7 @@ import {
   withCommandOverlay,
   type CommandOverlay,
 } from "./run-commands.ts";
-import { failureFromError } from "./failure.ts";
+import { failureFromError, supplementFailureQuotaReset } from "./failure.ts";
 import { collectRunResult } from "./run-result.ts";
 import { abortChatResume } from "./chat-resume.ts";
 import { isHostedAgent, runAgent } from "./registry.ts";
@@ -196,10 +196,13 @@ async function serveRun({ res, body, botCommands }: RunInput, release?: () => vo
   untrackStream = viaEvents ? trackEventStream(stream, client, detach) : undefined;
   if (!viaEvents) res.on("close", detach);
   const untrack = run ? trackRun(run.id, () => abort.abort()) : undefined;
-  const result = collectRunResult((session) => {
-    // Also save sessions produced after the last page detached.
-    if (run && !run.attach) void rememberSession(run.id, session).catch(() => {});
-  });
+  const result = collectRunResult(
+    (session) => {
+      // Also save sessions produced after the last page detached.
+      if (run && !run.attach) void rememberSession(run.id, session).catch(() => {});
+    },
+    { backend },
+  );
   const content =
     request.chat && request.assistantId && !request.chat.startsWith(JOB_CHAT)
       ? collectAnswer(backend)
@@ -258,7 +261,7 @@ async function serveRun({ res, body, botCommands }: RunInput, release?: () => vo
       emit,
     });
   } catch (error) {
-    const info = failureFromError(error);
+    const info = await supplementFailureQuotaReset(failureFromError(error), backend);
     emit("error", { error: info.message, failure: info });
   } finally {
     unregisterOverlay?.();

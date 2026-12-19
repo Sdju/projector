@@ -101,7 +101,13 @@ export {
   setRecentRunResume,
   type RecentRun,
 } from "./recent-runs.ts";
-export { abortChatResume, dueResume, startChatResume, sweepChatResumes } from "./chat-resume.ts";
+export {
+  abortChatResume,
+  dueResume,
+  prepareChatResume,
+  startChatResume,
+  sweepChatResumes,
+} from "./chat-resume.ts";
 export { runsChanged } from "./change-events.ts";
 export {
   completeCommandRequest,
@@ -132,12 +138,18 @@ export {
 } from "./secret-show.ts";
 export { readAttachment, saveAttachment } from "./attachments.ts";
 export {
+  configureAgentUsageLimits,
   errorEventData,
   failureFromAcp,
   failureFromClaudeResult,
   failureFromError,
+  failureFromEvent,
   failureRetryable,
   makeFailure,
+  QUOTA_RESET_MAX_AGE_MS,
+  quotaResetFromUsage,
+  supplementFailureQuotaReset,
+  type AgentUsageLimitsReader,
 } from "./failure.ts";
 export { historyMeta, readAgentHistory, writeAgentHistory } from "./history.ts";
 export { moveProjectChat } from "./history-move.ts";

@@ -1,4 +1,5 @@
 import {
+  configureAgentUsageLimits,
   listAgentBackends,
   registerAgentBackend,
   stopPluginAgents,
@@ -34,7 +35,7 @@ import {
   type PluginCodeDiagnostic,
 } from "../modules/plugins/index.ts";
 import { registerUsageLogReader, unregisterUsageLogReader } from "../modules/usage-log/index.ts";
-import { startUsageWatch } from "../modules/usage-watch/index.ts";
+import { readWatchedUsage, startUsageWatch } from "../modules/usage-watch/index.ts";
 import {
   beginPluginRoutes,
   dropPluginRoutes,
@@ -86,6 +87,8 @@ export function registerBuiltinAgents(): void {
     (program) =>
       listAgentBackends().find((backend) => backend.terminal?.program === program)?.terminal,
   );
+  // Quota failures without a reset of their own ask the shared limits watch for the reset.
+  configureAgentUsageLimits((backend) => readWatchedUsage(backend, { fresh: "auto" }));
   // Plugin agents join the same registry. Discovery is async, so the first API request waits.
   configurePluginCode(applyPluginCatalog);
   ready = undefined;

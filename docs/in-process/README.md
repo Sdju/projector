@@ -35,5 +35,5 @@
 - [npm-release.md](npm-release.md) — проверки выпуска `0.16.0` и первый релиз/OIDC для `@ai-projector/plugin-api` и `@ai-projector/workflow-api`, чистая установка, `projector-install-desktop`, 2FA и сбой правки ролей на Windows.
 - [qwencloud-media-integration.md](qwencloud-media-integration.md) — оставшиеся пункты медиа-API и QwenCloud: загрузка локальных файлов (M2), экспорт в проект (M3), OpenAI-шлюз и `api.media.registerAdapter` (M4), очистка/персистентность задач, TTS streaming/длинный ASR и живые проверки аккаунта.
 - [dictation.md](dictation.md) — живой прогон провайдеров диктовки, словарь терминов и проверка микрофона в настройках.
-- [agent-errors.md](agent-errors.md) — интеграция `readAgentUsageLimits`, восстановление headless-хода после рестарта сервера и этап 6 (ретраи ACP).
+- [agent-errors.md](agent-errors.md) — восстановление headless-хода после рестарта сервера и этап 6 (ретраи ACP).
 - [workflow-alternatives.md](workflow-alternatives.md) — развитие workflows: разделение checkpoint/preview, версионирование resume, Step/Attempt, идемпотентность, `ask` после рестарта, scheduler/бюджеты и Crew UI.
