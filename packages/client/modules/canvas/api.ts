@@ -1,5 +1,7 @@
+import { shallowRef } from "vue";
 import type { CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 
+export const focusBlock = shallowRef<{ project: string; id: string; blockId: string }>();
 export const changes = new EventTarget();
 function canvasUrl(project: string, id?: string, suffix = ""): string {
   return (

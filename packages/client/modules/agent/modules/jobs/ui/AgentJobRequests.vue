@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CanvasLink } from "../../../../ui/CanvasLink/index.ts";
 import { computed } from "vue";
 import { answerJob, type AgentJobView } from "../../../../agent-core/index.ts";
 import { agentLabel } from "../../../../agent-core/index.ts";
@@ -15,12 +16,14 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ answered: [] }>();
 
+const direct = computed(() => props.jobs.filter((job) => !job.canvasTask));
 const jobsOf = computed(
-  () => new Map(props.jobs.flatMap((job) => job.pending.map((card) => [card.id, job.id] as const))),
+  () =>
+    new Map(direct.value.flatMap((job) => job.pending.map((card) => [card.id, job.id] as const))),
 );
 
 const permissions = computed<(AgentPermission & { job: string })[]>(() =>
-  props.jobs.flatMap((job) =>
+  direct.value.flatMap((job) =>
     job.pending
       .filter((card) => card.kind === "permission")
       .map((card) => ({
@@ -36,7 +39,7 @@ const permissions = computed<(AgentPermission & { job: string })[]>(() =>
 );
 
 const questions = computed<(AgentQuestionRequest & { job: string })[]>(() =>
-  props.jobs.flatMap((job) =>
+  direct.value.flatMap((job) =>
     job.pending
       .filter((card) => card.kind === "question" && card.questions?.length)
       .map((card) => ({
@@ -73,6 +76,13 @@ async function answer(id: string, answers: Record<string, string[]> | null): Pro
 </script>
 
 <template>
+  <template v-for="job in jobs" :key="job.id">
+    <CanvasLink
+      v-if="job.canvasTask && job.pending.length"
+      :binding="job.canvasTask"
+      :project-id="job.projectId"
+    />
+  </template>
   <AgentPermissions :permissions="permissions" @decide="decide" />
   <AgentQuestions :requests="questions" :compact="compact" @answer="answer" />
 </template>

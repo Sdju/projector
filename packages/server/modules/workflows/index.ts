@@ -1,3 +1,4 @@
+export { canvasWorktree } from "./canvas-task.ts";
 export { setWorkflowDefaults } from "./input.ts";
 export {
   BUILTIN_WORKFLOWS,

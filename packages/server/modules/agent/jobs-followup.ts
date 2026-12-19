@@ -24,6 +24,7 @@ export async function followUpJob(id: string, text: string): Promise<AgentJob | 
   try {
     const initial = await readJob(id);
     if (!initial) return null;
+    if (initial.job.canvasTask) throw new Error("Продолжите задачу через workflow");
     if (initial.job.worktreeCleared)
       throw new Error("Копия задания удалена или передана другому заданию");
     if (initial.job.worktree) release = holdJobWorktree(initial.job.worktree.id);

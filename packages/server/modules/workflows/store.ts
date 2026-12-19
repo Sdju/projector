@@ -1,3 +1,4 @@
+import { ownsTask } from "./canvas.ts";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
@@ -140,7 +141,11 @@ export async function pruneOldWorkflowRuns(): Promise<void> {
   for (const entry of entries) {
     const run = await readRunRecord(entry);
     if (!run) continue;
-    if (isWorkflowRunFinished(run.status) && (run.endedAt ?? run.createdAt) < cutoff) {
+    if (
+      isWorkflowRunFinished(run.status) &&
+      (run.endedAt ?? run.createdAt) < cutoff &&
+      (!run.taskWorktree || !ownsTask(run))
+    ) {
       await rm(runDir(entry), { recursive: true, force: true }).catch(() => undefined);
     }
   }

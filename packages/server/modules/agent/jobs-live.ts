@@ -140,6 +140,18 @@ export function settle(entry: Live): void {
   if (entry.job.status === "needs-user" && !entry.job.pending.length) change(entry, "running");
 }
 
+export function canvasRequestPending(id: string, jobId?: string) {
+  for (const { job } of live.values()) {
+    if (
+      job.canvasTask &&
+      (!jobId || job.id === jobId) &&
+      job.pending.some((card) => card.id === id)
+    )
+      return true;
+  }
+  return false;
+}
+
 export function addPending(entry: Live, card: JobPending): void {
   entry.job.pending.push(card);
   entry.job.rev++;

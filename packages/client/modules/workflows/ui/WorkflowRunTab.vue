@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CanvasLink } from "../../ui/CanvasLink/index.ts";
 import { computed, ref, toRef, watch } from "vue";
 import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { UiButton } from "../../ui/UiButton/index.ts";
@@ -133,7 +134,9 @@ async function handleResume(fromStepId?: string): Promise<void> {
       workflowId: run.value.workflowId,
       projectId: run.value.projectId ?? props.projectId,
       input: run.value.input,
-      ...(fromStepId ? { resumeFromRunId: previousId, fromStepId } : {}),
+      ...(fromStepId || run.value.canvas?.exclusive
+        ? { resumeFromRunId: previousId, fromStepId }
+        : {}),
     });
     await refreshWorkflowsBucket(props.projectId);
     emit("openRun", next.id, next.workflowTitle);
@@ -192,8 +195,13 @@ async function handleDelete(): Promise<void> {
         @delete="handleDelete"
       />
 
+      <CanvasLink
+        v-if="run.canvas?.exclusive && (run.pending || run.taskWorktree)"
+        :binding="run.canvas"
+        :project-id="run.projectId"
+      />
       <WorkflowRunAskCard
-        v-if="run.pending"
+        v-else-if="run.pending"
         v-model:answer-input="answerInput"
         :pending="run.pending"
         :busy="busy"

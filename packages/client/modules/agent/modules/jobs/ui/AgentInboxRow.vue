@@ -93,7 +93,10 @@ const requestNote = computed(() => {
         }}</span>
       </span>
       <span class="meta">{{ item.agent }} · {{ statusLabel }} · {{ when }}</span>
-      <span v-if="requestNote" class="note warn">{{ requestNote }}</span>
+      <span v-if="item.job?.canvasTask && item.pending.length" class="note warn"
+        >Ответить на Canvas задачи</span
+      >
+      <span v-else-if="requestNote" class="note warn">{{ requestNote }}</span>
       <span v-if="item.error && item.status === 'error'" class="note err">
         {{ item.failure ? failureTitle(item.failure) + ": " : "" }}{{ item.error }}
       </span>
@@ -133,7 +136,7 @@ const requestNote = computed(() => {
       </UiButton>
     </div>
     <AgentJobRequests
-      v-if="item.job && item.pending.length"
+      v-if="item.job && !item.job.canvasTask && item.pending.length"
       class="requests"
       compact
       :jobs="[item.job]"

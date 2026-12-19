@@ -34,6 +34,7 @@ import {
   createGitlabEnabledLocalProfile,
   GitlabRepositoryInfoLoader,
 } from "../../modules/gitlab-workspace/index.ts";
+import { useIdeCommands } from "../../modules/ide/index.ts";
 import { useCommandScope } from "../../modules/ui/commands/index.ts";
 import { bindProjectAppearance } from "../../modules/appearance/index.ts";
 import { UiButton } from "../../modules/ui/UiButton/index.ts";
@@ -44,6 +45,7 @@ import { currentPluginProject, setPluginProject } from "../../modules/plugin-run
 import { refreshClientAgents } from "../../modules/agents-integration/catalog/index.ts";
 import { botHomeTarget, readBot } from "../../modules/agent-bots/index.ts";
 
+const { api: ide } = useIdeCommands();
 const route = useRoute();
 const router = useRouter();
 const { projects, openPath } = useProjects();
@@ -131,11 +133,12 @@ let initProjectId = "";
 /** A notification opens the project together with the job, chat or settings section it points at. */
 function openInboxTarget() {
   if (!workspace.value || !project.value || route.path !== projectRoute(project.value.path)) return;
+  const canvasId = typeof route.query.canvas === "string" ? route.query.canvas : "";
   const job = typeof route.query.job === "string" ? route.query.job : "";
   const chat = typeof route.query.chat === "string" ? route.query.chat : "";
   const bot = typeof route.query.bot === "string" ? route.query.bot : "";
   const section = typeof route.query.settings === "string" ? route.query.settings : "";
-  if (!job && !chat && !section && !bot) return;
+  if (!canvasId && !job && !chat && !section && !bot) return;
   if (bot) {
     void (async () => {
       const record = await readBot(bot);
@@ -154,7 +157,17 @@ function openInboxTarget() {
       });
     return;
   }
-  if (job) workspace.value?.openTab("agent-job", { job });
+  if (canvasId)
+    void ide
+      .executeCommand(
+        "ide.canvas.open",
+        { canvasId, blockId: route.query.block },
+        { scope: "editor:" + projectId.value },
+      )
+      .catch((error) => {
+        openError.value = String(error);
+      });
+  else if (job) workspace.value?.openTab("agent-job", { job });
   else if (chat) {
     if (!requestChatTab(projectId.value, chat)) workspace.value?.openTab("agent", { chatId: chat });
   } else if (section) {
@@ -162,6 +175,8 @@ function openInboxTarget() {
     workspace.value?.openTab("project");
   }
   const query = { ...route.query };
+  delete query.canvas;
+  delete query.block;
   delete query.job;
   delete query.chat;
   delete query.settings;
@@ -200,6 +215,8 @@ function suggestInit(instance: unknown) {
 watch(
   [
     () => route.path,
+    () => route.query.canvas,
+    () => route.query.block,
     () => route.query.job,
     () => route.query.chat,
     () => route.query.bot,

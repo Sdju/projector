@@ -37,6 +37,7 @@ async function assertCopyFree(id: string, owner: string): Promise<void> {
 
 function finishedCopy(job: AgentJob): { id: string; branch: string } {
   if (!isFinished(job.status)) throw new Error("Дождитесь завершения задания");
+  if (job.canvasTask) throw new Error("Копией управляет Canvas задачи");
   if (!job.worktree) throw new Error("Задание работает без копии");
   return job.worktree;
 }
@@ -63,6 +64,15 @@ export async function clearJobWorktree(
   settled(job);
   await saveJob(job);
   return publicJob(job);
+}
+
+/** The task may span multiple runs and retries. Retire every surviving job reference. */
+export async function clearCanvasJobs(project: string, copy: string) {
+  for (const id of await jobIds()) {
+    const job = live.get(id)?.job ?? (await loadJob(id));
+    if (job?.canvasTask && job.projectId === project && job.worktree?.id === copy)
+      await clearJobWorktree(id);
+  }
 }
 
 /** Starts a second job in a new copy that begins from what this job's copy has now. */
@@ -111,6 +121,7 @@ export async function retryJob(
 ): Promise<AgentJob | null> {
   const initial = await readJob(id);
   if (!initial) return null;
+  if (initial.job.canvasTask) throw new Error("Продолжите задачу через workflow");
   if (initial.job.worktreeCleared)
     throw new Error("Копия задания удалена или передана другому заданию");
   if (!isFinished(initial.job.status)) throw new Error("Задание ещё работает");

@@ -12,7 +12,8 @@ import {
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { HttpError } from "../http/index.ts";
 import { loadProjects } from "../projects/index.ts";
-import { bindWorkflowCanvas } from "./canvas.ts";
+import { createCanvasTask, checkTaskBinding, checkCanvasAnswer } from "./canvas-task.ts";
+import { bindWorkflowCanvas, ownsTask } from "./canvas.ts";
 import { createWorkflowContext } from "./context.ts";
 import { resolveRunInput } from "./input.ts";
 import { closeOpenWorkflowSteps } from "./finalize.ts";
@@ -77,12 +78,14 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     : undefined;
   if (options.resumeFromRunId && !previous)
     throw new HttpError(404, `Запуск "${options.resumeFromRunId}" не найден.`);
+  if (previous?.taskResolution)
+    throw new HttpError(409, "Изменения уже приняты или отклонены. Начните новую задачу на Canvas");
   const checkpoints = buildCheckpointMap(previous, options.fromStepId);
 
   const parsedInput = await resolveRunInput(
     definition,
     options.projectId,
-    options.input,
+    options.input === undefined && previous?.canvas?.exclusive ? previous.input : options.input,
     !previous && options.useDefaults !== false,
   );
   const id = randomBytes(6).toString("hex");
@@ -112,6 +115,13 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
   }
 
+  if (definition.canvasTask || previous?.canvas?.exclusive) {
+    const binding = previous?.canvas ?? options.canvas;
+    if (!binding) throw new HttpError(400, "Запустите задачу из Canvas");
+    run.canvas = { id: binding.id, blockId: binding.blockId, exclusive: true };
+    run.taskWorktree = previous?.taskWorktree;
+  }
+  await checkTaskBinding(run, options, previous);
   const canvas = bindWorkflowCanvas(run, options, controller.signal, previous);
   let lastNotifiedStatus: WorkflowRunStatus = run.status;
   let persistChain = writeRunRecord(run).catch(() => undefined);
@@ -131,7 +141,11 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     done: Promise.resolve(run),
   };
 
+  const task = run.canvas?.exclusive
+    ? createCanvasTask(run, persist, controller.signal)
+    : undefined;
   const ctx = createWorkflowContext({
+    task,
     canvas,
     runId: id,
     workflowId: definition.id,
@@ -219,6 +233,8 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
       };
     },
     onAsk(question: WorkflowPendingQuestion) {
+      controller.signal.throwIfAborted();
+      if (run.pending) throw new Error("Дождитесь ответа на предыдущий вопрос");
       run.pending = question;
       run.status = "needs-user";
       persist();
@@ -229,13 +245,16 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
           rejectAnswer(new Error(STOPPED_WORKFLOW_ERROR));
         };
         controller.signal.addEventListener("abort", onAbort, { once: true });
+        const request = task?.requests.getStore();
         entry.pendingAnswer = {
+          request,
           resolve(value: string) {
             controller.signal.removeEventListener("abort", onAbort);
             entry.pendingAnswer = undefined;
             run.pending = undefined;
             run.status = "running";
             persist();
+            if (request) request.answer = value;
             resolveAnswer(value);
           },
           reject(error: Error) {
@@ -345,6 +364,7 @@ export async function answerWorkflowRun(
   id: string,
   value: string,
   rev?: number,
+  binding?: { id: string; blockId: string },
 ): Promise<WorkflowRun> {
   const live = workflowRunState.active.get(id);
   if (!live) throw new HttpError(404, `Активный запуск workflow "${id}" не найден.`);
@@ -353,6 +373,7 @@ export async function answerWorkflowRun(
   if (!live.pendingAnswer) {
     throw new HttpError(409, `Запуск workflow "${id}" не ожидает ответа пользователя.`);
   }
+  checkCanvasAnswer(live, binding, value, rev);
   live.pendingAnswer.resolve(value);
   return live.run;
 }
@@ -366,6 +387,8 @@ export async function deleteWorkflowRun(id: string): Promise<void> {
   if (!isWorkflowRunFinished(existing.status)) {
     throw new HttpError(409, "Нельзя удалить незавершённый запуск workflow.");
   }
+  if (existing.taskWorktree && ownsTask(existing))
+    throw new HttpError(409, "Сначала примите или отклоните изменения на Canvas");
   await removeRunRecord(id);
   scheduleWorkflowBroadcast();
 }

@@ -128,7 +128,7 @@ export async function drive(
           context: judgeContext,
         });
         try {
-          return await approve(request);
+          return await (job.canvasTask ? bridge : approve)(request);
         } catch {
           return false;
         } finally {

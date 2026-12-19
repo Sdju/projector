@@ -63,6 +63,7 @@ export interface AgentJob {
   projectId: string;
   /** The folder the agent works in: the project or its isolated copy. */
   cwd: string;
+  canvasTask?: { id: string; blockId: string; runId: string };
   worktree?: { id: string; branch: string };
   /** The old copy is gone or belongs to a retry: this record cannot use its folder any more. */
   worktreeCleared?: boolean;
@@ -226,6 +227,14 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
   )
     return;
   if (!optionalField(value, "worktree", isWorktree)) return;
+  if (
+    !optionalField(
+      value,
+      "canvasTask",
+      (item) => isRecord(item) && isText(item.id) && isText(item.blockId) && isText(item.runId),
+    )
+  )
+    return;
   if (!optionalField(value, "role", isAgentRoleSnapshot)) return;
   if (!optionalField(value, "selection", isStringMap)) return;
   for (const key of [

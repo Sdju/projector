@@ -1,11 +1,12 @@
 import { expect, test } from "vite-plus/test";
 import { canvasStore } from "../modules/canvas/index.ts";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   answerWorkflowRun,
+  canvasWorktree,
   extractReviewJson,
   forkWorkflow,
   getWorkflowCatalog,
@@ -27,7 +28,14 @@ import { writeRunRecord } from "../modules/workflows/store.ts";
 import { dataDir } from "../../core/modules/app-paths/index.ts";
 import { truncatePreview } from "../modules/workflows/context-io.ts";
 import { mergeWorkflowSelection } from "../modules/workflows/context-agent.ts";
-import { closeHistoryStore, readJob, registerAgentBackend } from "../modules/agent/index.ts";
+import {
+  answerJob,
+  canvasRequestPending,
+  closeHistoryStore,
+  readJob,
+  registerAgentBackend,
+  settleJobWorktree,
+} from "../modules/agent/index.ts";
 import { projectorBackend } from "../modules/agents/projector/projector-backend.ts";
 import { saveJob } from "../modules/agent/jobs-store.ts";
 import { closeSpendStore } from "../modules/spend/index.ts";
@@ -1379,3 +1387,124 @@ test("extractReviewJson and parseAgentReviewResult handle fenced, plain text, an
     status: 502,
   });
 });
+
+test("Canvas task routes questions exclusively and resumes the same copy for review", async () => {
+  const paths = [];
+  registerAgentBackend({
+    id: "wf-canvas-task",
+    label: "Canvas",
+    capabilities: { hosted: true },
+    async run(options) {
+      paths.push(options.cwd);
+      const file = join(options.cwd, "draft.md");
+      if (options.message === "write") {
+        const answer = await options.ask({
+          title: "Name",
+          questions: [{ id: "name", question: "Name?", options: [], multiple: false }],
+        });
+        if (await options.approve({ tool: "write", title: "Write?", detail: "draft.md" }))
+          await writeFile(file, answer.name[0]);
+      }
+      options.emit("done", { text: await readFile(file, "utf8") });
+    },
+  });
+  await withTempEnv(async ({ repo, projectId }) => {
+    const store = canvasStore();
+    try {
+      const workflowId = "user/canvas-task";
+      await mkdir(userWorkflowsDir(), { recursive: true });
+      await writeFile(
+        join(userWorkflowsDir(), "task.ts"),
+        `export default {
+ id:"user/canvas-task", title:"Task",canvasTask:true,async run(ctx){
+ await ctx.agent({backend:"wf-canvas-task",id:"writer",task:"write",isolate:false,
+ onQuestion:q=>ctx.ask({prompt:q.title,id:"name"}),
+ onPermission:p=>ctx.confirm(p.title,{id:"write"})});
+ await ctx.ask({prompt:"Next?",id:"next"});
+ return (await ctx.agent({backend:"wf-canvas-task",id:"review",task:"review",isolate:true})).result;
+ }}`,
+      );
+      const { id } = store.create(projectId, {
+        title: "Task",
+        blocks: [{ type: "workflow", id: "go", workflowId, label: "Start", showAsk: true }],
+      });
+      const binding = { id, blockId: "go" };
+      const start = () =>
+        startWorkflow({
+          projectId,
+          workflowId,
+          canvas: { ...binding, baseRevision: store.read(projectId, id).revision },
+        });
+      const run = await start();
+      const wait = async (r, step) =>
+        expect.poll(() => r.error || r.pending?.stepId, { timeout: 5000 }).toBe(step);
+      await wait(run, "name");
+      expect(paths[0]).not.toBe(repo);
+      const jobId = run.steps[0].jobId;
+      const { job } = await readJob(jobId);
+      expect(job.canvasTask).toMatchObject(binding);
+      expect(canvasRequestPending(job.pending[0].id)).toBe(true);
+      await expect(answerJob(jobId, { text: "bypass" })).rejects.toThrow(/Canvas/);
+      const rev = run.rev;
+      await expect(answerWorkflowRun(run.id, "bypass", rev)).rejects.toMatchObject({ status: 409 });
+      await expect(
+        answerWorkflowRun(run.id, "bad", rev, { ...binding, blockId: "wrong" }),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(answerWorkflowRun(run.id, "bad", rev - 1, binding)).rejects.toMatchObject({
+        status: 409,
+      });
+      await answerWorkflowRun(run.id, "draft", rev, binding);
+      await expect(answerWorkflowRun(run.id, "again", rev, binding)).rejects.toMatchObject({
+        status: 409,
+      });
+      await wait(run, "write");
+      await expect(answerJob(jobId, { allow: true })).rejects.toThrow(/Canvas/);
+      await expect(answerWorkflowRun(run.id, "true", run.rev, binding)).rejects.toMatchObject({
+        status: 400,
+      });
+      await answerWorkflowRun(run.id, "yes", run.rev, binding);
+      await wait(run, "next");
+      await stopWorkflowRun(run.id);
+      const copy = run.taskWorktree.id;
+      await expect(settleJobWorktree(jobId, "discard")).rejects.toThrow(/Canvas/);
+      await expect(start()).rejects.toMatchObject({ status: 409 });
+      const next = await startWorkflow({
+        projectId,
+        workflowId,
+        resumeFromRunId: run.id,
+        fromStepId: "next",
+      });
+      await wait(next, "next");
+      await expect(canvasWorktree(run.id, binding, copy, "discard")).rejects.toMatchObject({
+        status: 409,
+      });
+      await answerWorkflowRun(next.id, "ok", next.rev, binding);
+      await expect.poll(() => next.error || next.status, { timeout: 5000 }).toBe("done");
+      await expect.poll(async () => (await readWorkflowRun(next.id)) !== next).toBe(true);
+      expect(paths).toEqual([paths[0], paths[0]]);
+      expect(next.output).toBe("draft");
+      expect((await canvasWorktree(next.id, binding, copy, "diff")).patch).toContain("+draft");
+      await expect(readFile(join(repo, "draft.md"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await canvasWorktree(next.id, binding, copy, "merge")).removed).toBe(true);
+      expect(await readFile(join(repo, "draft.md"), "utf8")).toBe("draft");
+      await expect(canvasWorktree(next.id, binding, copy, "discard")).rejects.toMatchObject({
+        status: 409,
+      });
+      expect((await readJob(jobId)).job.worktreeCleared).toBe(true);
+      await expect(
+        startWorkflow({ projectId, workflowId, resumeFromRunId: next.id }),
+      ).rejects.toMatchObject({ status: 409 });
+      const last = await start();
+      await wait(last, "name");
+      await stopWorkflowRun(last.id);
+      await expect
+        .poll(async () => (await readJob(last.steps[0].jobId)).job.status)
+        .toBe("stopped");
+      expect(
+        (await canvasWorktree(last.id, binding, last.taskWorktree.id, "discard")).removed,
+      ).toBe(true);
+    } finally {
+      store.close();
+    }
+  });
+}, 20000);

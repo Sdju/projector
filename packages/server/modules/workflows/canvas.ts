@@ -8,6 +8,22 @@ import { broadcastEvent } from "../events/index.ts";
 import { HttpError } from "../http/index.ts";
 import { isLiveWorkflowRun } from "./run-state.ts";
 
+export function documentFor(project: string, id: string) {
+  const store = canvasStore();
+  try {
+    return store.read(project, id);
+  } finally {
+    store.close();
+  }
+}
+export function ownsTask(run: WorkflowRun) {
+  return (
+    !!run.canvas &&
+    !!run.projectId &&
+    documentFor(run.projectId, run.canvas.id).runs?.[run.canvas.blockId] === run.id
+  );
+}
+
 export function bindWorkflowCanvas(
   run: WorkflowRun,
   options: StartWorkflowRequest,
@@ -15,7 +31,10 @@ export function bindWorkflowCanvas(
   previous?: WorkflowRun,
 ): WorkflowContext["canvas"] {
   const binding = previous?.canvas ?? options.canvas;
-  if (binding === undefined) return;
+  if (binding === undefined) {
+    if (run.canvas?.exclusive) throw new HttpError(400, "Запустите задачу из Canvas");
+    return;
+  }
   const project = run.projectId;
   if (
     !project ||
@@ -36,7 +55,12 @@ export function bindWorkflowCanvas(
       const doc = store.read(project!, id);
       const owner = doc.runs?.[blockId];
       const block = doc.blocks.find((b) => b.id === blockId);
-      if (doc.archived || block?.type !== "workflow" || block.workflowId !== run.workflowId)
+      if (
+        doc.archived ||
+        block?.type !== "workflow" ||
+        block.workflowId !== run.workflowId ||
+        (run.canvas?.exclusive && !block.showAsk)
+      )
         throw new HttpError(409, "Действие Canvas недоступно");
       if (operation === "bind") {
         if (
@@ -62,6 +86,6 @@ export function bindWorkflowCanvas(
     }
   }
   access("bind");
-  run.canvas = { id, blockId };
-  return { id, blockId, read: () => access("read"), patch: (change) => access("patch", change) };
+  run.canvas = { ...run.canvas, id, blockId };
+  return { ...run.canvas, read: () => access("read"), patch: (change) => access("patch", change) };
 }

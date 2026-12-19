@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CanvasLink } from "../../ui/CanvasLink/index.ts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type {
   WorkflowCatalog,
@@ -281,7 +282,14 @@ onBeforeUnmount(() => {
             </div>
           </header>
 
-          <div v-if="selectedRun.pending" class="wf-ask-box">
+          <CanvasLink
+            v-if="
+              selectedRun.canvas?.exclusive && (selectedRun.pending || selectedRun.taskWorktree)
+            "
+            :binding="selectedRun.canvas"
+            :project-id="selectedRun.projectId"
+          />
+          <div v-else-if="selectedRun.pending" class="wf-ask-box">
             <div class="wf-ask-prompt">{{ selectedRun.pending.prompt }}</div>
             <div v-if="selectedRun.pending.options?.length" class="wf-ask-options">
               <button

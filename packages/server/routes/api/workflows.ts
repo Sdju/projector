@@ -8,6 +8,7 @@ import { auditProjectTrust } from "../../modules/project-trust/index.ts";
 import { asString, json, readBody } from "../../modules/transport/index.ts";
 import type { RouteContext, RouteDefinition } from "../../modules/transport/index.ts";
 import {
+  canvasWorktree,
   answerWorkflowRun,
   deleteWorkflowRun,
   forkWorkflow,
@@ -186,6 +187,29 @@ export const routes: RouteDefinition[] = [
       const value = asString(body.value);
       const run = await answerWorkflowRun(id, value, body.rev as number | undefined);
       json(res, 200, { run });
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/workflows/runs/:id/canvas",
+    handler: async ({ req, res, params }) => {
+      pageOnly(req, true);
+      res.setHeader("Cache-Control", "no-store");
+      const body = await readBody(req);
+      const id = decodeURIComponent(params.id ?? "");
+      const binding = { id: asString(body.canvasId), blockId: asString(body.blockId) };
+      if (
+        body.action === "answer" &&
+        typeof body.value === "string" &&
+        typeof body.rev === "number"
+      ) {
+        const run = await answerWorkflowRun(id, body.value, body.rev, binding);
+        json(res, 200, { run });
+        return;
+      }
+      if (body.action !== "diff" && body.action !== "merge" && body.action !== "discard")
+        throw new HttpError(400, "Неизвестное действие");
+      json(res, 200, await canvasWorktree(id, binding, asString(body.worktreeId), body.action));
     },
   },
   {

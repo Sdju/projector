@@ -7,6 +7,7 @@ export interface ActiveWorkflowRun {
   controller: AbortController;
   done: Promise<WorkflowRun>;
   pendingAnswer?: {
+    request?: { jobId: string; id: string; answer?: string };
     resolve: (value: string) => void;
     reject: (error: Error) => void;
   };

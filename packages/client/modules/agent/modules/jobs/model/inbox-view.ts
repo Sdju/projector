@@ -229,12 +229,15 @@ export function inboxHref(item: InboxItem, sources: readonly InboxSource[]): str
   if (!item.projectPath) return undefined;
   const source = sources.find((entry) => entry.id === item.sourceId);
   const prefix = !item.sourceId || source?.current ? deviceBase() : `/devices/${item.sourceId}`;
+  const task = item.job?.canvasTask;
   const query =
-    item.kind === "job"
-      ? `?job=${encodeURIComponent(item.id)}`
-      : item.kind === "item"
-        ? `?bot=${encodeURIComponent(item.botId ?? item.item?.botId ?? "")}`
-        : `?chat=${encodeURIComponent(item.chat ?? "")}`;
+    task && item.pending.length
+      ? "?" + new URLSearchParams({ canvas: task.id, block: task.blockId })
+      : item.kind === "job"
+        ? `?job=${encodeURIComponent(item.id)}`
+        : item.kind === "item"
+          ? `?bot=${encodeURIComponent(item.botId ?? item.item?.botId ?? "")}`
+          : `?chat=${encodeURIComponent(item.chat ?? "")}`;
   return `${prefix}${projectRoute(item.projectPath)}${query}`;
 }
 

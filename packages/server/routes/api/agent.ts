@@ -15,6 +15,7 @@ import {
   updateAgentSession,
   deleteAgentSession,
   loadAgentSession,
+  canvasRequestPending,
   completeCommandRequest,
   cancelRun,
   listRecentRuns,
@@ -335,10 +336,12 @@ export const routes: RouteDefinition[] = [
   }),
   route("POST", "/api/agent/tool-result", async ({ req, res }) => {
     const body = await readBody(req);
-    const accepted = completeCommandRequest(asString(body.id), {
-      output: body.output,
-      error: asString(body.error) || undefined,
-    });
+    const accepted =
+      !canvasRequestPending(asString(body.id)) &&
+      completeCommandRequest(asString(body.id), {
+        output: body.output,
+        error: asString(body.error) || undefined,
+      });
     if (accepted) runsChanged();
     json(res, accepted ? 200 : 410, { accepted });
   }),

@@ -1,3 +1,4 @@
+import { jobDiff } from "./jobs-diff.ts";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { randomBytes } from "node:crypto";
 import { mkdir, stat, realpath } from "node:fs/promises";
@@ -116,6 +117,12 @@ export async function worktreeCwd(
   )
     throw new Error("Папка или ветка изолированной копии изменилась");
   return join(folder, inside);
+}
+
+export async function worktreeDiff(projectId: string, id: string, path: string) {
+  const { root } = await layout(await worktreeCwd(projectId, id, path));
+  const base = await git(root, ["rev-parse", "--verify", BASE_REF]);
+  return jobDiff(root, 200_000, base);
 }
 
 export async function worktreeStatus(

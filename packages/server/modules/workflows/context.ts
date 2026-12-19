@@ -21,7 +21,7 @@ import type {
   WorkflowStepOptions,
   WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { executeAgentStep } from "./context-agent.ts";
+import { executeAgentStep, type AgentStepEnv } from "./context-agent.ts";
 import { executeDag, executeLoop, executeParallel } from "./context-dag.ts";
 import { decisionStepMeta, executeDecisionStep } from "./context-decision.ts";
 import { executeLlmStep } from "./context-llm.ts";
@@ -46,16 +46,11 @@ export interface SubWorkflowCallRequest {
   onStatusChange(status: "running" | "needs-user"): void;
 }
 
-export interface ContextHooks {
+export interface ContextHooks extends AgentStepEnv {
   canvas?: WorkflowContext["canvas"];
-  runId: string;
   workflowId: string;
-  projectId?: string;
-  cwd?: string;
-  signal: AbortSignal;
   checkpoints: ReadonlyMap<string, unknown>;
   onStepStart(step: WorkflowStepRecord): void;
-  onStepUpdate(stepId: string, patch: Partial<WorkflowStepRecord>): void;
   onAsk(question: WorkflowPendingQuestion): Promise<string>;
   onRunSubWorkflow(
     request: SubWorkflowCallRequest,

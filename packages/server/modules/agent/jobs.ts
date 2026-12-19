@@ -47,6 +47,7 @@ export interface StartJobInput {
   task: string;
   projectId: string;
   cwd: string;
+  canvasTask?: { id: string; blockId: string; runId: string };
   worktree?: { id: string; branch: string };
   /** The Projector chat that started the job; only that chat continues on completion. */
   origin?: string;
@@ -86,6 +87,7 @@ export async function startJob(input: StartJobInput): Promise<AgentJob> {
     task: input.task,
     projectId: input.projectId,
     cwd: input.cwd,
+    ...(input.canvasTask ? { canvasTask: input.canvasTask } : {}),
     ...(input.worktree ? { worktree: input.worktree } : {}),
     history: [{ role: "user", content: input.task }],
     ...(input.origin ? { origin: input.origin } : {}),
@@ -221,6 +223,10 @@ async function collect(prepare?: (backend: AgentBackendId) => Promise<void>): Pr
         continue;
       }
     }
+    if (job.canvasTask) {
+      await stopJob(id);
+      continue;
+    }
     job.pending = [];
     job.status = "queued";
     // Registered before anything else is awaited: a second recovery must find it taken.
@@ -332,9 +338,15 @@ export interface JobAnswer {
 }
 
 /** Sends the user's answer to the request the agent waits on; the run goes on. */
-export async function answerJob(id: string, answer: JobAnswer): Promise<AgentJob> {
+export async function answerJob(
+  id: string,
+  answer: JobAnswer,
+  workflowRunId?: string,
+): Promise<AgentJob> {
   const entry = live.get(id);
   if (!entry) throw new Error("Задание не ждёт ответа");
+  if (entry.job.canvasTask && entry.job.canvasTask.runId !== workflowRunId)
+    throw new Error("Ответьте на Canvas задачи");
   const card = answer.request
     ? entry.job.pending.find((item) => item.id === answer.request)
     : entry.job.pending[0];

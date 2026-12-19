@@ -109,6 +109,21 @@ export async function answerWorkflowRun(
   return run;
 }
 
+export function canvasRunAction(
+  run: WorkflowRun,
+  body:
+    | { action: "answer"; value: string; rev: number }
+    | { action: "diff" | "merge" | "discard"; worktreeId: string },
+) {
+  return request<{ patch?: string; files?: string[]; truncated?: boolean; message?: string }>(
+    "/api/workflows/runs/" + encodeURIComponent(run.id) + "/canvas",
+    {
+      method: "POST",
+      body: JSON.stringify({ ...body, canvasId: run.canvas?.id, blockId: run.canvas?.blockId }),
+    },
+  );
+}
+
 export async function deleteWorkflowRun(id: string): Promise<void> {
   await request(`/api/workflows/runs/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

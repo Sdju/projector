@@ -369,3 +369,18 @@ test("fresh completions stay unread until acknowledged, while stale ones are aut
   expect(isItemUnread(fresh)).toBe(false);
   expect(isItemAttention(formItem)).toBe(false);
 });
+
+test("pending Canvas jobs link to the exact block on the originating device", () => {
+  const remote = source("desk", "Desktop");
+  const item = inboxJobItem(
+    remote,
+    job("wait", "needs-user", {
+      canvasTask: { id: "task", blockId: "review" },
+      pending: [{ id: "q", kind: "permission" }],
+    }),
+    [project],
+  );
+  expect(inboxHref(item, [remote])).toBe(
+    "/devices/desk/projects/work/projector?canvas=task&block=review",
+  );
+});

@@ -9,6 +9,7 @@ interface WorkflowCanvasDocument {
 export interface WorkflowCanvas {
   readonly id: string;
   readonly blockId: string;
+  readonly exclusive?: boolean;
   read(): WorkflowCanvasDocument;
   patch(change: {
     baseRevision: number;

@@ -553,3 +553,74 @@ test("a new chat reuses a restored folder and its saved history prevents cleanup
   });
   expect((await manage("clean")).ok).toBe(false);
 });
+
+test("Canvas permission cannot be granted through tool-result, jobs or generic workflow answers", async () => {
+  const { canvasStore } = await import("../modules/canvas/index.ts");
+  const { userWorkflowsDir } = await import("../modules/workflows/index.ts");
+  registerAgentBackend({
+    id: "canvas-approval",
+    label: "Approval",
+    capabilities: { hosted: true },
+    async run(options) {
+      const allowed = await options.approve({ title: "Write?", tool: "write", detail: "test" });
+      options.emit("done", { text: String(allowed) });
+    },
+  });
+  await mkdir(userWorkflowsDir(), { recursive: true });
+  await writeFile(
+    join(userWorkflowsDir(), "canvas.ts"),
+    `export default {id:"user/approval",title:"Test",canvasTask:true,async run(ctx){
+ if(!ctx.canvas.exclusive)throw Error("Missing binding");
+ return (await ctx.agent({id:"agent",task:"approval",backend:"canvas-approval",onPermission:req=>ctx.confirm(req.title)})).result;
+ }}`,
+  );
+  const store = canvasStore();
+  const workflowId = "user/approval";
+  const { id } = store.create("p1", {
+    title: "Approval",
+    blocks: [{ id: "go", type: "workflow", label: "Go", workflowId, showAsk: true }],
+  });
+  store.close();
+  const runs = "/api/workflows/runs";
+  const { run } = await (
+    await request(runs, "POST", {
+      projectId: "p1",
+      workflowId,
+      canvas: { id, blockId: "go", baseRevision: 1 },
+    })
+  ).json();
+  const path = runs + "/" + run.id;
+  const read = async () => (await (await request(path)).json()).run;
+  const pending = await until(async () => {
+    const next = await read();
+    return next.pending && next;
+  });
+  const jobPath = "/api/agent/jobs/" + pending.steps[0].jobId;
+  const { job } = await (await request(jobPath)).json();
+  const card = job.pending[0].id;
+  expect(
+    (await request("/api/agent/tool-result", "POST", { id: card, output: { allow: true } })).status,
+  ).toBe(410);
+  expect((await request(jobPath + "/answer", "POST", { request: card, allow: true })).ok).toBe(
+    false,
+  );
+  const body = { action: "answer", value: "no", rev: pending.rev, canvasId: id, blockId: "go" };
+  expect((await request(path + "/answer", "POST", body)).status).toBe(409);
+  const answers = await Promise.all([1, 2].map(() => request(path + "/canvas", "POST", body)));
+  expect(answers.filter((r) => r.ok)).toHaveLength(1);
+  const done = await until(async () => {
+    const next = await read();
+    return next.endedAt && next;
+  });
+  expect(done.output).toBe("false");
+  await until(
+    async () =>
+      (
+        await request(path + "/canvas", "POST", {
+          ...body,
+          action: "discard",
+          worktreeId: done.taskWorktree.id,
+        })
+      ).ok,
+  );
+});

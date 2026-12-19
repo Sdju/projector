@@ -34,6 +34,7 @@ export interface AgentJobView {
   task: string;
   projectId: string;
   cwd: string;
+  canvasTask?: { id: string; blockId: string; runId: string };
   worktree?: { id: string; branch: string };
   /** The isolated copy was merged, discarded or transferred to a retry. */
   worktreeCleared?: boolean;

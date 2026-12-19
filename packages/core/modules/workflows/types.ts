@@ -92,7 +92,9 @@ export interface WorkflowPendingQuestion {
 }
 
 export interface WorkflowRun {
-  canvas?: { id: string; blockId: string };
+  canvas?: { id: string; blockId: string; exclusive?: boolean };
+  taskResolution?: "merge" | "discard";
+  taskWorktree?: { id: string; branch: string };
   id: string;
   workflowId: string;
   workflowTitle: string;

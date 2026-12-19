@@ -1,6 +1,6 @@
 import { commandArgs } from "../ui/commands/index.ts";
 import { defineTab, singletonTab } from "../workspace-api/index.ts";
-import { canvasRequest } from "./api.ts";
+import { canvasRequest, focusBlock } from "./api.ts";
 export { default as CanvasTab } from "./CanvasTab.vue";
 
 export { default as CanvasCatalog } from "./CanvasCatalog.vue";
@@ -70,6 +70,10 @@ export function registerCanvasCommands(host: Host) {
         if (name === "open" || name === "create") {
           host.openTab("canvas", { canvasId: doc.id, title: doc.title });
           host.onOpenTab?.();
+          focusBlock.value =
+            typeof body.blockId === "string"
+              ? { project, id: doc.id, blockId: body.blockId }
+              : undefined;
         }
         return doc;
       },
@@ -93,7 +97,10 @@ export function registerCanvasCommands(host: Host) {
   });
   add("archive", "В архив Canvas", "Переносит документ в архив без удаления блоков.", version);
   add("restore", "Восстановить Canvas", "Возвращает документ из архива.", version);
-  add("open", "Открыть Canvas", "Открывает сохранённый документ проекта.", target);
+  add("open", "Открыть Canvas", "Открывает сохранённый документ проекта.", {
+    ...target,
+    blockId: "Необязательный ID действия для перехода",
+  });
   add(
     "read",
     "Прочитать Canvas",

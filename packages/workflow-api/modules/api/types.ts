@@ -380,6 +380,8 @@ export interface WorkflowSchema<T> {
 }
 
 export interface WorkflowDefinition<TInput = unknown, TOutput = unknown> {
+  /** Require Canvas answers and share a single isolated worktree across agent steps. */
+  canvasTask?: boolean;
   id: string;
   title: string;
   description?: string;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CanvasLink } from "../../../../ui/CanvasLink/index.ts";
 import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed, ref, watch } from "vue";
 import { useIdeCommands } from "../../../../ide/index.ts";
@@ -198,7 +199,7 @@ useTabReadout(() => ({
         <ProjectorIcon name="square" aria-hidden="true" /> Остановить
       </UiButton>
       <UiButton
-        v-if="job?.status === 'error' && !job.worktreeCleared"
+        v-if="job?.status === 'error' && !job.canvasTask && !job.worktreeCleared"
         :disabled="copyWorking"
         size="sm"
         title="Запустить новый ход этого же задания"
@@ -208,7 +209,7 @@ useTabReadout(() => ({
         <ProjectorIcon name="play" aria-hidden="true" /> Продолжить
       </UiButton>
       <UiButton
-        v-if="job && canContinueInChat(job)"
+        v-if="job && !job.canvasTask && canContinueInChat(job)"
         size="sm"
         title="Открыть обычный чат агента и продолжить эту сессию"
         aria-label="Продолжить в чате"
@@ -216,7 +217,7 @@ useTabReadout(() => ({
       >
         <ProjectorIcon name="message-square-share" aria-hidden="true" /> Продолжить в чате
       </UiButton>
-      <template v-if="job?.worktree && finished && !job.worktreeCleared">
+      <template v-if="job?.worktree && finished && !job.canvasTask && !job.worktreeCleared">
         <UiButton
           appearance="solid"
           size="sm"
@@ -252,13 +253,16 @@ useTabReadout(() => ({
       <p v-if="job?.error" class="note error" role="alert">
         {{ job.failure ? failureTitle(job.failure) + ": " : "" }}{{ job.error }}
       </p>
-      <p v-if="job?.worktree && finished && !job.worktreeCleared" class="note">
+      <p v-if="job?.worktree && finished && !job.canvasTask && !job.worktreeCleared" class="note">
         Работа шла в изолированной копии ({{ job.worktree.branch }}): влейте изменения в проект или
         отбросьте копию.
       </p>
       <p v-if="copyNote" class="note" role="status">{{ copyNote }}</p>
-      <AgentPermissions :permissions="permissions" @decide="decide" />
-      <AgentQuestions :requests="questions" @answer="answer" />
+      <CanvasLink v-if="job?.canvasTask" :binding="job.canvasTask" :project-id="job.projectId" />
+      <template v-else>
+        <AgentPermissions :permissions="permissions" @decide="decide" />
+        <AgentQuestions :requests="questions" @answer="answer" />
+      </template>
       <AgentTurn
         v-if="journal.length"
         :turn="turn"
@@ -280,7 +284,7 @@ useTabReadout(() => ({
         <ul class="files">
           <li v-for="file in job.files" :key="file">
             <button
-              v-if="!job.worktree && !job.worktreeCleared"
+              v-if="!job.worktree && !job.canvasTask && !job.worktreeCleared"
               type="button"
               class="file"
               @click="emit('openFile', file)"

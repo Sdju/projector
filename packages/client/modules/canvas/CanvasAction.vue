@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, provide, ref, useId, watch } from "vue";
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  provide,
+  ref,
+  useId,
+  watchPostEffect,
+  watch,
+} from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { useCommandScope } from "../ui/commands/index.ts";
+import CanvasWorktree from "./CanvasWorktree.vue";
 import CanvasQuestion from "./CanvasQuestion.vue";
 import { UiButton } from "../ui/UiButton/index.ts";
 import { createForm, formKey } from "../agent-widgets/form/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
 import { startWorkflowRun, statusLabel, useWorkflowRunLive } from "../workflows/index.ts";
 import { runCanvasAgent } from "./agent.ts";
-import { canvasRequest } from "./api.ts";
+import { canvasRequest, focusBlock } from "./api.ts";
 import { canvasScopeKey } from "./scope.ts";
 
 const props = defineProps<{
@@ -17,6 +27,25 @@ const props = defineProps<{
   projectId: string;
   execute: (id: string, args: unknown) => Promise<unknown>;
 }>();
+const action = ref<HTMLFormElement>();
+watchPostEffect(() => {
+  const target = focusBlock.value;
+  if (
+    action.value &&
+    target?.project === props.projectId &&
+    target.id === props.doc.id &&
+    target.blockId === props.block.id
+  ) {
+    const node = action.value;
+    requestAnimationFrame(() => {
+      if (node.isConnected && focusBlock.value === target) {
+        node.focus({ preventScroll: true });
+        node.scrollIntoView({ block: "center" });
+        focusBlock.value = undefined;
+      }
+    });
+  }
+});
 const widgets = registeredWidgets();
 const form = createForm();
 provide(formKey, form);
@@ -35,6 +64,7 @@ const current = computed(() => (live.value?.id === runId.value ? live.value : nu
 const busy = computed(
   () =>
     pending.value ||
+    !!current.value?.taskWorktree ||
     (!!runId.value &&
       ((!current.value && !error.value) ||
         ["queued", "running", "needs-user"].includes(current.value?.status ?? ""))),
@@ -133,7 +163,7 @@ async function openRun() {
 }
 </script>
 <template>
-  <form @submit.prevent="submit">
+  <form ref="action" tabindex="-1" @submit.prevent="submit">
     <fieldset :disabled="doc.archived || busy">
       <component
         v-for="field in block.fields"
@@ -159,6 +189,9 @@ async function openRun() {
       @click="openRun"
       >{{ block.workflowId }} · {{ current ? statusLabel(current.status) : "загрузка" }}</UiButton
     >
+    <p v-if="current?.taskResolution" role="status">
+      {{ current.taskResolution === "merge" ? "Изменения приняты" : "Изменения отклонены" }}
+    </p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="failure || error || current?.error" role="alert">
       {{ failure || error || current?.error }}
@@ -176,6 +209,13 @@ async function openRun() {
           : JSON.stringify(current.output, null, 2)
       }}</pre>
   </form>
+  <CanvasWorktree
+    v-if="current?.taskWorktree && current.endedAt && !doc.archived"
+    :key="current.id"
+    :run="current"
+    :copy="current.taskWorktree"
+    @refresh="refresh"
+  />
   <CanvasQuestion
     v-if="block.type === 'workflow' && block.showAsk && current?.pending && !doc.archived"
     :key="current.id + ':' + current.pending.stepId + ':' + current.pending.createdAt"

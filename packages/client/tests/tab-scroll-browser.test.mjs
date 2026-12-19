@@ -547,3 +547,60 @@ workspaceTest(
     expect(await content()).not.toContain("Оставить как есть");
   },
 );
+
+workspaceTest(
+  "Canvas task opens the bound block from Workflow and restores its exclusive answer and diff",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    const id = "d0428067-c222-42bb-8300-01fdda00c877";
+    async function load() {
+      await browser.open(fixture.url("/workspace"));
+      await browser.evaluate(`{
+ const original=window.fetch;
+ const id='${id}';
+ const doc={id,title:"Task",revision:2,runs:{go:"ab1234567890"},blocks:[
+ {type:"text",id:"before",text:"Before\\n".repeat(100)},
+ {type:"workflow",id:"go",workflowId:"user/task",label:"Start",showAsk:true}]};
+ window.posts=[];
+ const run={id:"ab1234567890",projectId:"browser-tab-test",workflowTitle:"Task",workflowId:"user/task",steps:[],createdAt:1,rev:5,canvas:{id,blockId:"go",exclusive:true},taskWorktree:{id:"12345678",branch:"projector/12345678"},status:"needs-user",pending:{stepId:"confirm",createdAt:1,prompt:"Allow?",options:[{id:"yes",label:"Allow"}]}};
+ window.fetch=async(url,init={})=>{
+ if(String(url).includes('/canvases'))return Response.json(doc);
+ if(String(url).includes('/workflows/runs/')){
+ if(init.method==="POST"){
+ if(!url.endsWith("/canvas"))throw Error("wrong endpoint");
+ const body=JSON.parse(init.body);
+ posts.push(body);
+ if(body.action==="diff")return Response.json({patch:"+draft",files:["draft.md"]});
+ delete run.pending;run.status="done";run.endedAt=2;run.rev++;
+ }
+ return Response.json({run});
+ }
+ return original(url,init);
+ };
+ }`);
+    }
+    await load();
+    await browser.evaluate("fixture.run('ide.workflow.run.open',{runId:'ab1234567890'})");
+    const click = (command) => browser.click('[data-command="' + command + '"]');
+    await expect
+      .poll(() => browser.evaluate("document.body.innerText"))
+      .toContain("Перейти к задаче на Canvas");
+    await click("ide.canvas.open");
+    await expect
+      .poll(() => browser.evaluate("document.activeElement.matches('article.canvas form')"))
+      .toBe(true);
+    await load();
+    await browser.evaluate("fixture.run('ide.canvas.open',{canvasId:'" + id + "'})");
+    await expect.poll(() => browser.evaluate("document.body.innerText")).toContain("Allow?");
+    await click("ide.canvas.workflow.answer");
+    await expect
+      .poll(() => browser.evaluate("document.body.innerText"))
+      .toContain("Принять изменения");
+    await click("ide.canvas.worktree.diff");
+    await expect.poll(() => browser.evaluate("document.body.innerText")).toContain("+draft");
+    expect(await browser.evaluate("posts")).toEqual([
+      { action: "answer", value: "yes", rev: 5, canvasId: id, blockId: "go" },
+      { action: "diff", worktreeId: "12345678", canvasId: id, blockId: "go" },
+    ]);
+  },
+);

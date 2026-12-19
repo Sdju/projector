@@ -1,3 +1,5 @@
+import { handlePendingCard } from "./agent-requests.ts";
+import type { createCanvasTask } from "./canvas-task.ts";
 import { mergeWorkflowSelection } from "./selection.ts";
 export { mergeWorkflowSelection } from "./selection.ts";
 import {
@@ -5,15 +7,12 @@ import {
   type WorkflowAgentFailure,
   type WorkflowAgentFailureClass,
   type WorkflowAgentOptions,
-  type WorkflowAgentPermissionRequest,
-  type WorkflowAgentQuestionRequest,
   type WorkflowAgentResult,
   type WorkflowAgentRetryOptions,
   type WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
 import {
-  answerJob,
   createWorktree,
   followUpJob,
   isFinished,
@@ -21,13 +20,14 @@ import {
   startJob,
   stopJob,
   waitForJob,
+  worktreeDiff,
   type AgentJob,
-  type JobPending,
 } from "../agent/index.ts";
 import { readAgentRole } from "../agent-roles/index.ts";
 import { resolveOptionalRoute } from "../agent-routers/index.ts";
 
 export interface AgentStepEnv {
+  task?: ReturnType<typeof createCanvasTask>;
   runId: string;
   projectId?: string;
   cwd?: string;
@@ -123,66 +123,6 @@ function computeRetryDelay(
   return policy.delayMs;
 }
 
-async function handlePendingCard(
-  jobId: string,
-  card: JobPending,
-  options: WorkflowAgentOptions,
-): Promise<AgentJob | undefined> {
-  if (card.kind === "question") {
-    const handler = options.onQuestion;
-    if (!handler || handler === "user") return undefined;
-    if (handler === "skip") {
-      return answerJob(jobId, { request: card.id, answers: null });
-    }
-    const req: WorkflowAgentQuestionRequest = {
-      id: card.id,
-      title: card.title,
-      questions: card.questions ?? [],
-      ...(card.custom !== undefined ? { custom: card.custom } : {}),
-    };
-    const decision = await handler(req);
-    if (decision === undefined) return undefined;
-    if (decision === null) {
-      return answerJob(jobId, { request: card.id, answers: null });
-    }
-    if (typeof decision === "string") {
-      return answerJob(jobId, { request: card.id, text: decision });
-    }
-    return answerJob(jobId, { request: card.id, answers: decision.answers });
-  }
-
-  if (card.kind === "permission") {
-    const handler = options.onPermission;
-    if (!handler || handler === "user") return undefined;
-    if (handler === "allow") {
-      return answerJob(jobId, { request: card.id, allow: true });
-    }
-    if (handler === "deny") {
-      return answerJob(jobId, { request: card.id, allow: false });
-    }
-    const req: WorkflowAgentPermissionRequest = {
-      id: card.id,
-      title: card.title,
-      ...(card.tool ? { tool: card.tool } : {}),
-      ...(card.detail ? { detail: card.detail } : {}),
-      ...(card.persistent !== undefined ? { persistent: card.persistent } : {}),
-      ...(card.judge !== undefined ? { judge: card.judge } : {}),
-    };
-    const decision = await handler(req);
-    if (decision === undefined) return undefined;
-    if (typeof decision === "boolean") {
-      return answerJob(jobId, { request: card.id, allow: decision });
-    }
-    return answerJob(jobId, {
-      request: card.id,
-      allow: decision.allow,
-      always: decision.always,
-    });
-  }
-
-  return undefined;
-}
-
 async function launchAttempt(
   env: AgentStepEnv,
   options: WorkflowAgentOptions,
@@ -192,6 +132,8 @@ async function launchAttempt(
   selection: Record<string, string> | undefined;
   continued: boolean;
 }> {
+  if (env.task && options.continueJobId)
+    throw new Error("Задача Canvas требует нового задания в общей копии");
   const continued = Boolean(options.continueJobId?.trim());
   if (continued) {
     const targetJobId = options.continueJobId!.trim();
@@ -232,7 +174,11 @@ async function launchAttempt(
     role.selection = selection ?? {};
   }
   const isolate = options.isolate ?? resolvedRole?.isolate ?? false;
-  const wt = isolate ? await createWorktree(env.projectId, env.cwd) : undefined;
+  const wt = env.task
+    ? await env.task.copy()
+    : isolate
+      ? await createWorktree(env.projectId, env.cwd)
+      : undefined;
   const job = await startJob({
     projectId: env.projectId,
     cwd: wt?.cwd ?? env.cwd,
@@ -242,7 +188,8 @@ async function launchAttempt(
     task: options.task,
     sessionId: options.sessionId,
     selection,
-    unattended: options.unattended,
+    canvasTask: env.task?.binding,
+    unattended: env.task ? false : options.unattended,
     origin: `workflow:${env.runId}`,
   });
   return { job, backend, selection, continued: false };
@@ -277,36 +224,54 @@ export async function executeAgentStep(
         : {}),
     });
 
+    const cancel = () => {
+      void stopJob(job.id).catch(() => {});
+    };
+    env.signal.addEventListener("abort", cancel, { once: true });
     let current = job;
-    const seenPendingIds = new Set<string>();
-    while (!isFinished(current.status)) {
-      if (env.signal.aborted) {
-        void stopJob(job.id).catch(() => {});
-        throw new Error("Запуск workflow остановлен.");
-      }
+    try {
+      const seenPendingIds = new Set<string>();
+      while (!isFinished(current.status)) {
+        if (env.signal.aborted) {
+          void stopJob(job.id).catch(() => {});
+          throw new Error("Запуск workflow остановлен.");
+        }
 
-      let autoAnswered = false;
-      if (current.pending.length > 0) {
+        let autoAnswered = false;
         for (const card of current.pending) {
           if (seenPendingIds.has(card.id)) continue;
           seenPendingIds.add(card.id);
-          const updated = await handlePendingCard(job.id, card, options);
+          const handle = () => handlePendingCard(job.id, card, options, env.task);
+          const updated = await (env.task
+            ? env.task.requests.run({ jobId: job.id, id: card.id }, handle)
+            : handle());
+          if (!updated && env.task)
+            throw new Error("Обработайте запрос агента через ctx.ask или ctx.confirm на Canvas");
           if (updated) {
             current = updated;
             autoAnswered = true;
           }
         }
+        if (autoAnswered) continue;
+
+        env.onStepUpdate(stepId, {
+          status: current.status === "needs-user" ? "needs-user" : "running",
+        });
+        const next = await waitForJob(job.id, current.rev, 30);
+        if (!next) break;
+        current = next.job;
       }
-      if (autoAnswered) continue;
-
-      env.onStepUpdate(stepId, {
-        status: current.status === "needs-user" ? "needs-user" : "running",
-      });
-      const next = await waitForJob(job.id, current.rev, 30);
-      if (!next) break;
-      current = next.job;
+    } catch (error) {
+      if (env.task) await stopJob(job.id);
+      throw error;
+    } finally {
+      env.signal.removeEventListener("abort", cancel);
     }
-
+    const diff = () =>
+      (env.task && current.worktree && env.projectId && env.cwd
+        ? worktreeDiff(env.projectId, current.worktree.id, env.cwd)
+        : jobDiff(current.cwd, undefined, current.base, current.dirty)
+      ).catch(() => undefined);
     const failure = toWorkflowFailure(current);
     if (current.status === "error" && attempt < retryPolicy.attempts) {
       if (shouldRetryFailure(failure, retryPolicy)) {
@@ -322,7 +287,7 @@ export async function executeAgentStep(
         failure?.message ||
         `Задание агента завершилось со статусом ${current.status}`;
       if (options.allowFailure) {
-        const diffInfo = await jobDiff(job.id).catch(() => undefined);
+        const diffInfo = await diff();
         return {
           jobId: job.id,
           ...(current.sessionId ? { sessionId: current.sessionId } : {}),
@@ -347,7 +312,7 @@ export async function executeAgentStep(
       });
     }
 
-    const diffInfo = await jobDiff(job.id).catch(() => undefined);
+    const diffInfo = await diff();
     return {
       jobId: job.id,
       ...(current.sessionId ? { sessionId: current.sessionId } : {}),

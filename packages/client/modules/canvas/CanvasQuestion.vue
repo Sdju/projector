@@ -7,7 +7,7 @@ import type {
 import { useCommandScope } from "../ui/commands/index.ts";
 import { UiButton } from "../ui/UiButton/index.ts";
 import { UiControl } from "../ui/UiControl/index.ts";
-import { answerWorkflowRun } from "../workflows/index.ts";
+import { answerWorkflowRun, canvasRunAction } from "../workflows/index.ts";
 
 const props = defineProps<{
   run: WorkflowRun;
@@ -41,7 +41,9 @@ scope.registerCommand({
     busy.value = true;
     error.value = "";
     try {
-      await answerWorkflowRun(props.run.id, value, props.run.rev);
+      if (props.run.canvas?.exclusive)
+        await canvasRunAction(props.run, { action: "answer", value, rev: props.run.rev });
+      else await answerWorkflowRun(props.run.id, value, props.run.rev);
     } catch (cause) {
       error.value = String(cause);
       throw cause;

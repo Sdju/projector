@@ -179,6 +179,7 @@ export {
   renameArchivedChat,
 } from "./chat-archive.ts";
 export {
+  worktreeDiff,
   createWorktree,
   forkWorktree,
   mergeWorktree,
@@ -213,7 +214,14 @@ export {
   manageCopy,
   assertCopyAvailable,
 } from "./worktree-inventory.ts";
-export { holdJobWorktree, forkJob, retryJob, settleJobWorktree } from "./jobs-worktree.ts";
+export { canvasRequestPending } from "./jobs-live.ts";
+export {
+  clearCanvasJobs,
+  holdJobWorktree,
+  forkJob,
+  retryJob,
+  settleJobWorktree,
+} from "./jobs-worktree.ts";
 export { followUpJob } from "./jobs-followup.ts";
 export { jobDiff, PATCH_LIMIT, type JobDiff } from "./jobs-diff.ts";
 export { trackEventStream, detachEventStream, bindAgentEventStreams } from "./event-streams.ts";
