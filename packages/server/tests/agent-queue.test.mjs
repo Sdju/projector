@@ -132,13 +132,13 @@ test("a closed or aborted turn leaves additions for the next answer", async () =
     const { messageId, text } = JSON.parse(request.body);
     return new Response(null, { status: (await injectMessage(messageId, text)) ? 200 : 410 });
   });
-  state.queue = [message("one")];
+  state.queue = [{ ...message("one"), id: "queued-one" }];
   const sending = actions.deliverQueue();
   state.busy = false;
   const draining = actions.drainQueue(false);
   input.close();
   await Promise.all([sending, draining]);
-  expect(send).toHaveBeenCalledExactlyOnceWith("one", []);
+  expect(send).toHaveBeenCalledExactlyOnceWith("one", [], { queuedId: "queued-one" });
   expect(await injectMessage("turn", "late")).toBe(false);
 });
 
