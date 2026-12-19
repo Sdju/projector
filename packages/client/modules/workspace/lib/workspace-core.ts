@@ -98,7 +98,7 @@ export function useWorkspaceCore(
     run: (args?: unknown) => unknown,
     enabled: (args?: unknown) => boolean,
     requires?: WorkspaceCapability,
-    meta?: { description?: string; arguments?: Record<string, string> },
+    meta?: { description?: string; arguments?: Record<string, string>; palette?: boolean },
   ) =>
     editorCommands.scope.registerCommand({
       id,

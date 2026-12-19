@@ -11,7 +11,11 @@ export function connectReviewWorkspace(options: {
     run: (args?: unknown) => unknown,
     enabled: (args?: unknown) => boolean,
     requires?: WorkspaceCapability,
-    meta?: { description?: string; arguments?: Record<string, string> },
+    meta?: {
+      description?: string;
+      arguments?: Record<string, string>;
+      palette?: boolean;
+    },
   ) => unknown;
   run: (id: string, args?: unknown) => Promise<unknown>;
   openTab: (
@@ -27,6 +31,7 @@ export function connectReviewWorkspace(options: {
   const review = useReviewSession(() => options.projectId, {
     openTab: () => void options.run("ide.review.open"),
     sendToChat: () => options.run("ide.review.toChat"),
+    openJob: (jobId) => void options.openTab("agent-job", { job: jobId }, { preview: false }),
     openWorkflowRun: (runId, title) =>
       void options.openTab(
         "workflow-run",

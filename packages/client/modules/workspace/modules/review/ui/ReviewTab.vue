@@ -11,6 +11,7 @@ import { groupReviewComments, reviewStatusOf } from "../lib/review-groups.ts";
 import { reviewSessionKey } from "../lib/review-session.ts";
 import ReviewAgentBanner from "./ReviewAgentBanner.vue";
 import ReviewFileGroup from "./ReviewFileGroup.vue";
+import ReviewJobDialog from "./ReviewJobDialog.vue";
 
 const props = defineProps<{
   projectId: string;
@@ -63,6 +64,17 @@ useTabReadout(() => {
             <span class="summary-main">{{ formatCommentCount(totalCount) }}</span>
             <span class="summary-sep" aria-hidden="true">·</span>
             <span class="summary-sub">{{ formatFileCount(fileCount) }}</span>
+            <button
+              v-if="review.job.value"
+              type="button"
+              class="sent-badge job-badge"
+              :title="`Открыть фоновое задание ${review.job.value.id}`"
+              data-command="ide.review.job.open"
+              @click="run('ide.review.job.open')"
+            >
+              <ProjectorIcon name="play" aria-hidden="true" />
+              задание
+            </button>
             <span v-if="review.sentAt.value" class="sent-badge">
               <ProjectorIcon name="check" aria-hidden="true" />
               в чате
@@ -117,6 +129,18 @@ useTabReadout(() => {
             </UiButton>
             <UiButton
               size="sm"
+              appearance="quiet"
+              :busy="review.jobStarting.value"
+              :disabled="review.jobStarting.value"
+              title="Отправить замечания отдельным фоновым заданием в текущей папке"
+              data-command="ide.review.toJob"
+              @click="run('ide.review.toJob')"
+            >
+              <ProjectorIcon name="play" class="btn-icon" aria-hidden="true" />
+              Исправить в фоне
+            </UiButton>
+            <UiButton
+              size="sm"
               appearance="solid"
               title="Положить замечания в черновик чата агента"
               data-command="ide.review.toChat"
@@ -153,6 +177,7 @@ useTabReadout(() => {
         />
       </div>
     </UiArticle>
+    <ReviewJobDialog :project-id="projectId" :review="review" :run="run" />
   </UiViewerPage>
 </template>
 
@@ -191,6 +216,15 @@ useTabReadout(() => {
   background: color-mix(in srgb, var(--run) 14%, transparent);
   color: var(--run);
   font-size: var(--fs-2xs);
+}
+.job-badge {
+  border: 0;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--info) 14%, transparent);
+  color: var(--info);
+}
+.job-badge:hover {
+  background: color-mix(in srgb, var(--info) 24%, transparent);
 }
 .sent-badge svg {
   width: 11px;

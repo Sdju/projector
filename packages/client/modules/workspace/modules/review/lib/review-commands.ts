@@ -1,6 +1,7 @@
 import { commandArgs } from "../../../../ui/commands/index.ts";
 import { attachChipsToChat, attachTextToChat } from "../../../../agent/index.ts";
 import type { WorkspaceCapability } from "../../../../workspace-api/index.ts";
+import { registerReviewJobCommands } from "./review-job-commands.ts";
 import { formatReviewMessage, reviewChips } from "./review-message.ts";
 import { isReviewCommentStatus, type ReviewRange, type ReviewSession } from "./review-session.ts";
 
@@ -13,7 +14,11 @@ export interface ReviewCommandContext {
     run: (args?: unknown) => unknown,
     enabled: (args?: unknown) => boolean,
     requires?: WorkspaceCapability,
-    meta?: { description?: string; arguments?: Record<string, string> },
+    meta?: {
+      description?: string;
+      arguments?: Record<string, string>;
+      palette?: boolean;
+    },
   ) => unknown;
   /** Opens or focuses the review tab. */
   openTab: () => void;
@@ -226,6 +231,7 @@ export function registerReviewCommands(ctx: ReviewCommandContext) {
       arguments: { chat: "Ключ чата из ide.agent.chats.list; без него — чат в использовании" },
     },
   );
+  registerReviewJobCommands({ projectId: ctx.projectId, review, register });
   register(
     "ide.review.agent.run",
     "Запустить ревью агентом",
