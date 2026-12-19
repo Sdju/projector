@@ -74,7 +74,7 @@
 
 ## Фоновые задания и `task`
 
-- **Фоновые задания** (`POST /api/agent/jobs`, `ide.agent.job.start`): принимают `role` (если передан и `backend`/`agent`, не совпадающий с ролью — `400`). Снимок роли (`job.role`), `selection`, `permissionMode` и `isolate` записываются в `job.json`, поэтому `retry` и `fork` не зависят от последующих правок роли. Служебные роли и недоверенные проектные роли отклоняются.
+- **Фоновые задания** (`POST /api/agent/jobs`, `ide.agent.job.start`): принимают `role` (если передан и `backend`/`agent`, не совпадающий с ролью — `400`), а также `model` и `selection` (`model` перекрывает `selection.model`, выбор роли и router). Прямой POST сохраняет прежний `selectionFrom` с произвольными backend-specific control id; у команд `ide.agent.job.start` на границе действует безопасный allowlist полей модели и усилия, поэтому через команды нельзя менять режим разрешений. Снимок роли (`job.role`), `selection`, `permissionMode` и `isolate` записываются в `job.json`, поэтому `retry` и `fork` не зависят от последующих правок роли. Служебные роли и недоверенные проектные роли отклоняются.
 - **`task`** ([agent-task.md](agent-task.md)): read-only субагент Projector. Принимает **только chat-роль Projector** (без указания наследует роль текущего чата). **Служебные роли и роли внешних агентов отклоняются.**
 
 ## Точки входа в коде и проверки

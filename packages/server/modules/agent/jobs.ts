@@ -11,6 +11,7 @@ import {
   type AgentRoleSnapshot,
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
+import { mergeJobSelection } from "@ai-projector/core/modules/agent-job/index.ts";
 import { getRequestOrigin, withRequestOrigin } from "../access/index.ts";
 import { loadProjects } from "../projects/index.ts";
 import { dropPending, isFinished, live, persist, record, type Live } from "./jobs-live.ts";
@@ -121,7 +122,10 @@ export interface LaunchProjectJobInput {
   task: string;
   role?: AgentRole;
   routed?: { backend: string; selection?: AgentSelection };
+  /** Controls chosen by the caller; commands pass only safe fields, direct API keeps all. */
   selection?: AgentSelection;
+  /** Explicit model for this job; wins over `selection.model`, the role and the router. */
+  model?: string;
   mode?: string;
   isolate?: boolean;
   origin?: string;
@@ -159,7 +163,11 @@ export async function launchProjectJob(input: LaunchProjectJobInput): Promise<Ag
   if (!project) throw new Error("Проект не найден");
   if (!(await stat(project.path).catch(() => null))?.isDirectory())
     throw new Error("Папка проекта не найдена");
-  const selection = { ...(routed?.selection ?? role?.selection), ...input.selection };
+  const model = input.model?.trim();
+  const selection = mergeJobSelection(routed?.selection ?? role?.selection, {
+    ...(input.selection ? { selection: input.selection } : {}),
+    ...(model ? { model } : {}),
+  });
   const mode =
     input.mode || role?.permissionMode || selection.mode || selection["permission-mode"] || "";
   // Every agent reads the mode its own way: from `permissionMode` or from the selection.

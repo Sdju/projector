@@ -58,6 +58,7 @@ async function startFrom(body: Record<string, unknown>) {
     role,
     routed,
     selection: selectionFrom(body.selection),
+    model: asString(body.model) || undefined,
     mode: asString(body.mode) || asString(body.permissionMode) || undefined,
     isolate: body.isolate === true,
     origin: asString(body.origin) || undefined,

@@ -72,16 +72,20 @@
   loopback; same-origin `fetch('/api/agent/jobs', { method: 'POST' })` проходит. Значит панель или
   вкладка плагина может запускать задания уже сегодня, хотя это не объявленный API плагина.
   `context.commands.run` (`packages/client/modules/plugin-runtime/ui/PluginMount.vue:45`) выполняет
-  `ide.agent.job.start`, но клиентская `StartJobOptions`
-  (`packages/client/modules/agent-core/api/jobs.ts:101`) не передаёт `selection`, поэтому выбрать
-  модель командой нельзя; сырой POST принимает `selection`, `unattended` и `mode`. Серверный плагин
-  тоже может сходить на `http://localhost:4177` с Origin, но это обход контракта.
+  `ide.agent.job.start`; клиентская `StartJobOptions`
+  (`packages/client/modules/agent-core/api/jobs.ts`) и обе команды `ide.agent.job.start` (страница
+  и серверный набор бота) теперь проводят `model` и безопасный `selection` (allowlist полей
+  модели и усилия на границе команд, без смены режима разрешений), явный `model` перекрывает
+  `selection.model`, роль и router. Сырой POST по-прежнему дополнительно принимает `unattended` и
+  `mode` (только страница Projector) и сохраняет `selectionFrom` с произвольными
+  backend-specific control id для совместимости.
+  Серверный плагин тоже может сходить на `http://localhost:4177` с Origin, но это обход контракта.
 
 ## Чего не хватает
 
 - В `PluginCodeApi` нет `jobs.spawn`, списка агентов/моделей и чтения ролей; серверный плагин не
   может запустить ни задание, ни чужого агента без обхода.
-- Нет контракта «модель + промпт + лимит → результат»: `selection` есть только у сырого HTTP, роль
+- Нет контракта «модель + промпт + лимит → результат»: `selection` доступен командам и HTTP, но роль
   привязана к одному backend, `prompt` задания не настраивается.
 - Нет структурного вердикта: результат задания — свободный текст; схемы, JSON-валидации и retry при
   невалидном JSON нет; `agent-judge` — ручной парсинг, а не общий механизм.
@@ -115,9 +119,7 @@
 открывать только когда появится свой автор, которому мало `ide.agent.job.*` и сырого HTTP, и
 только с жёсткими запретами ниже.
 
-Минимальный шаг, если команда всё же нужна как хост: `selection`/`model` в `StartJobOptions` и
-`ide.agent.job.start`, затем навык на существующих `jobs`/`task`/`roles` — без нового доверия
-и без обхода подтверждений. Не копировать маршруты `cursor:`/`droid:`/`antigravity:` из DSH.
+Не копировать маршруты `cursor:`/`droid:`/`antigravity:` из DSH.
 
 ## Риски и проверки
 
