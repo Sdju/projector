@@ -1,6 +1,6 @@
 {
   "name": "@ai-projector/plugin-api",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Public author API for Projector browser plugins",
   "keywords": [
     "plugin-api",
