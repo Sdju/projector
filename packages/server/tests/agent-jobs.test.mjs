@@ -465,4 +465,16 @@ describe("background agent jobs", () => {
     expect(done.result).toBe("judged=true");
     expect(journal.some((entry) => entry.event === "judge")).toBe(true);
   });
+
+  it("normalizes touched paths inside root regardless of path separator", async () => {
+    const { normalizeTouchedPaths, pathsOfCall } = await import("../modules/agent/jobs-files.ts");
+    const nested = join(folder, "sub", "file.txt");
+    const outside = join(directory, "outside.txt");
+    expect(
+      normalizeTouchedPaths([join(folder, "a.txt"), nested, outside, "rel.txt", "", null], folder),
+    ).toEqual(["a.txt", "sub/file.txt", outside, "rel.txt"]);
+    expect(normalizeTouchedPaths([nested], `${folder}/`)).toEqual(["sub/file.txt"]);
+    expect(pathsOfCall("edit", { path: nested }, folder)).toEqual(["sub/file.txt"]);
+    expect(pathsOfCall("read", { path: nested }, folder)).toEqual([]);
+  });
 });

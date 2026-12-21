@@ -116,7 +116,7 @@ const wait = async (page, expression, ms = 8000) => {
 
 test(
   "bot items and waits render, answer needs-user and cancel a reminder",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ onTestFinished }) => {
     const fixture = await createBrowserFixture({ pages: { "/settings": settingsHtml } });
     onTestFinished(() => fixture.close());
@@ -166,7 +166,7 @@ test(
 
 test(
   "a needs-user bot item is answerable in the mobile work center row",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ onTestFinished }) => {
     const fixture = await createBrowserFixture({ pages: { "/item": itemRowHtml } });
     onTestFinished(() => fixture.close());

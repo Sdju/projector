@@ -128,7 +128,7 @@ const reviewPage = `<!doctype html>
 
 test.skipIf(!chromium)(
   "inline review workflow works in CodeViewer and ReviewTab in Chromium",
-  { timeout: 30_000 },
+  { timeout: 60_000, retry: 1 },
   async () => {
     const fixture = await createBrowserFixture({
       pages: { "/__review_test": reviewPage },

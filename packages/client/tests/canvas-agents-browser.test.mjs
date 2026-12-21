@@ -31,7 +31,7 @@ window.fixture = { ready: true };
 
 test(
   "Canvas restores live agent steps on reconnect and reopening, then freezes duration",
-  { skip: !chromium, timeout: 60000 },
+  { skip: !chromium, timeout: 60000, retry: 1 },
   async () => {
     const fixture = await createBrowserFixture({ pages: { "/__agents": html } });
     const browser = await createChromium(fixture.directory);

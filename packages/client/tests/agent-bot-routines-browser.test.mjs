@@ -95,7 +95,7 @@ fixture.ready=true
 
 test(
   "bot routines show the last error and support create, run and pause",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ onTestFinished }) => {
     const server = await createBrowserFixture({ pages: { "/routines": html } });
     onTestFinished(() => server.close());

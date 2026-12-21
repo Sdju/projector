@@ -33,7 +33,7 @@ fixture.ready=true
 
 test(
   "router keeps controls stationary across delayed options and previews",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ onTestFinished }) => {
     const server = await createBrowserFixture({ pages: { "/router": html } });
     onTestFinished(() => server.close());

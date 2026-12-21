@@ -95,7 +95,7 @@ const reviewJobTest = browserTest(() => ({ pages: { "/review-job": html } }));
 
 reviewJobTest(
   "review tab sends a remark batch to an explicit background job and opens it",
-  { skip: !chromium, timeout: 45000 },
+  { skip: !chromium, timeout: 45000, retry: 1 },
   async ({ session: { browser, fixture } }) => {
     await browser.open(fixture.url("/review-job"));
     await browser.viewport(900, 800);

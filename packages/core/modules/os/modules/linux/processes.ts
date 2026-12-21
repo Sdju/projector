@@ -2,26 +2,33 @@ import { readdirSync, readFileSync } from "node:fs";
 import { readlink } from "node:fs/promises";
 import type { ProcessInfo } from "../../contract.ts";
 
-export function processInfo(pid: number): ProcessInfo | null {
+function processStat(pid: number): { info: ProcessInfo; session: number } | null {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
     const end = stat.lastIndexOf(")");
     const fields = stat.slice(end + 2).split(" ");
     return {
-      pid,
-      parent: Number(fields[1]),
-      name: stat.slice(stat.indexOf("(") + 1, end),
-      started: fields[19]!,
-      state: fields[0]!,
-      group: Number(fields[2]),
-      foreground: Number(fields[5]),
+      info: {
+        pid,
+        parent: Number(fields[1]),
+        name: stat.slice(stat.indexOf("(") + 1, end),
+        started: fields[19]!,
+        state: fields[0]!,
+        group: Number(fields[2]),
+        foreground: Number(fields[5]),
+      },
+      session: Number(fields[3]),
     };
   } catch (error) {
     if (["ENOENT", "ESRCH", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? ""))
       return null;
     throw error;
   }
+}
+
+export function processInfo(pid: number): ProcessInfo | null {
+  return processStat(pid)?.info ?? null;
 }
 export function processIdentity(pid: number): string | null {
   const info = processInfo(pid);
@@ -58,7 +65,10 @@ export function descendants(pid: number): ProcessInfo[] {
   return processes.filter((entry) => family.has(entry.pid));
 }
 export async function workingDirectory(pid: number, fallback: string): Promise<string> {
-  const foreground = processInfo(pid)?.foreground ?? 0;
+  const stat = processStat(pid);
+  // Only follow terminal tpgid when `pid` owns the session (e.g. a PTY shell); otherwise `tpgid`
+  // points to an outer terminal's foreground group rather than `pid` itself.
+  const foreground = stat && stat.session === pid ? (stat.info.foreground ?? 0) : 0;
   try {
     return await readlink(`/proc/${foreground > 0 ? foreground : pid}/cwd`);
   } catch {

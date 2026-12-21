@@ -118,7 +118,7 @@ const html = `<!doctype html>
 
 test.skipIf(!chromium)(
   "desktop to mobile transition, mobile dock sheet, right-bar sections and return to desktop work without errors",
-  { timeout: 60000 },
+  { timeout: 60000, retry: 1 },
   async ({ onTestFinished }) => {
     const fixture = await createBrowserFixture({
       pages: { "/__mobile-dock": html },

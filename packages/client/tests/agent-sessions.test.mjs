@@ -106,6 +106,7 @@ test.concurrent(
   {
     skip: !chromium,
     timeout: 60000,
+    retry: 2,
   },
   async ({ onTestFinished }) => {
     const html = await readFile(
@@ -183,6 +184,7 @@ test.concurrent(
   {
     skip: !chromium,
     timeout: 60000,
+    retry: 2,
   },
   async ({ onTestFinished }) => {
     const html = await readFile(

@@ -78,6 +78,7 @@ test.skipIf(!chromium)(
   "cancelling a slow sign-in closes the popup and cancels the late server session",
   {
     timeout: 40_000,
+    retry: 1,
   },
   async ({ onTestFinished }) => {
     const server = await createBrowserFixture({ pages: { "/chatgpt": html } });

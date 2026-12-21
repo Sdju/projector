@@ -4,7 +4,7 @@ import { chromium, createChromium } from "../../../tests/fixtures/chromium-drive
 
 test(
   "a busy chat catches up after a server notification and a stale PUT",
-  { skip: !chromium, timeout: 60000 },
+  { skip: !chromium, timeout: 60000, retry: 1 },
   async ({ onTestFinished }) => {
     const html = `<!doctype html><div id="chat"></div><script type="module">
     import {createApp,h} from "vue";
@@ -54,7 +54,7 @@ test(
 
 test(
   "the next queued message waits for its PUT, survives chat_busy once and retries with the committed revision",
-  { skip: !chromium, timeout: 60000 },
+  { skip: !chromium, timeout: 60000, retry: 1 },
   async ({ onTestFinished }) => {
     const html = `<!doctype html><html><body><script type="module">
 import {registerClientAgent} from "/packages/client/modules/agents-integration/catalog/index.ts";

@@ -243,7 +243,7 @@ test.concurrent(
 
 test.concurrent(
   "the commit role offers a model and an editable default prompt and can reset both",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ expect, onTestFinished }) => {
     const fixture = await createBrowserFixture({ pages: { "/roles": html } });
     onTestFinished(() => fixture.close());

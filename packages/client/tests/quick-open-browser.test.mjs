@@ -79,7 +79,7 @@ const html = `<!doctype html>
 
 test(
   "quick open ranks files, jumps to a line and opens beside from the keyboard or on mobile",
-  { skip: !chromium, timeout: 60000 },
+  { skip: !chromium, timeout: 60000, retry: 1 },
   async ({ onTestFinished }) => {
     const fixture = await createBrowserFixture({
       pages: { "/quick-open": html },

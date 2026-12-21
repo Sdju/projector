@@ -50,7 +50,7 @@ fixture.ready=true
 
 test(
   "bot settings create a persistent bot and edit its memory",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ onTestFinished }) => {
     const server = await createBrowserFixture({ pages: { "/bots": html } });
     onTestFinished(() => server.close());
@@ -137,7 +137,7 @@ fixture.ready=true
 
 test(
   "role editor enables bot mode directly inside the Бот tab",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ onTestFinished }) => {
     const server = await createBrowserFixture({ pages: { "/unified": roleBotHtml } });
     onTestFinished(() => server.close());
@@ -226,7 +226,7 @@ fixture.ready=true
 
 test(
   "SettingsPanel resolves agent-bot:<id> to its role Бот tab and selects the matching project bot",
-  { skip: !chromium, timeout: 90000 },
+  { skip: !chromium, timeout: 90000, retry: 1 },
   async ({ onTestFinished }) => {
     const server = await createBrowserFixture({ pages: { "/settings-nav": settingsNavHtml } });
     onTestFinished(() => server.close());

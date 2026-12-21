@@ -1,3 +1,4 @@
+import { isAbsolute, relative, sep } from "node:path";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 
 /** What a folder looked like to git when a job started, to tell later what the job changed. */
@@ -60,13 +61,26 @@ export async function changedSince(
 
 const WRITING = new Set(["write", "edit", "write_file", "edit_file", "apply_patch"]);
 
+function normalizeTouchedPath(path: string, root: string): string {
+  if (root && isAbsolute(path) === isAbsolute(root)) {
+    const rel = relative(root, path);
+    if (rel && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) {
+      return rel.replaceAll("\\", "/");
+    }
+  }
+  if (process.platform === "win32" && !isAbsolute(path)) {
+    return path.replaceAll("\\", "/");
+  }
+  return path;
+}
+
 /** Converts string paths to root-relative paths, dropping empty and non-string values. */
 export function normalizeTouchedPaths(paths: unknown, root: string): string[] {
   if (!Array.isArray(paths)) return [];
   const result: string[] = [];
   for (const path of paths) {
     if (typeof path !== "string" || !path) continue;
-    result.push(root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
+    result.push(normalizeTouchedPath(path, root));
   }
   return result;
 }

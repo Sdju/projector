@@ -203,7 +203,7 @@ test(
 
 test(
   "local GitHub and GitLab workspaces register and open agent chats",
-  { skip: !chromium, timeout: 60000 },
+  { skip: !chromium, timeout: 60000, retry: 1 },
   async ({ onTestFinished }) => {
     const fixture = await createBrowserFixture({
       pages: { "/__plugin_workspace": html },

@@ -62,7 +62,8 @@ afterAll(async () => {
   await routines.waitForGroupTurns();
   agent.unregisterAgentBackend("fake-group-agent");
   routines.closeRoutineStore();
-  await rm(root, { recursive: true, force: true });
+  agent.closeHistoryStore();
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 describe("bot group mentions and audience", () => {
