@@ -2,6 +2,7 @@
 import { UiPanel } from "../../ui/UiPanel/index.ts";
 import { UiToolbar } from "../../ui/UiToolbar/index.ts";
 import { computed, nextTick, onMounted, ref } from "vue";
+import { copyWithNotice } from "../../ui/runtime/index.ts";
 import { workspaceSiteUrl } from "../../workspace-api/index.ts";
 import { shortRevision } from "@ai-projector/core/modules/workspace/index.ts";
 import { useTabHost, useWorkspaceTabs, workspaceTabView } from "../lib/tab-views.ts";
@@ -102,12 +103,27 @@ function restoreScroll() {
   });
 }
 onMounted(restoreScroll);
+async function copyPath(event: MouseEvent) {
+  await copyWithNotice(
+    event.currentTarget as Element,
+    props.file.path,
+    "Путь скопирован",
+    "Не удалось скопировать путь",
+  );
+}
 </script>
 
 <template>
   <UiPanel as="div" sizing="flex" class="file-panel">
     <div class="topbar">
-      <span class="topbar-path u-truncate">{{ file.path }}</span>
+      <button
+        type="button"
+        class="topbar-path u-truncate"
+        title="Копировать путь"
+        @click="copyPath"
+      >
+        {{ file.path }}
+      </button>
       <span v-if="subtitle" class="topbar-note">{{ subtitle }}</span>
       <span v-if="file.external || file.readonly" class="topbar-note">только просмотр</span>
       <div :ref="setTopbarActions" class="topbar-actions" />
@@ -278,8 +294,24 @@ onMounted(restoreScroll);
   border-bottom: 1px solid var(--line);
 }
 .topbar-path {
+  display: block;
   flex: 1;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.topbar-path:hover {
+  color: var(--text);
+}
+.topbar-path:focus-visible {
+  outline-offset: 2px;
 }
 .topbar-note {
   flex-shrink: 0;
