@@ -27,6 +27,7 @@ const ciRunsSchema = z.array(
   }),
 );
 const publishRunSchema = z.object({
+  attempt: z.number(),
   databaseId: z.number(),
   status: z.string(),
   conclusion: z.string(),
@@ -34,6 +35,9 @@ const publishRunSchema = z.object({
 });
 const inputSchema = z.object({
   steps: z.array(z.string()).default(DEFAULT_STEPS).meta({ title: "Этапы релиза" }),
+  resume: z.boolean().default(false).meta({
+    title: "Завершить публикацию текущей версии без повышения версии и повторного деплоя",
+  }),
   bump: z.enum(BUMPS).default("минор").meta({ title: "Обновление версии" }),
   role: z.string().default("").meta({ title: "Роль агента", "x-projector-options": "chat-role" }),
   router: z.string().default("").meta({ title: "Маршрутизатор", "x-projector-options": "router" }),
@@ -53,6 +57,7 @@ const inputSchema = z.object({
 const defaults = inputSchema.parse({});
 
 interface CiLoopState {
+  verifiedHead?: string;
   fixJobId: string | undefined;
 }
 
@@ -95,7 +100,12 @@ async function pause(ctx: WorkflowContext, id: string, timeoutMs: number) {
   });
 }
 
-async function verifyNpmPublication(ctx: WorkflowContext, version: string): Promise<string> {
+async function watchPublication(
+  ctx: WorkflowContext,
+  version: string,
+  head: string,
+  previous?: z.infer<typeof publishRunSchema>,
+) {
   const tag = `v${version}`;
   let run: z.infer<typeof publishRunSchema> | undefined;
 
@@ -111,10 +121,12 @@ async function verifyNpmPublication(ctx: WorkflowContext, version: string): Prom
         "release",
         "--branch",
         tag,
+        "--commit",
+        head,
         "--limit",
         "1",
         "--json",
-        "databaseId,status,conclusion,url",
+        "databaseId,status,conclusion,url,attempt",
       ],
       {
         id: `npm-publish-run-${attempt}`,
@@ -130,6 +142,8 @@ async function verifyNpmPublication(ctx: WorkflowContext, version: string): Prom
     }
     try {
       run = z.array(publishRunSchema).parse(JSON.parse(listed.stdout))[0];
+      if (previous && (run?.databaseId !== previous.databaseId || run.attempt <= previous.attempt))
+        run = undefined;
     } catch {
       throw new Error(`Не удалось разобрать список запусков publish.yml для ${tag}`);
     }
@@ -156,7 +170,7 @@ async function verifyNpmPublication(ctx: WorkflowContext, version: string): Prom
 
   const viewed = await ctx.shell(
     "gh",
-    ["run", "view", String(run.databaseId), "--json", "databaseId,status,conclusion,url"],
+    ["run", "view", String(run.databaseId), "--json", "databaseId,status,conclusion,url,attempt"],
     {
       id: `npm-publish-status-${run.databaseId}`,
       label: `Результат publish.yml для ${tag}`,
@@ -174,42 +188,66 @@ async function verifyNpmPublication(ctx: WorkflowContext, version: string): Prom
   } catch {
     throw new Error("Не удалось разобрать результат publish.yml");
   }
-  if (run.status !== "completed" || run.conclusion !== "success") {
-    throw new Error(
-      `publish.yml для ${tag} завершился со статусом ${run.status}/${run.conclusion || "unknown"}: ${run.url}` +
-        (watchError ? `\n${watchError}` : ""),
-    );
-  }
+  if (run.status === "completed" && run.conclusion === "success") return { runUrl: run.url };
+  const logs = await ctx.shell("gh", ["run", "view", String(run.databaseId), "--log-failed"], {
+    id: "npm-failed-log",
+    allowFailure: true,
+    timeoutMs: 30000,
+  });
+  const detail = logs.stdout
+    .split("\n")
+    .filter((line) => /ERR_PNPM|Failed to publish|previously staged|E40[1349]/i.test(line))
+    .join("\n");
+  return {
+    runUrl: run.url,
+    issue: `publish.yml для ${tag}: ${run.status}/${run.conclusion} ${run.url}\n${tail(detail || logs.stderr || watchError, 1000)}`,
+  };
+}
 
-  let npmError = "";
-  for (let attempt = 1; attempt <= 12; attempt += 1) {
-    const checks = await Promise.all(
-      NPM_PACKAGES.map(async (pkg) => ({
-        pkg,
-        result: await ctx.shell("npm", ["view", `${pkg.name}@${version}`, "version"], {
-          id: `npm-registry-${pkg.key}-${attempt}`,
-          label: `Проверка ${pkg.name}@${version} в npm`,
-          cwd: pkg.directory,
-          allowFailure: true,
-          timeoutMs: 30_000,
-        }),
-      })),
-    );
-    const failed = checks.filter(
-      ({ result }) => result.code !== 0 || result.stdout.trim() !== version,
-    );
-    if (failed.length === 0) return run.url;
-    npmError = failed
-      .map(({ pkg, result }) => {
-        const detail = result.code === 0 ? result.stdout.trim() : result.stderr || result.stdout;
-        return `${pkg.name}: ${tail(detail || "версия не найдена", 300)}`;
-      })
-      .join("; ");
-    if (attempt < 12) await pause(ctx, `npm-registry-delay-${attempt}`, 10_000);
-  }
-  throw new Error(
-    `publish.yml для ${tag} успешен, но npm не подтвердил публикацию за 2 минуты: ${npmError}`,
+async function registry(ctx: WorkflowContext, version: string, id: string) {
+  return Promise.all(
+    NPM_PACKAGES.map(async (pkg) => {
+      const result = await ctx.shell(
+        "npm",
+        ["view", `${pkg.name}@${version}`, "version", "--registry=https://registry.npmjs.org/"],
+        { id: `${id}-${pkg.key}`, cwd: pkg.directory, allowFailure: true, timeoutMs: 30000 },
+      );
+      const published = result.code === 0 && result.stdout.trim() === version;
+      return {
+        name: pkg.name,
+        published,
+        issue: published ? undefined : tail(result.stderr || result.stdout, 300),
+      };
+    }),
   );
+}
+
+async function verifyNpmPublication(
+  ctx: WorkflowContext,
+  version: string,
+  head: string,
+  previous?: z.infer<typeof publishRunSchema>,
+) {
+  const action = await watchPublication(ctx, version, head, previous).catch((error) => ({
+    issue: errorMessage(error),
+    runUrl: undefined,
+  }));
+  for (let attempt = 1; ; attempt++) {
+    const packages = await registry(ctx, version, `npm-registry-${attempt}`);
+    const missing = packages.filter((pkg) => !pkg.published);
+    if (action.issue || !missing.length || attempt === 12) {
+      const issue = [
+        action.issue,
+        missing.length
+          ? `npm не подтвердил публикацию: ${missing.map((pkg) => pkg.name).join(", ")}`
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return { packages, runUrl: action.runUrl, published: !issue, issue: issue || undefined };
+    }
+    await pause(ctx, `npm-delay-${attempt}`, 5000);
+  }
 }
 
 async function pushHeadForCi(
@@ -233,7 +271,9 @@ async function pushHeadForCi(
   const remoteHead = remote.stdout.trim().split(/\s+/)[0] ?? "";
   if (remoteHead === head) return;
 
-  const pushed = await ctx.shell("git", ["push", "origin", `HEAD:${branch}`], {
+  if (id.startsWith("ci-head-"))
+    await approve(ctx, id + "-approve", `Отправить ${head} в origin/${branch} для проверки CI?`);
+  const pushed = await ctx.shell("git", ["push", "origin", `${head}:refs/heads/${branch}`], {
     id: `${id}-push`,
     label: `Push ${head.slice(0, 8)} для GitHub Actions`,
     allowFailure: true,
@@ -259,6 +299,18 @@ async function commitAndPushCiFix(
     throw new Error("Агент завершил исправление CI без изменённых файлов: создавать коммит нечего");
   }
 
+  const review = await ctx.ask({
+    id: "review-ci-fix",
+    label: "Проверка исправления CI",
+    prompt: `Проверьте diff перед коммитом и push. Изменённые файлы: ${paths.join(", ")}
+${await ctx.git.diff({ maxChars: 4000 })}`,
+    options: [
+      { id: "stop", label: "Остановить" },
+      { id: "approve", label: "Разрешить коммит и push" },
+    ],
+  });
+  if (review !== "approve") throw new Error("Исправление CI не одобрено");
+  await assertTree(ctx, branch, previousHead, paths);
   const added = await ctx.shell("git", ["add", "--", ...paths], {
     id: `ci-fix-add-${iteration}`,
     label: `Подготовка исправления CI #${iteration}`,
@@ -362,10 +414,10 @@ export default defineWorkflow({
     "Пошаговый релиз Projector: проверка CI для текущего коммита и локальный gate, обновление версий и CHANGELOG.md, подтверждение и OIDC-публикация в npm, обновление Hub.",
   input: inputSchema.default(defaults),
   async run(ctx, input) {
-    const runCi = hasStep(input.steps, "1)", "ci");
-    const runVersion = hasStep(input.steps, "2)", "version");
-    const runNpm = hasStep(input.steps, "3)", "npm");
-    const runHub = hasStep(input.steps, "4)", "hub");
+    const runCi = !input.resume && hasStep(input.steps, "1)", "ci");
+    const runVersion = !input.resume && hasStep(input.steps, "2)", "version");
+    const runNpm = input.resume || hasStep(input.steps, "3)", "npm");
+    const runHub = !input.resume && hasStep(input.steps, "4)", "hub");
     const commentBlock = input.comment.trim()
       ? `\n\nКомментарий пользователя к релизу:\n${input.comment.trim()}`
       : "";
@@ -382,7 +434,9 @@ export default defineWorkflow({
             ctx.fs.read("package.json"),
           ]);
           const pkg = JSON.parse(pkgRaw) as { version?: string };
-          const currentVersion = pkg.version ?? "0.0.0";
+          const currentVersion = pkg.version;
+          if (!currentVersion || !/^\d+\.\d+\.\d+$/.test(currentVersion))
+            throw new Error("Ожидается стабильная версия x.y.z в package.json");
           const nextVersion = runVersion ? bumpSemver(currentVersion, input.bump) : currentVersion;
           return {
             branch: branch ?? "HEAD",
@@ -434,7 +488,15 @@ export default defineWorkflow({
       skipped: true,
     };
 
+    if (runNpm && !input.resume && preflight.gitState.branch !== "master")
+      throw new Error("Релиз требует master для проверки CI");
+    if (!input.resume && preflight.gitState.dirtyFiles.length)
+      throw new Error(
+        "Перед релизом сохраните изменения в Git: " + preflight.gitState.dirtyFiles.join(", "),
+      );
     if (runCi) {
+      let attempted = 0;
+      let lastGateCode: number | undefined;
       let ciLoop: { value?: CiLoopValue; iterations: number; exhausted: boolean } | undefined;
       try {
         ciLoop = await ctx.loop<CiLoopState, CiLoopValue>({
@@ -444,17 +506,24 @@ export default defineWorkflow({
           after: [lastAnchor],
           initial: { fixJobId: undefined },
           async run(state, iterCtx, iteration) {
-            const gate = await iterCtx.shell("vp", ["run", "check"], {
-              id: "check-gate",
-              label: "Полный gate (vp run check)",
-              allowFailure: true,
-              timeoutMs: 15 * 60_000,
-            });
+            attempted = iteration;
+            const gate =
+              state.verifiedHead &&
+              (await iterCtx.git.log({ limit: 1 }))[0]?.hash === state.verifiedHead &&
+              !(await iterCtx.git.status()).length
+                ? { code: 0, stdout: "", stderr: "" }
+                : await iterCtx.shell("vp", ["run", "check"], {
+                    id: "check-gate",
+                    label: "Полный gate (vp run check)",
+                    allowFailure: true,
+                    timeoutMs: 15 * 60_000,
+                  });
 
+            lastGateCode = gate.code;
             const branch = preflight.gitState.branch;
             const [commit] = await iterCtx.git.log({ limit: 1 });
             const head = commit?.hash;
-            if (gate.code === 0 && head) {
+            if (gate.code === 0 && head && head !== state.verifiedHead) {
               await pushHeadForCi(iterCtx, branch, head, `ci-head-${iteration}`);
             }
             let ci = await readCi(iterCtx, branch, head, "gh-runs");
@@ -508,7 +577,7 @@ export default defineWorkflow({
               retry: { attempts: 2, delayMs: 2000, on: ["transport_error", "provider_error"] },
               task:
                 `Итерация #${iteration} подготовки релиза Projector (${currentVersion} → ${nextVersion}).\n` +
-                `Нужно довести локальный gate и GitHub Actions до зелёного состояния:\n` +
+                `Диагностируй сбой. Исправляй только воспроизводимый дефект. Не добавляй retry, skip и не ослабляй проверки. При сбое среды или нестабильном тесте оставь код без изменений и опиши свидетельства. Запускай только точечные проверки, полный gate выполняет сценарий.\n` +
                 `- Локальный \`vp run check\` завершился с кодом ${gate.code}.\n` +
                 (gate.code !== 0
                   ? `Хвост вывода:\n\`\`\`\n${tail(gate.stderr || gate.stdout, 3500)}\n\`\`\`\n`
@@ -519,13 +588,26 @@ export default defineWorkflow({
                 `- Форматирование делай только через \`vp fmt\`. Перед завершением хода убедись, что исправление воспроизведено и проверено.\n` +
                 `Не коммить и не пушь: оркестратор сам создаст коммит только из изменённых тобой файлов и отправит его в origin/${branch}.${commentBlock}`,
             });
-            if (fix.files.length === 0) {
-              const verifiedGate = await iterCtx.shell("vp", ["run", "check"], {
-                id: "check-gate-after-agent",
-                label: "Повторный gate после работы агента",
-                allowFailure: true,
-                timeoutMs: 15 * 60_000,
-              });
+            // Continued jobs may include files from earlier turns, already committed.
+            const changed = (await iterCtx.git.status()).map((entry) => entry.path);
+            if (
+              changed.some((path) => !fix.files.includes(path)) ||
+              (await iterCtx.git.log({ limit: 1 }))[0]?.hash !== head
+            )
+              throw new Error(
+                "Во время исправления CI появились посторонние изменения или сменился HEAD",
+              );
+            if (changed.length === 0) {
+              const verifiedGate =
+                gate.code === 0
+                  ? gate
+                  : await iterCtx.shell("vp", ["run", "check"], {
+                      id: "check-gate-after-agent",
+                      label: "Повторный gate после работы агента",
+                      allowFailure: true,
+                      timeoutMs: 15 * 60_000,
+                    });
+              lastGateCode = verifiedGate.code;
               const verifiedCi = await readCi(iterCtx, branch, head, "gh-runs-after-agent");
               const issue =
                 verifiedGate.code !== 0
@@ -552,7 +634,15 @@ export default defineWorkflow({
               };
             }
 
-            const fixHead = await commitAndPushCiFix(iterCtx, branch, head, fix.files, iteration);
+            const verified = await iterCtx.shell("vp", ["run", "check"], {
+              id: "verify-ci-fix",
+              timeoutMs: 20 * 60_000,
+              allowFailure: true,
+            });
+            lastGateCode = verified.code;
+            if (verified.code !== 0)
+              throw new Error("Исправление CI не прошло локальный gate, push отменён");
+            const fixHead = await commitAndPushCiFix(iterCtx, branch, head, changed, iteration);
 
             return {
               done: false,
@@ -563,15 +653,15 @@ export default defineWorkflow({
                 fixHead,
                 issue: undefined,
               },
-              next: { fixJobId: fix.jobId },
+              next: { fixJobId: fix.jobId, verifiedHead: fixHead },
             };
           },
         });
       } catch (error) {
         ciSummary = {
           green: false,
-          iterations: 0,
-          gateCode: 1,
+          iterations: attempted,
+          gateCode: lastGateCode ?? 1,
           issue: errorMessage(error),
         };
       }
@@ -606,213 +696,314 @@ export default defineWorkflow({
         });
         lastAnchor = "ci-still-red";
         if (decision !== "continue") {
-          return {
-            status: "stopped-at-ci",
-            currentVersion,
-            nextVersion,
-            ciSummary,
-            manualSteps: ["Довести GitHub Actions и `vp run check` до зелёного и повторить релиз."],
-          };
-        }
-      }
-    }
-
-    // 2. Версии (lockstep) и CHANGELOG.md + проверка build:distribution
-    let versionResult: { updated: boolean; version: string; jobId?: string; issue?: string } = {
-      updated: false,
-      version: currentVersion,
-    };
-
-    if (runVersion) {
-      try {
-        const versionJob = await ctx.agent({
-          id: "bump-version-changelog",
-          label: `Версия ${nextVersion} и CHANGELOG.md`,
-          role: input.role || undefined,
-          router: input.router || undefined,
-          after: [lastAnchor],
-          retry: { attempts: 2, delayMs: 2000, on: ["transport_error", "provider_error"] },
-          task:
-            `Обнови версию Projector с ${currentVersion} до ${nextVersion} (тип обновления: ${input.bump}) и переведи CHANGELOG.md на новую версию:\n` +
-            `1. Подними "version" до "${nextVersion}" в корневом package.json и во всех workspace-пакетах (packages/*/package.json) в lockstep.\n` +
-            `2. Переведи секцию Unreleased / актуальные изменения в CHANGELOG.md на секцию [${nextVersion}] с сегодняшней датой, опираясь на git log с последнего тега.\n` +
-            `3. Отформатируй изменённые файлы только через \`vp fmt\`.\n` +
-            `Коммиты и теги пока НЕ пушь — это будет отдельный подтверждаемый шаг.\n` +
-            `Последние коммиты:\n${preflight.gitState.recentCommits.join("\n")}${commentBlock}`,
-        });
-        lastAnchor = "bump-version-changelog";
-
-        const distCheck = await ctx.shell("vp", ["run", "build:distribution"], {
-          id: "verify-distribution",
-          label: "Сборка и самопроверка дистрибуции",
-          after: [lastAnchor],
-          allowFailure: true,
-          timeoutMs: 15 * 60_000,
-        });
-        lastAnchor = "verify-distribution";
-
-        if (distCheck.code !== 0) {
-          await ctx.agent({
-            id: "fix-distribution",
-            label: "Починка сборки дистрибуции",
-            role: input.role || undefined,
-            router: input.router || undefined,
-            continueJobId: versionJob.jobId,
-            after: [lastAnchor],
-            task:
-              `\`vp run build:distribution\` завершился с кодом ${distCheck.code}. Исправь расхождение версий/манифестов/сборки и повторно прогони \`vp run build:distribution\` до зелёного:\n` +
-              `\`\`\`\n${tail(distCheck.stderr || distCheck.stdout, 3500)}\n\`\`\``,
-          });
-          lastAnchor = "fix-distribution";
-        }
-
-        versionResult = { updated: true, version: nextVersion, jobId: versionJob.jobId };
-      } catch (error) {
-        const issue = errorMessage(error);
-        versionResult = { updated: false, version: currentVersion, issue };
-        manualSteps.push(`Исправить обновление версии и CHANGELOG.md: ${issue}`);
-      }
-    }
-
-    // 3. Публикация в npm через OIDC из GitHub Release (с явным подтверждением пользователя)
-    let npmResult: {
-      published: boolean;
-      skipped?: boolean;
-      jobId?: string;
-      summary?: string;
-      runUrl?: string;
-      issue?: string;
-    } = {
-      published: false,
-      skipped: !runNpm,
-    };
-
-    if (runNpm && runVersion && !versionResult.updated) {
-      npmResult = {
-        published: false,
-        skipped: true,
-        issue: "Публикация пропущена: этап обновления версии завершился с ошибкой",
-      };
-      manualSteps.push(`После исправления версии повторить публикацию v${nextVersion}.`);
-    } else if (runNpm) {
-      const targetVersion = versionResult.version;
-      try {
-        const dirtyNow = await ctx.git.status();
-        const confirmPublish = await ctx.ask({
-          id: "confirm-npm-release",
-          label: `Подтверждение релиза v${targetVersion}`,
-          after: [lastAnchor],
-          prompt:
-            `Готов к публикации v${targetVersion} на ветке ${preflight.gitState.branch} (изменённых файлов: ${dirtyNow.length}).\n` +
-            `Агент создаст коммит релиза, тег v${targetVersion}, отправит их в origin и создаст GitHub Release, который запустит .github/workflows/publish.yml через OIDC (без NPM_TOKEN). Продолжить?`,
-          options: [
-            { id: "publish", label: `Опубликовать v${targetVersion}` },
-            { id: "skip", label: "Пропустить публикацию в npm" },
-          ],
-        });
-        lastAnchor = "confirm-npm-release";
-
-        if (confirmPublish === "publish") {
-          const publishJob = await ctx.agent({
-            id: "publish-npm-oidc",
-            label: `Релиз v${targetVersion} и OIDC publish`,
-            role: input.role || undefined,
-            router: input.router || undefined,
-            after: [lastAnchor],
-            retry: { attempts: 2, delayMs: 2000, on: ["transport_error", "provider_error"] },
-            task:
-              `Опубликуй версию v${targetVersion} Projector в npm через OIDC из GitHub Release:\n` +
-              `1. Убедись, что \`vp run check\` зелёный, закоммить изменения релиза (если есть незакоммиченные правки версий/CHANGELOG) и запушь ветку ${preflight.gitState.branch}.\n` +
-              `2. Создай аннотированный тег v${targetVersion} и запушь его в origin.\n` +
-              `3. Создай GitHub Release для тега v${targetVersion} (через \`gh release create\`) с заметками из CHANGELOG.md — это автоматически запустит \`.github/workflows/publish.yml\` для packages/ide, packages/native, packages/hub и packages/plugin-api. NPM_TOKEN НЕ добавляй.\n` +
-              `4. Верни URL созданного GitHub Release. Не сообщай об успешной публикации: результат publish.yml и наличие пакетов в npm отдельно проверит оркестратор.${commentBlock}`,
-          });
-          lastAnchor = "publish-npm-oidc";
-          const runUrl = await ctx.step(
-            "verify-npm-publication",
-            () => verifyNpmPublication(ctx, targetVersion),
-            {
-              label: `Проверка publish.yml и npm для v${targetVersion}`,
-              after: [lastAnchor],
-            },
+          await ctx.step(
+            "release-report",
+            () => ({
+              status: "stopped-at-ci",
+              currentVersion,
+              nextVersion,
+              ciSummary,
+              manualSteps: [
+                "Довести GitHub Actions и `vp run check` до зелёного и повторить релиз.",
+              ],
+            }),
+            { label: "Остановлено на проверке CI" },
           );
-          lastAnchor = "verify-npm-publication";
-          npmResult = {
-            published: true,
-            jobId: publishJob.jobId,
-            summary: tail(publishJob.result, 1500),
-            runUrl,
-          };
-        } else {
-          npmResult = { published: false, skipped: true };
-          manualSteps.push(`Создать тег v${targetVersion} и GitHub Release для OIDC-публикации.`);
+          throw new Error(ciSummary.issue ?? "Релиз остановлен на проверке CI");
         }
-      } catch (error) {
-        const issue = errorMessage(error);
-        npmResult = { published: false, issue };
-        manualSteps.push(`Завершить публикацию v${targetVersion} вручную: ${issue}`);
       }
     }
 
-    // 4. Обновление hub и проверка работы с новой версией
-    let hubResult: {
-      updated: boolean;
-      skipped?: boolean;
-      jobId?: string;
-      summary?: string;
-      issue?: string;
-    } = {
-      updated: false,
-      skipped: !runHub,
-    };
-
-    if (runHub) {
-      const targetVersion = versionResult.version;
-      try {
-        const hubJob = await ctx.agent({
+    const version = nextVersion;
+    const tag = `v${version}`;
+    const { branch } = preflight.gitState;
+    let releaseHead = (await ctx.git.log({ limit: 1 }))[0]?.hash;
+    const versionStep = { version, updated: false };
+    let releaseCi: { head: string; green: boolean } | undefined;
+    let npm: Partial<Awaited<ReturnType<typeof verifyNpmPublication>>> = { published: false };
+    let hub = { updated: false };
+    let failure = "";
+    try {
+      let releaseFiles: string[] = [];
+      if (runVersion) {
+        await assertTree(ctx, branch, releaseHead, []);
+        releaseFiles = await ctx.step(
+          "bump-version-changelog",
+          () => prepareVersion(ctx, currentVersion, version),
+          { label: `Версия ${version} и CHANGELOG.md`, after: [lastAnchor] },
+        );
+        versionStep.updated = true;
+      }
+      if (runVersion || (runNpm && !input.resume)) {
+        const build = (id: string) =>
+          ctx.shell("vp", ["run", "build:distribution"], {
+            id,
+            timeoutMs: 15 * 60_000,
+            allowFailure: true,
+          });
+        const dist = await build("verify-distribution");
+        if (dist.code !== 0) {
+          const retry = await ctx.ask({
+            id: "retry-distribution",
+            label: "Сбой сборки",
+            prompt: `Сборка дистрибутива завершилась с кодом ${dist.code}.\n${tail(dist.stderr || dist.stdout, 1400)}\nПовторить без изменения кода?`,
+            options: [
+              { id: "stop", label: "Остановить" },
+              { id: "retry", label: "Повторить сборку" },
+            ],
+          });
+          if (retry !== "retry" || (await build("recheck-distribution")).code !== 0)
+            throw new Error("Сборка дистрибутива не подтверждена");
+        }
+      }
+      if (runNpm) {
+        if (input.resume) {
+          const before = await registry(ctx, version, "resume");
+          npm = { packages: before, published: before.every((pkg) => pkg.published) };
+          if (!npm.published) {
+            const remote = await ctx.git.run([
+              "ls-remote",
+              "origin",
+              `refs/tags/${tag}`,
+              `refs/tags/${tag}^{}`,
+            ]);
+            const sha = remote.trim().split("\n").at(-1)?.split(/\s/)[0];
+            if (!sha) throw new Error(`Тег ${tag} не найден в origin`);
+            releaseHead = sha;
+            const failed = await ctx.shell(
+              "gh",
+              [
+                "run",
+                "list",
+                "--workflow",
+                "publish.yml",
+                "--event",
+                "release",
+                "--branch",
+                tag,
+                "--commit",
+                sha,
+                "--limit",
+                "1",
+                "--json",
+                "databaseId,status,conclusion,url,attempt",
+              ],
+              { id: "resume-run" },
+            );
+            const run = z.array(publishRunSchema).parse(JSON.parse(failed.stdout))[0];
+            if (!run) throw new Error(`Для ${tag} не найден запуск publish.yml`);
+            const retry = run.status === "completed" && run.conclusion === "failure";
+            if (retry) {
+              await approve(
+                ctx,
+                "resume-publish",
+                `Повторить упавшие задания ${run.url} для ${tag}@${sha}? Не подтверждены: ${before
+                  .filter((pkg) => !pkg.published)
+                  .map((pkg) => pkg.name)
+                  .join(", ")}`,
+              );
+              await ctx.shell("gh", ["run", "rerun", String(run.databaseId), "--failed"], {
+                id: "rerun-publish",
+              });
+            }
+            npm = await verifyNpmPublication(ctx, version, sha, retry ? run : undefined);
+          }
+        } else {
+          await assertTree(ctx, branch, releaseHead, releaseFiles);
+          const releaseDiff = async () =>
+            releaseFiles.length ? ctx.git.run(["diff", "HEAD", "--", ...releaseFiles]) : "";
+          const prepared = await releaseDiff();
+          if (runVersion || !runCi || !ciSummary.green) {
+            await ctx.shell("vp", ["run", "check"], { id: "release-gate", timeoutMs: 20 * 60_000 });
+            await assertTree(ctx, branch, releaseHead, releaseFiles);
+          }
+          await approve(
+            ctx,
+            "confirm-release-push",
+            `Отправить коммит версии ${version} в origin/${branch} для CI? Сборка прошла. ${ciSummary.issue ?? ""}\n${releaseFiles.join("\n")}`,
+          );
+          await assertTree(ctx, branch, releaseHead, releaseFiles);
+          if (releaseFiles.length) {
+            if ((await releaseDiff()) !== prepared)
+              throw new Error("Содержимое релизных файлов изменилось во время проверки");
+            await ctx.shell(
+              "git",
+              ["commit", "--only", "-m", `chore(release): ${tag}`, "--", ...releaseFiles],
+              { id: "release-commit", timeoutMs: 120000 },
+            );
+            releaseHead = (await ctx.git.log({ limit: 1 }))[0]?.hash;
+          }
+          if (!releaseHead) throw new Error("Отсутствует SHA релиза");
+          await assertTree(ctx, branch, releaseHead, []);
+          await pushHeadForCi(ctx, branch, releaseHead, "release");
+          releaseCi = { head: releaseHead, green: false };
+          await requireReleaseCi(ctx, branch, releaseHead);
+          releaseCi.green = true;
+          const notes = releaseNotes(await ctx.fs.read("CHANGELOG.md"), version);
+          await approve(
+            ctx,
+            "confirm-npm-release",
+            `CI и сборка прошли. Создать тег и GitHub Release ${tag} на ${releaseHead} для публикации в npm через OIDC?\n${notes.slice(0, 1500)}`,
+          );
+          await assertTree(ctx, branch, releaseHead, []);
+          await ctx.shell("git", ["tag", "-a", tag, releaseHead, "-m", tag], { id: "release-tag" });
+          await ctx.shell("git", ["push", "origin", `refs/tags/${tag}`], { id: "push-tag" });
+          await ctx.shell(
+            "gh",
+            ["release", "create", tag, "--verify-tag", "--title", tag, "--notes", notes],
+            { id: "github-release" },
+          );
+          npm = await verifyNpmPublication(ctx, version, releaseHead);
+        }
+        if (!npm.published) manualSteps.push(npm.issue ?? "Публикация не подтверждена");
+      }
+      if (runHub) {
+        if (
+          runNpm &&
+          !npm.packages?.some((pkg) => pkg.name === "@ai-projector/hub" && pkg.published)
+        )
+          throw new Error(
+            "Обновление Hub заблокировано: версия Hub отсутствует в npm или не подтверждена",
+          );
+        const script = "artifacts/projector-hub/deploy.sh";
+        if (!(await ctx.fs.exists(script)))
+          throw new Error(`Для деплоя требуется локальный ${script}`);
+        await approve(
+          ctx,
+          "confirm-hub",
+          `${npm.issue ?? ""}\nРазвернуть Hub ${version} из текущего дерева через ${script} и проверить доступность?`,
+        );
+        await assertTree(ctx, branch, releaseHead, runNpm ? [] : releaseFiles);
+        const deployed = await ctx.shell("bash", [script], {
           id: "update-hub",
-          label: `Обновление Hub (${targetVersion})`,
-          role: input.role || undefined,
-          router: input.router || undefined,
-          after: [lastAnchor],
-          retry: { attempts: 2, delayMs: 2000, on: ["transport_error", "provider_error"] },
-          task:
-            `Обнови Projector Hub до версии ${targetVersion} и проверь, что он корректно запускается и работает с новой версией.\n` +
-            `Опирайся на docs/distribution.md и docs/hub.md. Если для деплоя/перезапуска на удалённой машине нужны ручные действия — чётко перечисли их в ответе.${commentBlock}`,
+          timeoutMs: 20 * 60_000,
         });
-        lastAnchor = "update-hub";
-        hubResult = {
-          updated: true,
-          jobId: hubJob.jobId,
-          summary: tail(hubJob.result, 1500),
-        };
-      } catch (error) {
-        const issue = errorMessage(error);
-        hubResult = { updated: false, issue };
-        manualSteps.push(`Обновить Hub до ${targetVersion} вручную: ${issue}`);
+        if (
+          !deployed.stdout
+            .split("\n")
+            .some((line) => line.trim().endsWith(`Hub обновлён: ${version}`))
+        )
+          throw new Error("Скрипт не подтвердил версию и доступность Hub");
+        hub = { updated: true };
       }
+    } catch (error) {
+      failure = errorMessage(error);
+      manualSteps.push(failure);
     }
-
-    // Финальный отчёт релиза
-    return ctx.step(
+    const incomplete =
+      !!failure || (runNpm && !npm.published) || (runCi && !ciSummary.green && !runNpm);
+    const report = await ctx.step(
       "release-report",
       () => ({
+        status: incomplete ? "incomplete" : "success",
         previousVersion: currentVersion,
-        version: versionResult.version,
-        branch: preflight.gitState.branch,
-        bump: input.bump,
-        role: input.role || undefined,
-        router: input.router || undefined,
-        ci: ciSummary,
-        versionStep: versionResult,
-        npm: npmResult,
-        hub: hubResult,
+        version,
+        branch,
+        releaseHead,
+        ci: releaseCi ?? ciSummary,
+        preparationCi: ciSummary,
+        versionStep,
+        npm,
+        hub,
         manualSteps,
       }),
-      {
-        label: "Итоговый отчёт релиза",
-        after: [lastAnchor],
-      },
+      { label: incomplete ? "Релиз не завершён" : "Итоговый отчёт релиза" },
     );
+    if (incomplete)
+      throw new Error(manualSteps.join("\n") || ciSummary.issue || "CI не подтверждён");
+    return report;
   },
 });
+
+async function approve(ctx: WorkflowContext, id: string, prompt: string) {
+  const choice = await ctx.ask({
+    id,
+    label: "Подтверждение релиза",
+    prompt,
+    options: [
+      { id: "stop", label: "Остановить" },
+      { id: "approve", label: "Продолжить" },
+    ],
+  });
+  if (choice !== "approve") throw new Error("Остановлено пользователем");
+}
+
+async function assertTree(
+  ctx: WorkflowContext,
+  branch: string,
+  head: string | undefined,
+  allowed: string[],
+) {
+  const status = await ctx.git.status();
+  if (
+    !head ||
+    (await ctx.git.branch()) !== branch ||
+    (await ctx.git.log({ limit: 1 }))[0]?.hash !== head ||
+    status.length !== allowed.length ||
+    status.some((entry) => !allowed.includes(entry.path))
+  )
+    throw new Error("Ветка, HEAD или состав изменений изменились во время релиза");
+}
+
+function releaseNotes(changelog: string, version: string) {
+  const section = changelog
+    .split(/^## /m)
+    .slice(1)
+    .find((part) => part.startsWith(`[${version}] `));
+  const notes = section?.split("\n").slice(1).join("\n").trim();
+  if (!notes) throw new Error(`Нет описания ${version} в CHANGELOG.md`);
+  return notes;
+}
+
+async function prepareVersion(ctx: WorkflowContext, current: string, version: string) {
+  const paths = ["package.json"];
+  for (const folder of await ctx.fs.list("packages")) {
+    const path = `packages/${folder}/package.json`;
+    if (await ctx.fs.exists(path)) paths.push(path);
+  }
+  const changes = new Map<string, string>();
+  for (const path of paths) {
+    const raw = await ctx.fs.read(path);
+    if (JSON.parse(raw).version !== current)
+      throw new Error(`Версия ${path} отличается от ${current}`);
+    const updated = raw.replace(/("version"\s*:\s*)"[^"]+"/, `$1"${version}"`);
+    if (JSON.parse(updated).version !== version) throw new Error(`Ошибка изменения ${path}`);
+    changes.set(path, updated);
+  }
+  const changelog = await ctx.fs.read("CHANGELOG.md");
+  if (!/^## Unreleased\s*$/m.test(changelog) || changelog.includes(`## [${version}]`))
+    throw new Error("Проверьте секцию Unreleased в CHANGELOG.md");
+  const updated = changelog.replace(
+    /^## Unreleased[ \t]*$/m,
+    `## [${version}] - ${new Date().toISOString().slice(0, 10)}`,
+  );
+  releaseNotes(updated, version);
+  changes.set("CHANGELOG.md", updated);
+  for (const [path, content] of changes) await ctx.fs.write(path, content);
+  return [...changes.keys()];
+}
+
+async function requireReleaseCi(ctx: WorkflowContext, branch: string, head: string) {
+  for (let n = 0; n <= 12; n++) {
+    const ci = await readCi(ctx, branch, head, `release-ci-${n}`);
+    if (!ci.available) throw new Error(ci.error);
+    if (ci.failed.length)
+      throw new Error(
+        "CI релизного коммита не прошёл: " + ci.failed.map((run) => run.url).join(", "),
+      );
+    if (!ci.missing.length && !ci.pending.length) return;
+    if (n === 12) break;
+    if (ci.pending.length)
+      await Promise.all(
+        ci.pending.map((run) =>
+          ctx.shell("gh", ["run", "watch", String(run.databaseId), "--compact"], {
+            id: `release-watch-${n}-${run.databaseId}`,
+            allowFailure: true,
+            timeoutMs: 25 * 60_000,
+          }),
+        ),
+      );
+    else await pause(ctx, `release-ci-delay-${n}`, 5000);
+  }
+  throw new Error("CI релизного коммита не подтверждён");
+}
