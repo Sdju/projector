@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { withFileLock, writeFileAtomic } from "../atomic-files/index.ts";
+import { createJsonStore } from "../atomic-files/index.ts";
 import { workflowsRootDir } from "./store.ts";
 
 type Defaults = Record<string, Record<string, unknown>>;
@@ -11,13 +10,16 @@ function defaultsFile(projectId?: string) {
   return join(workflowsRootDir(), "defaults", key + ".json");
 }
 
+const storeFor = (projectId?: string) =>
+  createJsonStore<Defaults>({
+    file: () => defaultsFile(projectId),
+    empty: () => ({}),
+    parse: (raw) =>
+      raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Defaults) : {},
+  });
+
 export async function readWorkflowDefaults(projectId?: string): Promise<Defaults> {
-  try {
-    return JSON.parse(await readFile(defaultsFile(projectId), "utf8"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw error;
-  }
+  return storeFor(projectId).read({ onBroken: "reject" });
 }
 
 export async function writeWorkflowDefaults(
@@ -25,11 +27,8 @@ export async function writeWorkflowDefaults(
   workflowId: string,
   input: Record<string, unknown> | null,
 ) {
-  const file = defaultsFile(projectId);
-  await withFileLock(file, async () => {
-    const current = await readWorkflowDefaults(projectId);
+  await storeFor(projectId).update((current) => {
     if (input === null) delete current[workflowId];
     else current[workflowId] = input;
-    await writeFileAtomic(file, JSON.stringify(current, null, 2) + "\n");
   });
 }

@@ -1,5 +1,4 @@
-import { readFile } from "node:fs/promises";
-import { setAsideBroken, withFileLock, writeFileAtomic } from "../atomic-files/index.ts";
+import { createJsonStore, InvalidJsonDataError } from "../atomic-files/index.ts";
 import { projectPluginStateFile } from "./directory.ts";
 
 export interface StoredProjectPlugin {
@@ -24,47 +23,34 @@ function validEntry(value: unknown): StoredProjectPlugin | undefined {
   };
 }
 
-export async function readProjectPluginState(): Promise<ProjectPluginState> {
-  let raw: string;
-  try {
-    raw = await readFile(projectPluginStateFile(), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-      console.warn("Плагины проекта: не удалось прочитать состояние");
-    return {};
-  }
-  if (raw.length > maxStateBytes) {
-    console.warn("Плагины проекта: файл состояния слишком большой");
-    return {};
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    await setAsideBroken(projectPluginStateFile()).catch(() => undefined);
-    console.warn("Плагины проекта: файл состояния повреждён и отложен");
-    return {};
-  }
-  const projects = (value as { projects?: unknown })?.projects;
-  if (!projects || typeof projects !== "object" || Array.isArray(projects)) return {};
-  const state: ProjectPluginState = {};
-  for (const [root, packages] of Object.entries(projects)) {
-    if (!root || !packages || typeof packages !== "object" || Array.isArray(packages)) continue;
-    const entries: Record<string, StoredProjectPlugin> = {};
-    for (const [name, entry] of Object.entries(packages)) {
-      const valid = validEntry(entry);
-      if (valid) entries[name] = valid;
+const store = createJsonStore<ProjectPluginState>({
+  file: projectPluginStateFile,
+  empty: () => ({}),
+  serialize: (state) => `${JSON.stringify({ projects: state }, null, 2)}\n`,
+  onReadError: () => ({}),
+  parse: (value, raw) => {
+    if (raw.length > maxStateBytes)
+      throw new InvalidJsonDataError("Файл состояния слишком большой");
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new InvalidJsonDataError("Некорректное состояние плагинов проекта");
+    const projects = (value as { projects?: unknown }).projects;
+    if (!projects || typeof projects !== "object" || Array.isArray(projects)) return {};
+    const state: ProjectPluginState = {};
+    for (const [root, packages] of Object.entries(projects)) {
+      if (!root || !packages || typeof packages !== "object" || Array.isArray(packages)) continue;
+      const entries: Record<string, StoredProjectPlugin> = {};
+      for (const [name, entry] of Object.entries(packages)) {
+        const valid = validEntry(entry);
+        if (valid) entries[name] = valid;
+      }
+      state[root] = entries;
     }
-    state[root] = entries;
-  }
-  return state;
-}
+    return state;
+  },
+});
 
-async function writeState(state: ProjectPluginState): Promise<void> {
-  await writeFileAtomic(
-    projectPluginStateFile(),
-    `${JSON.stringify({ projects: state }, null, 2)}\n`,
-  );
+export async function readProjectPluginState(): Promise<ProjectPluginState> {
+  return store.read();
 }
 
 /** Serialized per file: discovery, a trust action and a settings toggle may overlap. */
@@ -74,13 +60,11 @@ export async function updateProjectPluginState(
   change: (current: StoredProjectPlugin) => StoredProjectPlugin,
 ): Promise<StoredProjectPlugin> {
   let next: StoredProjectPlugin = {};
-  await withFileLock(projectPluginStateFile(), async () => {
-    const state = await readProjectPluginState();
+  await store.update((state) => {
     const packages = state[root] ?? {};
     next = change(packages[name] ?? {});
     packages[name] = next;
     state[root] = packages;
-    await writeState(state);
   });
   return next;
 }

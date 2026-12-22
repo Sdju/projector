@@ -10,7 +10,7 @@ import {
   type WorkflowRunSummary,
   type WorkflowSlotId,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { withFileLock, writeFileAtomic } from "../atomic-files/index.ts";
+import { createJsonStore, writeFileAtomic } from "../atomic-files/index.ts";
 
 const RUN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_STORED_RUNS = 200;
@@ -41,10 +41,10 @@ function runDir(id: string): string {
 
 export type SlotOverrideMap = Partial<Record<WorkflowSlotId, string>>;
 
-export async function readSlotOverrides(): Promise<SlotOverrideMap> {
-  try {
-    const raw = await readFile(workflowSlotsFile(), "utf8");
-    const parsed = JSON.parse(raw) as unknown;
+const slotStore = createJsonStore<SlotOverrideMap>({
+  file: workflowSlotsFile,
+  empty: () => ({}),
+  parse: (parsed) => {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: SlotOverrideMap = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
@@ -53,24 +53,20 @@ export async function readSlotOverrides(): Promise<SlotOverrideMap> {
       }
     }
     return out;
-  } catch {
-    return {};
-  }
+  },
+});
+
+export async function readSlotOverrides(): Promise<SlotOverrideMap> {
+  return slotStore.read();
 }
 
 export async function writeSlotOverride(
   slot: WorkflowSlotId,
   workflowId: string | null,
 ): Promise<SlotOverrideMap> {
-  return withFileLock(workflowSlotsFile(), async () => {
-    const current = await readSlotOverrides();
-    if (!workflowId) {
-      delete current[slot];
-    } else {
-      current[slot] = workflowId;
-    }
-    await writeFileAtomic(workflowSlotsFile(), `${JSON.stringify(current, null, 2)}\n`);
-    return current;
+  return slotStore.update((current) => {
+    if (!workflowId) delete current[slot];
+    else current[slot] = workflowId;
   });
 }
 

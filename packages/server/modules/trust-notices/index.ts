@@ -1,11 +1,10 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import type {
   ProjectTrustKind,
   TrustNotice,
 } from "@ai-projector/core/modules/trust-notices/index.ts";
-import { writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
+import { createJsonStore } from "../atomic-files/index.ts";
 import { broadcastEvent } from "../events/index.ts";
 
 const MAX_NOTICES = 50;
@@ -61,20 +60,19 @@ function validNotice(value: unknown): value is TrustNotice {
   );
 }
 
-export async function readTrustNotices(): Promise<TrustNotice[]> {
-  try {
-    const content = await readFile(trustNoticeFile(), "utf8");
-    if (content.length > 200_000) return [];
-    const value = JSON.parse(content) as { notices?: unknown };
-    if (!Array.isArray(value.notices)) return [];
-    return value.notices.filter(validNotice).slice(0, MAX_NOTICES);
-  } catch {
-    return [];
-  }
-}
+const store = createJsonStore<TrustNotice[]>({
+  file: trustNoticeFile,
+  empty: () => [],
+  serialize: (notices) => `${JSON.stringify({ notices }, null, 2)}\n`,
+  parse: (value, text) => {
+    if (text.length > 200_000) return [];
+    const notices = (value as { notices?: unknown } | null)?.notices;
+    return Array.isArray(notices) ? notices.filter(validNotice).slice(0, MAX_NOTICES) : [];
+  },
+});
 
-async function writeTrustNotices(notices: readonly TrustNotice[]): Promise<void> {
-  await writeFileAtomic(trustNoticeFile(), `${JSON.stringify({ notices }, null, 2)}\n`);
+export async function readTrustNotices(): Promise<TrustNotice[]> {
+  return store.read();
 }
 
 function sameNotices(left: readonly TrustNotice[], right: readonly TrustNotice[]): boolean {
@@ -97,17 +95,21 @@ function ordered(notices: readonly TrustNotice[]): TrustNotice[] {
  * One pass that reads the previous list, replaces matching notices and broadcasts a real change.
  * Discovery, a project audit and an inbox request may overlap, so writes go one at a time.
  */
-function updateNotices(
+async function updateNotices(
   compute: (previous: TrustNotice[]) => TrustNotice[],
 ): Promise<TrustNotice[]> {
-  return withFileLock(trustNoticeFile(), async () => {
-    const previous = await readTrustNotices();
-    const next = ordered(compute(previous));
-    if (sameNotices(previous, next)) return previous;
-    await writeTrustNotices(next);
-    broadcastEvent("trust-notices-changed", { at: Date.now() });
-    return next;
+  let changed = false;
+  const next = await store.update((previous, ctx) => {
+    const orderedNext = ordered(compute(previous));
+    if (sameNotices(previous, orderedNext)) {
+      ctx.skipWrite();
+      return previous;
+    }
+    changed = true;
+    return orderedNext;
   });
+  if (changed) broadcastEvent("trust-notices-changed", { at: Date.now() });
+  return next;
 }
 
 function pluginNotice(revoked: RevokedPlugin, previous: TrustNotice | undefined): TrustNotice {

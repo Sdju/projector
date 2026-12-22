@@ -2,7 +2,7 @@
 
 Цель — сократить число мест, которые нужно синхронно менять при добавлении поля, операции или настройки. Выводы основаны на статическом ревью. Сценарий потери состояния ниже требует воспроизведения на временных данных. Числа отражают исходный срез кода и служат ориентирами для ревью.
 
-Сначала закрыть перенос группы боковой панели (§1). Исправления отделить от массового переноса кода. Затем можно независимо двигаться по клиентскому API (§2–3), чату и рабочей области (§4–5). Обобщать хранилища и UI (§6–7) после сравнения конкретных сценариев.
+Сначала закрыть перенос группы боковой панели (§1). Исправления отделить от массового переноса кода. Затем можно независимо двигаться по клиентскому API (§2–3), чату и рабочей области (§4–5). Обобщать UI (§6) после сравнения конкретных сценариев.
 
 ## 1. Сохранять перенос группы боковой панели целиком
 
@@ -38,13 +38,7 @@
 - [ ] Удалить промежуточное слияние `{ ...core, ...wiring }` в [project-workspace.ts](../../packages/client/modules/workspace/lib/project-workspace.ts), если у него не останется собственной логики. Сохранить `defineExpose` для `openFile`, `refresh`, `openTab`, `openSection` и регистрацию команд IDE.
 - [ ] В Chromium проверить восстановление вкладок и терминала, несохранённый файл, фокус редактора, обновление Git после хода агента и отсутствие двойных подписок. Использовать [mobile-dock-browser](../../packages/client/tests/mobile-dock-browser.test.mjs), [plugin-workspace-browser](../../packages/client/tests/plugin-workspace-browser.test.mjs) и проверки из §1.
 
-## 6. Переиспользовать безопасную работу с JSON на сервере
-
-- [ ] Сравнить политики [ролей](../../packages/server/modules/agent-roles/store.ts), [роутеров](../../packages/server/modules/agent-routers/store.ts), [ботов](../../packages/server/modules/agent-bots/store.ts) и `readOrder`/`read` в [hidden-actions.ts](../../packages/server/routes/api/ide/hidden-actions.ts) с новым `createJsonStore` в [atomic-files](../../packages/server/modules/atomic-files/index.ts), уже применённым в пресетах.
-- [ ] Поэтапно перевести хранилища на `createJsonStore`, сохраняя доменную нормализацию, версии, архивы, встроенные роли и правила доверия в профильных модулях.
-- [ ] Проверить отсутствие файла, ошибку доступа, повреждение, конкурентную запись и успешную операцию после сбоя. Запустить `atomic-files.test.mjs` и соответствующие `agent-{presets,roles,routers,bots}.test.mjs` из `packages/server/tests/` по отдельности.
-
-## 7. Проверить кандидатов на переиспользование UI
+## 6. Проверить кандидатов на переиспользование UI
 
 Совпадающие фрагменты исходников дают повод сравнить поведение. Извлекать общий код только при совпадении ответственности и сценариев изменения.
 
@@ -58,6 +52,15 @@
 
 - [ ] Для каждой пары отделить совпадения CSS от повторяющегося поведения. Сначала проверить имеющиеся компоненты UI. Доменную логику оставить в профильном модуле. Если общий компонент требует набора флагов для каждого потребителя, ограничиться общей механикой или оставить реализации отдельно.
 - [ ] Для изменённых пар проверить оба экрана в Chromium на узкой и широкой раскладках, клавиатурную навигацию и контекстное меню. Для модальных окон дополнительно проверить масштаб и drag у границ.
+
+## 7. Консолидировать мелкие настройки в `settings.json` и доверие в `trust.json`
+
+В `$XDG_DATA_HOME/projector` сейчас больше 25 мелких JSON-файлов, часть из которых хранит 1–3 поля (`editor.json`, `keybindings.json`, `files-exclude.json`, `hidden-actions.json`, `action-order.json`, `agent/judge.json`, `agent/features.json`, `agent/launch.json`) или повторяет одну и ту же схему доверия (`*-trust.json`).
+
+- [ ] Ввести тонкий `settings-store` поверх `createJsonStore` в `packages/server/modules/`: один файл `settings.json` с верхнеуровневыми секциями (`Record<string, unknown>`), без знания о доменных схемах. Каждый доменный модуль читает, нормализует и обновляет только свою секцию (границы FEOD сохраняются).
+- [ ] Поэтапно перенести в `settings.json` пользовательские настройки с одноразовой ленивой миграцией со старых файлов: `editor.json`, `keybindings.json`, `files-exclude.json`, `hidden-actions.json`, `action-order.json`, `appearance.json`, `agent/features.json`, `agent/judge.json`, `agent/launch.json` и настройки интерфейса из `launcher.json` (отделив счётчики `usage` в runtime-состояние). Старые файлы не удалять до успешной записи нового `settings.json`.
+- [ ] Объединить 7 реестров доверия (`agent/preset-trust.json`, `agent/role-trust.json`, `agent/widget-trust.json`, `appearance-trust.json`, `devcontainer-trust.json`, `project-workflow-trust.json`, `trust-notices.json`) в единый `trust.json` с секциями по доменам и ленивой миграцией.
+- [ ] Оставить отдельными: секреты и учётные данные (`integrations.json`, `hub.json`, `openai-gateway.json`, `chatgpt-personal-access.json`, токены), часто перезаписываемые кэши и runtime-состояние (`update.json`, `agent/recent-runs.json`, `usage`) и крупные доменные коллекции (`projects.json`, `agent/{presets,roles,routers,bots,mcp,hooks}.json`, `plugins.json`).
 
 ## Как проверять изменения
 

@@ -9,7 +9,7 @@ import {
   type AgentLaunchState,
 } from "@ai-projector/core/modules/agent-launch/index.ts";
 import { os } from "@ai-projector/core/modules/os/index.ts";
-import { writeFileAtomic, withFileLock } from "../../atomic-files/index.ts";
+import { createJsonStore } from "../../atomic-files/index.ts";
 import { isAgentBackend, type AgentBackendId } from "../../agent/index.ts";
 import { acpProgram, acpPrograms, hasAcpProgram, type AcpProgram } from "./acp-programs.ts";
 
@@ -77,11 +77,26 @@ export function launchOverride(id: AgentBackendId): AgentLaunchOverride | undefi
   return readStateSync().agents[id];
 }
 
-function writeState(state: Stored): Promise<void> {
-  return writeFileAtomic(acpLaunchFile(), `${JSON.stringify(state, null, 2)}\n`, {
-    ownerOnly: true,
-  });
-}
+const launchStore = createJsonStore<Stored>({
+  file: acpLaunchFile,
+  empty,
+  writeOptions: { ownerOnly: true },
+  parse: (data) => {
+    const agents: Record<string, AgentLaunchOverride> = {};
+    const map = (data as { agents?: unknown } | null)?.agents;
+    if (data && typeof data === "object" && map && typeof map === "object")
+      for (const [id, raw] of Object.entries(map)) {
+        if (id === "__proto__" || id === "constructor" || id === "prototype") continue;
+        try {
+          const override = parseAgentLaunchOverride(raw);
+          if (override) agents[id] = override;
+        } catch {
+          // One damaged entry must not discard the other agents' launch settings.
+        }
+      }
+    return { version: 1, agents };
+  },
+});
 
 function executableName(command: string): string {
   return (command.replace(/\\/g, "/").split("/").pop() ?? "")
@@ -238,12 +253,9 @@ export async function setAcpLaunchOverride(
 ): Promise<AgentLaunchSettingsView> {
   if (!hasAcpProgram(id) || !isAgentBackend(id)) throw new Error(`Неизвестный ACP-агент: ${id}`);
   const override = parseAgentLaunchOverride(value);
-  await withFileLock(acpLaunchFile(), async () => {
-    const state = readStateSync();
-    const agents = { ...state.agents };
-    if (override) agents[id] = override;
-    else delete agents[id];
-    await writeState({ version: 1, agents });
+  await launchStore.update((state) => {
+    if (override) state.agents[id] = override;
+    else delete state.agents[id];
   });
   cache = undefined;
   revision++;

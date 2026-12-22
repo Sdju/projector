@@ -1,34 +1,30 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
-import { writeFileAtomic, withFileLock } from "../../../modules/atomic-files/index.ts";
+import { createJsonStore } from "../../../modules/atomic-files/index.ts";
 import { accessAllowed } from "../../../modules/access/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
 
 const path = () => join(dataDir(), "hidden-actions.json");
 const orderPath = () => join(dataDir(), "action-order.json");
-async function readOrder(): Promise<Record<string, string[]>> {
-  try {
-    const value: unknown = JSON.parse(await readFile(orderPath(), "utf8"));
+const orderStore = createJsonStore<Record<string, string[]>>({
+  file: orderPath,
+  empty: () => ({}),
+  parse: (value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     return Object.fromEntries(
       Object.entries(value).filter(
         ([, ids]) => Array.isArray(ids) && ids.every((id: unknown) => typeof id === "string"),
       ),
     );
-  } catch {
-    return {};
-  }
-}
-async function read(): Promise<string[]> {
-  try {
-    const value: unknown = JSON.parse(await readFile(path(), "utf8"));
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
-}
+  },
+});
+const hiddenStore = createJsonStore<string[]>({
+  file: path,
+  empty: () => [],
+  parse: (value) =>
+    Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [],
+});
 
 export const routes: RouteDefinition[] = [
   {
@@ -37,7 +33,7 @@ export const routes: RouteDefinition[] = [
     handler: async ({ req, res }) => {
       if (!accessAllowed(req, false)) throw new HttpError(403, "Доступ запрещён");
       res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await readOrder());
+      json(res, 200, await orderStore.read());
     },
   },
   {
@@ -56,11 +52,8 @@ export const routes: RouteDefinition[] = [
         new Set(body.ids).size !== body.ids.length
       )
         throw new HttpError(400, "Укажите scope и ids");
-      const order = await withFileLock(orderPath(), async () => {
-        const result = await readOrder();
+      const order = await orderStore.update((result) => {
         result[body.scope as string] = body.ids as string[];
-        await writeFileAtomic(orderPath(), JSON.stringify(result, null, 2) + "\n");
-        return result;
       });
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, order);
@@ -72,7 +65,7 @@ export const routes: RouteDefinition[] = [
     handler: async ({ req, res }) => {
       if (!accessAllowed(req, false)) throw new HttpError(403, "Доступ запрещён");
       res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { hidden: await read() });
+      json(res, 200, { hidden: await hiddenStore.read() });
     },
   },
   {
@@ -88,13 +81,11 @@ export const routes: RouteDefinition[] = [
         typeof body.hidden !== "boolean"
       )
         throw new HttpError(400, "Укажите id и hidden");
-      const hidden = await withFileLock(path(), async () => {
-        const items = new Set(await read());
+      const hidden = await hiddenStore.update((current) => {
+        const items = new Set(current);
         if (body.hidden) items.add(body.id as string);
         else items.delete(body.id as string);
-        const result = [...items];
-        await writeFileAtomic(path(), JSON.stringify(result, null, 2) + "\n");
-        return result;
+        return [...items];
       });
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, { hidden });

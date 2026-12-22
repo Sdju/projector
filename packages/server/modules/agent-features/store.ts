@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
@@ -9,7 +8,7 @@ import {
   hasFeatureAgent,
   type AgentFeature,
 } from "./catalog.ts";
-import { writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
+import { createJsonStore } from "../atomic-files/index.ts";
 
 /** Where the user's choices live: `$XDG_DATA_HOME/projector/agent/features.json`. */
 export const featuresFile = () => join(dataDir(), "agent", "features.json");
@@ -30,29 +29,18 @@ function stringListMap(value: unknown): Record<string, string[]> {
   return result;
 }
 
-function stateOf(text: string): Stored {
-  try {
-    const data = JSON.parse(text) as { features?: unknown; disabled?: unknown };
-    const features = stringListMap(data?.features);
-    const disabled = stringListMap(data?.disabled);
+const empty = (): Stored => ({ features: {} });
+
+const store = createJsonStore<Stored>({
+  file: featuresFile,
+  empty,
+  parse: (raw) => {
+    const data = (raw ?? {}) as { features?: unknown; disabled?: unknown };
+    const features = stringListMap(data.features);
+    const disabled = stringListMap(data.disabled);
     return Object.keys(disabled).length ? { features, disabled } : { features };
-  } catch {
-    return { features: {} };
-  }
-}
-
-async function readState(): Promise<Stored> {
-  try {
-    return stateOf(await readFile(featuresFile(), "utf8"));
-  } catch {
-    return { features: {} };
-  }
-}
-
-/** Writes through a temporary file, so a failed save never leaves half a settings file. */
-async function writeState(state: Stored): Promise<void> {
-  await writeFileAtomic(featuresFile(), `${JSON.stringify(state, null, 2)}\n`);
-}
+  },
+});
 
 /** The agents a feature is on for: the saved choice, or the feature's defaults before the first change. */
 function enabledAgents(feature: AgentFeature, state: Stored): string[] {
@@ -71,8 +59,7 @@ function enabledAgents(feature: AgentFeature, state: Stored): string[] {
 }
 
 /** What the island shows: every feature with every agent it can be given to. */
-export async function featureSettings() {
-  const state = await readState();
+function settingsView(state: Stored) {
   return {
     features: agentFeatureCatalog.list().map((feature) => ({
       id: feature.id,
@@ -92,6 +79,10 @@ export async function featureSettings() {
   };
 }
 
+export async function featureSettings() {
+  return settingsView(await store.read());
+}
+
 /** Turns one feature on or off for one agent; returns the state the island should show. */
 export async function setFeatureAgent(
   featureId: string,
@@ -103,22 +94,20 @@ export async function setFeatureAgent(
   if (!hasFeatureAgent(agentId)) throw new Error(`Неизвестный агент: ${agentId}`);
   const disabledReason = featureDisabledReason(feature, agentId);
   if (disabledReason) throw new Error(disabledReason);
-  return withFileLock(featuresFile(), async () => {
-    const state = await readState();
-    const current = enabledAgents(feature, state);
-    state.features[feature.id] = enabled
-      ? [...new Set([...current, agentId])]
-      : current.filter((id) => id !== agentId);
-    const enabledIds = new Set(state.features[feature.id]);
+  const state = await store.update((current) => {
+    const currentAgents = enabledAgents(feature, current);
+    current.features[feature.id] = enabled
+      ? [...new Set([...currentAgents, agentId])]
+      : currentAgents.filter((id) => id !== agentId);
+    const enabledIds = new Set(current.features[feature.id]);
     const registered = featureAgents().map((agent) => agent.id);
-    const previousDisabled = state.disabled?.[feature.id] ?? [];
-    (state.disabled ??= {})[feature.id] = [
+    const previousDisabled = current.disabled?.[feature.id] ?? [];
+    (current.disabled ??= {})[feature.id] = [
       ...registered.filter((id) => !enabledIds.has(id)),
       ...previousDisabled.filter((id) => !registered.includes(id) && !(enabled && id === agentId)),
     ];
-    await writeState(state);
-    return featureSettings();
   });
+  return settingsView(state);
 }
 
 /** The ids of the features the agent has on: the chat's choice, or the user's defaults. */
@@ -130,7 +119,7 @@ export async function enabledFeatures(agentId: string, features?: string[]): Pro
         (feature) => features.includes(feature.id) && !featureDisabledReason(feature, agentId),
       )
       .map((feature) => feature.id);
-  const state = await readState();
+  const state = await store.read();
   return agentFeatureCatalog
     .list()
     .filter((feature) => enabledAgents(feature, state).includes(agentId))

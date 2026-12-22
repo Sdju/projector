@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
@@ -18,7 +17,7 @@ import {
   type AgentRoleView,
   type ServiceRoleId,
 } from "@ai-projector/core/modules/agent-role/index.ts";
-import { setAsideBroken, writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
+import { createJsonStore, InvalidJsonDataError } from "../atomic-files/index.ts";
 import { projectRoleState } from "./project.ts";
 import { reorderByIds } from "./order.ts";
 
@@ -48,9 +47,11 @@ export interface AgentRoleSettings {
 
 const empty = (): StoredRoles => ({ version: 1, roles: [], builtins: {} });
 
-/** Reads only the fields this version understands; malformed JSON is left to `readState`. */
-function stateOf(text: string): StoredRoles {
-  const data = JSON.parse(text) as { roles?: unknown; builtins?: unknown };
+/** Reads only the fields this version understands; malformed JSON is left to `createJsonStore`. */
+function stateOf(raw: unknown): StoredRoles {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    throw new InvalidJsonDataError("Invalid roles file structure");
+  const data = raw as { roles?: unknown; builtins?: unknown };
   const roles: AgentRole[] = [];
   if (Array.isArray(data?.roles))
     for (const item of data.roles) {
@@ -89,20 +90,7 @@ function normalizeServicePrompt(id: ServiceRoleId, value: unknown): string | und
   return undefined;
 }
 
-async function readState(): Promise<StoredRoles> {
-  try {
-    return stateOf(await readFile(rolesFile(), "utf8"));
-  } catch (error) {
-    // A broken file is kept next to the settings instead of being silently overwritten.
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") await setAsideBroken(rolesFile());
-    return empty();
-  }
-}
-
-/** Writes through a temporary file, with the owner-only mode secrets-adjacent settings use. */
-async function writeState(state: StoredRoles): Promise<void> {
-  await writeFileAtomic(rolesFile(), `${JSON.stringify(state, null, 2)}\n`);
-}
+const store = createJsonStore<StoredRoles>({ file: rolesFile, empty, parse: stateOf });
 
 function serviceRoleView(role: AgentRole, stored?: ServiceRoleOverride): AgentRoleView {
   const selection = stored?.selection ?? {};
@@ -120,8 +108,7 @@ function chatRoleView(role: AgentRole): AgentRoleView {
 }
 
 /** The built-in service roles and the user's chat roles, in one list for the settings. */
-export async function roleSettings(): Promise<AgentRoleSettings> {
-  const state = await readState();
+function settingsOf(state: StoredRoles): AgentRoleSettings {
   return {
     roles: [
       ...BUILTIN_SERVICE_ROLES.map((role) =>
@@ -131,6 +118,10 @@ export async function roleSettings(): Promise<AgentRoleSettings> {
     ],
     file: rolesFile(),
   };
+}
+
+export async function roleSettings(): Promise<AgentRoleSettings> {
+  return settingsOf(await store.read());
 }
 
 /** One role by id, including resolved settings for built-in service roles. */
@@ -144,7 +135,7 @@ export async function readAgentRole(
     // A project role with this id shadows the global one even when the file is not trusted.
     if (projectRole) return project.trusted ? projectRole : undefined;
   }
-  const state = await readState();
+  const state = await store.read();
   if (isServiceRoleId(id)) {
     const role = BUILTIN_SERVICE_ROLES.find((item) => item.id === id);
     return role ? serviceRoleView(role, state.builtins[id]) : undefined;
@@ -168,34 +159,30 @@ export async function saveServiceRole(
   const code = normalizeLanguage(id, language);
   if (language !== undefined && language !== "" && !code)
     throw new Error("Для Listener укажите двухбуквенный код языка или пустую строку");
-  return withFileLock(rolesFile(), async () => {
-    const state = await readState();
+  const state = await store.update((current) => {
     const nextPrompt =
       id === COMMIT_MESSAGE_ROLE && prompt === undefined
-        ? state.builtins[id]?.prompt
+        ? current.builtins[id]?.prompt
         : normalizeServicePrompt(id, prompt);
-    const nextLanguage = language === undefined ? state.builtins[id]?.language : code;
+    const nextLanguage = language === undefined ? current.builtins[id]?.language : code;
     if (Object.keys(selection).length || nextPrompt || nextLanguage)
-      state.builtins[id] = {
+      current.builtins[id] = {
         selection,
         ...(nextPrompt ? { prompt: nextPrompt } : {}),
         ...(nextLanguage ? { language: nextLanguage } : {}),
       };
-    else delete state.builtins[id];
-    await writeState(state);
-    return roleSettings();
+    else delete current.builtins[id];
   });
+  return settingsOf(state);
 }
 
 /** Clears the service role's model, prompt and language overrides. */
 export async function resetServiceRole(id: string): Promise<AgentRoleSettings> {
   if (!isServiceRoleId(id)) throw new Error(`Неизвестная служебная роль: ${id}`);
-  return withFileLock(rolesFile(), async () => {
-    const state = await readState();
-    delete state.builtins[id];
-    await writeState(state);
-    return roleSettings();
+  const state = await store.update((current) => {
+    delete current.builtins[id];
   });
+  return settingsOf(state);
 }
 
 /** Generates a stable id for a role created in the settings. */
@@ -209,58 +196,51 @@ function newRoleId(existing: readonly AgentRole[]): string {
 /** Creates a chat role; service roles are never user-created. */
 export async function createChatRole(value: unknown): Promise<AgentRoleSettings> {
   const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  return withFileLock(rolesFile(), async () => {
-    const state = await readState();
-    const id = newRoleId(state.roles);
+  let createdId = "";
+  const state = await store.update((current) => {
+    const id = newRoleId(current.roles);
     const role = normalizeAgentRole({ ...(input as object), id, kind: "chat" });
     if (!role || role.kind !== "chat" || isServiceRoleId(role.id))
       throw new Error("Некорректная роль: укажите название и агента");
-    state.roles = [...state.roles, role];
-    await writeState(state);
-    const settings = await roleSettings();
-    return { ...settings, created: chatRoleView(role) };
+    createdId = role.id;
+    current.roles = [...current.roles, role];
   });
+  const created = state.roles.find((role) => role.id === createdId);
+  return { ...settingsOf(state), ...(created ? { created: chatRoleView(created) } : {}) };
 }
 
 /** Replaces an existing chat role; the id is part of the address and cannot be changed here. */
 export async function saveChatRole(id: string, value: unknown): Promise<AgentRoleSettings> {
   if (isServiceRoleId(id)) throw new Error("Служебная роль настраивается отдельно");
-  return withFileLock(rolesFile(), async () => {
-    const state = await readState();
-    const index = state.roles.findIndex((role) => role.id === id);
+  const state = await store.update((current) => {
+    const index = current.roles.findIndex((role) => role.id === id);
     if (index < 0) throw new Error(`Неизвестная роль: ${id}`);
     const role = normalizeAgentRole({ ...(value as object), id, kind: "chat" });
     if (!role || role.kind !== "chat")
       throw new Error("Некорректная роль: укажите название и агента");
-    state.roles = state.roles.map((item) => (item.id === id ? role : item));
-    await writeState(state);
-    return roleSettings();
+    current.roles = current.roles.map((item) => (item.id === id ? role : item));
   });
+  return settingsOf(state);
 }
 
 /** Puts chat roles in the given order; unknown and service ids are ignored. */
 export async function reorderChatRoles(ids: readonly string[]): Promise<AgentRoleSettings> {
-  return withFileLock(rolesFile(), async () => {
-    const state = await readState();
-    const next = reorderByIds(state.roles, ids, (role) => role.id);
-    if (next.some((role, index) => role.id !== state.roles[index]?.id)) {
-      state.roles = next;
-      await writeState(state);
-    }
-    return roleSettings();
+  const state = await store.update((current, ctx) => {
+    const next = reorderByIds(current.roles, ids, (role) => role.id);
+    if (next.some((role, index) => role.id !== current.roles[index]?.id)) current.roles = next;
+    else ctx.skipWrite();
   });
+  return settingsOf(state);
 }
 
 /** Deletes a chat role; chats that already started keep their saved snapshot. */
 export async function deleteChatRole(id: string): Promise<AgentRoleSettings> {
   if (isServiceRoleId(id)) throw new Error("Служебную роль нельзя удалить");
-  return withFileLock(rolesFile(), async () => {
-    const state = await readState();
-    if (!state.roles.some((role) => role.id === id)) throw new Error(`Неизвестная роль: ${id}`);
-    state.roles = state.roles.filter((role) => role.id !== id);
-    await writeState(state);
-    return roleSettings();
+  const state = await store.update((current) => {
+    if (!current.roles.some((role) => role.id === id)) throw new Error(`Неизвестная роль: ${id}`);
+    current.roles = current.roles.filter((role) => role.id !== id);
   });
+  return settingsOf(state);
 }
 
 /** The model the service call should use: the role's own provider over the chat's fallback. */
@@ -268,12 +248,12 @@ export async function serviceRoleSelection(
   id: ServiceRoleId,
   fallback?: AgentRoleSelection,
 ): Promise<AgentRoleSelection> {
-  const state = await readState();
+  const state = await store.read();
   return { ...fallback, ...state.builtins[id]?.selection };
 }
 
 /** The context a media role sends with its call; undefined for roles without one. */
 export async function serviceRolePrompt(id: ServiceRoleId): Promise<string | undefined> {
-  const state = await readState();
+  const state = await store.read();
   return state.builtins[id]?.prompt;
 }

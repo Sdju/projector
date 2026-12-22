@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
-import { writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
+import { createJsonStore, InvalidJsonDataError } from "../atomic-files/index.ts";
 import { vault as systemVault } from "../secrets/index.ts";
 import { HttpError } from "../http/index.ts";
 
@@ -29,22 +28,20 @@ const account = (id: string) => `integration:${id}`;
 const empty = (): StoredIntegration => ({ enabled: false, settings: {}, credentials: {} });
 export const integrationsPath = () => join(dataDir(), "integrations.json");
 
-async function readFileRaw(): Promise<IntegrationFile> {
-  try {
-    const parsed = JSON.parse(await readFile(integrationsPath(), "utf8"));
-    if (parsed.version !== 1 || !parsed.integrations || typeof parsed.integrations !== "object")
-      throw new Error("Некорректный файл интеграций");
-    return parsed;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 1, integrations: {} };
-    throw error;
-  }
-}
-async function writeFileRaw(file: IntegrationFile) {
-  await writeFileAtomic(integrationsPath(), JSON.stringify(file, null, 2) + "\n", {
-    ownerOnly: true,
-  });
-}
+const store = createJsonStore<IntegrationFile>({
+  file: integrationsPath,
+  empty: () => ({ version: 1, integrations: {} }),
+  parse: (parsed) => {
+    const data = parsed as { version?: unknown; integrations?: unknown } | null;
+    if (data?.version !== 1 || !data.integrations || typeof data.integrations !== "object")
+      throw new InvalidJsonDataError("Некорректный файл интеграций");
+    return data as IntegrationFile;
+  },
+  writeOptions: { ownerOnly: true },
+  brokenError: "Некорректный файл интеграций",
+});
+
+const readFileRaw = () => store.read({ onBroken: "reject" });
 /** Strict: a locked, denied or broken keyring throws instead of looking like "no credentials". */
 async function openCredentials(id: string, stored: StoredIntegration) {
   if (stored.vault !== "keyring") return stored.credentials ?? {};
@@ -92,23 +89,24 @@ export async function updateIntegration(
   id: string,
   update: (config: IntegrationConfig) => IntegrationConfig,
 ): Promise<void> {
-  await withFileLock(integrationsPath(), async () => {
-    const file = await readFileRaw();
-    const stored = file.integrations[id] ?? empty();
-    const credentials = await openCredentials(id, stored);
-    const {
-      credentialsError: _error,
-      credentials: next,
-      ...rest
-    } = update({
-      enabled: stored.enabled,
-      settings: stored.settings,
-      credentials,
-    });
-    const persisted = await persistCredentials(id, next, stored);
-    file.integrations[id] = { ...rest, ...persisted };
-    await writeFileRaw(file);
-  });
+  await store.update(
+    async (file) => {
+      const stored = file.integrations[id] ?? empty();
+      const credentials = await openCredentials(id, stored);
+      const {
+        credentialsError: _error,
+        credentials: next,
+        ...rest
+      } = update({
+        enabled: stored.enabled,
+        settings: stored.settings,
+        credentials,
+      });
+      const persisted = await persistCredentials(id, next, stored);
+      file.integrations[id] = { ...rest, ...persisted };
+    },
+    { onBroken: "reject" },
+  );
 }
 
 /**
@@ -116,22 +114,24 @@ export async function updateIntegration(
  * The file is rewritten only after the stored value reads back identically.
  */
 export async function migrateIntegrationSecrets(): Promise<string[]> {
-  return withFileLock(integrationsPath(), async () => {
-    if ((await vault.storage()).backend !== "keyring") return [];
-    const file = await readFileRaw();
-    const moved: string[] = [];
-    for (const [id, stored] of Object.entries(file.integrations)) {
-      if (stored.vault || !Object.keys(stored.credentials ?? {}).length) continue;
-      const payload = JSON.stringify(stored.credentials);
-      await vault.set(account(id), `Projector: ${id}`, payload);
-      if ((await vault.get(account(id))) !== payload)
-        throw new Error(`Не удалось проверить секреты ${id}`);
-      file.integrations[id] = { ...stored, credentials: {}, vault: "keyring" };
-      moved.push(id);
-    }
-    if (moved.length) await writeFileRaw(file);
-    return moved;
-  });
+  if ((await vault.storage()).backend !== "keyring") return [];
+  const moved: string[] = [];
+  await store.update(
+    async (file, ctx) => {
+      for (const [id, stored] of Object.entries(file.integrations)) {
+        if (stored.vault || !Object.keys(stored.credentials ?? {}).length) continue;
+        const payload = JSON.stringify(stored.credentials);
+        await vault.set(account(id), `Projector: ${id}`, payload);
+        if ((await vault.get(account(id))) !== payload)
+          throw new Error(`Не удалось проверить секреты ${id}`);
+        file.integrations[id] = { ...stored, credentials: {}, vault: "keyring" };
+        moved.push(id);
+      }
+      if (!moved.length) ctx.skipWrite();
+    },
+    { onBroken: "reject" },
+  );
+  return moved;
 }
 
 /**

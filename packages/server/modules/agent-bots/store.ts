@@ -19,7 +19,12 @@ import {
   type AgentRole,
   type AgentRoleSnapshot,
 } from "@ai-projector/core/modules/agent-role/index.ts";
-import { setAsideBroken, withFileLock, writeFileAtomic } from "../atomic-files/index.ts";
+import {
+  createJsonStore,
+  InvalidJsonDataError,
+  withFileLock,
+  writeFileAtomic,
+} from "../atomic-files/index.ts";
 
 export const botsFile = () => join(dataDir(), "agent", "bots.json");
 function botDir(id: string): string {
@@ -42,9 +47,15 @@ interface StoredBots {
 
 const empty = (): StoredBots => ({ version: 1, bots: [] });
 
-async function readState(): Promise<StoredBots> {
-  try {
-    const data = JSON.parse(await readFile(botsFile(), "utf8")) as { bots?: unknown };
+const store = createJsonStore<StoredBots>({
+  file: botsFile,
+  empty,
+  parse: (raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+      throw new InvalidJsonDataError("Invalid bots file structure");
+    const data = raw as { bots?: unknown };
+    if (data.bots !== undefined && !Array.isArray(data.bots))
+      throw new InvalidJsonDataError("Invalid bots list structure");
     const bots: AgentBot[] = [];
     if (Array.isArray(data.bots))
       for (const item of data.bots) {
@@ -52,22 +63,15 @@ async function readState(): Promise<StoredBots> {
         if (bot && !bots.some((known) => known.id === bot.id)) bots.push(bot);
       }
     return { version: 1, bots };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") await setAsideBroken(botsFile());
-    return empty();
-  }
-}
-
-async function writeState(state: StoredBots): Promise<void> {
-  await writeFileAtomic(botsFile(), `${JSON.stringify(state, null, 2)}\n`);
-}
+  },
+});
 
 export async function listBots(): Promise<AgentBot[]> {
-  return (await readState()).bots;
+  return (await store.read()).bots;
 }
 
 export async function readBot(id: string): Promise<AgentBot | undefined> {
-  return (await readState()).bots.find((bot) => bot.id === id);
+  return (await store.read()).bots.find((bot) => bot.id === id);
 }
 
 /** A bot moves only to a scope where its catalog role has no bot yet. */
@@ -102,34 +106,32 @@ export async function createBot(
   const allowedProjects = !cleanProject
     ? normalizeAllowedProjects(options?.allowedProjects)
     : undefined;
-  return withFileLock(botsFile(), async () => {
-    const state = await readState();
-    const id = `bot-${randomBytes(6).toString("hex")}`;
-    const now = Date.now();
-    const roleId = role.roleId === "bot" || !role.roleId ? id : role.roleId;
-    const normalizedRole = normalizeRoleSnapshot({
-      ...role,
-      roleId,
-      botId: id,
-      name: role.name || name,
-      displayName: role.displayName || name,
-    });
-    if (!normalizedRole) throw new Error("Некорректная конфигурация роли бота");
-    const bot: AgentBot = {
-      id,
-      name,
-      agent: cleanAgent,
-      ...(cleanProject ? { projectId: cleanProject } : {}),
-      ...(allowedProjects ? { allowedProjects } : {}),
-      homeChatId: randomUUID(),
-      role: normalizedRole,
-      createdAt: now,
-      updatedAt: now,
-    };
-    state.bots.push(bot);
-    await writeState(state);
-    return bot;
+  const id = `bot-${randomBytes(6).toString("hex")}`;
+  const now = Date.now();
+  const roleId = role.roleId === "bot" || !role.roleId ? id : role.roleId;
+  const normalizedRole = normalizeRoleSnapshot({
+    ...role,
+    roleId,
+    botId: id,
+    name: role.name || name,
+    displayName: role.displayName || name,
   });
+  if (!normalizedRole) throw new Error("Некорректная конфигурация роли бота");
+  const bot: AgentBot = {
+    id,
+    name,
+    agent: cleanAgent,
+    ...(cleanProject ? { projectId: cleanProject } : {}),
+    ...(allowedProjects ? { allowedProjects } : {}),
+    homeChatId: randomUUID(),
+    role: normalizedRole,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await store.update((state) => {
+    state.bots.push(bot);
+  });
+  return bot;
 }
 
 export interface UpdateBotInput {
@@ -142,8 +144,7 @@ export interface UpdateBotInput {
 }
 
 export async function updateBot(id: string, input: UpdateBotInput): Promise<AgentBot> {
-  return withFileLock(botsFile(), async () => {
-    const state = await readState();
+  const state = await store.update((state) => {
     const bot = state.bots.find((item) => item.id === id);
     if (!bot) throw new Error("Бот не найден");
     const name = input.name === undefined ? bot.name : normalizeBotName(input.name);
@@ -197,9 +198,8 @@ export async function updateBot(id: string, input: UpdateBotInput): Promise<Agen
     if (input.paused === true) bot.paused = true;
     else if (input.paused === false) delete bot.paused;
     bot.updatedAt = Date.now();
-    await writeState(state);
-    return bot;
   });
+  return state.bots.find((item) => item.id === id)!;
 }
 
 export interface SyncBotsForRoleOptions {
@@ -215,9 +215,8 @@ export async function syncBotsForRole(
   options: SyncBotsForRoleOptions = {},
 ): Promise<number> {
   if (role.kind !== "chat") return 0;
-  return withFileLock(botsFile(), async () => {
-    const state = await readState();
-    let updated = 0;
+  let updated = 0;
+  await store.update(async (state, ctx) => {
     const now = Date.now();
     const baseSnapshot = snapshotOfRole(role);
     const nextName = normalizeBotName(roleDisplayName(role));
@@ -252,9 +251,9 @@ export async function syncBotsForRole(
       bot.updatedAt = now;
       updated += 1;
     }
-    if (updated > 0) await writeState(state);
-    return updated;
+    if (!updated) ctx.skipWrite();
   });
+  return updated;
 }
 
 /** Everything but `workspace/`: the files a universal bot made there belong to the user. */
@@ -276,14 +275,12 @@ async function removeBotFiles(dir: string): Promise<void> {
 
 export async function deleteBot(id: string): Promise<void> {
   const dir = botDir(id);
-  return withFileLock(botsFile(), async () => {
-    const state = await readState();
+  await store.update((state) => {
     if (!state.bots.some((bot) => bot.id === id)) throw new Error("Бот не найден");
     state.bots = state.bots.filter((bot) => bot.id !== id);
-    await writeState(state);
-    // Under the memory lock so a write that already passed its bot check cannot outlive the bot.
-    await withFileLock(memoryFile(id), () => removeBotFiles(dir));
   });
+  // Under the memory lock so a write that already passed its bot check cannot outlive the bot.
+  await withFileLock(memoryFile(id), () => removeBotFiles(dir));
 }
 
 export async function readBotMemory(id: string): Promise<string> {

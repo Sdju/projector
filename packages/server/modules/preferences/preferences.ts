@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { shortcuts, type InterfaceMode } from "@ai-projector/core/modules/launcher/index.ts";
-import { writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
+import { createJsonStore } from "../atomic-files/index.ts";
 interface Usage {
   count: number;
   last: number;
@@ -45,39 +44,49 @@ export function configureAgentPreferences(value: AgentPreferencesCatalog): void 
 }
 
 const preferencesPath = () => join(dataDir(), "launcher.json");
+function defaultPreferences(): Preferences {
+  return {
+    mode: "native",
+    shortcut: "Ctrl+Alt+Space",
+    usage: {},
+    favorites: [],
+    directories: [],
+    agentModes: {},
+    agentDefaults: {},
+    disabledAgents: [],
+    rightPanel: false,
+    onboardingCompleted: false,
+  };
+}
+
+function normalizePreferences(data: Partial<Preferences>): Preferences {
+  return {
+    mode: interfaceMode(data.mode),
+    shortcut: shortcuts.includes(data.shortcut!) ? data.shortcut! : "Ctrl+Alt+Space",
+    usage: data.usage ?? {},
+    favorites: Array.isArray(data.favorites)
+      ? data.favorites.filter((id: unknown): id is string => typeof id === "string")
+      : [],
+    directories: Array.isArray(data.directories)
+      ? data.directories.filter((path: unknown): path is string => typeof path === "string")
+      : [],
+    agentModes: agentModes(data.agentModes),
+    agentDefaults: agentDefaults(data.agentDefaults),
+    disabledAgents: disabledAgents(data.disabledAgents),
+    rightPanel: data.rightPanel === true,
+    onboardingCompleted: data.onboardingCompleted === true,
+  };
+}
+
+const store = createJsonStore<Preferences>({
+  file: preferencesPath,
+  empty: defaultPreferences,
+  parse: (raw) => normalizePreferences((raw ?? {}) as Partial<Preferences>),
+  onReadError: () => defaultPreferences(),
+});
+
 export async function preferences(): Promise<Preferences> {
-  try {
-    const data = JSON.parse(await readFile(preferencesPath(), "utf8"));
-    return {
-      mode: interfaceMode(data.mode),
-      shortcut: shortcuts.includes(data.shortcut) ? data.shortcut : "Ctrl+Alt+Space",
-      usage: data.usage ?? {},
-      favorites: Array.isArray(data.favorites)
-        ? data.favorites.filter((id: unknown): id is string => typeof id === "string")
-        : [],
-      directories: Array.isArray(data.directories)
-        ? data.directories.filter((path: unknown): path is string => typeof path === "string")
-        : [],
-      agentModes: agentModes(data.agentModes),
-      agentDefaults: agentDefaults(data.agentDefaults),
-      disabledAgents: disabledAgents(data.disabledAgents),
-      rightPanel: data.rightPanel === true,
-      onboardingCompleted: data.onboardingCompleted === true,
-    };
-  } catch {
-    return {
-      mode: "native",
-      shortcut: "Ctrl+Alt+Space",
-      usage: {},
-      favorites: [],
-      directories: [],
-      agentModes: {},
-      agentDefaults: {},
-      disabledAgents: [],
-      rightPanel: false,
-      onboardingCompleted: false,
-    };
-  }
+  return store.read();
 }
 function disabledAgents(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -107,11 +116,9 @@ function agentModes(value: unknown): Record<string, AgentSessionMode> {
 export function interfaceMode(value: unknown): InterfaceMode {
   return value === "window" || value === "browser" ? value : "native";
 }
-export function updatePreferences(update: (value: Preferences) => void): Promise<void> {
-  return withFileLock(preferencesPath(), async () => {
-    const value = await preferences();
+export async function updatePreferences(update: (value: Preferences) => void): Promise<void> {
+  await store.update((value) => {
     update(value);
-    await writeFileAtomic(preferencesPath(), JSON.stringify(value, null, 2) + "\n");
   });
 }
 export function saveInterface(mode: InterfaceMode, shortcut?: string): Promise<void> {

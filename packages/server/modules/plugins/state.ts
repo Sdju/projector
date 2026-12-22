@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
-import { writeFileAtomic, setAsideBroken, withFileLock } from "../atomic-files/index.ts";
+import { createJsonStore, InvalidJsonDataError, setAsideBroken } from "../atomic-files/index.ts";
 
 export interface StoredPluginState {
   enabled: boolean;
@@ -21,11 +20,7 @@ export function statePath(): string {
   return join(dataDir(), "plugins.json");
 }
 
-async function readJson(path: string): Promise<unknown> {
-  const content = await readFile(path, "utf8");
-  if (content.length > 1_000_000) throw new Error("Файл состояния плагинов слишком большой");
-  return JSON.parse(content);
-}
+const MAX_STATE_BYTES = 1_000_000;
 
 function readOrigin(value: unknown): StoredPluginState["origin"] {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -52,14 +47,25 @@ function readOrigin(value: unknown): StoredPluginState["origin"] {
   return undefined;
 }
 
-export async function readState(): Promise<PluginState> {
-  try {
-    const value = await readJson(statePath());
-    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+const store = createJsonStore<PluginState>({
+  file: statePath,
+  empty: () => ({}),
+  onReadBroken: async ({ file }) => {
+    await setAsideBroken(file).catch(() => undefined);
+    console.warn("Плагины: файл состояния повреждён и отложен");
+    return {};
+  },
+  serialize: (state) => `${JSON.stringify({ plugins: state }, null, 2)}\n`,
+  parse: (value, text) => {
+    if (text.length > MAX_STATE_BYTES)
+      throw new InvalidJsonDataError("Файл состояния плагинов слишком большой");
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new InvalidJsonDataError("Некорректное состояние плагинов");
+    const record = value as Record<string, unknown>;
     const source =
-      "plugins" in value && value.plugins && typeof value.plugins === "object"
-        ? value.plugins
-        : value;
+      "plugins" in record && record.plugins && typeof record.plugins === "object"
+        ? (record.plugins as Record<string, unknown>)
+        : record;
     const state: PluginState = {};
     for (const [id, entry] of Object.entries(source)) {
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
@@ -74,33 +80,22 @@ export async function readState(): Promise<PluginState> {
         };
     }
     return state;
-  } catch (error) {
-    // A damaged file must not be silently replaced by the next write: preserve it for inspection.
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      await setAsideBroken(statePath()).catch(() => undefined);
-      console.warn("Плагины: файл состояния повреждён и отложен");
-    }
-    return {};
-  }
-}
+  },
+});
 
-async function writeState(state: PluginState): Promise<void> {
-  await writeFileAtomic(statePath(), `${JSON.stringify({ plugins: state }, null, 2)}\n`);
+export async function readState(): Promise<PluginState> {
+  return store.read();
 }
 
 /** Writes are serialized per file: discovery and an enable action may run at the same time. */
 export async function updateState(id: string, value: StoredPluginState): Promise<void> {
-  await withFileLock(statePath(), async () => {
-    const state = await readState();
+  await store.update((state) => {
     state[id] = value;
-    await writeState(state);
   });
 }
 
 export async function deleteState(id: string): Promise<void> {
-  await withFileLock(statePath(), async () => {
-    const state = await readState();
+  await store.update((state) => {
     delete state[id];
-    await writeState(state);
   });
 }

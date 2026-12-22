@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir, readNetworkMode } from "@ai-projector/core/modules/app-paths/index.ts";
 import { getRequestOrigin } from "../../access/index.ts";
-import { withFileLock, writeFileAtomic } from "../../atomic-files/index.ts";
+import { createJsonStore } from "../../atomic-files/index.ts";
 import { HttpError } from "../../http/index.ts";
 import { activeHubIdentity } from "../../hub/index.ts";
 
@@ -32,16 +32,23 @@ export function chatgptPersonalAccess() {
   };
 }
 
-export function setChatgptPersonalAccess(
+const accessStore = createJsonStore<PersonalAccess>({
+  file: path,
+  empty: () => ({}),
+  parse: (value) =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as PersonalAccess) : {},
+  serialize: (state) => JSON.stringify(state),
+  writeOptions: { ownerOnly: true },
+});
+
+export async function setChatgptPersonalAccess(
   channel: "lan" | "hub",
   allowed: boolean,
   expectedHub?: HubIdentity,
 ) {
   if (getRequestOrigin() !== "local")
     throw new HttpError(403, "Подтвердить личный доступ можно только с локальной машины");
-  const file = path();
-  return withFileLock(file, async () => {
-    const saved = readAccess(file);
+  await accessStore.update((saved) => {
     if (channel === "lan") saved.lan = allowed;
     else if (!allowed) delete saved.hub;
     else {
@@ -53,9 +60,8 @@ export function setChatgptPersonalAccess(
         );
       saved.hub = hub;
     }
-    await writeFileAtomic(file, JSON.stringify(saved), { ownerOnly: true });
-    return chatgptPersonalAccess();
   });
+  return chatgptPersonalAccess();
 }
 
 /** A client on any exposed channel can continue an existing chat or job. */
