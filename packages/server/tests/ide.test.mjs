@@ -266,8 +266,8 @@ test("keybindings persist atomically with validation and local HTTP origin prote
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect((await response.json()).bindings).toStrictEqual([binding]);
   await writeKeybindings([]);
-  expect(JSON.parse(await readFile(saved.path, "utf8"))).toStrictEqual([]);
-  await writeFile(saved.path, '{"bad":true}');
+  expect(JSON.parse(await readFile(saved.path, "utf8")).keybindings).toStrictEqual([]);
+  await writeFile(saved.path, JSON.stringify({ version: 1, keybindings: { bad: true } }));
   await expect(readKeybindings()).rejects.toThrow(/Ожидается/);
 });
 
@@ -433,9 +433,11 @@ test("editor themes default, persist, reject unknown values and protect HTTP wri
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(await response.json()).toStrictEqual({ theme: "one-dark" });
   await writeEditorSettings("projector-soft");
-  const file = join(directory, "projector", "editor.json");
-  expect(JSON.parse(await readFile(file, "utf8"))).toStrictEqual({ theme: "projector-soft" });
-  await writeFile(file, '{"theme":"removed-theme"}');
+  const file = join(directory, "projector", "settings.json");
+  expect(JSON.parse(await readFile(file, "utf8")).editor).toStrictEqual({
+    theme: "projector-soft",
+  });
+  await writeFile(file, JSON.stringify({ version: 1, editor: { theme: "removed-theme" } }));
   expect(await readEditorSettings()).toStrictEqual({ theme: "projector-soft" });
 });
 
@@ -489,14 +491,12 @@ test("files exclude defaults, persist globs, reject invalid patterns and protect
     "**/dist": false,
     "*.log": true,
   });
-  const file = join(directory, "projector", "files-exclude.json");
-  expect(JSON.parse(await readFile(file, "utf8"))).toStrictEqual({
-    exclude: {
-      ...defaultFilesExclude(),
-      "**/custom_build": true,
-      "**/dist": false,
-      "*.log": true,
-    },
+  const file = join(directory, "projector", "settings.json");
+  expect(JSON.parse(await readFile(file, "utf8")).filesExclude).toStrictEqual({
+    ...defaultFilesExclude(),
+    "**/custom_build": true,
+    "**/dist": false,
+    "*.log": true,
   });
 });
 

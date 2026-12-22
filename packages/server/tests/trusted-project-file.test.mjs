@@ -34,7 +34,7 @@ beforeEach(async () => {
     join(directory, "data", "projector", "projects.json"),
     JSON.stringify({ projects: [{ id: "p1", name: "Project", path: project, commands: [] }] }),
   );
-  trustFile = join(directory, "data", "projector", "file-trust.json");
+  trustFile = join(directory, "data", "projector", "trust.json");
 });
 
 afterEach(async () => {
@@ -44,7 +44,7 @@ afterEach(async () => {
 });
 
 const store = (extra = {}) =>
-  createTrustStore({ file: () => trustFile, fields: ["hash", "at"], ...extra });
+  createTrustStore({ section: "test", fields: ["hash", "at"], ...extra });
 
 const stateFile = () => join(project, ".projector", "state.json");
 const stateText = (items) => `${JSON.stringify({ items }, null, 2)}\n`;
@@ -106,7 +106,7 @@ test("a trust file is private and holds only known fields", async () => {
   const root = await projectRoot("p1");
   await store().set(root, { hash: "abc", at: "now", extra: "dropped" });
   const saved = JSON.parse(await readFile(trustFile, "utf8"));
-  expect(saved).toEqual({ version: 1, projects: { [root]: { hash: "abc", at: "now" } } });
+  expect(saved).toEqual({ version: 1, test: { [root]: { hash: "abc", at: "now" } } });
   if (process.platform !== "win32") {
     const { stat } = await import("node:fs/promises");
     expect((await stat(trustFile)).mode & 0o777).toBe(0o600);
@@ -153,13 +153,13 @@ test("a broken trust file forgets trust, and a strict store refuses to guess", a
   await writeFile(trustFile, "{ broken", "utf8");
   expect((await readTrustedProjectFile(spec())).trusted).toBe(false);
 
-  const strict = store({ broken: "throw", version: 1 });
+  const strict = store({ broken: "throw" });
   await expect(strict.read()).rejects.toThrow("Некорректный файл доверия");
-  await writeFile(trustFile, JSON.stringify({ version: 2, projects: {} }), "utf8");
+  await writeFile(trustFile, JSON.stringify({ version: 2 }), "utf8");
   await expect(strict.read()).rejects.toThrow("Некорректный файл доверия");
   // Записи с неизвестным решением отбрасываются, а не считаются доверенными.
   const decisions = createTrustStore({
-    file: () => trustFile,
+    section: "test",
     fields: ["decision", "hash"],
     valid: (entry) => entry.decision === "trusted",
   });
@@ -167,11 +167,24 @@ test("a broken trust file forgets trust, and a strict store refuses to guess", a
     trustFile,
     JSON.stringify({
       version: 1,
-      projects: { [project]: { decision: "declined", hash: "x" } },
+      test: { [project]: { decision: "declined", hash: "x" } },
     }),
     "utf8",
   );
   expect(await decisions.entry(project)).toBeUndefined();
+});
+
+test("concurrent sections preserve one another and refuse to overwrite damaged trust", async () => {
+  const other = store({ section: "other" });
+  await Promise.all([
+    store().set(project, { hash: "a", at: "1" }),
+    other.set(project, { hash: "b", at: "2" }),
+  ]);
+  expect(store().entrySync(project).hash).toBe("a");
+  expect((await other.entry(project)).hash).toBe("b");
+  await writeFile(trustFile, "{ broken");
+  await expect(other.set(project, null)).rejects.toThrow("Некорректный файл доверия");
+  expect(await readFile(trustFile, "utf8")).toBe("{ broken");
 });
 
 test("concurrent decisions keep every project", async () => {
@@ -180,8 +193,8 @@ test("concurrent decisions keep every project", async () => {
   const entries = await store().read();
   expect(Object.keys(entries).sort()).toEqual([...roots].sort());
   expect((await readdir(join(directory, "data", "projector"))).sort()).toEqual([
-    "file-trust.json",
     "projects.json",
+    "trust.json",
   ]);
 });
 

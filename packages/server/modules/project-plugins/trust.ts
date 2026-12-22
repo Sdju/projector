@@ -5,10 +5,8 @@ import {
   projectRoot,
   type ProjectTrustDescriptor,
   type ProjectTrustState,
-  type TrustStore,
 } from "../trusted-project-file/index.ts";
 import { materializeProjectPlugin, pruneProjectPluginCache } from "./cache.ts";
-import { projectPluginStateFile } from "./directory.ts";
 import {
   scanProjectPlugins,
   type ProjectPluginCandidate,
@@ -71,26 +69,10 @@ async function trustStateOfProject(projectId: string): Promise<ProjectTrustState
   };
 }
 
-/**
- * The project plugin state is the trust record. A descriptor needs only the file name and the
- * roots with a decision; the per-package hashes stay in one device file next to `enabled`.
- */
-const projectPluginTrustStore: TrustStore<{ hash: string }> = {
-  file: projectPluginStateFile,
-  read: async () => ({}),
-  readSync: () => ({}),
-  entry: async () => undefined,
-  entrySync: () => undefined,
-  set: async () => undefined,
-  lock: (task) => task(),
-  write: async () => undefined,
-  roots: async () => Object.keys(await readProjectPluginState()),
-};
-
 /** The trust kind the project registry and inbox use for `.projector/plugins`. */
 export const projectPluginsTrustDescriptor: ProjectTrustDescriptor = projectTrustDescriptor(
   "plugins",
-  projectPluginTrustStore,
+  async () => Object.keys(await readProjectPluginState()),
   trustStateOfProject,
 );
 

@@ -1,6 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
+import { relative, resolve } from "node:path";
 import {
   normalizeProjectWidget,
   PROJECT_WIDGET_LIMITS,
@@ -22,7 +21,6 @@ import {
 
 /** Widgets a project keeps in its repository; inert until the user trusts this exact file. */
 export const projectWidgetsRelativeFile = ".projector/widgets.json";
-export const projectWidgetsTrustFile = () => join(dataDir(), "agent", "widget-trust.json");
 
 /** A data file is read only on behalf of a trusted widget and never from a secret-looking path. */
 const DATA_LIMIT = 1_000_000;
@@ -34,7 +32,7 @@ interface WidgetTrustEntry extends TrustRecord {
 }
 
 const widgetsTrust = createTrustStore<WidgetTrustEntry>({
-  file: projectWidgetsTrustFile,
+  section: "widgets",
   fields: ["hash", "at"],
 });
 
@@ -97,7 +95,7 @@ export async function projectWidgetState(projectId: string): Promise<ProjectWidg
 /** Вид доверия к виджетам проекта для реестра `project-trust`. */
 export const projectWidgetTrustDescriptor: ProjectTrustDescriptor = projectTrustDescriptor(
   "widgets",
-  widgetsTrust,
+  widgetsTrust.roots,
   async (projectId) => trustStateOf(await readTrustedProjectFile(widgetsFile(projectId))),
 );
 

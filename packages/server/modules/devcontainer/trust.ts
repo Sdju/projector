@@ -1,5 +1,3 @@
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import type { DevcontainerDecision } from "@ai-projector/core/modules/devcontainer/index.ts";
 import { createTrustStore, type TrustRecord } from "../trusted-project-file/index.ts";
 
@@ -10,13 +8,10 @@ export interface TrustEntry extends TrustRecord {
 }
 
 /** Решения по devcontainer.json: хеш покрывает конфигурацию и файлы, из которых она собирается. */
-export const trustPath = () => join(dataDir(), "devcontainer-trust.json");
-
 const store = createTrustStore<TrustEntry>({
-  file: trustPath,
+  section: "devcontainer",
   fields: ["decision", "configPath", "hash", "decidedAt"],
   valid: (entry) => entry.decision === "trusted" || entry.decision === "declined",
-  version: 1,
   // Запуск контейнера не должен угадывать: повреждённый файл решений — ошибка, а не «нет доверия».
   broken: "throw",
 });

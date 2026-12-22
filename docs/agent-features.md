@@ -4,7 +4,7 @@
 
 ## Умолчания и переопределение
 
-- **Умолчания** лежат в `$XDG_DATA_HOME/projector/agent/features.json`:
+- **Умолчания** лежат в секции `agentFeatures` файла `$XDG_DATA_HOME/projector/settings.json`:
 
   ```json
   { "features": { "widgets": ["projector", "codex"] } }

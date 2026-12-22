@@ -1,5 +1,3 @@
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   agentFeatureCatalog,
   featureAgentIsBuiltin,
@@ -8,10 +6,7 @@ import {
   hasFeatureAgent,
   type AgentFeature,
 } from "./catalog.ts";
-import { createJsonStore } from "../atomic-files/index.ts";
-
-/** Where the user's choices live: `$XDG_DATA_HOME/projector/agent/features.json`. */
-export const featuresFile = () => join(dataDir(), "agent", "features.json");
+import { settingsSection, settingsFile } from "../settings-store/index.ts";
 
 interface Stored {
   /** Enabled agent ids per feature; a feature missing here uses its defaults. */
@@ -29,17 +24,11 @@ function stringListMap(value: unknown): Record<string, string[]> {
   return result;
 }
 
-const empty = (): Stored => ({ features: {} });
-
-const store = createJsonStore<Stored>({
-  file: featuresFile,
-  empty,
-  parse: (raw) => {
-    const data = (raw ?? {}) as { features?: unknown; disabled?: unknown };
-    const features = stringListMap(data.features);
-    const disabled = stringListMap(data.disabled);
-    return Object.keys(disabled).length ? { features, disabled } : { features };
-  },
+const section = settingsSection<Stored>("agentFeatures", (raw) => {
+  const data = (raw ?? {}) as { features?: unknown; disabled?: unknown };
+  const features = stringListMap(data.features);
+  const disabled = stringListMap(data.disabled);
+  return Object.keys(disabled).length ? { features, disabled } : { features };
 });
 
 /** The agents a feature is on for: the saved choice, or the feature's defaults before the first change. */
@@ -75,12 +64,12 @@ function settingsView(state: Stored) {
         };
       }),
     })),
-    file: featuresFile(),
+    file: settingsFile(),
   };
 }
 
 export async function featureSettings() {
-  return settingsView(await store.read());
+  return settingsView(await section.read());
 }
 
 /** Turns one feature on or off for one agent; returns the state the island should show. */
@@ -94,7 +83,7 @@ export async function setFeatureAgent(
   if (!hasFeatureAgent(agentId)) throw new Error(`Неизвестный агент: ${agentId}`);
   const disabledReason = featureDisabledReason(feature, agentId);
   if (disabledReason) throw new Error(disabledReason);
-  const state = await store.update((current) => {
+  const state = await section.update((current) => {
     const currentAgents = enabledAgents(feature, current);
     current.features[feature.id] = enabled
       ? [...new Set([...currentAgents, agentId])]
@@ -106,6 +95,7 @@ export async function setFeatureAgent(
       ...registered.filter((id) => !enabledIds.has(id)),
       ...previousDisabled.filter((id) => !registered.includes(id) && !(enabled && id === agentId)),
     ];
+    return current;
   });
   return settingsView(state);
 }
@@ -119,7 +109,7 @@ export async function enabledFeatures(agentId: string, features?: string[]): Pro
         (feature) => features.includes(feature.id) && !featureDisabledReason(feature, agentId),
       )
       .map((feature) => feature.id);
-  const state = await store.read();
+  const state = await section.read();
   return agentFeatureCatalog
     .list()
     .filter((feature) => enabledAgents(feature, state).includes(agentId))

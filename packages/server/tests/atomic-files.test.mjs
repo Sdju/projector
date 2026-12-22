@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import {
   createJsonStore,
   InvalidJsonDataError,
@@ -10,6 +10,7 @@ import {
   writeFileAtomic,
 } from "../modules/atomic-files/index.ts";
 
+import * as primitives from "../modules/atomic-files/primitives.ts";
 let directory;
 
 beforeEach(async () => {
@@ -17,6 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -140,10 +142,8 @@ test("createJsonStore reads ENOENT and broken JSON without side effects, but thr
 
 test("createJsonStore sets aside broken files only before a real write", async () => {
   const file = join(directory, "items.json");
-  const setAsideEvents = [];
   const store = listStore(file, {
     brokenError: "Файл повреждён",
-    onSetAside: (info) => setAsideEvents.push(info),
   });
 
   await writeFile(file, "{ broken", "utf8");
@@ -162,12 +162,11 @@ test("createJsonStore sets aside broken files only before a real write", async (
 
   // skipWrite leaves the original untouched
   await store.update((state, ctx) => {
-    expect(ctx.wasBroken).toBe(true);
     ctx.skipWrite();
     return state;
   });
   expect(await readFile(file, "utf8")).toBe("{ broken");
-  expect(setAsideEvents).toEqual([]);
+  expect(await readdir(directory)).toEqual(["items.json"]);
 
   // Successful write moves the broken file aside and writes the new state
   const updated = await store.update((state) => {
@@ -175,8 +174,11 @@ test("createJsonStore sets aside broken files only before a real write", async (
   });
   expect(updated).toEqual({ items: ["ok"] });
   expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ items: ["ok"] });
-  expect(setAsideEvents).toHaveLength(1);
-  expect(await readFile(setAsideEvents[0].backup, "utf8")).toBe("{ broken");
+  const backups = (await readdir(directory)).filter((name) =>
+    name.startsWith("items.json.broken-"),
+  );
+  expect(backups).toHaveLength(1);
+  expect(await readFile(join(directory, backups[0]), "utf8")).toBe("{ broken");
 });
 
 test("failed serialization leaves a damaged file in place", async () => {
@@ -196,17 +198,8 @@ test("createJsonStore aborts write if setAside fails and recovers on the next up
   const file = join(directory, "recover.json");
   await writeFile(file, "{ broken", "utf8");
 
-  let failOnce = true;
-  const store = listStore(file, {
-    setAside: async (target) => {
-      if (failOnce) {
-        failOnce = false;
-        throw new Error("backup failed");
-      }
-      return setAsideBroken(target);
-    },
-  });
-
+  vi.spyOn(primitives, "setAsideBroken").mockRejectedValueOnce(new Error("backup failed"));
+  const store = listStore(file);
   const [failed, recovered] = await Promise.allSettled([
     store.update((state) => {
       state.items.push("first");
@@ -226,20 +219,20 @@ test("createJsonStore aborts write if setAside fails and recovers on the next up
   expect(await readFile(join(directory, backups[0]), "utf8")).toBe("{ broken");
 });
 
-test("createJsonStore supports custom extension hooks (isBroken, onReadBroken, onUpdateBroken, onReadError, serialize)", async () => {
+test("createJsonStore distinguishes damaged data from filesystem errors and backs up before recovery", async () => {
   const file = join(directory, "custom.json");
-  class SchemaError extends Error {}
+
   const store = createJsonStore({
     file: () => file,
     empty: () => ({ value: 0 }),
     parse: (raw) => {
-      if (!raw || typeof raw.value !== "number") throw new SchemaError("bad value");
+      if (!raw || typeof raw.value !== "number") throw new InvalidJsonDataError("bad value");
       return { value: raw.value };
     },
-    isBroken: (error) => error instanceof SyntaxError || error instanceof SchemaError,
+    onReadError: () => ({ value: 99 }),
     serialize: (state) => JSON.stringify(state),
     onReadBroken: () => ({ value: -1 }),
-    onUpdateBroken: () => ({ value: 10 }),
+    recoverBeforeUpdate: () => ({ value: 10 }),
   });
 
   await writeFile(file, '{"value":"oops"}', "utf8");
@@ -252,5 +245,5 @@ test("createJsonStore supports custom extension hooks (isBroken, onReadBroken, o
 
   await rm(file);
   await mkdir(file);
-  expect(await store.read({ onReadError: () => ({ value: 99 }) })).toEqual({ value: 99 });
+  expect(await store.read()).toEqual({ value: 99 });
 });

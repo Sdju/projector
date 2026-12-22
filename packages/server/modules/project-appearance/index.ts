@@ -1,7 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   normalizeProjectAppearanceOverride,
   type ProjectAppearanceOverride,
@@ -22,14 +20,13 @@ import {
 
 /** Appearance a project keeps in its repository; inert until the user trusts this exact file. */
 export const projectAppearanceRelativeFile = ".projector/appearance.json";
-export const projectAppearanceTrustFile = () => join(dataDir(), "appearance-trust.json");
 
 interface AppearanceTrustEntry extends TrustRecord {
   at: string;
 }
 
 const appearanceTrust = createTrustStore<AppearanceTrustEntry>({
-  file: projectAppearanceTrustFile,
+  section: "appearance",
   fields: ["hash", "at"],
 });
 
@@ -80,7 +77,7 @@ export async function projectAppearanceState(projectId: string): Promise<Project
 /** Вид доверия к оформлению проекта для реестра `project-trust`. */
 export const projectAppearanceTrustDescriptor: ProjectTrustDescriptor = projectTrustDescriptor(
   "appearance",
-  appearanceTrust,
+  appearanceTrust.roots,
   async (projectId) => trustStateOf(await readTrustedProjectFile(appearanceFile(projectId))),
 );
 

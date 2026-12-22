@@ -55,12 +55,10 @@
 
 ## 7. Консолидировать мелкие настройки в `settings.json` и доверие в `trust.json`
 
-В `$XDG_DATA_HOME/projector` сейчас больше 25 мелких JSON-файлов, часть из которых хранит 1–3 поля (`editor.json`, `keybindings.json`, `files-exclude.json`, `hidden-actions.json`, `action-order.json`, `agent/judge.json`, `agent/features.json`, `agent/launch.json`) или повторяет одну и ту же схему доверия (`*-trust.json`).
+В `$XDG_DATA_HOME/projector` часть настроек уже объединена через `settings-store` (`settings.json`: `editor`, `keybindings`, `filesExclude`, `actionOrder`, `hiddenActions`, `judge`, `agentFeatures`, `appearance`) и `createTrustStore` (`trust.json`: `presets`, `roles`, `devcontainer`, `appearance`, `widgets`, `workflows`). Старые файлы переносит отдельный скрипт `node packages/server/app/migrations/migrate-settings.ts` при остановленном сервере.
 
-- [ ] Ввести тонкий `settings-store` поверх `createJsonStore` в `packages/server/modules/`: один файл `settings.json` с верхнеуровневыми секциями (`Record<string, unknown>`), без знания о доменных схемах. Каждый доменный модуль читает, нормализует и обновляет только свою секцию (границы FEOD сохраняются).
-- [ ] Поэтапно перенести в `settings.json` пользовательские настройки с одноразовой ленивой миграцией со старых файлов: `editor.json`, `keybindings.json`, `files-exclude.json`, `hidden-actions.json`, `action-order.json`, `appearance.json`, `agent/features.json`, `agent/judge.json`, `agent/launch.json` и настройки интерфейса из `launcher.json` (отделив счётчики `usage` в runtime-состояние). Старые файлы не удалять до успешной записи нового `settings.json`.
-- [ ] Объединить 7 реестров доверия (`agent/preset-trust.json`, `agent/role-trust.json`, `agent/widget-trust.json`, `appearance-trust.json`, `devcontainer-trust.json`, `project-workflow-trust.json`, `trust-notices.json`) в единый `trust.json` с секциями по доменам и ленивой миграцией.
-- [ ] Оставить отдельными: секреты и учётные данные (`integrations.json`, `hub.json`, `openai-gateway.json`, `chatgpt-personal-access.json`, токены), часто перезаписываемые кэши и runtime-состояние (`update.json`, `agent/recent-runs.json`, `usage`) и крупные доменные коллекции (`projects.json`, `agent/{presets,roles,routers,bots,mcp,hooks}.json`, `plugins.json`).
+- [ ] Оценить перенос настроек интерфейса из `launcher.json` в `settings.json` (требует синхронного обновления чтения в `packages/cli/app/desktop.ts` и OS-адаптерах `darwin`/`linux`/`windows`, а также выноса часто обновляемых счётчиков `usage` в отдельное runtime-состояние).
+- [ ] Оставить отдельными: секреты и учётные данные (`integrations.json`, `hub.json`, `openai-gateway.json`, `chatgpt-personal-access.json`, `agent/launch.json`, токены), часто перезаписываемые кэши и runtime-состояние (`update.json`, `agent/recent-runs.json`, `usage`) и крупные доменные коллекции (`projects.json`, `agent/{presets,roles,routers,bots,mcp,hooks}.json`, `plugins.json`).
 
 ## Как проверять изменения
 

@@ -14,7 +14,6 @@ export {
   featureEnabled,
   featurePrompt,
   featureSettings,
-  featuresFile,
   featureText,
   sessionTitleWithoutInjected,
   setFeatureAgent,

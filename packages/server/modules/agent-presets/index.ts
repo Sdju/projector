@@ -9,7 +9,6 @@ export {
   projectPresetState,
   projectPresetTrustDescriptor,
   projectPresetsRelativeFile,
-  projectPresetsTrustFile,
   saveProjectPreset,
   setProjectPresetTrust,
   trustedProjectPresets,

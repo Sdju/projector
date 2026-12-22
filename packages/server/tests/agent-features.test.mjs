@@ -1,3 +1,4 @@
+import { settingsFile } from "../modules/settings-store/index.ts";
 import "../../../tests/helpers/builtins.mjs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +13,6 @@ import {
   featureEnabled,
   featurePrompt,
   featureSettings,
-  featuresFile,
   sessionTitleWithoutInjected,
   setFeatureAgent,
   splitFeaturePrompt,
@@ -60,7 +60,7 @@ describe("agent features", () => {
     ]);
     expect(agentOf(settings, "projector").enabled).toBe(true);
     expect(agentOf(settings, "codex").enabled).toBe(false);
-    expect(settings.file).toBe(featuresFile());
+    expect(settings.file).toBe(settingsFile());
   });
 
   it("keeps the IDE MCP off until the user asks for it", async () => {
@@ -105,8 +105,8 @@ describe("agent features", () => {
     const settings = await setFeatureAgent("widgets", "codex", true);
     expect(agentOf(settings, "codex").enabled).toBe(true);
     expect(agentOf(settings, "projector").enabled).toBe(true);
-    const stored = JSON.parse(await readFile(featuresFile(), "utf8"));
-    expect(stored.features.widgets).toEqual(["projector", "codex"]);
+    const stored = JSON.parse(await readFile(settingsFile(), "utf8"));
+    expect(stored.agentFeatures.features.widgets).toEqual(["projector", "codex"]);
 
     const prompt = await featurePrompt("codex");
     expect(prompt).toContain("[Projector]");
@@ -176,7 +176,7 @@ describe("agent features", () => {
     await expect(setFeatureAgent("widgets", "nope", true)).rejects.toThrow("Неизвестный агент");
 
     await mkdir(join(process.env.XDG_DATA_HOME, "projector", "agent"), { recursive: true });
-    await writeFile(featuresFile(), "{ broken", "utf8");
+    await writeFile(settingsFile(), "{ broken", "utf8");
     const settings = await featureSettings();
     expect(agentOf(settings, "projector").enabled).toBe(true);
   });

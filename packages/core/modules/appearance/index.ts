@@ -46,10 +46,6 @@ export type AppearanceSettings = {
   themeSettings: SavedThemeValues;
 };
 
-export const appearanceFile = "appearance.json";
-/** Legacy file from the short-lived typography settings; read once into appearance. */
-export const legacyTypographyFile = "typography.json";
-
 export const appearanceOptions = [
   {
     id: "dark",

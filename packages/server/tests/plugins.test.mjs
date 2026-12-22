@@ -25,6 +25,7 @@ beforeEach(async () => {
   await rm(pluginsDirectory(), { recursive: true, force: true });
   await rm(join(dataDir(), "plugins.json"), { force: true });
   await rm(join(dataDir(), "appearance.json"), { force: true });
+  await rm(join(dataDir(), "settings.json"), { force: true });
 });
 
 async function tempFixture() {

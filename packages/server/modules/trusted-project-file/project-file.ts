@@ -208,7 +208,6 @@ export async function writeTrustedProjectFile<Value, Entry extends TrustRecord>(
 export interface ProjectTrustDescriptor {
   /** Вид доверия из уведомлений: appearance, roles, widgets, presets, devcontainer. */
   kind: ProjectTrustKind;
-  trustFile: () => string;
   /** Текущее доверие; проект мог исчезнуть из каталога, тогда состояние недоступно. */
   stateFor: (projectId: string) => Promise<ProjectTrustState>;
   /** Каталоги проектов, у которых уже есть сохранённое решение. */
@@ -228,15 +227,14 @@ export function trustStateOf(file: ProjectFileTrust): ProjectTrustState {
 }
 
 /** Описание вида доверия для `project-trust`: реестр перечисляет только эти дескрипторы. */
-export function projectTrustDescriptor<Entry extends TrustRecord>(
+export function projectTrustDescriptor(
   kind: ProjectTrustKind,
-  trust: TrustStore<Entry>,
+  roots: () => Promise<string[]>,
   read: (projectId: string) => Promise<ProjectTrustState>,
 ): ProjectTrustDescriptor {
   return {
     kind,
-    trustFile: trust.file,
     stateFor: read,
-    storedRoots: () => trust.roots().catch(() => []),
+    storedRoots: () => roots().catch(() => []),
   };
 }

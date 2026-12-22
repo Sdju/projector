@@ -155,25 +155,18 @@ export function resolveThemeValues(
   );
 }
 
-export function mergeThemeValues(
-  fields: readonly ThemeSetting[],
-  saved: ThemeValues | undefined,
-  patch: unknown,
-): ThemeValues {
+export function normalizeThemePatch(fields: readonly ThemeSetting[], patch: unknown): ThemeValues {
   assertRecord(patch, "Значения настроек темы");
   assertAllowedKeys(
     patch,
     fields.map(({ id }) => id),
     "Значения настроек темы",
   );
-  return {
-    ...resolveThemeValues(fields, saved),
-    ...Object.fromEntries(
-      fields
-        .filter(({ id }) => Object.hasOwn(patch, id))
-        .map((field) => [field.id, normalizeValue(field, patch[field.id])]),
-    ),
-  };
+  return Object.fromEntries(
+    fields
+      .filter(({ id }) => Object.hasOwn(patch, id))
+      .map((field) => [field.id, normalizeValue(field, patch[field.id])]),
+  );
 }
 
 export function themeEffectStyle(

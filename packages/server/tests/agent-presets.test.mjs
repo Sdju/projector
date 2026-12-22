@@ -1,3 +1,4 @@
+import { trustFile } from "../modules/trusted-project-file/index.ts";
 import {
   chmod,
   mkdir,
@@ -22,7 +23,6 @@ import {
   presetsFile,
   projectPresetState,
   projectPresetsRelativeFile,
-  projectPresetsTrustFile,
   savePreset,
   saveProjectPreset,
   setProjectPresetTrust,
@@ -324,6 +324,8 @@ test("trust is bound to the file hash and the trust file is private", async () =
 
   await writeFile(file, JSON.stringify({ version: 1, presets: [] }), "utf8");
   expect((await projectPresetState("p1")).trusted).toBe(false);
-  const trust = JSON.parse(await readFile(projectPresetsTrustFile(), "utf8"));
-  expect(trust.projects[await realpath(project)]).toMatchObject({ hash: expect.any(String) });
+  const trust = JSON.parse(await readFile(trustFile(), "utf8"));
+  expect(trust.presets[await realpath(project)]).toMatchObject({
+    hash: expect.any(String),
+  });
 });

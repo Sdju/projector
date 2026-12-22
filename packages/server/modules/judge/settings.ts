@@ -1,24 +1,12 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
-  JUDGE_DEFAULTS,
   normalizeJudgeSettings,
   type JudgeSettings,
 } from "@ai-projector/core/modules/agent-judge/index.ts";
-import { writeFileAtomic } from "../atomic-files/index.ts";
+import { settingsSection } from "../settings-store/index.ts";
 
-const file = () => join(dataDir(), "agent", "judge.json");
+const section = settingsSection("judge", normalizeJudgeSettings);
 
-/** Global judge settings; a damaged or missing file means the defaults. */
-export async function readJudgeSettings(): Promise<JudgeSettings> {
-  try {
-    const parsed = JSON.parse(await readFile(file(), "utf8")) as unknown;
-    return normalizeJudgeSettings(parsed);
-  } catch {
-    return { ...JUDGE_DEFAULTS };
-  }
-}
+export const readJudgeSettings = section.read;
 
 /** Writes only valid values: scores 4 and 5 can never become automatic. */
 export async function writeJudgeSettings(value: unknown): Promise<JudgeSettings> {
@@ -39,7 +27,5 @@ export async function writeJudgeSettings(value: unknown): Promise<JudgeSettings>
     if (row.yolo !== undefined && typeof row.yolo !== "boolean")
       throw new Error("yolo должен быть boolean");
   }
-  const settings = normalizeJudgeSettings(value);
-  await writeFileAtomic(file(), `${JSON.stringify(settings, null, 2)}\n`);
-  return settings;
+  return section.set(normalizeJudgeSettings(value));
 }

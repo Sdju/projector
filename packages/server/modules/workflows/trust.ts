@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { extname, join, relative, sep } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   createTrustStore,
   projectRoot,
@@ -15,7 +14,7 @@ const MAX_WORKFLOW_FILES = 100;
 const MAX_WORKFLOW_FILE_BYTES = 512 * 1024;
 
 const trustStore = createTrustStore<{ hash: string; trustedAt: string }>({
-  file: () => join(dataDir(), "project-workflow-trust.json"),
+  section: "workflows",
   fields: ["hash", "trustedAt"],
 });
 
@@ -158,6 +157,6 @@ export async function setProjectWorkflowTrust(
 
 export const projectWorkflowTrustDescriptor: ProjectTrustDescriptor = projectTrustDescriptor(
   "workflows",
-  trustStore,
+  trustStore.roots,
   projectWorkflowTrustState,
 );

@@ -1,3 +1,4 @@
+import { trustFile } from "../modules/trusted-project-file/index.ts";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,6 @@ import {
   deleteProjectRole,
   projectRoleState,
   projectRolesRelativeFile,
-  projectRolesTrustFile,
   readProjectAgentRole,
   reorderProjectRoles,
   saveProjectRole,
@@ -148,6 +148,8 @@ test("trust is bound to the file hash and the trust file is private", async () =
 
   await writeFile(file, JSON.stringify({ version: 1, roles: [] }), "utf8");
   expect((await projectRoleState("p1")).trusted).toBe(false);
-  const trust = JSON.parse(await readFile(projectRolesTrustFile(), "utf8"));
-  expect(trust.projects[await realpath(project)]).toMatchObject({ hash: expect.any(String) });
+  const trust = JSON.parse(await readFile(trustFile(), "utf8"));
+  expect(trust.roles[await realpath(project)]).toMatchObject({
+    hash: expect.any(String),
+  });
 });

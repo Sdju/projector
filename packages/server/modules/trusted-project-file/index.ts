@@ -1,5 +1,6 @@
 export {
   createTrustStore,
+  trustFile,
   type TrustRecord,
   type TrustStore,
   type TrustStoreShape,

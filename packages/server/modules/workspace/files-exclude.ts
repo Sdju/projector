@@ -1,19 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
-import { writeFileAtomic, withFileLock } from "../atomic-files/index.ts";
 import {
   activeExcludePatterns,
-  defaultFilesExclude,
   isExcludedPath,
   normalizeFilesExclude,
   type FilesExcludeMap,
 } from "@ai-projector/core/modules/workspace/index.ts";
-
-const settingsPath = () => join(dataDir(), "files-exclude.json");
+import { settingsSection, settingsFile } from "../settings-store/index.ts";
 const override = new AsyncLocalStorage<FilesExcludeMap>();
 let cache: { path: string; value: FilesExcludeMap; patterns?: string[] } | undefined;
+
+const section = settingsSection("filesExclude", normalizeFilesExclude);
 
 /** Run workspace code against an in-memory exclude map (parallel-safe in tests). */
 export function withFilesExclude<T>(
@@ -26,16 +22,11 @@ export function withFilesExclude<T>(
 export async function readFilesExclude(): Promise<FilesExcludeMap> {
   const local = override.getStore();
   if (local) return { ...local };
-  const path = settingsPath();
+  const path = settingsFile();
   if (cache?.path === path) return { ...cache.value };
-  try {
-    const data = JSON.parse(await readFile(path, "utf8"));
-    cache = { path, value: normalizeFilesExclude(data?.exclude ?? data) };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    cache = { path, value: defaultFilesExclude() };
-  }
-  return { ...cache.value };
+  const value = await section.read();
+  cache = { path, value };
+  return { ...value };
 }
 
 export async function writeFilesExclude(input: unknown): Promise<FilesExcludeMap> {
@@ -46,18 +37,16 @@ export async function writeFilesExclude(input: unknown): Promise<FilesExcludeMap
     Object.assign(local, exclude);
     return { ...local };
   }
-  return withFileLock(settingsPath(), async () => {
-    const path = settingsPath();
-    await writeFileAtomic(path, JSON.stringify({ exclude }, null, 2) + "\n");
-    cache = { path, value: exclude };
-    return { ...exclude };
-  });
+  const path = settingsFile();
+  await section.set(exclude);
+  cache = { path, value: exclude };
+  return { ...exclude };
 }
 
 export async function excludePatterns(): Promise<string[]> {
   const local = override.getStore();
   if (local) return activeExcludePatterns(local);
-  const path = settingsPath();
+  const path = settingsFile();
   const value = await readFilesExclude();
   if (cache?.path === path && cache.patterns) return cache.patterns;
   const patterns = activeExcludePatterns(value);

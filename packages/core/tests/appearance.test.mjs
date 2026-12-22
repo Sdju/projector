@@ -9,7 +9,7 @@ import {
   hueDistance,
 } from "../modules/appearance/index.ts";
 import {
-  mergeThemeValues,
+  normalizeThemePatch,
   themeEffectStyle,
   validateThemeSettings,
 } from "../modules/plugins/index.ts";
@@ -68,12 +68,12 @@ test("Frozen Glass rebuilds CSS tokens from a cool HCT seed", () => {
   expect(Math.abs(hctFromHex(indigo["--accent"]).t - hctFromHex(ice["--accent"]).t)).toBeLessThan(
     1.5,
   );
-  expect(mergeThemeValues(frozenGlass.settings, undefined, { seed: "lagoon" }).seed).toBe("lagoon");
-  expect(() => mergeThemeValues(frozenGlass.settings, undefined, { seed: "sunset" })).toThrow(
+  expect(normalizeThemePatch(frozenGlass.settings, { seed: "lagoon" }).seed).toBe("lagoon");
+  expect(() => normalizeThemePatch(frozenGlass.settings, { seed: "sunset" })).toThrow(
     /опорный цвет/i,
   );
   const wallpaper = "/api/appearance/wallpaper?v=0123456789abcdef0123456789abcdef";
-  expect(mergeThemeValues(frozenGlass.settings, undefined, { backgroundUrl: wallpaper })).toEqual(
+  expect(normalizeThemePatch(frozenGlass.settings, { backgroundUrl: wallpaper })).toEqual(
     expect.objectContaining({ backgroundUrl: wallpaper }),
   );
   expect(
@@ -103,10 +103,8 @@ test("a custom Frozen Glass colour keeps hue and frosts chroma and tone", () => 
   expect(hueDistance(hctFromHex(frozenGlassPalette("#1f8a4c")["--accent"]).h, 150)).toBeLessThan(
     20,
   );
-  expect(mergeThemeValues(frozenGlass.settings, undefined, { seed: "#FF6600" }).seed).toBe(
-    "#ff6600",
-  );
-  expect(() => mergeThemeValues(frozenGlass.settings, undefined, { seed: "#fff" })).toThrow(
+  expect(normalizeThemePatch(frozenGlass.settings, { seed: "#FF6600" }).seed).toBe("#ff6600");
+  expect(() => normalizeThemePatch(frozenGlass.settings, { seed: "#fff" })).toThrow(
     /опорный цвет/i,
   );
 });

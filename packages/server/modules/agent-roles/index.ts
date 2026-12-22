@@ -18,7 +18,6 @@ export {
   projectRoleState,
   projectRoleTrustDescriptor,
   projectRolesRelativeFile,
-  projectRolesTrustFile,
   readProjectAgentRole,
   reorderProjectRoles,
   saveProjectRole,

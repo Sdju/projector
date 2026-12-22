@@ -1,6 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   isAgentPresetId,
   normalizeAgentPreset,
@@ -22,15 +20,12 @@ import {
 } from "../trusted-project-file/index.ts";
 import { writeFileAtomic } from "../atomic-files/index.ts";
 
-/** Presets a project keeps in its repository; inert until the user trusts this exact file. */
-export const projectPresetsTrustFile = () => join(dataDir(), "agent", "preset-trust.json");
-
 interface PresetTrustEntry extends TrustRecord {
   at: string;
 }
 
 const presetsTrust = createTrustStore<PresetTrustEntry>({
-  file: projectPresetsTrustFile,
+  section: "presets",
   fields: ["hash", "at"],
 });
 
@@ -90,7 +85,7 @@ export async function projectPresetState(projectId: string): Promise<AgentProjec
 /** Вид доверия к пресетам проекта для реестра `project-trust`. */
 export const projectPresetTrustDescriptor: ProjectTrustDescriptor = projectTrustDescriptor(
   "presets",
-  presetsTrust,
+  presetsTrust.roots,
   async (projectId) => trustStateOf(await readTrustedProjectFile(presetsFile(projectId))),
 );
 

@@ -9,7 +9,7 @@ import { HttpError } from "../http/index.ts";
 import { findProject } from "../projects/index.ts";
 import type { ProjectTrustDescriptor } from "../trusted-project-file/index.ts";
 import { findDevcontainer } from "./discovery.ts";
-import { saveTrust, trustEntry, trustPath, trustRoots } from "./trust.ts";
+import { saveTrust, trustEntry, trustRoots } from "./trust.ts";
 
 function resolved(project: Project) {
   const root = realpathSync(project.path);
@@ -86,7 +86,6 @@ export function trustedDevcontainer(project: Project) {
  */
 export const devcontainerTrustDescriptor: ProjectTrustDescriptor = {
   kind: "devcontainer",
-  trustFile: trustPath,
   storedRoots: trustRoots,
   stateFor: async (projectId) => {
     const project = await findProject(projectId);

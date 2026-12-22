@@ -126,7 +126,7 @@ export interface AgentRunOptions {
   sessionId?: string;
   /**
    * Feature ids enabled for this chat, overriding the user's defaults; an empty list means none.
-   * Absent means the defaults from `agent/features.json`.
+   * Absent means the defaults from the `agentFeatures` section of `settings.json`.
    */
   features?: string[];
   /** The chat's own Judge settings; absent means the global ones. */

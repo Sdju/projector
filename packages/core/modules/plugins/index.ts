@@ -50,7 +50,7 @@ export type {
   PluginTabContribution,
 } from "./browser.ts";
 export {
-  mergeThemeValues,
+  normalizeThemePatch,
   resolveThemeValues,
   themeEffectProperties,
   themeEffectStyle,

@@ -1,6 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
   isServiceRoleId,
   normalizeAgentRole,
@@ -25,14 +23,13 @@ import { reorderByIds } from "./order.ts";
 
 /** Roles a project keeps in its repository; inert until the user trusts this exact file. */
 export const projectRolesRelativeFile = ".projector/roles.json";
-export const projectRolesTrustFile = () => join(dataDir(), "agent", "role-trust.json");
 
 interface RoleTrustEntry extends TrustRecord {
   at: string;
 }
 
 const rolesTrust = createTrustStore<RoleTrustEntry>({
-  file: projectRolesTrustFile,
+  section: "roles",
   fields: ["hash", "at"],
 });
 
@@ -88,7 +85,7 @@ export async function projectRoleState(projectId: string): Promise<AgentProjectR
 /** Вид доверия к ролям проекта для реестра `project-trust`. */
 export const projectRoleTrustDescriptor: ProjectTrustDescriptor = projectTrustDescriptor(
   "roles",
-  rolesTrust,
+  rolesTrust.roots,
   async (projectId) => trustStateOf(await readTrustedProjectFile(rolesFile(projectId))),
 );
 
