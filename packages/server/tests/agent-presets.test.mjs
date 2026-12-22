@@ -1,6 +1,16 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import {
   createPreset,
@@ -8,6 +18,7 @@ import {
   deletePreset,
   deleteProjectPreset,
   presetBundle,
+  presetSettings,
   presetsFile,
   projectPresetState,
   projectPresetsRelativeFile,
@@ -72,6 +83,131 @@ test("global presets are created, updated and deleted", async () => {
 
   const removed = await deletePreset(preset.id);
   expect(removed.presets).toEqual([]);
+});
+
+test("a broken global presets file is set aside before creating a new preset", async () => {
+  const file = presetsFile();
+  const broken = '{"version":1,"presets":[{"id":"preset-keepme"';
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, broken, "utf8");
+
+  const created = await createPreset({ title: "Новый", prompt: "Текст." });
+  expect(created.presets).toHaveLength(1);
+
+  const dir = dirname(file);
+  const backups = (await readdir(dir)).filter((name) => name.startsWith("presets.json.broken-"));
+  expect(backups).toHaveLength(1);
+  expect(await readFile(join(dir, backups[0]), "utf8")).toBe(broken);
+});
+
+test("valid JSON with wrong global structure is preserved instead of replaced", async () => {
+  for (const invalid of ["null", "[]", "{}", '{"version":1,"presets":"bad"}']) {
+    const file = presetsFile();
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, invalid, "utf8");
+    await createPreset({ title: "Новый", prompt: "Текст." });
+    const backups = (await readdir(dirname(file))).filter((name) =>
+      name.startsWith("presets.json.broken-"),
+    );
+    expect(backups.length).toBeGreaterThan(0);
+    const copies = await Promise.all(
+      backups.map((name) => readFile(join(dirname(file), name), "utf8")),
+    );
+    expect(copies).toContain(invalid);
+    await rm(file, { force: true });
+    for (const name of backups) await rm(join(dirname(file), name), { force: true });
+  }
+});
+
+test("partial corruption keeps usable presets and preserves the original on create", async () => {
+  const file = presetsFile();
+  const dir = dirname(file);
+  const first = { id: "one", title: "Первый", prompt: "A" };
+  const last = { id: "two", title: "Второй", prompt: "B" };
+  await mkdir(dir, { recursive: true });
+  for (const invalid of [
+    null,
+    { title: "Без ID", prompt: "C" },
+    { id: "three" },
+    { ...first, prompt: "duplicate" },
+  ]) {
+    const original = JSON.stringify({ version: 1, presets: [first, invalid, last] });
+    await writeFile(file, original);
+    expect((await presetSettings()).presets).toEqual([first, last]);
+    await expect(savePreset(first.id, last)).rejects.toThrow("поврежд");
+    await expect(deletePreset(first.id)).rejects.toThrow("поврежд");
+    expect(await readFile(file, "utf8")).toBe(original);
+    expect(await readdir(dir)).toEqual(["presets.json"]);
+
+    const created = await createPreset({ title: "Новый", prompt: "D" });
+    expect(created.presets).toEqual([first, last, expect.objectContaining({ prompt: "D" })]);
+    expect(JSON.parse(await readFile(file, "utf8")).presets).toEqual(created.presets);
+    const backups = (await readdir(dir)).filter((name) => name.startsWith("presets.json.broken-"));
+    expect(backups).toHaveLength(1);
+    expect(await readFile(join(dir, backups[0]), "utf8")).toBe(original);
+    await rm(join(dir, backups[0]));
+  }
+});
+
+test("read or backup failure aborts preset creation without touching the original", async () => {
+  const file = presetsFile();
+  const dir = dirname(file);
+  await mkdir(file, { recursive: true });
+  await expect(createPreset({ title: "Новый", prompt: "Текст." })).rejects.toThrow();
+  expect((await readdir(dir)).filter((name) => name.startsWith("presets.json.broken-"))).toEqual(
+    [],
+  );
+  await rm(file, { recursive: true, force: true });
+
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    const broken = "{ broken";
+    await writeFile(file, broken, "utf8");
+    await chmod(dir, 0o500);
+    try {
+      await expect(createPreset({ title: "Новый", prompt: "Текст." })).rejects.toThrow();
+      expect(await readFile(file, "utf8")).toBe(broken);
+    } finally {
+      await chmod(dir, 0o700);
+    }
+  }
+});
+
+test("save and delete reject a broken global presets file without moving it", async () => {
+  const file = presetsFile();
+  const dir = dirname(file);
+  const broken = "{ broken";
+  await mkdir(dir, { recursive: true });
+  await writeFile(file, broken, "utf8");
+
+  await expect(savePreset("preset-12345678", { title: "Новый", prompt: "Текст." })).rejects.toThrow(
+    "поврежд",
+  );
+  await expect(deletePreset("preset-12345678")).rejects.toThrow("поврежд");
+
+  expect(await readFile(file, "utf8")).toBe(broken);
+  expect((await readdir(dir)).filter((name) => name.startsWith("presets.json.broken-"))).toEqual(
+    [],
+  );
+});
+
+test("parallel preset creations keep both and recover after a failure", async () => {
+  const [a, b] = await Promise.all([
+    createPreset({ title: "Первый", prompt: "A" }),
+    createPreset({ title: "Второй", prompt: "B" }),
+  ]);
+  expect(a.presets).toHaveLength(1);
+  expect(b.presets).toHaveLength(2);
+  const stored = JSON.parse(await readFile(presetsFile(), "utf8"));
+  expect(stored.presets.map((p) => p.title).sort()).toEqual(["Второй", "Первый"]);
+
+  const file = presetsFile();
+  await rm(file, { force: true });
+  await mkdir(file, { recursive: true });
+  await expect(createPreset({ title: "Сбойный", prompt: "Fail" })).rejects.toThrow();
+  await rm(file, { recursive: true, force: true });
+
+  const recovered = await createPreset({ title: "После сбоя", prompt: "OK" });
+  expect(recovered.presets.map((p) => p.title)).toEqual(["После сбоя"]);
 });
 
 test("presets need a title and something to send", async () => {
