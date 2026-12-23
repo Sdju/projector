@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Общее
+
+- Исправлен `postinstall` пакета `@ai-projector/ide` на Windows: `scripts/postinstall.mjs` теперь передаёт в динамический `import()` `file://` URL (`URL.href`) вместо локального пути, устраняя `ERR_UNSUPPORTED_ESM_URL_SCHEME`.
+
 ## [0.18.0] - 2026-12-21
 
 ### Агенты
