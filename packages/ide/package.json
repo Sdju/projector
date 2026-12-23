@@ -1,6 +1,6 @@
 {
   "name": "@ai-projector/ide",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Projector web IDE, terminals and agents without GTK",
   "keywords": [
     "agents",

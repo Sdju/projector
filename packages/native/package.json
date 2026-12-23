@@ -1,6 +1,6 @@
 {
   "name": "@ai-projector/native",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Optional GTK palette and GIO application catalog for Projector",
   "keywords": [
     "gio",
