@@ -6,7 +6,7 @@ import {
 } from "@ai-projector/core/modules/agent-answer/index.ts";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
 import { continuationRevision } from "./history-store.ts";
-import { readAgentHistory, writeHistory } from "./history.ts";
+import { readAgentHistory, readStoredHistory, writeHistory } from "./history.ts";
 
 interface Answer extends AnswerContent {
   session?: { backend: string; id: string };
@@ -65,11 +65,16 @@ export function committedAnswer(chat: string, assistantId: string) {
 }
 
 /** Finish only the placeholder saved by this request's page. Never recreate a deleted turn. */
-export async function savePageAnswer(chat: string, assistantId: string, answer: Answer) {
-  const turns = await readAgentHistory(chat);
+export async function savePageAnswer(
+  chat: string,
+  assistantId: string,
+  answer: Answer,
+  { bumpRevision = true }: { bumpRevision?: boolean } = {},
+) {
+  const turns = readStoredHistory(chat) ?? (await readAgentHistory(chat));
   const turn = turns.find((item) => item.id === assistantId && item.role === "assistant");
   if (!turn) return;
   Object.assign(turn, answer, { run: undefined });
-  writeHistory(chat, turns, { continuation: "finished" });
-  return committedAnswer(chat, assistantId);
+  writeHistory(chat, turns, { continuation: bumpRevision ? "finished" : undefined });
+  return bumpRevision ? committedAnswer(chat, assistantId) : undefined;
 }

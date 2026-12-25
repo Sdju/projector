@@ -226,6 +226,12 @@ export function historyMeta(id: string) {
   };
 }
 
+/** Synchronous read when the chat is already in SQLite; avoids async gaps around read-modify-write. */
+export function readStoredHistory(id: string) {
+  const saved = loadHistory(id);
+  return saved ? schema.parse(saved) : undefined;
+}
+
 export async function readAgentHistory(id: string) {
   const saved = loadHistory(id) ?? (await importLegacyHistory(id, (value) => schema.parse(value)));
   return schema.parse(saved ?? []);

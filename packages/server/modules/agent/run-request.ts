@@ -1,4 +1,5 @@
 import { collectAnswer, savePageAnswer } from "./saved-answer.ts";
+import { chatChanged } from "./change-events.ts";
 import { reserveChat } from "./chat-reservation.ts";
 import { captureChatImages } from "./chat-images.ts";
 import type { ServerResponse } from "node:http";
@@ -171,9 +172,15 @@ async function serveRun({ res, body, botCommands }: RunInput, release?: () => vo
   let detached = false;
   let driver: ReturnType<typeof driveRun> | undefined;
   let untrackStream: (() => void) | undefined;
-  const send = (event: string, data: unknown) => {
-    if (viaEvents) broadcastEvent("agent", { stream, event, data }, client);
-    else if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const send = (event: string, data: unknown): boolean => {
+    if (viaEvents) {
+      if (!hasEventClient(client)) return false;
+      broadcastEvent("agent", { stream, event, data }, client);
+      return true;
+    }
+    if (res.writableEnded) return false;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    return true;
   };
   const viewer: RunViewer = {
     key: viaEvents ? client : undefined,
@@ -269,10 +276,16 @@ async function serveRun({ res, body, botCommands }: RunInput, release?: () => vo
   try {
     await images?.finish();
     if (content && request.chat && request.assistantId) {
-      const committed = await savePageAnswer(request.chat, request.assistantId, content.finish());
+      // A user-stopped run already detached its page, which persists its own stopped turn;
+      // bumping continuationRevision here would cause the next edit/send to fail with 409.
+      const committed = await savePageAnswer(request.chat, request.assistantId, content.finish(), {
+        bumpRevision: !abort.signal.aborted,
+      });
       if (committed) {
-        if (driver) driver.publish("history-committed", committed);
-        else if (!detached) send("history-committed", committed);
+        const seen = driver
+          ? driver.publish("history-committed", committed)
+          : !detached && send("history-committed", committed);
+        if (!seen) chatChanged(request.chat);
       }
     }
     if (run && !request.chat?.startsWith(JOB_CHAT)) {

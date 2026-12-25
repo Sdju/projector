@@ -60,8 +60,11 @@ const idOf = (entry: Entry) => String((entry.data as { id?: unknown } | undefine
 const waiting = (entry: Entry) => WAITING.has(entry.event) && isBridgeRequestPending(idOf(entry));
 
 export interface RunDriver {
-  /** Records an event and gives it to every viewer; actions go to the owner only. */
-  publish(event: string, data: unknown): void;
+  /**
+   * Records an event and gives it to every viewer; actions go to the owner only.
+   * Returns whether at least one recipient was attached to receive it.
+   */
+  publish(event: string, data: unknown): boolean;
   /** Ends the answer for every viewer and frees the run. */
   finish(): void;
   /** The driver page is gone; the run goes on, and the next viewer takes over its actions. */
@@ -81,13 +84,15 @@ export function driveRun(id: string, owner: RunViewer): RunDriver {
   runs.set(id, run);
   return {
     publish(event, data) {
-      if (run.ended) return;
+      if (run.ended) return false;
       const entry = { event, data };
       run.events.push(entry);
       if (event === "done" || event === "error") run.delivered ||= run.viewers.size > 0;
+      const delivered = ACTIONS.has(event) ? Boolean(run.owner) : run.viewers.size > 0;
       if (ACTIONS.has(event)) run.owner?.emit(event, data);
       else for (const viewer of run.viewers) viewer.emit(event, data);
       if (USER_WAITING.has(event)) runsChanged();
+      return delivered;
     },
     finish() {
       if (run.ended) return;

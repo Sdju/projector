@@ -11,6 +11,7 @@ import { registerBuiltinAgentFeatures } from "../app/features.ts";
 import { registerBuiltinWidgetDefinitions } from "../app/widgets.ts";
 import { setFeatureAgent } from "../modules/agent-features/index.ts";
 import {
+  cancelRun,
   createWorktree,
   handleAgentRun,
   startJob,
@@ -640,6 +641,200 @@ it("keeps ordered work, repeated tool updates, task progress and Judge decisions
     expect(answer.tools).toMatchObject([{ id: "call", input: "b", detail: "ok", status: "done" }]);
     expect(answer.tasks).toMatchObject([{ id: "t", status: "done", log: ["started", "finished"] }]);
   } finally {
+    unregisterAgentBackend(backend);
+  }
+});
+
+it("stopping a hosted run does not bump continuationRevision, so editing and resending succeeds", async () => {
+  const backend = "stop-and-edit";
+  const chat = "stop-edit-chat";
+  const started = Promise.withResolvers();
+  registerAgentBackend({
+    id: backend,
+    title: backend,
+    capabilities: { hosted: true },
+    async run(options) {
+      options.emit("text", { text: "partial" });
+      started.resolve();
+      await new Promise((resolve) => {
+        if (options.abort?.aborted) resolve();
+        else options.abort?.addEventListener("abort", resolve, { once: true });
+      });
+    },
+  });
+  try {
+    const initial = {
+      continuationRevision: 0,
+      turns: [
+        { id: "u1", role: "user", text: "original", tools: [] },
+        { id: "a1", role: "assistant", text: "", tools: [] },
+      ],
+    };
+    expect((await historyRequest(chat, initial)).statusCode).toBe(200);
+    let runId = "";
+    let onClose;
+    const events = [];
+    const run = handleAgentRun({
+      res: {
+        writeHead(_status, headers) {
+          runId = headers?.["X-Agent-Run"] ?? "";
+        },
+        on(event, fn) {
+          if (event === "close") onClose = fn;
+        },
+        write(chunk) {
+          events.push(chunk);
+        },
+        end() {},
+      },
+      body: {
+        chat,
+        projectId: "p1",
+        backend,
+        message: "original",
+        assistantId: "a1",
+      },
+    });
+    await started.promise;
+    // Simulate client stop(): cancel the server run and immediately detach the stream.
+    await cancelRun(runId);
+    onClose?.();
+    await run;
+
+    expect(events.join("")).not.toContain("history-committed");
+    const afterStop = (await historyRequest(chat)).data;
+    expect(afterStop.continuationRevision).toBe(0);
+    expect(afterStop.turns.find((turn) => turn.id === "a1")?.text).toBe("partial");
+    expect(afterStop.turns.find((turn) => turn.id === "a1")?.run).toBeUndefined();
+    // Editing the message and saving with the page's unchanged continuationRevision must succeed.
+    const edited = {
+      continuationRevision: 0,
+      turns: [
+        { id: "u2", role: "user", text: "edited", tools: [] },
+        { id: "a2", role: "assistant", text: "", tools: [] },
+      ],
+    };
+    expect((await historyRequest(chat, edited)).statusCode).toBe(200);
+  } finally {
+    unregisterAgentBackend(backend);
+  }
+});
+
+it("emits chat-changed when a hosted page answer commits after all viewers detached", async () => {
+  const backend = "detached-commit";
+  const chat = "detached-commit-chat";
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  registerAgentBackend({
+    id: backend,
+    title: backend,
+    capabilities: { hosted: true },
+    async run(options) {
+      started.resolve();
+      await finish.promise;
+      options.emit("done", { text: "finished offline" });
+    },
+  });
+  const changed = [];
+  const page = attachEventStream("viewer-detached", true, (event, data) => {
+    if (event === "chat-changed") changed.push(data.chat);
+  });
+  try {
+    expect(
+      (
+        await historyRequest(chat, {
+          continuationRevision: 0,
+          turns: [
+            { id: "u1", role: "user", text: "hello", tools: [] },
+            { id: "a1", role: "assistant", text: "", tools: [] },
+          ],
+        })
+      ).statusCode,
+    ).toBe(200);
+    let onClose;
+    const run = handleAgentRun({
+      res: {
+        writeHead() {},
+        on(event, fn) {
+          if (event === "close") onClose = fn;
+        },
+        write() {},
+        end() {},
+      },
+      body: {
+        chat,
+        projectId: "p1",
+        backend,
+        message: "hello",
+        assistantId: "a1",
+      },
+    });
+    await started.promise;
+    // Viewer detaches without cancelling the hosted run.
+    onClose?.();
+    finish.resolve();
+    await run;
+
+    expect((await historyRequest(chat)).data.continuationRevision).toBeGreaterThan(0);
+    expect(changed).toContain(chat);
+  } finally {
+    finish.resolve();
+    page.close();
+    unregisterAgentBackend(backend);
+  }
+});
+
+it("delivers history-committed without chat-changed while a viewer is still attached", async () => {
+  const backend = "attached-commit";
+  const chat = "attached-commit-chat";
+  registerAgentBackend({
+    id: backend,
+    title: backend,
+    capabilities: { hosted: true },
+    async run(options) {
+      options.emit("done", { text: "finished online" });
+    },
+  });
+  const changed = [];
+  const page = attachEventStream("viewer-attached", true, (event, data) => {
+    if (event === "chat-changed") changed.push(data.chat);
+  });
+  try {
+    expect(
+      (
+        await historyRequest(chat, {
+          continuationRevision: 0,
+          turns: [
+            { id: "u1", role: "user", text: "hello", tools: [] },
+            { id: "a1", role: "assistant", text: "", tools: [] },
+          ],
+        })
+      ).statusCode,
+    ).toBe(200);
+    const events = [];
+    await handleAgentRun({
+      res: {
+        writeHead() {},
+        on() {},
+        write(chunk) {
+          events.push(chunk);
+        },
+        end() {},
+      },
+      body: {
+        chat,
+        projectId: "p1",
+        backend,
+        message: "hello",
+        assistantId: "a1",
+      },
+    });
+
+    expect(events.join("")).toContain("history-committed");
+    expect((await historyRequest(chat)).data.continuationRevision).toBeGreaterThan(0);
+    expect(changed).not.toContain(chat);
+  } finally {
+    page.close();
     unregisterAgentBackend(backend);
   }
 });
