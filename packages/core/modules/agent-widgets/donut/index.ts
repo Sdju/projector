@@ -3,10 +3,10 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const donutWidget = defineWidget({
   name: "Donut",
   group: "data",
-  summary: "кольцо с долями и легендой",
+  summary: "donut chart with legend",
   props: {
-    items: { type: "array", description: "[{label, value}]", required: true },
-    center: { type: "string", description: "текст в центре" },
+    items: { type: "[{label,value}]", description: "slices", required: true },
+    center: { type: "string", description: "center label" },
   },
   example: "<Donut center=\"100%\" :items=\"[{label:'A',value:60},{label:'B',value:40}]\" />",
 });

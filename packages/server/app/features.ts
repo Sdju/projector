@@ -4,7 +4,7 @@ import { widgetCatalog } from "../modules/agents/projector/index.ts";
 
 /** What the widgets are for: the components themselves come from the catalog at call time. */
 const WIDGETS_INTRO =
-  "Отчёты, дашборды, сводки, графики, калькуляторы и формы выбора в ответе — это не разработка кода проекта: собирай их сам и не отсылай к другому агенту. Вставляй Vue-компоненты прямо в markdown, когда это нагляднее текста (цифры, динамика, сравнения, настройки, выбор). Обычные вопросы компонентами не загромождай.";
+  "Build reports, dashboards, charts, calculators, and forms yourself inline—never delegate them. Embed Vue widgets directly in markdown when clearer than prose (numbers, trends, comparisons, forms). Do not clutter plain answers.";
 
 /**
  * The IDE commands are one MCP server with three tools, not one tool per feature: the live
@@ -37,7 +37,7 @@ export function registerBuiltinAgentFeatures(): void {
     defaults: backends
       .filter(({ builtin, defaultFeatures }) => builtin || defaultFeatures?.includes("widgets"))
       .map(({ id }) => id),
-    instruction: () => `Виджеты в ответах. ${WIDGETS_INTRO}\n\n${widgetCatalog.guide()}`,
+    instruction: () => `Response widgets. ${WIDGETS_INTRO}\n\n${widgetCatalog.guide()}`,
   });
   registerAgentFeature({
     id: "ide",

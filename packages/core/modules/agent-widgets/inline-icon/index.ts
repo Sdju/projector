@@ -34,14 +34,15 @@ export const INLINE_ICON_NAMES = [
 export const inlineIconWidget = defineWidget({
   name: "InlineIcon",
   group: "data",
-  summary: "небольшая иконка внутри строки или рядом с подписью",
+  summary: "small inline icon",
   props: {
     name: {
       type: "string",
-      description: `одно из имён: ${INLINE_ICON_NAMES.join(", ")}`,
+      description: `one of: ${INLINE_ICON_NAMES.join(", ")}`,
       required: true,
     },
-    label: { type: "string", description: "доступное название; без него иконка декоративная" },
+    label: { type: "string", description: "accessible label (decorative if omitted)" },
   },
-  example: '<InlineIcon name="git-branch" label="Ветка" />',
+  guide: `Props: name (${INLINE_ICON_NAMES.join("|")}), label?.`,
+  example: '<InlineIcon name="git-branch" label="Branch" />',
 });

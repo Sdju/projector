@@ -1,59 +1,68 @@
 import type { WidgetDefinition } from "./index.ts";
 
 const GROUPS: Record<WidgetDefinition["group"], string> = {
-  layout: "Раскладка",
-  data: "Данные",
-  form: "Форма и ввод",
-  action: "Действия",
-  project: "Виджеты проекта",
+  layout: "Layout",
+  data: "Data",
+  form: "Forms",
+  action: "Actions",
+  project: "Project widgets",
 };
 
-/** Metadata stays in prose; only the example contains copyable Vue markup. */
+/** Full metadata for on-demand `describe()` calls. */
 export function describeDefinition(definition: WidgetDefinition): string[] {
   const props = Object.entries(definition.props ?? {}).map(
     ([name, prop]) =>
-      `  ${name}: ${prop.type}; ${prop.required ? "обязательное" : "необязательное"} — ${prop.description}`,
+      `  ${name}: ${prop.type}; ${prop.required ? "required" : "optional"} — ${prop.description}`,
   );
   return [
     `${definition.name} — ${definition.summary}`,
-    ...(definition.slot ? [`Содержимое: ${definition.slot}`] : []),
+    ...(definition.slot ? [`Slot: ${definition.slot}`] : []),
     ...(definition.model
       ? [`v-model: ${definition.model.type} — ${definition.model.description}`]
       : []),
-    ...(props.length ? ["Свойства:", ...props] : []),
+    ...(props.length ? ["Props:", ...props] : []),
     ...(definition.notes ?? []),
     ...(definition.answer
       ? [
-          "Форма ответа: если ответ заканчивается этим блоком, композер показывает его вместо поля ввода и сохраняет отправленные значения.",
+          "Answer form: when placed as the final block, the composer renders it instead of the text input and keeps a read-only snapshot in the user message.",
         ]
       : []),
-    "Пример Vue-разметки:",
-    "```vue",
+    "Example:",
     definition.example,
-    "```",
   ];
 }
 
 export const WIDGET_SYNTAX = [
-  "Используй только компоненты из каталога ниже. Каждый блок начинается сразу с зарегистрированного компонента; дополнительная обёртка не нужна. Обычные HTML- и SVG-элементы разрешены внутри блока.",
-  "Типы и обязательность свойств описаны отдельно от примеров: эти пояснения не входят в Vue-разметку. Необязательное свойство можно просто опустить.",
-  'Числа передавай через привязку с десятичной точкой, без единиц и знака процента: например, :delta="3.6". Компонент сам добавляет процент к delta. Строки передавай обычным атрибутом, например value="3,6%", если нужен текст показателя.',
-  "В ответе пиши Vue-разметку с новой строки прямо в markdown, без кодового блока. Примеры в справке выделены кодовыми блоками только для чтения. Корневой тег должен быть закрыт или самозакрыт. Массивы и объекты передавай через привязки свойств, как в примерах ниже. Булев флаг можно включить атрибутом без значения. Внутри блока — только валидный HTML и Vue-шаблон.",
-  "Markdown внутри виджета не работает: `**`, обратные кавычки, списки с `-`, заголовки `###` и таблицы покажутся сырым текстом. Вместо них пиши HTML: <strong>, <em>, <code>, <p>, <ul><li>, <h3> и <table>.",
-  'Для расчётов, где значения зависят друг от друга, добавь <script>: в нём есть ref, reactive, computed, watch, onMounted и reply(данные, "подпись"); верни из него объект со всем, что нужно шаблону. Например, тело скрипта: const n = ref(1); return { n }; <script> между блоками один на весь ответ: его значения видны во всех блоках (ползунок в одном управляет графиком в другом), порядок не важен; <script> внутри блока виден только ему.',
-  "Данные бери из фактов, которые проверил сам; не выдумывай цифры.",
+  "Use only registered components below. Start each block on a new line directly in markdown (no ```vue fence) with a closed or self-closed root tag. Plain HTML and SVG are allowed inside.",
+  'Bind numbers, arrays, and objects with `:` (`:delta="3.6"` without `%`, `:items="[...]"`). Pass strings as plain attributes (`value="3.6%"`). Boolean flags need no value; omit optional props.',
+  "Markdown inside widgets does not work: `**`, backticks, `-` lists, `###`, and MD tables render as raw text. Use valid HTML (`<strong>`, `<em>`, `<code>`, `<p>`, `<ul><li>`, `<h3>`, `<table>`).",
+  'For reactive calculations, add `<script>` (function body returning `{ ... }`; provides `ref`, `reactive`, `computed`, `watch`, `onMounted`, `reply(data, "label")`). One `<script>` between blocks is shared across all blocks; a `<script>` inside a block is local.',
+  "Use verified facts only; never invent numbers.",
 ];
 
-/** What the permanent guide says about one widget: a compact entry or the full description. */
+function compactProps(props: WidgetDefinition["props"]): string {
+  if (!props) return "";
+  const entries = Object.entries(props).map(
+    ([name, prop]) => `${name}${prop.required ? "" : "?"}: ${prop.type}`,
+  );
+  return entries.length ? `Props: ${entries.join(", ")}` : "";
+}
+
+/** Compact entry for the permanent guide; full props and notes stay in `describe()`. */
 export function guideDefinition(definition: WidgetDefinition): string[] {
-  if (!definition.guide) return describeDefinition(definition);
+  if (definition.guide) {
+    return [
+      `${definition.name} — ${definition.summary}`,
+      ...definition.guide.split("\n"),
+      definition.example,
+    ];
+  }
+  const props = compactProps(definition.props);
   return [
     `${definition.name} — ${definition.summary}`,
-    ...definition.guide.split("\n"),
-    "Пример Vue-разметки:",
-    "```vue",
+    ...(props ? [props] : []),
+    ...(definition.notes ?? []),
     definition.example,
-    "```",
   ];
 }
 
@@ -72,14 +81,13 @@ export function groupSections(definitions: readonly WidgetDefinition[]): string[
 
 export function specialSection(
   definitions: readonly WidgetDefinition[],
-  title = "Специальные виджеты",
+  title = "Special widgets",
   command = "ide.chat.widgets.describe",
 ): string {
   const special = definitions.filter((definition) => definition.special && !definition.hidden);
   return special.length
     ? [
-        `${title}:`,
-        `Их свойства и примеры не загружены. Когда специальный виджет уместен, сначала получи его описание через ${command} и общий execute_command; не угадывай свойства. Если команды IDE недоступны, не используй специальный виджет.`,
+        `${title} (call ${command} via execute_command before use; skip if IDE commands are unavailable):`,
         ...special.map((definition) => `${definition.name} — ${definition.summary}`),
       ].join("\n")
     : "";
@@ -88,7 +96,7 @@ export function specialSection(
 /** The guide of extra definitions alone, for a project's widgets appended to the built-in one. */
 export function renderWidgetGuide(
   definitions: readonly WidgetDefinition[],
-  specialTitle = "Специальные виджеты проекта",
+  specialTitle = "Special project widgets",
 ): string {
   return [
     ...groupSections(definitions),

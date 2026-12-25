@@ -3,18 +3,20 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const buttonWidget = defineWidget({
   name: "Button",
   group: "action",
-  summary: "кнопка; отправляет данные агенту только по клику пользователя",
+  summary: "action button (sends data to agent only on user click)",
   props: {
-    submit: { type: "boolean", description: "отправить значения окружающей <Form>" },
-    reset: { type: "boolean", description: "вернуть поля формы к исходным" },
-    preset: { type: "object", description: "задать поля формы по имени: {поле: значение}" },
-    send: { type: "string | object", description: "отправить это агенту как есть (вне формы)" },
-    summary: { type: "string", description: "строка перед данными в сообщении" },
-    sentLabel: { type: "string", description: "подпись после отправки, по умолчанию «Отправлено»" },
+    submit: { type: "boolean", description: "submit enclosing <Form> values" },
+    reset: { type: "boolean", description: "reset enclosing <Form> to initial values" },
+    preset: { type: "object", description: "set form fields by name: {field: value}" },
+    send: { type: "string | object", description: "send payload directly to agent (outside form)" },
+    summary: { type: "string", description: "prefix line before payload in sent message" },
+    sentLabel: { type: "string", description: "label after sending" },
   },
-  slot: "подпись кнопки",
+  slot: "button label",
   notes: [
-    "После отправки кнопка и форма блокируются. Без submit/send/preset/reset это обычная кнопка с @click.",
+    "Sending locks the button and form. Without submit/send/preset/reset it is a normal button for @click.",
   ],
-  example: '<Button send="Да, продолжай" summary="Ответ">Продолжить</Button>',
+  guide:
+    "Props: submit?, reset?, preset?: object, send?: string|object, summary?, sentLabel?. Without action props, use @click.",
+  example: '<Button send="Yes, continue" summary="Reply">Continue</Button>',
 });

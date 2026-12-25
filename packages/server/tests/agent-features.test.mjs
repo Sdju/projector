@@ -110,7 +110,7 @@ describe("agent features", () => {
 
     const prompt = await featurePrompt("codex");
     expect(prompt).toContain("[Projector]");
-    expect(prompt).toContain("Виджеты в ответах");
+    expect(prompt).toContain("Response widgets");
     expect(await featurePrompt("cursor")).toBe("");
 
     const off = await setFeatureAgent("widgets", "codex", false);

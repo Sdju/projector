@@ -3,15 +3,15 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const statWidget = defineWidget({
   name: "Stat",
   group: "data",
-  summary: "показатель: подпись, значение, изменение",
+  summary: "metric tile (label, value, optional % delta)",
   props: {
-    label: { type: "string", description: "подпись", required: true },
-    value: { type: "string | number", description: "значение", required: true },
+    label: { type: "string", description: "metric label", required: true },
+    value: { type: "string | number", description: "metric value", required: true },
     delta: {
       type: "number",
-      description: "изменение в процентах: число без знака %, например 3.6, знак задаёт цвет",
+      description: "percentage change without % (e.g. 3.6; sign sets color)",
     },
-    hint: { type: "string", description: "пояснение мелким шрифтом" },
+    hint: { type: "string", description: "small subtitle" },
   },
-  example: '<Stat label="Выручка" value="4,2 млн" :delta="12" hint="к прошлому кварталу" />',
+  example: '<Stat label="Revenue" value="$4.2M" :delta="12" hint="QoQ" />',
 });

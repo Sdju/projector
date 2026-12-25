@@ -3,19 +3,19 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const checksWidget = defineWidget({
   name: "Checks",
   group: "form",
-  summary: "выбор из списка: несколько (флажки) или один (single)",
+  summary: "legacy multi/single option picker",
   hidden: true,
   props: {
     options: {
       type: "array",
-      description: "массив строк или объектов: value обязателен, label и hint необязательны",
+      description: "strings or {value, label?, hint?}",
       required: true,
     },
-    single: { type: "boolean", description: "один вариант вместо нескольких" },
-    name: { type: "string", description: "имя поля в <Form>" },
-    initial: { type: "array", description: "начально выбранные value" },
+    single: { type: "boolean", description: "single choice instead of multiple" },
+    name: { type: "string", description: "field name inside <Form>" },
+    initial: { type: "array", description: "initial selected values" },
   },
-  model: { type: "array", description: "выбранные value" },
+  model: { type: "array", description: "selected values" },
   example:
-    "<Checks name=\"scripts\" :initial=\"['test']\" :options=\"[{value:'start',hint:'dev-сервер'},'test']\" />",
+    "<Checks name=\"scripts\" :initial=\"['test']\" :options=\"[{value:'start',hint:'dev server'},'test']\" />",
 });

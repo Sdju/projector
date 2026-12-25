@@ -3,13 +3,13 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const stepsWidget = defineWidget({
   name: "Steps",
   group: "data",
-  summary: "этапы с отметкой готовности",
+  summary: "progress steps list",
   props: {
     items: {
-      type: "array",
-      description: "массив объектов: title обязателен, text и done необязательны",
+      type: "[{title,text?,done?}]",
+      description: "step entries",
       required: true,
     },
   },
-  example: "<Steps :items=\"[{title:'Собрать',done:true},{title:'Проверить'}]\" />",
+  example: "<Steps :items=\"[{title:'Build',done:true},{title:'Test'}]\" />",
 });

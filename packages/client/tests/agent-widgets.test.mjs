@@ -270,11 +270,11 @@ test("the catalog's guide is made from the definitions and covers every register
     }),
   );
   expect(catalog.guide()).toContain("Gauge — стрелка");
-  expect(catalog.guide()).toContain("value: number; обязательное — значение");
-  expect(catalog.guide()).toContain("flag: boolean; необязательное — флаг");
-  expect(catalog.guide()).toContain('```vue\n<Gauge :value="1" />\n```');
-  expect(catalog.guide()).not.toContain("flag?");
-  expect(catalog.describe("Gauge")).toContain("value: number; обязательное — значение");
+  expect(catalog.guide()).toContain("Props: value: number, flag?: boolean, label?: string");
+  expect(catalog.guide()).toContain('<Gauge :value="1" />');
+  expect(catalog.guide()).not.toContain("```vue\n");
+  expect(catalog.describe("Gauge")).toContain("value: number; required — значение");
+  expect(catalog.describe("Gauge")).toContain("flag: boolean; optional — флаг");
   expect(catalog.describe("Nope")).toContain("Нет компонента");
 });
 
@@ -305,10 +305,10 @@ test("special widgets stay in the guide as a name and use case, with details on 
   expect(guide).toContain("Trace — редкая трассировка");
   expect(guide).toContain("ide.chat.widgets.describe");
   expect(guide).not.toContain("<Trace");
-  expect(guide).not.toContain("id: string; обязательное");
+  expect(guide).not.toContain("id: string; required");
   expect(guide).toContain("Stat — показатель");
   expect(guide).toContain("<Stat");
-  expect(catalog.describeSpecial("Trace")).toContain("id: string; обязательное");
+  expect(catalog.describeSpecial("Trace")).toContain("id: string; required");
   expect(catalog.describeSpecial("Trace")).toContain('<Trace id="abc" />');
   expect(() => catalog.describeSpecial("Stat")).toThrow("не специальный");
   expect(() => catalog.describeSpecial("Nope")).toThrow("Нет компонента");
@@ -399,17 +399,17 @@ test("project widget descriptions use a persistent project command scope", async
 test("the permanent guide spends its space on Field, not on old field aliases", async () => {
   const { widgetCatalog } = await import("../../server/modules/agents/projector/index.ts");
   const guide = widgetCatalog.guide();
-  expect(guide).toContain("Field — поле формы");
+  expect(guide).toContain("Field — form/reactive input control");
   expect(guide).toContain('<Field type="select"');
-  expect(guide).toContain("Markdown внутри виджета не работает");
-  expect(guide).toContain("только валидный HTML");
+  expect(guide).toContain("Markdown inside widgets does not work");
+  expect(guide).toContain("Use valid HTML");
   expect(guide).not.toContain("Input —");
   expect(guide).not.toContain("Checks —");
   expect(guide).not.toContain("Slider —");
   expect(guide).not.toContain("<Input ");
-  expect(guide.length).toBeLessThan(9_500);
+  expect(guide.length).toBeLessThan(5_500);
   expect(widgetCatalog.get("Input")?.hidden).toBe(true);
-  expect(widgetCatalog.describe("Input")).toContain("Свойства:");
+  expect(widgetCatalog.describe("Input")).toContain("Props:");
   expect(widgetCatalog.describe("Field")).toContain("type: string");
 });
 

@@ -207,13 +207,13 @@ test("the prompt guide lists project widgets and keeps special ones on demand", 
   expect(definition).toBeDefined();
   expect(normal).toBeDefined();
   const guide = renderWidgetGuide([definition, normal]);
-  expect(guide).toContain("Виджеты проекта");
+  expect(guide).toContain("Project widgets");
   expect(guide).toContain("ProjectTrace — обычный виджет проекта");
   expect(guide).toContain("ModelMetrics — метрики модели");
-  expect(guide).toContain("Специальные виджеты проекта");
+  expect(guide).toContain("Special project widgets");
   expect(guide).toContain("ide.project.widgets.list");
   expect(guide).not.toContain("template");
   const catalog = createWidgetCatalog();
   expect(catalog.describe("ModelMetrics", [definition])).toContain("model: string");
-  expect(catalog.extraGuide([definition])).toContain("Специальные виджеты проекта");
+  expect(catalog.extraGuide([definition])).toContain("Special project widgets");
 });

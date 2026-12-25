@@ -3,35 +3,31 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const mediaWidget = defineWidget({
   name: "Media",
   group: "data",
-  summary: "медиа из API: сам читает задачу или файл и показывает картинку, аудио, видео или текст",
+  summary: "API media viewer (polls jobId or renders fileId: image, audio, video, text)",
   special: true,
   props: {
     jobId: {
       type: "string",
-      description:
-        "id задачи из ide.media.generate: виджет читает /api/media/jobs/:id и опрашивает её",
+      description: "job id from ide.media.generate; polls /api/media/jobs/:id",
     },
     fileId: {
       type: "string",
-      description: "id скачанного файла; нужен, когда задачи уже нет после перезапуска сервера",
+      description: "downloaded file id (persists across server restarts)",
     },
     kind: {
       type: '"image" | "audio" | "video" | "text"',
-      description: "вид файла для fileId, по умолчанию image",
+      description: "media kind for fileId (default image)",
     },
-    alt: { type: "string", description: "текстовое описание для доступности" },
-    caption: { type: "string", description: "подпись под медиа" },
+    alt: { type: "string", description: "accessible description" },
+    caption: { type: "string", description: "caption below media" },
     height: {
       type: "number",
-      description: "высота картинки или видео в пикселях, по умолчанию 240",
+      description: "image/video height in px (default 240)",
     },
   },
   notes: [
-    "Укажите `jobId` или `fileId`; если есть оба, читается задача.",
-    "Пока задача в статусе queued или running, виджет сам опрашивает её раз в полторы секунды.",
-    "Задачи живут в памяти сервера, а скачанные файлы остаются: после перезапуска используйте `fileId` с `kind`.",
-    "Если у задачи несколько артефактов, показываются все: изображение, аудио, видео и текст распознавания.",
-    "Готовый тег уже приходит в поле `widget` результата `ide.media.generate` — вставляйте его как есть.",
+    "Pass `jobId` or `fileId` (`jobId` wins if both are set). Polls every 1.5s while queued/running.",
+    "After server restart, use `fileId` with `kind`. Ready-to-use markup is returned in `ide.media.generate` result's `widget` field.",
   ],
-  example: '<Media jobId="e3e7…" caption="Кот в окне" />',
+  example: '<Media jobId="e3e7…" caption="Cat by window" />',
 });

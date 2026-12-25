@@ -3,15 +3,15 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const inputWidget = defineWidget({
   name: "Input",
   group: "form",
-  summary: "строка или многострочный текст",
+  summary: "legacy single/multi-line text input",
   hidden: true,
   props: {
-    label: { type: "string", description: "подпись" },
-    placeholder: { type: "string", description: "подсказка в пустом поле" },
-    multiline: { type: "boolean", description: "несколько строк" },
-    name: { type: "string", description: "имя поля в <Form>" },
-    initial: { type: "string", description: "начальный текст" },
+    label: { type: "string", description: "field label" },
+    placeholder: { type: "string", description: "placeholder text" },
+    multiline: { type: "boolean", description: "multi-line textarea" },
+    name: { type: "string", description: "field name inside <Form>" },
+    initial: { type: "string", description: "initial text" },
   },
-  model: { type: "string", description: "введённый текст" },
-  example: '<Input name="note" label="Комментарий" multiline />',
+  model: { type: "string", description: "entered text" },
+  example: '<Input name="note" label="Comment" multiline />',
 });

@@ -3,15 +3,17 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const chipsWidget = defineWidget({
   name: "Chips",
   group: "data",
-  summary: "набор цветных меток: теги, статусы, технологии",
+  summary: "colored tags/badges",
   props: {
     items: {
-      type: "string | {label, tone?, icon?}[]",
+      type: "(string | {label, tone?, icon?})[]",
       description:
-        "метки; tone — neutral, info, success, warning, danger или accent; icon — имя из InlineIcon. Без tone цвета чередуются автоматически",
+        "tone: neutral|info|success|warning|danger|accent (cycles if omitted); icon: InlineIcon name",
       required: true,
     },
-    mono: { type: "boolean", description: "моноширинный шрифт для кода, хешей и версий" },
+    mono: { type: "boolean", description: "monospace font for code, hashes, versions" },
   },
-  example: `<Chips :items="['TypeScript',{label:'готово',tone:'success',icon:'circle-check'},{label:'риск',tone:'warning',icon:'alert'}]" />`,
+  guide:
+    "Props: items: (string|{label,tone?,icon?})[], mono?. tone: neutral|info|success|warning|danger|accent.",
+  example: `<Chips :items="['TS',{label:'done',tone:'success',icon:'circle-check'},{label:'risk',tone:'warning',icon:'alert'}]" />`,
 });

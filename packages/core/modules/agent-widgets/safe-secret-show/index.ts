@@ -3,22 +3,20 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const safeSecretShowWidget = defineWidget({
   name: "SafeSecretShow",
   group: "data",
-  summary:
-    "секрет от агента: показывает пользователю значение, которое вернёт скрипт, не попадая ни в чат, ни к агенту",
+  summary: "displays secret from a shell script to the user without exposing it to chat or agent",
   props: {
     script: {
       type: "string",
-      description: "shell-команда, чей stdout — секрет; выполняется на машине пользователя",
+      description: "shell command whose stdout is the secret (runs on user machine)",
       required: true,
     },
-    label: { type: "string", description: "название секрета в панели" },
-    comment: { type: "string", description: "комментарий агента пользователю" },
+    label: { type: "string", description: "panel title" },
+    comment: { type: "string", description: "note for the user" },
   },
   special: true,
   notes: [
-    "Секрет не попадает в ответ, историю чата и контекст агента: скрипт выполняется на сервере, а значение показывается только в браузере пользователя.",
-    "Скрипт запускается только по нажатию «Показать секрет»; команда видна под кнопкой. Значение хранится лишь в открытом окне.",
+    "Runs only on explicit click; stdout is shown in the browser only and never enters chat history or model context.",
   ],
   example:
-    '<SafeSecretShow script="cat ~/.ssh/id_ed25519" label="Приватный ключ SSH" comment="Скопируйте ключ в сервис." />',
+    '<SafeSecretShow script="cat ~/.ssh/id_ed25519" label="SSH private key" comment="Copy the key into your service." />',
 });

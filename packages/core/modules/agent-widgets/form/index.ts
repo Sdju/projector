@@ -3,18 +3,15 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const formWidget = defineWidget({
   name: "Form",
   group: "form",
-  summary: "форма без скрипта: собирает именованные поля внутри",
+  summary: "scriptless form collecting named Fields (prefer IntelligentForm for answer forms)",
   answer: true,
-  slot: "поля Field с name и кнопки",
+  slot: "named Field controls and Buttons",
   notes: [
-    "Поля внутри — Field с name; начальное значение задаётся initial. У Button флаг submit отправляет значения полей тебе и блокирует форму, summary задаёт подпись ответа, reset возвращает исходные значения, а preset принимает объект с новыми значениями полей.",
-    "Когда нужен выбор или настройки пользователя: покажи форму с submit-кнопкой и остановись; действуй после его ответа и только по выбранному.",
-    "Форма последним блоком ответа становится полем ввода чата: пользователь заполнит её на месте текстового поля, а его сообщение сохранит ту же форму с выбранными значениями. Не пиши текст после такой формы.",
+    "Place named Field controls inside; Button with submit sends JSON and locks the form, reset restores initials, preset sets field values.",
+    "As the final block, it replaces the chat input; do not write text after it.",
   ],
-  guide: [
-    "Поля — Field с name; Button submit отправляет JSON, reset/preset меняют значения.",
-    "Форма последним блоком ответа становится полем ввода; не пиши текст после неё.",
-  ].join("\n"),
+  guide:
+    "Contains named Fields + Button submit/reset/preset. As final block, becomes composer input (no text after).",
   example:
-    '<Form><Field type="checks" name="scripts" :options="[\'start\',\'test\']" /><Button submit summary="Выбор">Применить</Button></Form>',
+    '<Form><Field type="checks" name="scripts" :options="[\'start\',\'test\']" /><Button submit summary="Selection">Apply</Button></Form>',
 });

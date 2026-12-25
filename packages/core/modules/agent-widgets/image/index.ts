@@ -3,24 +3,23 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const imageWidget = defineWidget({
   name: "Image",
   group: "data",
-  summary: "изображение с подписью",
+  summary: "image with caption and zoom",
   props: {
     src: {
       type: "string",
-      description:
-        "адрес изображения: URL, data: URI, путь файла проекта или абсолютный путь на диске (/tmp/…, file://, C:\\…)",
+      description: "URL, data: URI, project-relative path, or absolute disk path",
       required: true,
     },
-    live: { type: "boolean", description: "показывать текущий файл вместо снимка ответа" },
-    alt: { type: "string", description: "текстовое описание для доступности", required: true },
-    caption: { type: "string", description: "подпись под изображением" },
-    fit: { type: '"contain" | "cover"', description: "вписывание в рамку, по умолчанию contain" },
-    height: { type: "number", description: "высота в пикселях, по умолчанию 240" },
+    live: { type: "boolean", description: "read current file instead of response snapshot" },
+    alt: { type: "string", description: "accessible description", required: true },
+    caption: { type: "string", description: "caption below image" },
+    fit: { type: '"contain" | "cover"', description: "object-fit (default contain)" },
+    height: { type: "number", description: "height in px (default 240)" },
   },
   notes: [
-    "Путь разрешается так же, как у markdown-картинки `![alt](путь)`: файл проекта читается из проекта, абсолютный путь — с диска.",
-    "Клик открывает просмотр с масштабом, как у markdown-картинки; битая загрузка заменяется ссылкой с alt.",
+    "Resolves project and disk paths like markdown images; snapshots local files unless `live` is set.",
   ],
-  example:
-    '<Image src="https://example.com/chart.png" alt="График продаж" caption="Продажи за квартал" fit="contain" :height="240" />',
+  guide:
+    'Props: src: string (URL/data:/project or disk path), alt: string, caption?, fit?: "contain"|"cover", height?: number, live?.',
+  example: '<Image src="docs/chart.png" alt="Sales chart" caption="Q4 sales" :height="240" />',
 });

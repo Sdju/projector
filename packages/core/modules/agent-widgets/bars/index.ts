@@ -3,10 +3,10 @@ import { defineWidget } from "../../widget-catalog/index.ts";
 export const barsWidget = defineWidget({
   name: "Bars",
   group: "data",
-  summary: "горизонтальные столбцы",
+  summary: "horizontal bar chart",
   props: {
-    items: { type: "array", description: "[{label, value}]", required: true },
-    unit: { type: "string", description: "единица после значения" },
+    items: { type: "[{label,value}]", description: "bar items", required: true },
+    unit: { type: "string", description: "unit suffix after values" },
   },
-  example: "<Bars unit=\" ₽\" :items=\"[{label:'A',value:120},{label:'B',value:80}]\" />",
+  example: "<Bars unit=\" ms\" :items=\"[{label:'A',value:120},{label:'B',value:80}]\" />",
 });
