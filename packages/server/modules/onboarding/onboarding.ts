@@ -1,3 +1,8 @@
+import type {
+  OnboardingAgentItem,
+  OnboardingCatalogPlugin,
+  OnboardingState,
+} from "@ai-projector/core/modules/onboarding/index.ts";
 import { os } from "@ai-projector/core/modules/os/index.ts";
 import { listAgentBackends, type AgentBackendSummary } from "../agent/index.ts";
 import { HttpError } from "../http/index.ts";
@@ -9,35 +14,7 @@ import {
   type OpenAIProviderPublic,
 } from "../providers/index.ts";
 
-export interface OnboardingAgentItem {
-  backend: string;
-  program: string;
-  title: string;
-  caption: string;
-  enabled: boolean;
-  installed: boolean;
-}
-
-export interface OnboardingCatalogPlugin {
-  name: string;
-  version: string;
-  description: string;
-  source: string;
-  build: boolean;
-  installed: boolean;
-  enabled: boolean;
-  trusted: boolean;
-  requiresTrust: boolean;
-}
-
-export interface OnboardingState {
-  completed: boolean;
-  needsOnboarding: boolean;
-  agents: OnboardingAgentItem[];
-  catalogPlugins: OnboardingCatalogPlugin[];
-  configuredProviders: number;
-  hasAnySubscription: boolean;
-}
+export type { OnboardingAgentItem, OnboardingCatalogPlugin, OnboardingState };
 
 export interface CompleteOnboardingInput {
   /** External agent backend ids that should remain enabled; all other toggleable agents are disabled. */

@@ -1,34 +1,11 @@
+import type {
+  OnboardingAgentItem,
+  OnboardingCatalogPlugin,
+  OnboardingState,
+} from "@ai-projector/core/modules/onboarding/index.ts";
 import { deviceUrl } from "../../common/utilities/device-url.ts";
 
-export interface OnboardingAgentItem {
-  backend: string;
-  program: string;
-  title: string;
-  caption: string;
-  enabled: boolean;
-  installed: boolean;
-}
-
-export interface OnboardingCatalogPlugin {
-  name: string;
-  version: string;
-  description: string;
-  source: string;
-  build: boolean;
-  installed: boolean;
-  enabled: boolean;
-  trusted: boolean;
-  requiresTrust: boolean;
-}
-
-export interface OnboardingState {
-  completed: boolean;
-  needsOnboarding: boolean;
-  agents: OnboardingAgentItem[];
-  catalogPlugins: OnboardingCatalogPlugin[];
-  configuredProviders: number;
-  hasAnySubscription: boolean;
-}
+export type { OnboardingAgentItem, OnboardingCatalogPlugin, OnboardingState };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(deviceUrl(path), {
