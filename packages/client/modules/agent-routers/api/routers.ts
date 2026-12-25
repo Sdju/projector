@@ -2,6 +2,7 @@ import type {
   AgentRouteDecision,
   AgentRouter,
 } from "@ai-projector/core/modules/agent-router/index.ts";
+import { requestJson, type RequestJsonOptions } from "../../../common/utilities/request-json.ts";
 
 export interface AgentRouterSettingsData {
   routers: AgentRouter[];
@@ -9,15 +10,8 @@ export interface AgentRouterSettingsData {
   created?: AgentRouter;
 }
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Роутеры недоступны");
-  return data as T;
+function call<T>(url: string, options?: RequestJsonOptions): Promise<T> {
+  return requestJson<T>(url, { fallbackError: "Роутеры недоступны", ...options });
 }
 
 export function readAgentRouters(): Promise<AgentRouterSettingsData> {
@@ -29,7 +23,7 @@ export function createAgentRouterApi(
 ): Promise<AgentRouterSettingsData> {
   return call<AgentRouterSettingsData>("/api/agent/routers", {
     method: "POST",
-    body: JSON.stringify({ router }),
+    json: { router },
   });
 }
 
@@ -39,7 +33,7 @@ export function writeAgentRouterApi(
 ): Promise<AgentRouterSettingsData> {
   return call<AgentRouterSettingsData>(`/api/agent/routers/${encodeURIComponent(id)}`, {
     method: "PUT",
-    body: JSON.stringify({ router }),
+    json: { router },
   });
 }
 
@@ -63,6 +57,6 @@ export function previewAgentRouterApi(payload: {
     : "/api/agent/routers/preview";
   return call<{ decision: AgentRouteDecision }>(url, {
     method: "POST",
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }

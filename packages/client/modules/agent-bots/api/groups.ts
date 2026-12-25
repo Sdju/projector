@@ -3,6 +3,7 @@ import type {
   BotGroupMessage,
   BotGroupReplyMode,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
+import { requestJson, type RequestJsonOptions } from "../../../common/utilities/request-json.ts";
 
 export interface CreateBotGroupInput {
   name: string;
@@ -17,19 +18,8 @@ export interface UpdateBotGroupInput {
   replyMode?: BotGroupReplyMode;
 }
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const err = new Error(data.error || "Общие чаты недоступны") as Error & { status?: number };
-    err.status = response.status;
-    throw err;
-  }
-  return data as T;
+function call<T>(url: string, options?: RequestJsonOptions): Promise<T> {
+  return requestJson<T>(url, { fallbackError: "Общие чаты недоступны", ...options });
 }
 
 export async function readBotGroups(): Promise<BotGroup[]> {
@@ -43,17 +33,14 @@ export async function readBotGroup(id: string): Promise<BotGroup> {
 export function createBotGroup(
   input: CreateBotGroupInput,
 ): Promise<{ group: BotGroup; groups: BotGroup[] }> {
-  return call("/api/agent/bot-groups", { method: "POST", body: JSON.stringify(input) });
+  return call("/api/agent/bot-groups", { method: "POST", json: input });
 }
 
 export function updateBotGroup(
   id: string,
   input: UpdateBotGroupInput,
 ): Promise<{ group: BotGroup; groups: BotGroup[] }> {
-  return call(`/api/agent/bot-groups/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify(input),
-  });
+  return call(`/api/agent/bot-groups/${encodeURIComponent(id)}`, { method: "PUT", json: input });
 }
 
 export function deleteBotGroup(id: string): Promise<{ groups: BotGroup[] }> {
@@ -86,7 +73,7 @@ export function sendBotGroupMessage(
 ): Promise<{ message: BotGroupMessage }> {
   return call(`/api/agent/bot-groups/${encodeURIComponent(id)}/messages`, {
     method: "POST",
-    body: JSON.stringify(input),
+    json: input,
   });
 }
 
@@ -96,6 +83,6 @@ export function stopBotGroup(
 ): Promise<{ stopped: number; group: BotGroup; messages: BotGroupMessage[] }> {
   return call(`/api/agent/bot-groups/${encodeURIComponent(id)}/stop`, {
     method: "POST",
-    body: JSON.stringify(turnId ? { turnId } : {}),
+    json: turnId ? { turnId } : {},
   });
 }

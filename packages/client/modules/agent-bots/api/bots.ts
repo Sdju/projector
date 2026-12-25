@@ -1,5 +1,6 @@
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
+import { requestJson, type RequestJsonOptions } from "../../../common/utilities/request-json.ts";
 
 export type BotRoleConfig = Partial<Omit<AgentRoleSnapshot, "roleId" | "botId" | "name">>;
 
@@ -21,15 +22,8 @@ export interface UpdateBotInput {
   allowedProjects?: string[] | null;
 }
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Боты недоступны");
-  return data as T;
+function call<T>(url: string, options?: RequestJsonOptions): Promise<T> {
+  return requestJson<T>(url, { fallbackError: "Боты недоступны", ...options });
 }
 
 export async function readBots(): Promise<AgentBot[]> {
@@ -43,17 +37,14 @@ export async function readBot(id: string): Promise<AgentBot> {
 }
 
 export function createBot(input: CreateBotInput): Promise<{ bot: AgentBot; bots: AgentBot[] }> {
-  return call("/api/agent/bots", { method: "POST", body: JSON.stringify(input) });
+  return call("/api/agent/bots", { method: "POST", json: input });
 }
 
 export function updateBot(
   id: string,
   input: UpdateBotInput,
 ): Promise<{ bot: AgentBot; bots: AgentBot[] }> {
-  return call(`/api/agent/bots/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify(input),
-  });
+  return call(`/api/agent/bots/${encodeURIComponent(id)}`, { method: "PUT", json: input });
 }
 
 export function deleteBot(id: string): Promise<{ bots: AgentBot[] }> {
@@ -67,13 +58,13 @@ export function readBotMemory(id: string): Promise<{ text: string }> {
 export function writeBotMemory(id: string, text: string): Promise<{ text: string }> {
   return call(`/api/agent/bots/${encodeURIComponent(id)}/memory`, {
     method: "PUT",
-    body: JSON.stringify({ text }),
+    json: { text },
   });
 }
 
 export function forgetBotMemory(id: string, fact: string): Promise<{ text: string }> {
   return call(`/api/agent/bots/${encodeURIComponent(id)}/memory`, {
     method: "DELETE",
-    body: JSON.stringify({ fact }),
+    json: { fact },
   });
 }

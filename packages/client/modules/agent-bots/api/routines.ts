@@ -5,16 +5,10 @@ import type {
   BotWakeActivity,
   RoutineSchedule,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
+import { requestJson, type RequestJsonOptions } from "../../../common/utilities/request-json.ts";
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Расписания недоступны");
-  return data as T;
+function call<T>(url: string, options?: RequestJsonOptions): Promise<T> {
+  return requestJson<T>(url, { fallbackError: "Расписания недоступны", ...options });
 }
 
 const base = (botId: string) => `/api/agent/bots/${encodeURIComponent(botId)}/routines`;
@@ -34,7 +28,7 @@ export function createBotRoutine(
   botId: string,
   input: RoutineWriteInput,
 ): Promise<{ routine: BotRoutine; routines: BotRoutine[] }> {
-  return call(base(botId), { method: "POST", body: JSON.stringify(input) });
+  return call(base(botId), { method: "POST", json: input });
 }
 
 export function updateBotRoutine(
@@ -42,10 +36,7 @@ export function updateBotRoutine(
   routineId: string,
   input: RoutineWriteInput,
 ): Promise<{ routine: BotRoutine; routines: BotRoutine[] }> {
-  return call(`${base(botId)}/${encodeURIComponent(routineId)}`, {
-    method: "PUT",
-    body: JSON.stringify(input),
-  });
+  return call(`${base(botId)}/${encodeURIComponent(routineId)}`, { method: "PUT", json: input });
 }
 
 export function deleteBotRoutine(
@@ -76,7 +67,7 @@ export function runBotRoutine(
 ): Promise<{ run: BotRoutineRun; routines: BotRoutine[] }> {
   return call(`${base(botId)}/${encodeURIComponent(routineId)}/run`, {
     method: "POST",
-    body: JSON.stringify(requestId ? { requestId } : {}),
+    json: requestId ? { requestId } : {},
   });
 }
 

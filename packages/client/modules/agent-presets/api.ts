@@ -2,16 +2,10 @@ import type {
   AgentPresetBundle,
   AgentPresetDraft,
 } from "@ai-projector/core/modules/agent-preset/index.ts";
+import { requestJson, type RequestJsonOptions } from "../../common/utilities/request-json.ts";
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Пресеты агента недоступны");
-  return data as T;
+function call<T>(url: string, options?: RequestJsonOptions): Promise<T> {
+  return requestJson<T>(url, { fallbackError: "Пресеты агента недоступны", ...options });
 }
 
 /** Global presets and, when a project is named, its presets file and trust decision. */
@@ -26,7 +20,7 @@ export function createAgentPreset(
 ): Promise<AgentPresetBundle> {
   return call<AgentPresetBundle>("/api/agent/presets", {
     method: "POST",
-    body: JSON.stringify({ preset, ...(projectId ? { projectId } : {}) }),
+    json: { preset, ...(projectId ? { projectId } : {}) },
   });
 }
 
@@ -37,7 +31,7 @@ export function writeAgentPreset(
 ): Promise<AgentPresetBundle> {
   return call<AgentPresetBundle>(`/api/agent/presets/${encodeURIComponent(id)}`, {
     method: "PUT",
-    body: JSON.stringify({ preset, ...(projectId ? { projectId } : {}) }),
+    json: { preset, ...(projectId ? { projectId } : {}) },
   });
 }
 
@@ -58,7 +52,7 @@ export async function startPresetWorkflowRun(body: {
     run?: { id: string; workflowId: string; workflowTitle: string };
   }>("/api/workflows/runs", {
     method: "POST",
-    body: JSON.stringify(body),
+    json: body,
   });
   if (!data.run?.id) throw new Error("Не удалось запустить workflow");
   return data.run;
@@ -106,7 +100,7 @@ export function createPresetCanvas(
 ): Promise<PresetCanvasDocument> {
   return call<PresetCanvasDocument>(canvasUrl(projectId), {
     method: "POST",
-    body: JSON.stringify(body),
+    json: body,
   });
 }
 
@@ -117,7 +111,7 @@ export function patchPresetCanvas(
 ): Promise<PresetCanvasDocument> {
   return call<PresetCanvasDocument>(canvasUrl(projectId, canvasId), {
     method: "PUT",
-    body: JSON.stringify(body),
+    json: body,
   });
 }
 
@@ -144,6 +138,6 @@ export function setAgentPresetTrust(
 ): Promise<AgentPresetBundle> {
   return call<AgentPresetBundle>("/api/agent/presets/trust", {
     method: "PUT",
-    body: JSON.stringify({ projectId, trusted }),
+    json: { projectId, trusted },
   });
 }

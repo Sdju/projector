@@ -2,16 +2,10 @@ import type {
   AgentProjectRoleState,
   AgentRole,
 } from "@ai-projector/core/modules/agent-role/index.ts";
+import { requestJson, type RequestJsonOptions } from "../../../common/utilities/request-json.ts";
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Роли проекта недоступны");
-  return data as T;
+function call<T>(url: string, options?: RequestJsonOptions): Promise<T> {
+  return requestJson<T>(url, { fallbackError: "Роли проекта недоступны", ...options });
 }
 
 export function readProjectRoles(projectId: string): Promise<AgentProjectRoleState> {
@@ -26,7 +20,7 @@ export function createProjectRole(
 ): Promise<AgentProjectRoleState> {
   return call<AgentProjectRoleState>("/api/agent/project-roles", {
     method: "POST",
-    body: JSON.stringify({ projectId, role: { ...role, kind: "chat" } }),
+    json: { projectId, role: { ...role, kind: "chat" } },
   });
 }
 
@@ -37,7 +31,7 @@ export function writeProjectRole(
 ): Promise<AgentProjectRoleState> {
   return call<AgentProjectRoleState>(`/api/agent/project-roles/${encodeURIComponent(id)}`, {
     method: "PUT",
-    body: JSON.stringify({ projectId, role: { ...role, kind: "chat" } }),
+    json: { projectId, role: { ...role, kind: "chat" } },
   });
 }
 
@@ -47,7 +41,7 @@ export function reorderProjectRoles(
 ): Promise<AgentProjectRoleState> {
   return call<AgentProjectRoleState>("/api/agent/project-roles/order", {
     method: "PUT",
-    body: JSON.stringify({ projectId, ids }),
+    json: { projectId, ids },
   });
 }
 
@@ -64,6 +58,6 @@ export function setProjectRoleTrust(
 ): Promise<AgentProjectRoleState> {
   return call<AgentProjectRoleState>("/api/agent/project-roles/trust", {
     method: "PUT",
-    body: JSON.stringify({ projectId, trusted }),
+    json: { projectId, trusted },
   });
 }
