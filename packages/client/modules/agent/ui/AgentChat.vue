@@ -49,7 +49,12 @@ const {
   agentName,
   unavailable,
   agentUnavailable,
-  chatKey,
+  agent,
+  secretShows,
+  dismissSecretShow,
+} = session;
+const {
+  key: chatKey,
   turns,
   loading,
   draft,
@@ -90,11 +95,9 @@ const {
   decide,
   answer,
   answerSecret,
-  secretShows,
-  dismissSecretShow,
   mergeCopy,
   discardCopy,
-} = session;
+} = agent;
 const {
   jobsState,
   chatUsage,

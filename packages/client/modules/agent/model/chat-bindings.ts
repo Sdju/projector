@@ -49,6 +49,7 @@ interface ChatViewBindingsOptions {
 /** Подключает чат к приложению: контроллер команд, провайдеры виджетов, ввод и повтор квоты. */
 export function useAgentChatViewBindings(options: ChatViewBindingsOptions) {
   const { props, session, features, interactions } = options;
+  const { agent } = session;
 
   const projectRoot = ref("");
   void workspaceRequest(props.projectId, "root")
@@ -56,19 +57,19 @@ export function useAgentChatViewBindings(options: ChatViewBindingsOptions) {
     .catch(() => {});
 
   const activeSession = computed(
-    () => session.turns.value.findLast((turn) => turn.role === "assistant")?.session?.id,
+    () => agent.turns.value.findLast((turn) => turn.role === "assistant")?.session?.id,
   );
   const editableSessions = computed(
-    () => !session.plain.value || !!session.capabilities.value.editSessions,
+    () => !session.plain.value || !!agent.capabilities.value.editSessions,
   );
   const deletableSessions = computed(
-    () => !session.plain.value || !!session.capabilities.value.deleteSessions,
+    () => !session.plain.value || !!agent.capabilities.value.deleteSessions,
   );
 
   async function openHistory() {
     await Promise.all([
-      session.agentUnavailable.value ? undefined : session.loadSessions(),
-      session.loadRecent(),
+      session.agentUnavailable.value ? undefined : agent.loadSessions(),
+      agent.loadRecent(),
     ]);
   }
   /** Шапка задачи, вместо которой чат показывает свои инструменты: отдельной полосы над ней нет. */
@@ -79,7 +80,7 @@ export function useAgentChatViewBindings(options: ChatViewBindingsOptions) {
     projectId: props.projectId,
     backend: session.backend,
     label: session.agentName.value,
-    chat: session.agent,
+    chat: agent,
     visible: () => !!options.root.value && options.root.value.getClientRects().length > 0,
     composer: () => options.composer.value,
     controls: () => options.controls.value,
@@ -95,37 +96,36 @@ export function useAgentChatViewBindings(options: ChatViewBindingsOptions) {
   // Components in the answers write back into this chat; a busy agent queues the message.
   provide(widgetReplyKey, (text) => {
     void options.toBottom();
-    void session.send(text);
+    void agent.send(text);
   });
   provideWidgetChat({
-    chatId: session.chatKey,
+    chatId: agent.key,
     agentId: session.backend,
     projectId: props.projectId,
   });
   provideChatContext(props.projectId, session.api);
   const { submit, continueTurn, suggest, newChat } = useChatInputActions({
-    draft: session.draft,
-    draftParts: session.draftParts,
-    send: session.send,
+    draft: agent.draft,
+    draftParts: agent.draftParts,
+    send: agent.send,
     side: features.side,
-    clear: session.clear,
+    clear: agent.clear,
     toBottom: options.toBottom,
     resetAway: () => (options.away.value = false),
     focus: () => options.composer.value?.focus(),
     closeForm: options.closePresetForm,
   });
   const quotaResume = useChatQuotaResume(
-    session.chatKey,
-    session.turns,
-    session.busy,
+    agent.key,
+    agent.turns,
+    agent.busy,
     continueTurn,
     (message) => {
-      session.error.value = message;
+      agent.error.value = message;
     },
   );
-  onBeforeUnmount(() => session.release());
   function downloadChat() {
-    saveChatMarkdown(session.turns.value, session.agentName.value, session.backend);
+    saveChatMarkdown(agent.turns.value, session.agentName.value, session.backend);
   }
 
   return {

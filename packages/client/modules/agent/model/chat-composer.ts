@@ -11,14 +11,18 @@ export function useChatComposer(options: {
   session: ReturnType<typeof useAgentChatSession>;
   toBottom: () => Promise<void>;
 }) {
-  const { backend, plain, api, chatKey, turns, error, send } = options.session;
-  const answers = useChatAnswers({ ...options.session, projectId: options.props.projectId });
+  const { backend, plain, api, agent } = options.session;
+  const answers = useChatAnswers({
+    ...agent,
+    api,
+    projectId: options.props.projectId,
+  });
   // MCP servers shown in the parameters island; read when it opens, as that starts a probe process.
   const { mcp, load: loadMcpServers } = useMcpServers(() => backend, options.props.projectId);
   const loadMcp = () => (plain.value ? loadMcpServers() : Promise.resolve());
   async function runWorkflowPreset(preset: AgentPresetView, formData?: unknown) {
     if (!preset.workflowId) return;
-    error.value = "";
+    agent.error.value = "";
     try {
       const result = await executeWorkflowPreset(preset, options.props.projectId, formData);
       await api.executeCommand(
@@ -28,7 +32,7 @@ export function useChatComposer(options: {
           : { runId: result.id, title: result.title },
       );
     } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : "Не удалось запустить workflow";
+      agent.error.value = cause instanceof Error ? cause.message : "Не удалось запустить workflow";
     }
   }
   /** The form the composer shows: a starter preset wins over the last answer's form. */
@@ -38,10 +42,10 @@ export function useChatComposer(options: {
     close: closePresetForm,
     submit: submitComposerPreset,
   } = useStartPreset({
-    turns,
-    chat: () => chatKey,
+    turns: agent.turns,
+    chat: () => agent.key,
     pendingForm: answers.pendingForm,
-    send,
+    send: agent.send,
     runWorkflow: runWorkflowPreset,
     submitAnswerForm: answers.submitComposerForm,
     toBottom: options.toBottom,

@@ -136,13 +136,23 @@ export function clearPendingRequest(id: string): void {
 
 /** A chat view starts showing this chat, and stops when it goes away (see `RELEASE_DELAY_MS`). */
 export function chatPresence(key: string, abort: () => void) {
+  let attached = 0;
   return {
     attach() {
+      attached += 1;
+      clearTimeout(releases.get(key));
+      releases.delete(key);
       viewers.set(key, (viewers.get(key) ?? 0) + 1);
     },
     release() {
-      viewers.set(key, Math.max(0, (viewers.get(key) ?? 1) - 1));
-      if (viewers.get(key)) return;
+      if (attached <= 0) return;
+      attached -= 1;
+      const remaining = Math.max(0, (viewers.get(key) ?? 1) - 1);
+      if (remaining > 0) {
+        viewers.set(key, remaining);
+        return;
+      }
+      viewers.delete(key);
       clearTimeout(releases.get(key));
       releases.set(
         key,

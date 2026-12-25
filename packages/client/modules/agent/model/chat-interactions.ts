@@ -13,8 +13,8 @@ export function useChatInteractions(options: {
   toBottom: () => Promise<void>;
   focusComposer: () => void;
 }) {
+  const { backend, agent } = options.session;
   const {
-    backend,
     turns,
     busy,
     phase,
@@ -32,7 +32,7 @@ export function useChatInteractions(options: {
     worktreeInfo,
     mergeCopy,
     discardCopy,
-  } = options.session;
+  } = agent;
   const { copy, copyInfo, copyWorking, copyNote, endCopy } = useWorktreePanel(turns, busy, {
     worktreeInfo,
     mergeCopy,

@@ -13,10 +13,9 @@ export function useChatFeatures(
   props: AgentChatProps,
   session: ReturnType<typeof useAgentChatSession>,
 ) {
+  const { backend, api, agent } = session;
   const {
-    backend,
-    api,
-    chatKey,
+    key: chatKey,
     turns,
     busy,
     error,
@@ -29,9 +28,9 @@ export function useChatFeatures(
     selection,
     capabilities,
     roleSnapshot,
-    agentCommands,
+    commands: agentCommands,
     recent,
-  } = session;
+  } = agent;
   const jobsState = useChatJobs({
     projectId: props.projectId,
     permissions,

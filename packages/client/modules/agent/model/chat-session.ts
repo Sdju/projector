@@ -1,4 +1,4 @@
-import { computed, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useIdeCommands } from "../../ide/index.ts";
 import { clientAgentByBackend } from "../../agents-integration/catalog/index.ts";
 import {
@@ -47,97 +47,35 @@ export function useAgentChatSession(
       role: props.role,
     },
   );
-  const {
-    key: chatKey,
-    turns,
-    persist,
-    loading,
-    draft,
-    draftParts,
-    busy,
-    error,
-    phase,
-    lastEventAt,
-    permissions,
-    questions,
-    secrets,
-    controls,
-    selection,
-    roleSnapshot,
-    capabilities,
-    sessions,
-    sessionsLoading,
-    sessionsError,
-    recent,
-    recentLoading,
-    recentError,
-    loadControls,
-    loadCommands,
-    commands: agentCommands,
-    setControl,
-    loadSessions,
-    loadRecent,
-    changeSession,
-    resumeSession,
-    removeSession,
-    send,
-    queue,
-    sendQueuedNow,
-    injectQueued,
-    removeQueued,
-    edit,
-    cancelEdit,
-    editing,
-    retry,
-    showVersion,
-    canRewindFiles,
-    rewindFiles,
-    isolate,
-    featureOverrides,
-    judgeOverride,
-    worktreeInfo,
-    mergeCopy,
-    discardCopy,
-    clear,
-    stop,
-    decide,
-    answer,
-    answerSecret,
-  } = agent;
-  const setFeatureOverrides = (value: Parameters<typeof agent.setFeatureOverrides>[0]) =>
-    agent.setFeatureOverrides(value);
-  const setJudgeOverride = (value: Parameters<typeof agent.setJudgeOverride>[0]) =>
-    agent.setJudgeOverride(value);
-  const attach = () => agent.attach();
-  const release = () => agent.release();
   const { shows: secretShows, dismiss: dismissSecretShow } = useSecretShows(
     props.projectId,
-    () => chatsOf(props.projectId)[0]?.key === chatKey,
+    () => chatsOf(props.projectId)[0]?.key === agent.key,
   );
   const chatTitleFallback = computed(() =>
-    roleSnapshot.value ? roleDisplayName(roleSnapshot.value) : agentName.value,
+    agent.roleSnapshot.value ? roleDisplayName(agent.roleSnapshot.value) : agentName.value,
   );
-  useAgentChatTabTitle(emit, props, turns, busy, sessions, chatTitleFallback);
+  useAgentChatTabTitle(emit, props, agent.turns, agent.busy, agent.sessions, chatTitleFallback);
   onMounted(() => {
     if (agentUnavailable.value) return;
-    void loadControls();
-    void loadCommands();
+    void agent.loadControls();
+    void agent.loadCommands();
   });
   watch(agentUnavailable, (missing) => {
     if (missing) return;
-    void loadControls();
-    void loadCommands();
+    void agent.loadControls();
+    void agent.loadCommands();
   });
   useChatReadout({
     backend: backend,
     agent: agentName.value,
-    busy,
-    phase,
-    error,
-    controls,
-    turns,
+    busy: agent.busy,
+    phase: agent.phase,
+    error: agent.error,
+    controls: agent.controls,
+    turns: agent.turns,
   });
-  attach();
+  agent.attach();
+  onBeforeUnmount(() => agent.release());
   return {
     backend,
     plain,
@@ -146,64 +84,6 @@ export function useAgentChatSession(
     agentUnavailable,
     api,
     agent,
-    chatKey,
-    turns,
-    persist,
-    loading,
-    draft,
-    draftParts,
-    busy,
-    error,
-    phase,
-    lastEventAt,
-    permissions,
-    questions,
-    secrets,
-    controls,
-    selection,
-    roleSnapshot,
-    capabilities,
-    sessions,
-    sessionsLoading,
-    sessionsError,
-    recent,
-    recentLoading,
-    recentError,
-    loadControls,
-    loadCommands,
-    agentCommands,
-    setControl,
-    loadSessions,
-    loadRecent,
-    changeSession,
-    resumeSession,
-    removeSession,
-    send,
-    queue,
-    sendQueuedNow,
-    injectQueued,
-    removeQueued,
-    edit,
-    cancelEdit,
-    editing,
-    retry,
-    showVersion,
-    canRewindFiles,
-    rewindFiles,
-    isolate,
-    featureOverrides,
-    setFeatureOverrides,
-    judgeOverride,
-    setJudgeOverride,
-    worktreeInfo,
-    mergeCopy,
-    discardCopy,
-    clear,
-    stop,
-    release,
-    decide,
-    answer,
-    answerSecret,
     secretShows,
     dismissSecretShow,
     chatTitleFallback,
