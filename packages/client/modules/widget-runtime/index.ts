@@ -36,6 +36,7 @@ export {
   compileTemplate,
   loadCompiler,
   scriptHelpers,
+  type CompileTemplateOptions,
   type RenderFn,
   type ScriptFn,
 } from "./compile.ts";

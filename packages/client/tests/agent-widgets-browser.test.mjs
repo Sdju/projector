@@ -390,6 +390,13 @@ test.concurrent(
     const set = (value, live) =>
       browser.evaluate(`window.fixture.set(${JSON.stringify(value)}, ${live})`);
 
+    // A later shared script must update an already mounted card before streaming finishes.
+    const early = '<Card><span id="late">{{ lateLabel ?? "waiting" }}</span></Card>';
+    await set(early, true);
+    await wait('document.querySelector("#late")?.textContent === "waiting"');
+    await set(early + '\n\n<script>return { lateLabel: "ready" };</script>', true);
+    await wait('document.querySelector("#late")?.textContent === "ready"');
+
     // Only the user's own click may message the agent: a mount hook, a watcher or a programmatic
     // click on a button sends nothing. (This runs first: browsers keep a click "fresh" for seconds.)
     await set(

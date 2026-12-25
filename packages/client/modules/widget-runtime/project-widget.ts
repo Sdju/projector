@@ -229,7 +229,7 @@ export function createProjectWidget(
       injectStyles(scope, definition.styles);
       void loadCompiler()
         .then(() => {
-          if (!disposed) render.value = compileTemplate(definition.template);
+          if (!disposed) render.value = compileTemplate(definition.template, { trusted: true });
         })
         .catch((error) => {
           if (!disposed) failure.value = error instanceof Error ? error.message : String(error);

@@ -122,7 +122,7 @@ async function widgetProblem(
       const entry = projectId ? projectWidgetEntries(projectId)[name] : undefined;
       const definition = entry?.definition as ProjectWidgetDefinition | undefined;
       if (definition?.script) compileScript(definition.script);
-      if (definition?.template) compileTemplate(definition.template);
+      if (definition?.template) compileTemplate(definition.template, { trusted: true });
     }
     return undefined;
   } catch (error) {
