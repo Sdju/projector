@@ -32,19 +32,40 @@ export const routes: RouteDefinition[] = [
     handler: async ({ req, res }) => {
       if (!accessAllowed(req, true)) throw new HttpError(403, "Доступ запрещён");
       const body = await readBody(req);
-      if (
-        typeof body.scope !== "string" ||
-        !body.scope ||
-        body.scope.length > 64 ||
-        !Array.isArray(body.ids) ||
-        body.ids.length > 64 ||
-        body.ids.some((id: unknown) => typeof id !== "string" || !id || id.length > 120) ||
-        new Set(body.ids).size !== body.ids.length
-      )
+      const validIds = (ids: unknown): ids is string[] =>
+        Array.isArray(ids) &&
+        ids.length <= 64 &&
+        ids.every((id: unknown) => typeof id === "string" && !!id && id.length <= 120) &&
+        new Set(ids).size === ids.length;
+      const forbiddenScopes = new Set(["__proto__", "constructor", "prototype"]);
+      const validScope = (scope: unknown): scope is string =>
+        typeof scope === "string" && !!scope && scope.length <= 64 && !forbiddenScopes.has(scope);
+      let entries: Array<{ scope: string; ids: string[] }>;
+      if (Array.isArray(body.updates)) {
+        if (
+          !body.updates.length ||
+          body.updates.length > 32 ||
+          !body.updates.every(
+            (item: unknown) =>
+              !!item &&
+              typeof item === "object" &&
+              validScope((item as Record<string, unknown>).scope) &&
+              validIds((item as Record<string, unknown>).ids),
+          ) ||
+          new Set(body.updates.map((item: { scope: string }) => item.scope)).size !==
+            body.updates.length
+        )
+          throw new HttpError(400, "Укажите уникальные scope и ids");
+        entries = body.updates;
+      } else if (validScope(body.scope) && validIds(body.ids)) {
+        entries = [{ scope: body.scope, ids: body.ids }];
+      } else {
         throw new HttpError(400, "Укажите scope и ids");
-      const order = await orderSection.update((result) => {
-        return { ...result, [body.scope as string]: body.ids as string[] };
-      });
+      }
+      const order = await orderSection.update((result) => ({
+        ...result,
+        ...Object.fromEntries(entries.map(({ scope, ids }) => [scope, ids])),
+      }));
       res.setHeader("Cache-Control", "no-store");
       json(res, 200, order);
     },

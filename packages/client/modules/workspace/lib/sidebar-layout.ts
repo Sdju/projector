@@ -7,10 +7,10 @@ import {
 import { commandArgs } from "../../ui/commands/index.ts";
 import type { RegisterWorkspaceCommand } from "./right-panel.ts";
 import { useHiddenActions } from "./hidden-actions.ts";
-import { reorderVisible, useActionOrder } from "./action-order.ts";
+import { reorderVisible, updateActionOrders, useActionOrder } from "./action-order.ts";
+import { computeSidebarGroupMove, type SidebarAlign, type SidebarSide } from "./sidebar-move.ts";
 
-export type SidebarSide = "left" | "right";
-export type SidebarAlign = "start" | "end";
+export type { SidebarAlign, SidebarSide } from "./sidebar-move.ts";
 
 interface SidebarMove {
   from: string;
@@ -95,62 +95,65 @@ function createSidebarLayout(options: {
     align: requestedAlign,
     to,
     after,
-  }: SidebarMove) {
-    await saved.load();
-    const side = requestedSide ?? sideOf(from);
-    const target = to ? groupOf(to) : undefined;
-    const targetAlign = requestedAlign ?? (target ? alignOf(target.id) : alignOf(from));
-    if (!canMove(from, side, to, targetAlign)) return false;
-    const source = groupOf(from)!;
-    const cross = sideOf(from) !== side;
-    const alignChanged = alignOf(source.id) !== targetAlign;
-    if (alignChanged) await align(source.id, targetAlign);
-    if (!cross && !alignChanged && target && !saved.order.value.length) {
-      const all = sort(groups.value.filter((group) => sideOf(group.id) === side));
-      await legacy.move(
-        all
-          .filter((group) => visible(group) && alignOf(group.id) === targetAlign)
-          .map((group) => group.id),
-        source.id,
-        target.id,
-        !!after,
-        all.map((group) => group.id),
-      );
+  }: SidebarMove): Promise<boolean> {
+    let transferred = false;
+    try {
+      await updateActionOrders((current) => {
+        const projectId = options.projectId();
+        const layoutScope = `sidebar-layout:${projectId}`;
+        const alignScope = `sidebar-align:${projectId}`;
+        const savedOrder = current[layoutScope] ?? [];
+        const alignOrder = current[alignScope] ?? [];
+        const legacyOrder = current.sidebar ?? [];
+        const side = requestedSide ?? sideOf(from);
+        const target = to ? groupOf(to) : undefined;
+        const targetAlign = requestedAlign ?? (target ? alignOf(target.id) : alignOf(from));
+        if (!canMove(from, side, to, targetAlign)) return;
+        const source = groupOf(from)!;
+        const cross = sideOf(from) !== side;
+        const alignChanged = alignOf(source.id) !== targetAlign;
+        if (!cross && !alignChanged && target && !savedOrder.length) {
+          const all = sort(groups.value.filter((group) => sideOf(group.id) === side));
+          const visibleIds = all
+            .filter((group) => visible(group) && alignOf(group.id) === targetAlign)
+            .map((group) => group.id);
+          if (
+            source.id === target.id ||
+            !visibleIds.includes(source.id) ||
+            !visibleIds.includes(target.id)
+          )
+            return;
+          const merged = [...new Set([...legacyOrder, ...all.map((group) => group.id)])];
+          return [
+            {
+              scope: "sidebar",
+              ids: reorderVisible(merged, visibleIds, source.id, target.id, !!after),
+            },
+          ];
+        }
+        if (!cross && !target && !alignChanged) return;
+        const next = computeSidebarGroupMove({
+          groups: groups.value,
+          defaultSide: (id) => (options.right.has(id) ? "right" : "left"),
+          savedOrder,
+          alignOrder,
+          legacyOrder,
+          visibleIds: new Set(groups.value.filter(visible).map((group) => group.id)),
+          sourceId: source.id,
+          destination: cross ? side : assigned(source.id, savedOrder),
+          targetAlign,
+          targetId: target?.id,
+          after,
+        });
+        const updates: Array<{ scope: string; ids: string[] }> = [];
+        if (cross || target) updates.push({ scope: layoutScope, ids: next.saved });
+        if (alignChanged) updates.push({ scope: alignScope, ids: next.align });
+        transferred = cross;
+        return updates;
+      });
+    } catch {
       return false;
     }
-    if (!cross && !target) return false;
-    let transferred = false;
-    await saved.update((order) => {
-      if (!canMove(from, side, to, targetAlign)) return;
-      const current = assigned(source.id, order);
-      const destination = cross ? side : current;
-      const ids = legacy.sort(groups.value, (group) => group.id);
-      const entries = new Set([...order, ...ids.map(({ id }) => entry(assigned(id, order), id))]);
-      if (!cross && !alignChanged && target) {
-        const visibleIds = ids
-          .filter(
-            (group) =>
-              visible(group) &&
-              alignOf(group.id) === targetAlign &&
-              assigned(group.id, order) === destination,
-          )
-          .map((group) => entry(destination, group.id));
-        return reorderVisible(
-          [...entries],
-          visibleIds,
-          entry(current, source.id),
-          entry(destination, target.id),
-          !!after,
-        );
-      }
-      entries.delete(entry(current, source.id));
-      const updated = [...entries];
-      const anchor = target ? updated.indexOf(entry(destination, target.id)) : -1;
-      const index = anchor < 0 ? updated.length : anchor + Number(!!after);
-      updated.splice(index, 0, entry(destination, source.id));
-      transferred = cross;
-      return updated;
-    });
     return transferred;
   }
   return {

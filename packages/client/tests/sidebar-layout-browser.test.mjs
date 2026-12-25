@@ -61,8 +61,16 @@ const html = `<!doctype html>
     if (url !== "/api/ide/action-order") return fetchApi(url, options);
     const data = JSON.parse(sessionStorage.getItem("order-fixture") ?? "{}");
     if (options?.method === "PUT") {
-      const { scope, ids } = JSON.parse(options.body);
-      data[scope] = ids;
+      const body = JSON.parse(options.body);
+      const control = window.actionOrderControl;
+      if (control) {
+        control.puts++;
+        if (control.fail?.(control.puts, body)) {
+          return Promise.resolve(Response.json({ error: "injected" }, { status: 500 }));
+        }
+      }
+      const entries = body.updates ?? [{ scope: body.scope, ids: body.ids }];
+      for (const { scope, ids } of entries) data[scope] = ids;
       sessionStorage.setItem("order-fixture", JSON.stringify(data));
     }
     return Promise.resolve(Response.json(data));
@@ -432,6 +440,160 @@ test(
       browser,
       'JSON.parse(sessionStorage.getItem("order-fixture"))["sidebar-align:sidebar-test"]?.includes("end:last-test")',
     );
+    expect(browser.errors.filter((error) => "exception" in error)).toEqual([]);
+  },
+);
+
+test(
+  "sidebar cross-side align moves persist atomically and survive rejected writes",
+  { skip: !chromium, timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const fixture = await createBrowserFixture({
+      pages: { "/__sidebar-atomic": html },
+      responses: [
+        ...agentFeedResponses,
+        { equals: "/api/launcher/settings", type: "application/json", body: '{"rightPanel":true}' },
+        { equals: "/api/events", type: "text/event-stream", body: "" },
+        { startsWith: "/api/", type: "application/json", body: "{}" },
+      ],
+    });
+    const browser = await createChromium(fixture.directory);
+    onTestFinished(async () => {
+      await browser.close();
+      await fixture.close();
+    });
+    await browser.viewport(1280, 820);
+    await browser.open(fixture.url("/__sidebar-atomic"));
+    await browser.evaluate(`sessionStorage.setItem("order-fixture", JSON.stringify({
+      sidebar: ["last-test", "anchor-test"],
+      "sidebar-layout:other-project": ["right:files"],
+      "sidebar-align:other-project": ["end:files"],
+    }))`);
+    await browser.open(fixture.url("/__sidebar-atomic"));
+    const filesLeft = section(left, "Файлы");
+    const filesRight = section(right, "Файлы");
+    const terminals = section(right, "Терминалы");
+    const last = section(left, "Last");
+    const anchor = section(left, "Anchor");
+    const precedes = (first, second) =>
+      `Boolean(document.querySelector(${JSON.stringify(first)}).compareDocumentPosition(document.querySelector(${JSON.stringify(second)})) & Node.DOCUMENT_POSITION_FOLLOWING)`;
+    await waitFor(browser, `${exists(terminals)} && ${exists(last)}`);
+    expect(await browser.evaluate(precedes(last, anchor))).toBe(true);
+
+    // Same-side reorder before an explicit project layout keeps global legacy scope.
+    await browser.evaluate(
+      'window.fixture.run("ide.workbench.section.move", { from: "anchor-test", to: "last-test", after: false })',
+    );
+    await waitFor(
+      browser,
+      'JSON.parse(sessionStorage.getItem("order-fixture")).sidebar[0] === "anchor-test"',
+    );
+    let stored = await browser.evaluate('JSON.parse(sessionStorage.getItem("order-fixture"))');
+    expect(stored["sidebar-layout:sidebar-test"]).toBeUndefined();
+    expect(stored["sidebar-layout:other-project"]).toEqual(["right:files"]);
+
+    const point = (selector, y = 0.5, x = 0.5) =>
+      browser.evaluate(`(() => {
+        const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        return { x: r.x + r.width * ${x}, y: r.y + r.height * ${y} };
+      })()`);
+    const mouse = (type, at) =>
+      browser.call("Input.dispatchMouseEvent", {
+        type,
+        ...at,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+
+    // Cross-side move with simultaneous align change: allow first PUT, reject any second PUT.
+    await browser.evaluate(`(() => {
+      const input = document.querySelector("#file-view");
+      window.originalFileView = input;
+      input.value = "typed draft";
+      window.actionOrderControl = { puts: 0, fail: (n) => n > 1 };
+    })()`);
+    const from = await point(filesLeft);
+    await mouse("mousePressed", from);
+    await mouse("mouseMoved", { ...from, x: from.x + 8 });
+    await waitFor(browser, exists(".side-group.dragging"));
+    const rightEnd = await point(`${right} nav`, 0.98);
+    await mouse("mouseMoved", rightEnd);
+    await mouse("mouseMoved", { ...rightEnd, y: rightEnd.y + 1 });
+    await waitFor(browser, exists(`${right} .rail-drop-line[data-align="end"]`));
+    await mouse("mouseReleased", rightEnd);
+    await waitFor(browser, exists(filesRight));
+    expect(await browser.evaluate("window.actionOrderControl.puts")).toBe(1);
+    stored = await browser.evaluate('JSON.parse(sessionStorage.getItem("order-fixture"))');
+    expect(stored["sidebar-layout:sidebar-test"]).toContain("right:files");
+    expect(stored["sidebar-align:sidebar-test"]).toContain("end:files");
+    expect(stored["sidebar-layout:other-project"]).toEqual(["right:files"]);
+    expect(stored["sidebar"].slice(0, 2)).toEqual(["anchor-test", "last-test"]);
+    expect(
+      await browser.evaluate(
+        `document.querySelector('${right} #file-view') === window.originalFileView && document.querySelector('${right} #file-view').value === "typed draft"`,
+      ),
+    ).toBe(true);
+
+    // Rejected PUT keeps previous layout both in UI and after reload.
+    await browser.evaluate("window.actionOrderControl = { puts: 0, fail: () => true }");
+    await browser.evaluate(
+      'window.fixture.run("ide.workbench.section.move", { from: "files", side: "left", align: "start", to: "anchor-test", after: false })',
+    );
+    expect(await browser.evaluate("window.actionOrderControl.puts")).toBe(1);
+    expect(await browser.evaluate(exists(filesRight))).toBe(true);
+    expect(await browser.evaluate(exists(filesLeft))).toBe(false);
+    await browser.evaluate("window.actionOrderControl = null");
+    await browser.open(fixture.url("/__sidebar-atomic"));
+    await waitFor(browser, exists(filesRight));
+    expect(await browser.evaluate(exists(filesLeft))).toBe(false);
+
+    // Rapid consecutive cross-side moves are serialized and survive reload.
+    await browser.evaluate(`Promise.all([
+      window.fixture.run("ide.workbench.section.move", { from: "anchor-test", side: "right", to: "files", after: true }),
+      window.fixture.run("ide.workbench.section.move", { from: "last-test", side: "right", to: "anchor-test", after: true }),
+    ])`);
+    const anchorRight = section(right, "Anchor");
+    const lastRight = section(right, "Last");
+    await waitFor(browser, `${exists(anchorRight)} && ${exists(lastRight)}`);
+    stored = await browser.evaluate('JSON.parse(sessionStorage.getItem("order-fixture"))');
+    expect(
+      stored["sidebar-layout:sidebar-test"].filter(
+        (id) => id === "right:files" || id === "right:anchor-test" || id === "right:last-test",
+      ),
+    ).toEqual(["right:files", "right:anchor-test", "right:last-test"]);
+    expect(stored["sidebar-align:sidebar-test"]).toContain("end:anchor-test");
+
+    await browser.open(fixture.url("/__sidebar-atomic"));
+    await waitFor(browser, `${exists(filesRight)} && ${exists(lastRight)}`);
+    expect(
+      await browser.evaluate(
+        `${precedes(filesRight, anchorRight)} && ${precedes(anchorRight, lastRight)}`,
+      ),
+    ).toBe(true);
+
+    // Disabling the right panel and reordering on the fallback rail keep saved desktop sides.
+    await browser.evaluate(
+      'window.fixture.run("ide.workbench.rightPanel.toggle", { enabled: false })',
+    );
+    await waitFor(browser, exists(filesLeft));
+    await browser.evaluate(
+      'window.fixture.run("ide.workbench.section.move", { from: "last-test", to: "files", after: false })',
+    );
+    await waitFor(
+      browser,
+      '(() => { const ids = JSON.parse(sessionStorage.getItem("order-fixture"))["sidebar-layout:sidebar-test"]; return ids.indexOf("right:last-test") < ids.indexOf("right:files"); })()',
+    );
+    await browser.viewport(500, 820);
+    await browser.viewport(1280, 820);
+    await browser.evaluate(
+      'window.fixture.run("ide.workbench.rightPanel.toggle", { enabled: true })',
+    );
+    await waitFor(browser, `${exists(filesRight)} && ${exists(lastRight)}`);
+    expect(await browser.evaluate(precedes(lastRight, filesRight))).toBe(true);
+    stored = await browser.evaluate('JSON.parse(sessionStorage.getItem("order-fixture"))');
+    expect(stored["sidebar-layout:sidebar-test"]).toContain("right:files");
+    expect(stored["sidebar-layout:sidebar-test"]).toContain("right:last-test");
     expect(browser.errors.filter((error) => "exception" in error)).toEqual([]);
   },
 );

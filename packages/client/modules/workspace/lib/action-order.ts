@@ -36,6 +36,60 @@ export function reorderVisible(
   return order.map((id) => (shown.has(id) ? reordered[index++]! : id));
 }
 
+export interface ActionOrderUpdate {
+  scope: string;
+  ids: string[];
+}
+
+/** Atomically saves one or more scopes in one request; on failure re-reads server state. */
+export function updateActionOrders(
+  change:
+    | ActionOrderUpdate[]
+    | ((current: Record<string, string[]>) => ActionOrderUpdate[] | undefined),
+): Promise<boolean> {
+  const pending = writes.then(async () => {
+    await loadOrders();
+    const updates = typeof change === "function" ? change(orders.value) : change;
+    if (!updates?.length) return false;
+    const body =
+      updates.length === 1 ? { scope: updates[0]!.scope, ids: updates[0]!.ids } : { updates };
+    try {
+      const response = await fetch("/api/ide/action-order", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      await discardResponseBody(response);
+      if (!response.ok) throw new Error("Не удалось сохранить порядок кнопок");
+    } catch (error) {
+      try {
+        const response = await fetch("/api/ide/action-order");
+        if (response.ok) {
+          orders.value = await response.json();
+          loading = Promise.resolve();
+        } else {
+          await discardResponseBody(response);
+        }
+      } catch {
+        // Keep the previous in-memory order if the server is unreachable.
+      }
+      throw error;
+    }
+    orders.value = {
+      ...orders.value,
+      ...Object.fromEntries(updates.map(({ scope, ids }) => [scope, ids])),
+    };
+    return true;
+  });
+  writes = pending.then(
+    () => {},
+    (error: unknown) => {
+      console.error(error);
+    },
+  );
+  return pending;
+}
+
 export function useActionOrder(scope: MaybeRefOrGetter<string>) {
   void loadOrders().catch(console.error);
   const order = computed(() => orders.value[toValue(scope)] ?? []);
@@ -56,23 +110,10 @@ export function useActionOrder(scope: MaybeRefOrGetter<string>) {
   }
   async function update(change: (saved: string[]) => string[] | undefined) {
     const key = toValue(scope);
-    const pending = writes.then(async () => {
-      await loadOrders();
-      const ids = change(orders.value[key] ?? []);
-      if (!ids) return;
-      const response = await fetch("/api/ide/action-order", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope: key, ids }),
-      });
-      await discardResponseBody(response);
-      if (!response.ok) throw new Error("Не удалось сохранить порядок кнопок");
-      orders.value = { ...orders.value, [key]: ids };
+    await updateActionOrders((current) => {
+      const ids = change(current[key] ?? []);
+      return ids ? [{ scope: key, ids }] : undefined;
     });
-    writes = pending.catch((error: unknown) => {
-      console.error(error);
-    });
-    await pending;
   }
   return { load: loadOrders, order, sort, move, update };
 }
