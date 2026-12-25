@@ -1,6 +1,6 @@
-import { expect, test } from "vite-plus/test";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { expect } from "vite-plus/test";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const bot = {
   id: "bot-abcdef123456",
@@ -106,22 +106,14 @@ createApp({render:()=>h(Row,{item,href:"/projects/project?bot=bot-abcdef123456"}
 fixture.ready=true
 </script>`;
 
-const wait = async (page, expression, ms = 8000) => {
-  for (let waited = 0; waited < ms; waited += 50) {
-    if (await page.evaluate(expression)) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  expect(await page.evaluate(expression)).toBeTruthy();
-};
+const test = browserTest(() => {
+  return { pages: { "/settings": settingsHtml, "/item": itemRowHtml } };
+});
 
 test(
   "bot items and waits render, answer needs-user and cancel a reminder",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/settings": settingsHtml } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/settings"));
     await browser.viewport(900, 1400);
     const result = await browser.evaluate(`(async()=>{
@@ -167,11 +159,7 @@ test(
 test(
   "a needs-user bot item is answerable in the mobile work center row",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/item": itemRowHtml } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/item"));
     await browser.viewport(390, 844);
     const result = await browser.evaluate(`(async()=>{

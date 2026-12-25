@@ -1,8 +1,8 @@
-import { expect, test } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import { pluginPackageKey } from "@ai-projector/core/modules/plugins/index.ts";
 import { agentFeedResponses } from "../../../tests/fixtures/agent-feed.mjs";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const packageName = "@projector-tests/workspace-ui";
 const hash = "b".repeat(64);
@@ -86,26 +86,33 @@ window.fixture={ready:true,sdk,run,vueErrors,editor:()=>EditorView.findFromDOM(d
 };
 </script></body></html>`;
 
+const test = browserTest(() => {
+  return {
+    pages: { "/__plugin_workspace": html },
+    responses: [
+      ...agentFeedResponses,
+      {
+        equals: `/api/plugins/assets/${key}/${hash}/browser.js`,
+        type: "text/javascript",
+        body: code,
+      },
+      { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
+      { startsWith: "/api/agent/history/", type: "application/json", body: '{"turns":[]}' },
+      { equals: "/api/agent/defaults", type: "application/json", body: '{"defaults":{}}' },
+      {
+        startsWith: "/api/agent/controls?",
+        type: "application/json",
+        body: '{"controls":[],"capabilities":{}}',
+      },
+      { startsWith: "/api/", type: "application/json", body: "{}" },
+    ],
+  };
+});
+
 test(
   "browser plugin contributes real workspace panels, tabs and editor highlighting with cleanup",
   { skip: !chromium, timeout: 60000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({
-      pages: { "/__plugin_workspace": html },
-      responses: [
-        ...agentFeedResponses,
-        {
-          equals: `/api/plugins/assets/${key}/${hash}/browser.js`,
-          type: "text/javascript",
-          body: code,
-        },
-        { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
-        { startsWith: "/api/", type: "application/json", body: "{}" },
-      ],
-    });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.viewport(1440, 1000);
     await browser.open(fixture.url("/__plugin_workspace"));
     await browser.evaluate("window.fixture.enable()");
@@ -204,24 +211,7 @@ test(
 test(
   "local GitHub and GitLab workspaces register and open agent chats",
   { skip: !chromium, timeout: 60000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({
-      pages: { "/__plugin_workspace": html },
-      responses: [
-        ...agentFeedResponses,
-        { startsWith: "/api/agent/history/", type: "application/json", body: '{"turns":[]}' },
-        { equals: "/api/agent/defaults", type: "application/json", body: '{"defaults":{}}' },
-        {
-          startsWith: "/api/agent/controls?",
-          type: "application/json",
-          body: '{"controls":[],"capabilities":{}}',
-        },
-        { startsWith: "/api/", type: "application/json", body: "{}" },
-      ],
-    });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     for (const profile of ["github", "gitlab"]) {
       await browser.open(fixture.url(`/__plugin_workspace?profile=${profile}`));
       await browser.evaluate(

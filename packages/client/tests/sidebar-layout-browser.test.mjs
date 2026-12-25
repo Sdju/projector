@@ -1,7 +1,7 @@
-import { expect, test } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import { agentFeedResponses } from "../../../tests/fixtures/agent-feed.mjs";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const html = `<!doctype html>
 <meta charset="utf-8">
@@ -120,24 +120,22 @@ const exists = (selector) => `Boolean(document.querySelector(${JSON.stringify(se
 const waitFor = (browser, expression) =>
   expect.poll(() => browser.evaluate(expression), { timeout: 8000 }).toBe(true);
 
+const test = browserTest(() => {
+  return {
+    pages: { "/__sidebar": html, "/__sidebar-atomic": html },
+    responses: [
+      ...agentFeedResponses,
+      { equals: "/api/launcher/settings", type: "application/json", body: '{"rightPanel":true}' },
+      { equals: "/api/events", type: "text/event-stream", body: "" },
+      { startsWith: "/api/", type: "application/json", body: "{}" },
+    ],
+  };
+});
+
 test(
   "sidebar groups keep their side and both panels preserve hidden positions across reordering",
   { skip: !chromium, timeout: 60000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({
-      pages: { "/__sidebar": html },
-      responses: [
-        ...agentFeedResponses,
-        { equals: "/api/launcher/settings", type: "application/json", body: '{"rightPanel":true}' },
-        { equals: "/api/events", type: "text/event-stream", body: "" },
-        { startsWith: "/api/", type: "application/json", body: "{}" },
-      ],
-    });
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(async () => {
-      await browser.close();
-      await fixture.close();
-    });
+  async ({ session: { fixture, browser } }) => {
     await browser.viewport(1280, 820);
     await browser.open(fixture.url("/__sidebar"));
     const filesRight = section(right, "Файлы");
@@ -447,21 +445,7 @@ test(
 test(
   "sidebar cross-side align moves persist atomically and survive rejected writes",
   { skip: !chromium, timeout: 60000 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({
-      pages: { "/__sidebar-atomic": html },
-      responses: [
-        ...agentFeedResponses,
-        { equals: "/api/launcher/settings", type: "application/json", body: '{"rightPanel":true}' },
-        { equals: "/api/events", type: "text/event-stream", body: "" },
-        { startsWith: "/api/", type: "application/json", body: "{}" },
-      ],
-    });
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(async () => {
-      await browser.close();
-      await fixture.close();
-    });
+  async ({ session: { fixture, browser } }) => {
     await browser.viewport(1280, 820);
     await browser.open(fixture.url("/__sidebar-atomic"));
     await browser.evaluate(`sessionStorage.setItem("order-fixture", JSON.stringify({

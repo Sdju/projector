@@ -1,6 +1,6 @@
-import { expect, test } from "vite-plus/test";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { expect } from "vite-plus/test";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const html = `<!doctype html>
 <link rel="icon" href="data:," />
@@ -60,14 +60,14 @@ const html = `<!doctype html>
   window.fixture = { ready: true, selected, data };
 </script>`;
 
-test.concurrent(
+const test = browserTest(() => {
+  return { pages: { "/trajectory": html, "/large": largeHtml } };
+});
+
+test(
   "the trajectory panel works from current chat turns and inspects a call",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/trajectory": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/trajectory"));
     await browser.viewport(1100, 900);
     const wait = async (expression, ms = 8000) => {
@@ -217,14 +217,10 @@ const largeHtml = `<!doctype html>
   window.fixture = { ready: true };
 </script>`;
 
-test.concurrent(
+test(
   "a large 2000-step trajectory uses canvas dense mode with decimated boundaries and switches to DOM on zoom",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/large": largeHtml } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/large"));
     await browser.viewport(1100, 800);
     const wait = async (expression, ms = 8000) => {

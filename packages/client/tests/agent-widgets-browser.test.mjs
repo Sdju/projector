@@ -61,6 +61,18 @@ const message = `## Квартал в цифрах
 
 const widgetTest = browserTest(async () => ({
   pages: {
+    "/composer": await readFile(
+      new URL("../../../tests/fixtures/agent-form-composer.html", import.meta.url),
+      "utf8",
+    ),
+    "/answer": await readFile(
+      new URL("../../../tests/fixtures/agent-form-answer.html", import.meta.url),
+      "utf8",
+    ),
+    "/answer-doctor": await readFile(
+      new URL("../../../tests/fixtures/agent-answer-doctor.html", import.meta.url),
+      "utf8",
+    ),
     "/widgets": await readFile(
       new URL("../../../tests/fixtures/agent-widgets.html", import.meta.url),
       "utf8",
@@ -164,18 +176,10 @@ return { speed, title, clicks };`,
   },
 );
 
-test.concurrent(
+widgetTest(
   "the composer owns the submit button of an IntelligentForm",
   { skip: !chromium, timeout: 30000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-form-composer.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/composer": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/composer"));
     await browser.viewport(600, 500);
     const wait = async (expression, ms = 8000) => {
@@ -301,18 +305,10 @@ widgetTest(
   },
 );
 
-test.concurrent(
+widgetTest(
   "an answered radio Field keeps the option the user picked",
   { skip: !chromium, timeout: 30000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-form-answer.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/answer": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/answer"));
     await browser.viewport(600, 500);
     const wait = async (expression, ms = 8000) => {
@@ -1134,18 +1130,10 @@ widgetTest(
   },
 );
 
-test.concurrent(
+widgetTest(
   "Answer Doctor retries a failed repair when its mark is clicked",
   { skip: !chromium, timeout: 30000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-answer-doctor.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/answer-doctor": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.call("Page.addScriptToEvaluateOnNewDocument", {
       source: `
         let calls = 0;

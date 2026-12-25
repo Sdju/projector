@@ -1,6 +1,6 @@
-import { expect, test } from "vite-plus/test";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { expect } from "vite-plus/test";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const html = `<!doctype html>
 <link rel="icon" href="data:," />
@@ -96,14 +96,54 @@ const html = `<!doctype html>
   };
 </script>`;
 
-test.concurrent(
+const test = browserTest(() => {
+  const text = Array.from({ length: 60 }, (_, index) => `Строка рассуждений ${index + 1}.`).join(
+    "\\n",
+  );
+  const page = `<!doctype html>
+<link rel="icon" href="data:," />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<div id="fixture" style="height: 600px; display: flex; flex-direction: column">
+  <div id="log" style="height: 360px; overflow: auto">
+    <div style="height: 120px"></div>
+    <div id="turn"></div>
+    <div style="height: 900px"></div>
+  </div>
+</div>
+<script type="module">
+  import "/packages/client/app/styles.css";
+  import { createApp, h, reactive } from "vue";
+  import AgentTurn from "/packages/client/modules/chat/ui/AgentTurn.vue";
+  const turn = reactive({
+    id: "turn-long-work",
+    role: "assistant",
+    text: "Готово.",
+    at: Date.now(),
+    tools: [],
+    parts: [
+      { type: "thought", text: ${JSON.stringify(text)} },
+      { type: "text", text: "Готово." },
+    ],
+  });
+  const app = createApp({
+    setup: () => () =>
+      h(AgentTurn, {
+        turn,
+        flags: { busy: false, last: true, copied: false },
+        root: "/projector",
+        onOpenFile: () => {},
+      }),
+  });
+  app.mount("#turn");
+  window.fixture = { ready: true };
+</script>`;
+  return { pages: { "/work": html, "/long-work": page } };
+});
+
+test(
   "work groups collect thoughts and calls, stay closed and mount their body lazily",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/work": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/work"));
     await browser.viewport(900, 1200);
     const wait = async (expression, ms = 8000) => {
@@ -214,14 +254,10 @@ test.concurrent(
   },
 );
 
-test.concurrent(
+test(
   "on a phone the work block opens as a bounded sheet that can always be closed",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const fixture = await createBrowserFixture({ pages: { "/work": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/work"));
     await browser.viewport(390, 844);
     const wait = async (expression, ms = 8000) => {
@@ -329,54 +365,10 @@ test.concurrent(
   },
 );
 
-test.concurrent(
+test(
   "a long work group scrolls with the chat instead of trapping the wheel",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const text = Array.from({ length: 60 }, (_, index) => `Строка рассуждений ${index + 1}.`).join(
-      "\\n",
-    );
-    const page = `<!doctype html>
-<link rel="icon" href="data:," />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<div id="fixture" style="height: 600px; display: flex; flex-direction: column">
-  <div id="log" style="height: 360px; overflow: auto">
-    <div style="height: 120px"></div>
-    <div id="turn"></div>
-    <div style="height: 900px"></div>
-  </div>
-</div>
-<script type="module">
-  import "/packages/client/app/styles.css";
-  import { createApp, h, reactive } from "vue";
-  import AgentTurn from "/packages/client/modules/chat/ui/AgentTurn.vue";
-  const turn = reactive({
-    id: "turn-long-work",
-    role: "assistant",
-    text: "Готово.",
-    at: Date.now(),
-    tools: [],
-    parts: [
-      { type: "thought", text: ${JSON.stringify(text)} },
-      { type: "text", text: "Готово." },
-    ],
-  });
-  const app = createApp({
-    setup: () => () =>
-      h(AgentTurn, {
-        turn,
-        flags: { busy: false, last: true, copied: false },
-        root: "/projector",
-        onOpenFile: () => {},
-      }),
-  });
-  app.mount("#turn");
-  window.fixture = { ready: true };
-</script>`;
-    const fixture = await createBrowserFixture({ pages: { "/long-work": page } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/long-work"));
     await browser.viewport(900, 1200);
     const wait = async (expression, ms = 8000) => {

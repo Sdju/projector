@@ -1,6 +1,6 @@
-import { expect, test } from "vite-plus/test";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { expect } from "vite-plus/test";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
 const html = `<!doctype html><link rel="icon" href="data:," /><meta name="viewport" content="width=device-width, initial-scale=1">
 <div id="fixture"></div>
@@ -48,14 +48,14 @@ createApp(Editor).use(router).provide(commandHostKey,{revision:ref(0),createScop
 fixture.ready=true
 </script>`;
 
+const test = browserTest(() => {
+  return { pages: { "/bots": html, "/unified": roleBotHtml, "/settings-nav": settingsNavHtml } };
+});
+
 test(
   "bot settings create a persistent bot and edit its memory",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const server = await createBrowserFixture({ pages: { "/bots": html } });
-    onTestFinished(() => server.close());
-    const page = await createChromium(server.directory);
-    onTestFinished(() => page.close());
+  async ({ session: { fixture: server, browser: page } }) => {
     await page.viewport(900, 1100);
     await page.open(server.url("/bots"));
     const result = await page.evaluate(`(async()=>{
@@ -138,11 +138,7 @@ fixture.ready=true
 test(
   "role editor enables bot mode directly inside the Бот tab",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const server = await createBrowserFixture({ pages: { "/unified": roleBotHtml } });
-    onTestFinished(() => server.close());
-    const page = await createChromium(server.directory);
-    onTestFinished(() => page.close());
+  async ({ session: { fixture: server, browser: page } }) => {
     await page.viewport(900, 1100);
     await page.open(server.url("/unified"));
     const result = await page.evaluate(`(async()=>{
@@ -227,11 +223,7 @@ fixture.ready=true
 test(
   "SettingsPanel resolves agent-bot:<id> to its role Бот tab and selects the matching project bot",
   { skip: !chromium, timeout: 90000, retry: 1 },
-  async ({ onTestFinished }) => {
-    const server = await createBrowserFixture({ pages: { "/settings-nav": settingsNavHtml } });
-    onTestFinished(() => server.close());
-    const page = await createChromium(server.directory);
-    onTestFinished(() => page.close());
+  async ({ session: { fixture: server, browser: page } }) => {
     await page.viewport(1100, 900);
     await page.open(server.url("/settings-nav"));
     const result = await page.evaluate(`(async()=>{

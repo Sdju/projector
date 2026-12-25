@@ -1,24 +1,24 @@
-import { expect, test } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import { readFile } from "node:fs/promises";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
-test.concurrent(
+const test = browserTest(async () => {
+  const html = await readFile(
+    new URL("../../../tests/fixtures/agent-sessions.html", import.meta.url),
+    "utf8",
+  );
+  return { pages: { "/sessions": html } };
+});
+
+test(
   "sessions focus the first item, cancel rename before closing, and restore the trigger",
   {
     skip: !chromium,
     timeout: 60000,
     retry: 2,
   },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-sessions.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/sessions": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/sessions"));
     // Focus moves and popups close after Vue's next tick; a frame boundary makes them observable.
     const settle = () =>
@@ -101,22 +101,14 @@ test.concurrent(
     expect(browser.errors).toEqual([]);
   },
 );
-test.concurrent(
+test(
   "a chat and its native session are one row, not two",
   {
     skip: !chromium,
     timeout: 60000,
     retry: 2,
   },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-sessions.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/sessions": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/sessions"));
     const settle = () =>
       browser.evaluate(
@@ -179,22 +171,14 @@ test.concurrent(
     expect(browser.errors).toEqual([]);
   },
 );
-test.concurrent(
+test(
   "subagent branches stay folded under their chats and are found by search",
   {
     skip: !chromium,
     timeout: 60000,
     retry: 2,
   },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-sessions.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/sessions": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/sessions"));
     const settle = () =>
       browser.evaluate(

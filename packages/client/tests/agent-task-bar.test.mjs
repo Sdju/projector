@@ -1,20 +1,20 @@
-import { expect, test } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import { readFile, writeFile } from "node:fs/promises";
-import { createBrowserFixture } from "../../../tests/fixtures/browser-server.mjs";
-import { chromium, createChromium } from "../../../tests/fixtures/chromium-driver.mjs";
+import { browserTest } from "../../../tests/fixtures/browser-test.mjs";
+import { chromium } from "../../../tests/fixtures/chromium-driver.mjs";
 
-test.concurrent(
+const test = browserTest(async () => {
+  const html = await readFile(
+    new URL("../../../tests/fixtures/agent-task-bar.html", import.meta.url),
+    "utf8",
+  );
+  return { pages: { "/bar": html } };
+});
+
+test(
   "dozens of tasks stay in a scrolling list with the finished ones folded away",
   { skip: !chromium, timeout: 60000, retry: 2 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-task-bar.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/bar": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/bar"));
     await browser.viewport(900, 700);
     const settle = () =>
@@ -72,18 +72,10 @@ test.concurrent(
   },
 );
 
-test.concurrent(
+test(
   "long commands fit the activity, task list and task view on narrow screens",
   { skip: !chromium, timeout: 60000, retry: 2 },
-  async ({ onTestFinished }) => {
-    const html = await readFile(
-      new URL("../../../tests/fixtures/agent-task-bar.html", import.meta.url),
-      "utf8",
-    );
-    const fixture = await createBrowserFixture({ pages: { "/bar": html } });
-    onTestFinished(() => fixture.close());
-    const browser = await createChromium(fixture.directory);
-    onTestFinished(() => browser.close());
+  async ({ session: { fixture, browser } }) => {
     await browser.open(fixture.url("/bar"));
     await browser.evaluate("window.fixture.longCommands()");
     const settle = () => browser.evaluate("new Promise(resolve => requestAnimationFrame(resolve))");

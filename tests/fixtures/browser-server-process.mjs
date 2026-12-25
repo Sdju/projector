@@ -66,6 +66,8 @@ const fixture = {
 const server = await createServer({
   ...loaded.config,
   configFile: false,
+  // Headless fixtures inspect DOM and runtime errors without a DevTools source viewer.
+  dev: { ...loaded.config.dev, sourcemap: false },
   // Fixture pages live in memory and reference virtual /@id/ HTML proxies; bundledDev serves them
   // as an SPA fallback instead of modules, so browser fixtures use the regular dev pipeline.
   experimental: { ...loaded.config.experimental, bundledDev: false },

@@ -3,14 +3,17 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export const chromium = [
-  process.env.CHROMIUM_BIN,
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-  "/usr/bin/google-chrome",
-]
-  .filter(Boolean)
-  .find(existsSync);
+export const chromium =
+  process.env.PROJECTOR_TEST_NO_BROWSER === "1"
+    ? undefined
+    : [
+        process.env.CHROMIUM_BIN,
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+      ]
+        .filter(Boolean)
+        .find(existsSync);
 
 /** Isolated Chromium for native input contracts; no user profile or app server. */
 export async function createChromium(directory) {
@@ -186,6 +189,14 @@ export async function createChromiumProcess(directory) {
             while (Date.now() < deadline) {
               const result = await evaluate("document.querySelector('#result')?.textContent");
               if (result && result !== "WAITING") return result;
+              // A crashed fixture or an uncaught exception cannot finish the page script.
+              const fatal = errors.find(
+                (error) =>
+                  error.exceptionId !== undefined ||
+                  error.text?.includes("net::ERR_CONNECTION_REFUSED"),
+              );
+              if (fatal || lifecycle.length)
+                throw new Error(`Fixture failed: ${url}\n${JSON.stringify(fatal ?? lifecycle)}`);
               await new Promise((resolve) => setTimeout(resolve, 25));
             }
             throw new Error(
