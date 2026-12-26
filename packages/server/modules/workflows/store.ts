@@ -1,3 +1,4 @@
+import { attachCheckpoints, checkpointData, unpackRun } from "./checkpoint-data.ts";
 import { ownsTask } from "./canvas.ts";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -35,9 +36,16 @@ function runFile(id: string): string {
   return join(workflowRunsDir(), id, "run.json");
 }
 
+function checkpointsFile(id: string): string {
+  return join(workflowRunsDir(), id, "checkpoints.json");
+}
+
 function runDir(id: string): string {
   return join(workflowRunsDir(), id);
 }
+
+const loadedFromDisk = new WeakSet<WorkflowRun>();
+const writtenCheckpointRev = new Map<string, number>();
 
 export type SlotOverrideMap = Partial<Record<WorkflowSlotId, string>>;
 
@@ -72,7 +80,24 @@ export async function writeSlotOverride(
 
 export async function writeRunRecord(run: WorkflowRun): Promise<void> {
   await mkdir(runDir(run.id), { recursive: true });
-  await writeFileAtomic(runFile(run.id), `${JSON.stringify(run, null, 2)}\n`, { sync: false });
+  const data = checkpointData.get(run);
+  if (data) {
+    if (writtenCheckpointRev.get(run.id) !== data.rev) {
+      await writeFileAtomic(
+        checkpointsFile(run.id),
+        `${JSON.stringify({ version: data.version, values: data.values })}\n`,
+        { sync: false },
+      );
+      writtenCheckpointRev.set(run.id, data.rev);
+    }
+  } else if (!loadedFromDisk.has(run)) {
+    await rm(checkpointsFile(run.id), { force: true });
+    writtenCheckpointRev.delete(run.id);
+  }
+  await writeFileAtomic(runFile(run.id), `${JSON.stringify(run, null, 2)}\n`, {
+    sync: false,
+  });
+  if (isWorkflowRunFinished(run.status)) writtenCheckpointRev.delete(run.id);
 }
 
 export async function readRunRecord(id: string): Promise<WorkflowRun | undefined> {
@@ -81,10 +106,24 @@ export async function readRunRecord(id: string): Promise<WorkflowRun | undefined
     const raw = await readFile(runFile(id), "utf8");
     const parsed = JSON.parse(raw) as WorkflowRun;
     if (!parsed || typeof parsed !== "object" || parsed.id !== id) return undefined;
-    return parsed;
+    const run = unpackRun(parsed);
+    loadedFromDisk.add(run);
+    return run;
   } catch {
     return undefined;
   }
+}
+
+export async function readRunRecordWithCheckpoints(id: string): Promise<WorkflowRun | undefined> {
+  const run = await readRunRecord(id);
+  if (!run || checkpointData.has(run)) return run;
+  try {
+    const raw = await readFile(checkpointsFile(id), "utf8");
+    attachCheckpoints(run, JSON.parse(raw));
+  } catch {
+    // Missing or unreadable checkpoints are handled when preparing resume.
+  }
+  return run;
 }
 
 export async function removeRunRecord(id: string): Promise<boolean> {
@@ -92,6 +131,7 @@ export async function removeRunRecord(id: string): Promise<boolean> {
   const existing = await readRunRecord(id);
   if (!existing) return false;
   await rm(runDir(id), { recursive: true, force: true });
+  writtenCheckpointRev.delete(id);
   return true;
 }
 
@@ -143,6 +183,7 @@ export async function pruneOldWorkflowRuns(): Promise<void> {
       (!run.taskWorktree || !ownsTask(run))
     ) {
       await rm(runDir(entry), { recursive: true, force: true }).catch(() => undefined);
+      writtenCheckpointRev.delete(entry);
     }
   }
 }

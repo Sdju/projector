@@ -1,3 +1,4 @@
+import { createStepRunner, type StepHooks } from "./context-step.ts";
 import type {
   DecisionQuestions,
   WorkflowAgentOptions,
@@ -17,22 +18,18 @@ import type {
   WorkflowShellOptions,
   WorkflowShellResult,
   WorkflowSlotId,
-  WorkflowStepKind,
   WorkflowStepOptions,
-  WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { executeAgentStep, type AgentStepEnv } from "./context-agent.ts";
-import { executeDag, executeLoop, executeParallel } from "./context-dag.ts";
+import {
+  type LoopExecutionHelpers,
+  executeDag,
+  executeLoop,
+  executeParallel,
+} from "./context-dag.ts";
 import { decisionStepMeta, executeDecisionStep } from "./context-decision.ts";
 import { executeLlmStep } from "./context-llm.ts";
-import {
-  createFsApi,
-  createGitApi,
-  errorMessage,
-  runShellCommand,
-  truncatePreview,
-  withTimeout,
-} from "./context-io.ts";
+import { createFsApi, createGitApi, runShellCommand } from "./context-io.ts";
 
 export interface SubWorkflowCallRequest {
   workflowId?: string;
@@ -46,11 +43,9 @@ export interface SubWorkflowCallRequest {
   onStatusChange(status: "running" | "needs-user"): void;
 }
 
-export interface ContextHooks extends AgentStepEnv {
+export interface ContextHooks extends AgentStepEnv, StepHooks {
   canvas?: WorkflowContext["canvas"];
   workflowId: string;
-  checkpoints: ReadonlyMap<string, unknown>;
-  onStepStart(step: WorkflowStepRecord): void;
   onAsk(question: WorkflowPendingQuestion): Promise<string>;
   onRunSubWorkflow(
     request: SubWorkflowCallRequest,
@@ -64,7 +59,6 @@ export function createWorkflowContext(
   const git = createGitApi(hooks.cwd, hooks.signal);
   const fs = createFsApi(hooks.cwd);
   let autoStepCounter = 0;
-  let lastScopedStepId: string | undefined;
 
   const nextId = (prefix: string, explicit?: string): string => {
     if (explicit?.trim()) return explicit.trim();
@@ -72,90 +66,18 @@ export function createWorkflowContext(
     return `${prefix}-${autoStepCounter}`;
   };
 
-  const runTrackedStep = async <T>(
-    id: string,
-    label: string,
-    kind: WorkflowStepKind,
-    fn: (stepId: string) => Promise<T> | T,
-    options?: { input?: unknown; retries?: number; timeoutMs?: number; after?: string[] },
-  ): Promise<T> => {
-    if (hooks.signal.aborted) throw new Error("Запуск workflow остановлен.");
-    const scopedId = scope?.branch ? `${scope.branch}/${id}` : id;
-    const dependsOn = options?.after?.length
-      ? [...options.after]
-      : scope?.parentId && lastScopedStepId
-        ? [lastScopedStepId]
-        : undefined;
-    if (scope?.parentId) lastScopedStepId = scopedId;
-
-    if (hooks.checkpoints.has(scopedId)) {
-      const cachedOutput = hooks.checkpoints.get(scopedId) as T;
-      const now = Date.now();
-      hooks.onStepStart({
-        id: scopedId,
-        label,
-        kind,
-        parentId: scope?.parentId,
-        branch: scope?.branch,
-        dependsOn,
-        status: "done",
-        startedAt: now,
-        endedAt: now,
-        output: truncatePreview(cachedOutput),
-        cached: true,
-      });
-      return cachedOutput;
-    }
-
-    hooks.onStepStart({
-      id: scopedId,
-      label,
-      kind,
-      parentId: scope?.parentId,
-      branch: scope?.branch,
-      dependsOn,
-      status: "running",
-      startedAt: Date.now(),
-      input: options?.input !== undefined ? truncatePreview(options.input) : undefined,
-    });
-
-    const maxAttempts = Math.max(1, (options?.retries ?? 0) + 1);
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        const result = await withTimeout(
-          Promise.resolve(fn(scopedId)),
-          options?.timeoutMs,
-          hooks.signal,
-        );
-        hooks.onStepUpdate(scopedId, {
-          status: "done",
-          endedAt: Date.now(),
-          output: truncatePreview(result),
-        });
-        return result;
-      } catch (error) {
-        lastError = error;
-        if (hooks.signal.aborted || attempt >= maxAttempts) {
-          hooks.onStepUpdate(scopedId, {
-            status: "error",
-            endedAt: Date.now(),
-            error: errorMessage(error),
-          });
-          throw error;
-        }
-      }
-    }
-    throw lastError;
-  };
-
-  const branchHelpers = {
+  const { runTrackedStep, getLastDeps, setLastDeps } = createStepRunner(hooks, scope);
+  const branchHelpers: LoopExecutionHelpers = {
     signal: hooks.signal,
-    onStepStart: (step: WorkflowStepRecord) => hooks.onStepStart(step),
-    onStepUpdate: (stepId: string, patch: Partial<WorkflowStepRecord>) =>
-      hooks.onStepUpdate(stepId, patch),
-    createScopedContext: (parentId: string, branch: string) =>
-      createWorkflowContext(hooks, { parentId, branch }),
+    runBranch(parentId, branch, label, fn, input, after) {
+      return runTrackedStep(
+        branch,
+        label,
+        "step",
+        (stepId) => fn(createWorkflowContext(hooks, { parentId: stepId, branch: stepId })),
+        { input, after, container: { parentId, branch } },
+      );
+    },
   };
 
   return {
@@ -249,6 +171,8 @@ export function createWorkflowContext(
           signal: hooks.signal,
           scopeBranch: scope?.branch,
           runTrackedStep,
+          getLastDeps,
+          setLastDeps,
           createScopedContext: (parentId, branch) =>
             createWorkflowContext(hooks, {
               parentId,

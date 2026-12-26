@@ -28,6 +28,7 @@ import {
   deleteWorkflowRun,
   listWorkflowRuns,
   readWorkflowRun,
+  runWorkflowAndWait,
   startWorkflow,
   stopWorkflowRun,
   userWorkflowsDir,
@@ -199,5 +200,192 @@ test("workflow does not report done while its final write is still pending", asy
       status: "done",
       output: "result",
     });
+  });
+});
+
+test("resume twice from disk preserves full DAG values and keeps previews bounded", async () => {
+  await withTempEnv(async () => {
+    const workflowId = await addWorkflow(
+      "large",
+      `export default {
+      id: "user/large", title: "Large",
+      async run(ctx) {
+        const { report } = await ctx.dag({
+          data: { run: () => ({ text: "x".repeat(9000), rows: Array(150).fill(1),
+            deep: [[[[[[[[[42]]]]]]]]], optional: undefined }) },
+          report: { after: ["data"], run: ({data}) => [data.text.length, data.rows.length,
+            data.deep.flat(Infinity)[0], "optional" in data] },
+        });
+        return report;
+      }
+    }`,
+    );
+    let { run } = await runWorkflowAndWait({ workflowId });
+    for (let i = 0; i < 2; i++) {
+      const stored = await readWorkflowRun(run.id);
+      expect(stored).not.toHaveProperty("checkpoints");
+      expect(stored.steps[0].output.text.length).toBeLessThan(9000);
+      ({ run } = await runWorkflowAndWait({
+        workflowId,
+        resumeFromRunId: run.id,
+        fromStepId: "report",
+      }));
+      expect(run.steps[0].cached).toBe(true);
+      expect(run.steps[1].cached).toBeUndefined();
+      expect(run.output).toEqual([9000, 150, 42, true]);
+    }
+  });
+});
+
+test("resume rejects foreign, changed, legacy or incomplete checkpoints before dispatch", async () => {
+  await withTempEnv(async () => {
+    const source = (name) => `export default { id: "user/${name}", title:"Test", async run(ctx) {
+      await ctx.step("first", () => () => 42);
+    }}`;
+    const workflowId = await addWorkflow("first", source("first"));
+    const other = await addWorkflow("other", source("other"));
+    const { run } = await runWorkflowAndWait({ workflowId });
+    const request = { workflowId, resumeFromRunId: run.id };
+    await expect(startWorkflow({ ...request, workflowId: other })).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(startWorkflow({ ...request, fromStepId: "unknown" })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(startWorkflow(request)).rejects.toThrow(/полного результата/);
+    await addWorkflow("first", source("first") + "\n// new version");
+    await expect(startWorkflow({ ...request, fromStepId: "first" })).rejects.toThrow(/версии/);
+    await addWorkflow("first", source("first"));
+    const { writeRunRecord } = await import("../modules/workflows/store.ts");
+    await writeRunRecord({ ...run });
+    expect(await readWorkflowRun(run.id)).toBeDefined();
+    await expect(startWorkflow(request)).rejects.toThrow(/версии/);
+  });
+});
+
+test("retry inside parallel keeps the other branch and recomputes later loop iterations", async () => {
+  await withTempEnv(async () => {
+    const workflowId = await addWorkflow(
+      "nested",
+      `export default {
+      id: "user/nested", title: "Nested",
+      async run(ctx) {
+        return ctx.parallel({
+          keep: () => ctx.runId,
+          repeat: branch => branch.loop({id:"loop", maxIterations:3, initial:0,
+            run: (state, iter) => iter.step("next", () => ({next:state+1}))})
+        }, {id:"parallel"});
+      }
+    }`,
+    );
+    const { run } = await runWorkflowAndWait({ workflowId });
+    const prefix = "parallel/repeat/loop/iter-";
+    const { run: next } = await runWorkflowAndWait({
+      workflowId,
+      resumeFromRunId: run.id,
+      fromStepId: prefix + "2/next",
+    });
+    expect(next.output.keep).toBe(run.id);
+    expect(
+      next.steps
+        .filter((step) => step.cached)
+        .map((step) => step.id)
+        .sort(),
+    ).toEqual(["parallel/keep", prefix + "1"]);
+    expect(next.output.repeat.value).toBe(3);
+  });
+});
+
+test("retry of sequential step before DAG invalidates subsequent sequential steps and dependent DAG", async () => {
+  await withTempEnv(async () => {
+    const workflowId = await addWorkflow(
+      "seq-dag",
+      `export default {
+      id: "user/seq-dag", title: "SeqDag",
+      async run(ctx) {
+        const a = await ctx.step("a", () => ctx.runId);
+        const b = await ctx.step("b", () => a + ":b");
+        const { x } = await ctx.dag({ x: { run: () => b + ":x" } }, { after: ["b"] });
+        return x;
+      }
+    }`,
+    );
+    const { run } = await runWorkflowAndWait({ workflowId });
+    const { run: next } = await runWorkflowAndWait({
+      workflowId,
+      resumeFromRunId: run.id,
+      fromStepId: "a",
+    });
+    expect(next.steps.some((step) => step.cached)).toBe(false);
+    expect(next.output).toBe(`${next.id}:b:x`);
+  });
+});
+
+test("retry of sibling parallel branch ignores non-serializable step inside cached branch", async () => {
+  await withTempEnv(async () => {
+    const workflowId = await addWorkflow(
+      "cached-branch",
+      `export default {
+      id: "user/cached-branch", title: "CachedBranch",
+      async run(ctx) {
+        return ctx.parallel({
+          keep: async (branch) => {
+            const fn = await branch.step("helper", () => () => ctx.runId);
+            return fn();
+          },
+          other: () => ctx.runId,
+        }, { id: "parallel" });
+      }
+    }`,
+    );
+    const { run } = await runWorkflowAndWait({ workflowId });
+    const { run: next } = await runWorkflowAndWait({
+      workflowId,
+      resumeFromRunId: run.id,
+      fromStepId: "parallel/other",
+    });
+    expect(next.output).toEqual({ keep: run.id, other: next.id });
+  });
+});
+
+test("step after multi-branch DAG and scoped after stay deterministic on resume", async () => {
+  await withTempEnv(async () => {
+    const workflowId = await addWorkflow(
+      "dag-after",
+      `export default {
+      id: "user/dag-after", title: "DagAfter",
+      async run(ctx) {
+        const res = await ctx.dag({
+          a: { run: async () => { await new Promise((r) => setTimeout(r, 15)); return ctx.runId; } },
+          b: { run: () => ctx.runId },
+          c: { after: ["a"], run: ({ a }) => a },
+          d: { after: ["b"], run: ({ b }) => b },
+        });
+        const summary = await ctx.step("summary", () => [res.c, res.d]);
+        const scoped = await ctx.parallel({
+          work: async (branch) => {
+            const first = await branch.step("first", () => ctx.runId);
+            const { leaf } = await branch.dag({ leaf: { run: () => first } }, { after: ["first"] });
+            return leaf;
+          },
+        }, { id: "p" });
+        return { summary, scoped };
+      }
+    }`,
+    );
+    const { run } = await runWorkflowAndWait({ workflowId });
+    const { run: next } = await runWorkflowAndWait({
+      workflowId,
+      resumeFromRunId: run.id,
+      fromStepId: "b",
+    });
+    expect(next.output.summary).toEqual([run.id, next.id]);
+    const { run: scopedNext } = await runWorkflowAndWait({
+      workflowId,
+      resumeFromRunId: run.id,
+      fromStepId: "p/work/first",
+    });
+    expect(scopedNext.steps.find((step) => step.id === "summary")?.cached).toBe(true);
+    expect(scopedNext.output.scoped.work).toBe(scopedNext.id);
   });
 });

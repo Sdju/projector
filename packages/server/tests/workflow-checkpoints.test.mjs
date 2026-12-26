@@ -1,8 +1,12 @@
 import { expect, test } from "vite-plus/test";
+import { initCheckpoints } from "../modules/workflows/checkpoint-data.ts";
 import { buildCheckpointMap } from "../modules/workflows/checkpoints.ts";
 
 function run(steps) {
-  return { steps };
+  const previous = { steps };
+  const save = initCheckpoints(previous, "test");
+  for (const step of steps) save(step.id, step.output);
+  return previous;
 }
 
 function done(id, extra = {}) {
@@ -49,4 +53,19 @@ test("nested resume invalidates ancestors so the target is executed again", () =
     "prepare",
     "build/tests",
   ]);
+});
+
+test("a graph with only independent roots keeps siblings on retry", () => {
+  const previous = run([done("a", { dependsOn: [] }), done("b", { dependsOn: [] })]);
+  expect([...buildCheckpointMap(previous, "a").keys()]).toEqual(["b"]);
+});
+
+test("cached container skips restoring its internal descendants", () => {
+  const previous = run([
+    done("parallel"),
+    done("parallel/keep", { parentId: "parallel" }),
+    done("parallel/keep/helper", { parentId: "parallel/keep", output: () => 42 }),
+    done("parallel/other", { parentId: "parallel" }),
+  ]);
+  expect([...buildCheckpointMap(previous, "parallel/other").keys()]).toEqual(["parallel/keep"]);
 });

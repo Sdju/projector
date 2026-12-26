@@ -15,10 +15,8 @@
 Текущий SDK и примеры: [workflow-api/README](../../packages/workflow-api/README.md), [типы контекста](../../packages/workflow-api/modules/api/types.ts), [defineWorkflow](../../packages/workflow-api/modules/api/index.ts). Исполнение: [runner](../../packages/server/modules/workflows/runner.ts), [context](../../packages/server/modules/workflows/context.ts), [DAG/parallel/loop](../../packages/server/modules/workflows/context-dag.ts).
 
 1. **Сохранение истории ещё не означает восстановление выполнения.** `run.json` атомарно перезаписывается, но активные контроллеры и Promise ожидающего ответа живут только в памяти процесса. После перезапуска нельзя продолжить тот же run или ответить на сохранённый `pending`; `resumeFromRunId` создаёт новый запуск. См. [ActiveWorkflowRun и in-memory state](../../packages/server/modules/workflows/runner.ts), [onAsk](../../packages/server/modules/workflows/runner.ts), [store](../../packages/server/modules/workflows/store.ts).
-2. **Checkpoint смешан с UI-preview.** При завершении шага в `run.steps[].output` пишется `truncatePreview(result)`; при resume именно это значение попадает в checkpoint. Длинные строки и большие структуры поэтому могут восстановиться уже усечёнными. См. [запись output](../../packages/server/modules/workflows/context.ts), [buildCheckpointMap](../../packages/server/modules/workflows/runner.ts), [лимиты preview](../../packages/server/modules/workflows/context-io.ts).
-3. **Resume не связывает checkpoint с версией определения.** Нужно явно решить, что происходит при смене workflow id, hash, порядка автоматически создаваемых шагов, DAG или числа итераций. Сейчас соответствие опирается на step id и порядок сохранённых записей.
-4. **Нет общего планировщика и бюджета.** `parallel` и `dag` используют `Promise.all`; общего ограничения параллельных agent/LLM-шагов, token/cost/time budget запуска и очереди нет. Есть локальные retry/timeout, cap цикла 100 и глубина вложенных workflows 10.
-5. **Доверие — граница безопасности, а не sandbox.** Проектные файлы проверяются по aggregate hash и требуют доверия, FS API ограничивает пути и секретные имена, но сам TS-модуль выполняется в серверном процессе и через `ctx.step`/imports остаётся полноценным кодом Node. См. [trust](../../packages/server/modules/workflows/trust.ts), [dynamic import](../../packages/server/modules/workflows/loader.ts), [FS policy](../../packages/server/modules/workflows/context-io.ts).
+2. **Нет общего планировщика и бюджета.** `parallel` и `dag` используют `Promise.all`; общего ограничения параллельных agent/LLM-шагов, token/cost/time budget запуска и очереди нет. Есть локальные retry/timeout, cap цикла 100 и глубина вложенных workflows 10.
+3. **Доверие — граница безопасности, а не sandbox.** Проектные файлы проверяются по aggregate hash и требуют доверия, FS API ограничивает пути и секретные имена, но сам TS-модуль выполняется в серверном процессе и через `ctx.step`/imports остаётся полноценным кодом Node. См. [trust](../../packages/server/modules/workflows/trust.ts), [dynamic import](../../packages/server/modules/workflows/loader.ts), [FS policy](../../packages/server/modules/workflows/context-io.ts).
 
 ## Сравнение альтернатив
 
@@ -89,8 +87,6 @@
 
 ### P0 — корректность текущего SDK
 
-- [ ] Разделить **полный checkpoint value** и **ограниченный UI preview**; не использовать усечённый output для resume.
-- [ ] Связать resume с `workflowId`, hash/version определения и стабильными step ids; описать правила для изменённых DAG/loop/parallel.
 - [ ] Добавить run-wide ограничения concurrency, агрегированные token/cost/time budgets и отмену всей ветки при terminal failure по выбранной политике.
 
 ### P1 — модель выполнения и массовый fan-out
@@ -114,15 +110,13 @@
 2. Workflow остаётся прежде всего **детерминированным кодом проекта** или становится инструментом, которым модель строит команды агентов на лету?
 3. Какой результат важнее продукту: типизированный финальный JSON, изменения в worktree или продолжающийся диалог с агентами?
 4. Нужен ли scheduler внутри движка, agent-coordinator с ограниченным набором команд или оба варианта?
-5. Какие значения разрешено сохранять в полном checkpoint, как ограничить размер/секреты и где хранить большие артефакты?
+5. Как ограничить размер полных результатов в run.json, исключать секреты и хранить большие артефакты отдельно?
 6. Какая политика отмены нужна DAG: fail-fast, дождаться уже запущенные ветви, continue-independent или выбор на уровне запуска?
 
 ## Обязательные проверки для выбранного направления
 
 - `SIGKILL`/restart на шаге LLM, agent, shell, внутри DAG/loop и во время `ask`; состояние после повторного открытия UI.
-- Большой и глубокий output проходит через checkpoint без усечения; preview остаётся ограниченным.
 - Повтор HTTP/RPC с тем же request id не создаёт второй run/agent; тот же id с другим payload отклоняется.
 - Поздний ответ старой Attempt не завершает новую попытку и не снимает чужой pending question.
-- Изменение hash/структуры workflow перед resume даёт предсказуемый отказ или миграцию, а не подстановку чужого результата.
 - Лимит concurrency соблюдается при вложенных DAG и дочерних workflows; stop отменяет ожидание и дочерние процессы.
 - Для Crew/mailbox: доставка и ack переживают restart, повторное подключение и смену активной Attempt.

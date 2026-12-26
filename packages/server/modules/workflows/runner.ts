@@ -1,3 +1,4 @@
+import { copyCheckpoint, initCheckpoints } from "./checkpoint-data.ts";
 import { randomBytes } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import {
@@ -25,9 +26,9 @@ import {
   type ActiveWorkflowRun,
 } from "./run-state.ts";
 import { STOPPED_WORKFLOW_ERROR } from "./stale.ts";
-import { buildCheckpointMap } from "./checkpoints.ts";
+import { prepareCheckpoints } from "./checkpoints.ts";
 import { createWorkflowRunPersistence, workflowSaveErrorMessage } from "./run-persistence.ts";
-import { pruneOldWorkflowRuns, readRunRecord } from "./store.ts";
+import { pruneOldWorkflowRuns, readRunRecordWithCheckpoints } from "./store.ts";
 
 async function resolveProjectCwd(
   projectId?: string,
@@ -71,13 +72,13 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   const cwd = await resolveProjectCwd(options.projectId, options.cwd);
   const previous = options.resumeFromRunId
     ? (readRetainedWorkflowRun(options.resumeFromRunId) ??
-      (await readRunRecord(options.resumeFromRunId)))
+      (await readRunRecordWithCheckpoints(options.resumeFromRunId)))
     : undefined;
   if (options.resumeFromRunId && !previous)
     throw new HttpError(404, `Запуск "${options.resumeFromRunId}" не найден.`);
   if (previous?.taskResolution)
     throw new HttpError(409, "Изменения уже приняты или отклонены. Начните новую задачу на Canvas");
-  const checkpoints = buildCheckpointMap(previous, options.fromStepId);
+  const { version, checkpoints } = prepareCheckpoints(loaded, options, cwd, previous);
 
   const parsedInput = await resolveRunInput(
     definition,
@@ -121,6 +122,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   await checkTaskBinding(run, options, previous);
   const canvas = bindWorkflowCanvas(run, options, controller.signal, previous);
   let lastNotifiedStatus: WorkflowRunStatus = run.status;
+  const saveCheckpoint = initCheckpoints(run, version);
   const persistence = createWorkflowRunPersistence(run);
   void persistence.persistCurrent();
   const persist = () => {
@@ -151,7 +153,22 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     cwd,
     signal: controller.signal,
     checkpoints,
+    saveCheckpoint,
     onStepStart(step: WorkflowStepRecord) {
+      if (!step.id.trim() || run.steps.some((existing) => existing.id === step.id))
+        throw new Error(`Пустой или повторный идентификатор шага «${step.id}».`);
+      if (step.cached) {
+        const original = previous?.steps.find((item) => item.id === step.id);
+        if (
+          !original ||
+          original.kind !== step.kind ||
+          original.parentId !== step.parentId ||
+          original.branch !== step.branch ||
+          JSON.stringify(original.dependsOn) !== JSON.stringify(step.dependsOn)
+        )
+          throw new Error(`Структура шага «${step.id}» изменилась. Начните новый запуск.`);
+        copyCheckpoint(previous, run, step.id);
+      }
       run.steps.push(step);
       persist();
     },

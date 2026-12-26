@@ -5,9 +5,7 @@ import type {
   WorkflowLoopOptions,
   WorkflowLoopResult,
   WorkflowStepKind,
-  WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { errorMessage, truncatePreview } from "./context-io.ts";
 
 export interface DagExecutionHelpers {
   signal: AbortSignal;
@@ -22,8 +20,11 @@ export interface DagExecutionHelpers {
       retries?: number;
       timeoutMs?: number;
       after?: string[];
+      trackSequence?: boolean;
     },
   ): Promise<T>;
+  getLastDeps(): string[] | undefined;
+  setLastDeps(deps: string[]): void;
   createScopedContext(parentId: string, branch: string): WorkflowContext;
 }
 
@@ -66,6 +67,7 @@ export async function executeDag<
   const nodeIds = Object.keys(nodes);
   const nodeIdSet = new Set(nodeIds);
   const prefix = helpers.scopeBranch ? `${helpers.scopeBranch}/` : "";
+  const defaultRootAfter = options?.after ?? helpers.getLastDeps() ?? [];
   const promises = new Map<string, Promise<unknown>>();
 
   const runNode = (nodeId: string): Promise<unknown> => {
@@ -76,7 +78,7 @@ export async function executeDag<
     const rawDeps = spec.after ?? [];
     const internalDeps = rawDeps.filter((dep) => nodeIdSet.has(dep));
     const externalDeps = rawDeps.filter((dep) => !nodeIdSet.has(dep));
-    const rootAfter = rawDeps.length === 0 ? (options?.after ?? []) : [];
+    const rootAfter = rawDeps.length === 0 ? defaultRootAfter : [];
     const dependsOn = [
       ...rootAfter,
       ...externalDeps,
@@ -98,7 +100,9 @@ export async function executeDag<
           input: spec.input !== undefined ? spec.input : internalDeps.length ? deps : undefined,
           retries: spec.retries,
           timeoutMs: spec.timeoutMs,
-          after: dependsOn.length ? dependsOn : undefined,
+          // An explicit empty list marks an independent DAG root.
+          after: dependsOn,
+          trackSequence: false,
         },
       );
     })();
@@ -108,6 +112,11 @@ export async function executeDag<
   };
 
   const results = await Promise.all(nodeIds.map(async (id) => [id, await runNode(id)] as const));
+  const internalParents = new Set(
+    nodeIds.flatMap((id) => (nodes[id]!.after ?? []).filter((dep) => nodeIdSet.has(dep))),
+  );
+  const leafIds = nodeIds.filter((id) => !internalParents.has(id)).map((id) => `${prefix}${id}`);
+  if (leafIds.length) helpers.setLastDeps(leafIds);
   return Object.fromEntries(results) as {
     [K in keyof TNodes]: Awaited<ReturnType<TNodes[K]["run"]>>;
   };
@@ -115,9 +124,14 @@ export async function executeDag<
 
 export interface LoopExecutionHelpers {
   signal: AbortSignal;
-  onStepStart(step: WorkflowStepRecord): void;
-  onStepUpdate(stepId: string, patch: Partial<WorkflowStepRecord>): void;
-  createScopedContext(parentId: string, branch: string): WorkflowContext;
+  runBranch<T>(
+    parentId: string,
+    branch: string,
+    label: string,
+    fn: (ctx: WorkflowContext) => T | Promise<T>,
+    input?: unknown,
+    after?: string[],
+  ): Promise<T>;
 }
 
 export async function executeParallel<T extends Record<string, (ctx: WorkflowContext) => unknown>>(
@@ -128,33 +142,8 @@ export async function executeParallel<T extends Record<string, (ctx: WorkflowCon
   const entries = Object.entries(branches);
   const results = await Promise.all(
     entries.map(async ([branchName, fn]) => {
-      const branchStepId = `${parentStepId}/${branchName}`;
-      helpers.onStepStart({
-        id: branchStepId,
-        label: branchName,
-        kind: "step",
-        parentId: parentStepId,
-        branch: branchName,
-        status: "running",
-        startedAt: Date.now(),
-      });
-      try {
-        const branchCtx = helpers.createScopedContext(branchStepId, branchStepId);
-        const value = await fn(branchCtx);
-        helpers.onStepUpdate(branchStepId, {
-          status: "done",
-          endedAt: Date.now(),
-          output: truncatePreview(value),
-        });
-        return [branchName, value] as const;
-      } catch (error) {
-        helpers.onStepUpdate(branchStepId, {
-          status: "error",
-          endedAt: Date.now(),
-          error: errorMessage(error),
-        });
-        throw error;
-      }
+      const value = await helpers.runBranch(parentStepId, branchName, branchName, fn);
+      return [branchName, value] as const;
     }),
   );
   return Object.fromEntries(results) as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
@@ -176,43 +165,22 @@ export async function executeLoop<TState, TValue>(
 
   for (let iteration = 1; iteration <= maxIterations; iteration++) {
     if (helpers.signal.aborted) throw new Error("Запуск workflow остановлен.");
-    const iterStepId = `${loopStepId}/iter-${iteration}`;
-    helpers.onStepStart({
-      id: iterStepId,
-      label: `Итерация ${iteration}`,
-      kind: "step",
-      parentId: loopStepId,
-      branch: `iter-${iteration}`,
-      status: "running",
-      startedAt: Date.now(),
-      input: truncatePreview(state),
-    });
-
-    try {
-      const iterCtx = helpers.createScopedContext(iterStepId, iterStepId);
-      const outcome = await options.run(state, iterCtx, iteration);
-      helpers.onStepUpdate(iterStepId, {
-        status: "done",
-        endedAt: Date.now(),
-        output: truncatePreview(outcome),
-      });
-
-      if (outcome.done) {
-        const finalValue = (
-          outcome.value !== undefined ? outcome.value : (outcome.next ?? state)
-        ) as TValue;
-        return { value: finalValue, iterations: iteration, exhausted: false };
-      }
-      if (outcome.value !== undefined) lastValue = outcome.value;
-      if (outcome.next !== undefined) state = outcome.next;
-    } catch (error) {
-      helpers.onStepUpdate(iterStepId, {
-        status: "error",
-        endedAt: Date.now(),
-        error: errorMessage(error),
-      });
-      throw error;
+    const outcome = await helpers.runBranch(
+      loopStepId,
+      `iter-${iteration}`,
+      `Итерация ${iteration}`,
+      (ctx) => options.run(state, ctx, iteration),
+      state,
+      iteration > 1 ? [`${loopStepId}/iter-${iteration - 1}`] : undefined,
+    );
+    if (outcome.done) {
+      const finalValue = (
+        outcome.value !== undefined ? outcome.value : (outcome.next ?? state)
+      ) as TValue;
+      return { value: finalValue, iterations: iteration, exhausted: false };
     }
+    if (outcome.value !== undefined) lastValue = outcome.value;
+    if (outcome.next !== undefined) state = outcome.next;
   }
 
   return {
