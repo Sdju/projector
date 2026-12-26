@@ -13,6 +13,7 @@ import {
 } from "../../core/modules/agent-role/index.ts";
 import {
   createChatRole,
+  globalChatRoleByName,
   deleteChatRole,
   readAgentRole,
   reorderChatRoles,
@@ -56,6 +57,15 @@ afterEach(async () => {
 const roleOf = (settings, id) => settings.roles.find((role) => role.id === id);
 
 describe("agent roles", () => {
+  it("resolves only unambiguous global chat role names for workflows", async () => {
+    await expect(globalChatRoleByName("Junior")).rejects.toThrow("Создайте");
+    const input = { name: "Junior", agent: "projector", selection: {} };
+    const { created } = await createChatRole(input);
+    expect(await globalChatRoleByName("Junior")).toEqual(created);
+    await createChatRole(input);
+    await expect(globalChatRoleByName("Junior")).rejects.toThrow("Несколько");
+  });
+
   it("starts with the built-in service roles inheriting their model", async () => {
     const settings = await roleSettings();
     expect(settings.roles.map((role) => role.id)).toEqual([...SERVICE_ROLE_IDS]);

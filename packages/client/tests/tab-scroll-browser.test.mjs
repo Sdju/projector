@@ -702,3 +702,45 @@ workspaceTest(
     await expect.poll(content).toContain("Восстановлено");
   },
 );
+
+workspaceTest(
+  "Canvas team preset waits for task input and launches a new task",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    const { presets } = await import("../../../.projector/presets.json");
+    const preset = presets.find((p) => p.workflowId === "project/task-team");
+    await browser.open(fixture.url("/workspace"));
+    await browser.evaluate(`(async()=>{
+      const {preparePresetCanvas}=await import('/packages/client/modules/agent-presets/model/workflow-launch.ts');
+      const original=window.fetch;
+      window.requests=[];
+      window.fetch=async(url,init={})=>{
+        if(String(url).includes('/canvases')){
+          if(init.method==='POST')window.doc={...JSON.parse(init.body),id:crypto.randomUUID(),revision:1};
+          return Response.json(window.doc||[]);
+        }
+        if(String(url).includes('/workflows/runs')){
+          if(init.method==='POST')requests.push(JSON.parse(init.body));
+          return Response.json({run:{id:'run1',steps:[],status:'done',output:'Готово'}});
+        }
+        return original(url,init);
+      };
+      const canvas=await preparePresetCanvas(${JSON.stringify(preset)},'browser-tab-test');
+      await fixture.run('ide.canvas.open',{canvasId:canvas.id});
+    })()`);
+    const submit = () => browser.click('article.canvas [data-command="ide.canvas.workflow.run"]');
+    await submit();
+    expect(await browser.evaluate("requests")).toEqual([]);
+    await browser.evaluate(
+      `{const el=document.querySelector('article.canvas textarea'); el.value='Добавить фильтр';el.dispatchEvent(new Event('input',{bubbles:true}))}`,
+    );
+    await submit();
+    await expect
+      .poll(() => browser.evaluate("requests[0]"))
+      .toMatchObject({
+        workflowId: "project/task-team",
+        canvas: { blockId: "run", newTask: true },
+        input: { task: "Добавить фильтр", route: "Автоматически" },
+      });
+  },
+);

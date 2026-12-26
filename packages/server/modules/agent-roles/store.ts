@@ -152,6 +152,18 @@ export async function roleSettings(): Promise<AgentRoleSettings> {
   return settingsOf(await store.read());
 }
 
+/** Portable workflows can refer to a global chat role without embedding its local ID. */
+export async function globalChatRoleByName(name: string): Promise<AgentRoleView> {
+  const matches = (await store.read()).roles.filter((role) => role.name === name);
+  if (matches.length !== 1)
+    throw new Error(
+      matches.length
+        ? `Несколько глобальных ролей с именем «${name}»`
+        : `Создайте глобальную роль чата «${name}» в настройках агентов`,
+    );
+  return chatRoleView(matches[0]!);
+}
+
 /** One role by id, including resolved settings for built-in service roles. */
 export async function readAgentRole(
   id: string,

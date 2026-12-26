@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { createChatRole } from "../modules/agent-roles/index.ts";
 import { canvasStore } from "../modules/canvas/index.ts";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1520,6 +1521,96 @@ test("Canvas task routes questions exclusively and resumes the same copy for rev
       expect(
         (await canvasWorktree(last.id, last.canvas, last.taskWorktree.id, "discard")).removed,
       ).toBe(true);
+    } finally {
+      store.close();
+    }
+  });
+}, 20000);
+
+test("Canvas team runs research, clarification, FIX and PASS in one worktree", async () => {
+  const paths = [];
+  const replies = [
+    "План",
+    "ASK: Какой статус?",
+    "Фильтр",
+    "FIX: пустой список",
+    "Исправлено",
+    "PASS: проверено",
+  ];
+  const prompts = [];
+  registerAgentBackend({
+    id: "wf-team",
+    label: "Team",
+    capabilities: { hosted: true },
+    async run(options) {
+      paths.push(options.cwd);
+      prompts.push(options.message);
+      if (paths.length === 3) {
+        const allow = await options.approve({
+          tool: "write",
+          title: "Записать файл?",
+          detail: "draft.md",
+        });
+        if (allow) await writeFile(join(options.cwd, "draft.md"), "Фильтр");
+      }
+      options.emit("done", { text: replies.shift() });
+    },
+  });
+  await withTempEnv(async ({ repo, projectId }) => {
+    const store = canvasStore();
+    try {
+      for (const name of ["Middle", "Senior"])
+        await createChatRole({ name, agent: "wf-team", selection: {} });
+      const dir = join(repo, ".projector", "workflows");
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, "task-team.ts"),
+        await readFile(new URL("../../../.projector/workflows/task-team.ts", import.meta.url)),
+      );
+      await setProjectWorkflowTrust(projectId, true);
+      const workflowId = "project/task-team";
+      const { id } = store.create(projectId, {
+        title: "Команда",
+        blocks: [
+          {
+            type: "workflow",
+            id: "run",
+            workflowId,
+            label: "Решить",
+            showAsk: true,
+            showResult: true,
+          },
+        ],
+      });
+      const run = await startWorkflow({
+        workflowId,
+        projectId,
+        input: { task: "Фильтр", route: "Комплексная" },
+        canvas: { id, blockId: "run", baseRevision: 1, newTask: true },
+      });
+      expect(run.canvas.id).not.toBe(id);
+      await expect
+        .poll(() => run.error || run.pending?.prompt, { timeout: 5000 })
+        .toContain("Какой статус?");
+      await answerWorkflowRun(run.id, "Открытые", run.rev, run.canvas);
+      await expect
+        .poll(() => run.error || run.pending?.prompt, { timeout: 5000 })
+        .toContain("draft.md");
+      await answerWorkflowRun(run.id, "yes", run.rev, run.canvas);
+      await expect.poll(() => run.error || run.status, { timeout: 8000 }).toBe("done");
+      expect(run.output).toMatchObject({ approved: true, level: 4 });
+      expect(paths).toHaveLength(6);
+      expect(new Set(paths).size).toBe(1);
+      expect(paths[0]).not.toBe(repo);
+      expect(await readFile(join(paths[0], "draft.md"), "utf8")).toBe("Фильтр");
+      expect(store.read(projectId, id).blocks[0].showResult).toBe(true);
+      expect(store.read(projectId, run.canvas.id).blocks[0].showResult).toBe(false);
+      expect(prompts[2]).toContain("Открытые");
+      expect(prompts[4]).toContain("FIX: пустой список");
+      expect(store.read(projectId, run.canvas.id).blocks).toContainEqual(
+        expect.objectContaining({ id: "result", text: expect.stringContaining("PASS: проверено") }),
+      );
+      await canvasWorktree(run.id, run.canvas, run.taskWorktree.id, "discard");
     } finally {
       store.close();
     }

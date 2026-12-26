@@ -176,6 +176,8 @@ export interface WorkflowAgentOptions {
   /** Reusable router id that selects the execution backend and model for this task. */
   router?: string;
   role?: string;
+  /** Unique global chat role name. An explicit role ID takes precedence. */
+  roleName?: string;
   task: string;
   /** Continue a finished agent job by sending `task` as the next message in the same session and worktree. */
   continueJobId?: string;

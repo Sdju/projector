@@ -1,6 +1,7 @@
 export {
   configureServiceRouteResolver,
   createChatRole,
+  globalChatRoleByName,
   deleteChatRole,
   readAgentRole,
   reorderChatRoles,

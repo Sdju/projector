@@ -25,7 +25,7 @@ import {
   worktreeDiff,
   type AgentJob,
 } from "../agent/index.ts";
-import { readAgentRole } from "../agent-roles/index.ts";
+import { globalChatRoleByName, readAgentRole } from "../agent-roles/index.ts";
 import { resolveOptionalRoute } from "../agent-routers/index.ts";
 
 export interface AgentStepEnv {
@@ -155,7 +155,11 @@ async function launchAttempt(
   if (!env.projectId || !env.cwd) {
     throw new Error("Шаг ctx.agent требует projectId и путь проекта.");
   }
-  const resolvedRole = options.role ? await readAgentRole(options.role, env.projectId) : undefined;
+  const resolvedRole = options.role
+    ? await readAgentRole(options.role, env.projectId)
+    : options.roleName
+      ? await globalChatRoleByName(options.roleName)
+      : undefined;
   if (options.role && !resolvedRole) {
     throw new Error(`Неизвестная или недоверенная роль агента: "${options.role}".`);
   }

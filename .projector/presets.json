@@ -2,6 +2,16 @@
   "version": 1,
   "presets": [
     {
+      "id": "preset-task-team",
+      "title": "Решить задачу",
+      "description": "Команда работает в отдельной копии от HEAD. Вопросы и ревью появятся здесь. Принять изменения можно после проверки diff.",
+      "prompt": "",
+      "workflowId": "project/task-team",
+      "canvasTitle": "Решить задачу · Projector",
+      "canvasBlockId": "run",
+      "form": "<IntelligentForm summary=\"Решение задачи\" submit=\"Решить задачу\"><Field type=\"textarea\" name=\"task\" label=\"Задача\" placeholder=\"Что изменить и как проверить результат?\" required /><Field type=\"select\" name=\"route\" label=\"Сложность\" :options=\"['Автоматически','Крайне лёгкая','Лёгкая с вариантами','Средняя','Комплексная','Объёмная комплексная']\" initial=\"Автоматически\" /></IntelligentForm>"
+    },
+    {
       "id": "preset-release-projector",
       "title": "Публикация Projector",
       "description": "Публикует пакеты в npm и обновляет hub. Проверьте этапы и bump на этой вкладке до запуска.",
