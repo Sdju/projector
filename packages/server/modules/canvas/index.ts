@@ -38,6 +38,17 @@ export function canvasStore(directory = dataDir()) {
     db.exec("ALTER TABLE canvases ADD COLUMN structure INTEGER NOT NULL DEFAULT 0");
     db.exec("UPDATE canvases SET structure=revision");
   }
+  // Capture the exact pre-image atomically, including changes made by workflow connections.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS canvas_history(
+      project TEXT, id TEXT, revision INTEGER, title TEXT, blocks TEXT, script TEXT, data TEXT, runs TEXT,
+      PRIMARY KEY(project,id,revision)
+    );
+    CREATE TRIGGER IF NOT EXISTS canvas_snapshot BEFORE UPDATE OF revision ON canvases BEGIN
+      INSERT INTO canvas_history VALUES(OLD.project, OLD.id, OLD.revision, OLD.title, OLD.blocks, OLD.script, OLD.data, OLD.runs);
+      DELETE FROM canvas_history WHERE project=OLD.project AND id=OLD.id AND revision <= OLD.revision-100;
+    END;
+  `);
   /** A base revision is current while only data changed after it. */
   function fresh(project: string, id: string, baseRevision: number | undefined) {
     const row = db
@@ -86,6 +97,19 @@ export function canvasStore(directory = dataDir()) {
     close: () => db.close(),
     read,
     fresh,
+    history(project: string, id: string) {
+      read(project, id);
+      return db
+        .prepare(
+          "SELECT revision,title,runs FROM canvas_history WHERE project=? AND id=? ORDER BY revision DESC",
+        )
+        .all(project, id)
+        .map((row) => ({
+          revision: Number(row.revision),
+          title: String(row.title),
+          runs: JSON.parse(String(row.runs)),
+        }));
+    },
     bind(project: string, doc: CanvasDocument, blockId: string, runId: string) {
       const result = db
         .prepare(
@@ -102,7 +126,7 @@ export function canvasStore(directory = dataDir()) {
         )
         .all(project)
         .map(({ archived, ...row }) => (archived ? { ...row, archived: true } : row)),
-    create(project: string, input: unknown) {
+    create(project: string, input: unknown, runs: Record<string, string> = {}) {
       const parsed = canvasCreate.safeParse(input);
       if (!parsed.success) throw new HttpError(400, parsed.error.issues[0].message);
       const script = parsed.data.script ?? "";
@@ -110,8 +134,8 @@ export function canvasStore(directory = dataDir()) {
       const { blocksJson, dataJson } = encodeState(parsed.data.blocks, script, data);
       const id = randomUUID();
       db.prepare(
-        "INSERT INTO canvases(project,id,title,revision,structure,blocks,script,data) VALUES(?,?,?,1,1,?,?,?)",
-      ).run(project, id, parsed.data.title, blocksJson, script, dataJson);
+        "INSERT INTO canvases(project,id,title,revision,structure,blocks,script,data,runs) VALUES(?,?,?,1,1,?,?,?,?)",
+      ).run(project, id, parsed.data.title, blocksJson, script, dataJson, JSON.stringify(runs));
       return read(project, id);
     },
     patchData(project: string, id: string, input: unknown) {
@@ -119,6 +143,9 @@ export function canvasStore(directory = dataDir()) {
       if (!parsed.success) throw new HttpError(400, parsed.error.issues[0].message);
       const current = read(project, id);
       if (current.archived) throw new HttpError(409, "Сначала восстановите Canvas из архива");
+      const { baseRevision } = parsed.data;
+      if (baseRevision !== undefined && !fresh(project, id, baseRevision))
+        throw new HttpError(409, "Canvas изменился. Проверьте восстановленные значения.");
       const nextData: Record<string, unknown> = { ...current.data };
       for (const key of parsed.data.remove) delete nextData[key];
       if (parsed.data.set) {
@@ -148,6 +175,46 @@ export function canvasStore(directory = dataDir()) {
       if (!fresh(project, id, baseRevision)) throw conflict;
       if ("action" in parsed.data) {
         const change = parsed.data;
+        if (change.action === "rollback") {
+          if (current.archived || current.revision !== baseRevision) throw conflict;
+          const snapshot = db
+            .prepare(
+              "SELECT title,blocks,script,data FROM canvas_history WHERE project=? AND id=? AND revision=?",
+            )
+            .get(project, id, change.revision);
+          if (!snapshot) throw new HttpError(404, "Версия Canvas не найдена");
+          // A rollback must never reassign ownership of a question or a worktree.
+          const blocks: CanvasDocument["blocks"] = JSON.parse(String(snapshot.blocks));
+          for (const key of Object.keys(current.runs ?? {})) {
+            const action = current.blocks.find((b) => b.id === key);
+            if (
+              action?.type !== "workflow" ||
+              !blocks.some(
+                (b) =>
+                  b.id === key &&
+                  b.type === "workflow" &&
+                  b.workflowId === action.workflowId &&
+                  b.showAsk === action.showAsk,
+              )
+            )
+              throw new HttpError(409, "Версия несовместима с привязанным запуском");
+          }
+          const result = db
+            .prepare(
+              "UPDATE canvases SET title=?,blocks=?,script=?,data=?,revision=revision+1,structure=revision+1 WHERE project=? AND id=? AND revision=?",
+            )
+            .run(
+              snapshot.title,
+              snapshot.blocks,
+              snapshot.script,
+              snapshot.data,
+              project,
+              id,
+              baseRevision,
+            );
+          if (!result.changes) throw conflict;
+          return read(project, id);
+        }
         const archived = change.action === "archive";
         if (change.action === "rename" ? current.archived : Boolean(current.archived) === archived)
           throw new HttpError(409, "Проверьте статус документа в архиве");

@@ -60,6 +60,14 @@ const block = z.discriminatedUnion("type", [
   z.strictObject({ id, type: z.literal("text"), text }),
   z.strictObject({
     id,
+    type: z.literal("markdown"),
+    text,
+    images: z
+      .record(z.string(), z.string().regex(/^data:image\/[a-zA-Z0-9.+-]+;base64,/))
+      .optional(),
+  }),
+  z.strictObject({
+    id,
     type: z.literal("view"),
     template: text.trim().min(1),
     script: text.optional(),
@@ -176,6 +184,7 @@ export const canvasPatch = z
   );
 export const canvasDataPatch = z
   .strictObject({
+    baseRevision: z.number().int().positive().optional(),
     set: dataRecord.optional(),
     remove: z.array(dataKey).max(200).default([]),
   })
@@ -186,6 +195,11 @@ export const canvasDataPatch = z
     "Укажите изменяемые или удаляемые ключи данных без пересечений",
   );
 export const canvasMetadata = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("rollback"),
+    baseRevision: z.number().int().positive(),
+    revision: z.number().int().positive(),
+  }),
   z.strictObject({
     action: z.literal("rename"),
     title: label,

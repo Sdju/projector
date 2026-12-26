@@ -11,6 +11,7 @@ import {
 } from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { useCommandScope } from "../ui/commands/index.ts";
+import CanvasExecution from "./CanvasExecution.vue";
 import CanvasWorktree from "./CanvasWorktree.vue";
 import CanvasQuestion from "./CanvasQuestion.vue";
 import CanvasRunControls from "./CanvasRunControls.vue";
@@ -116,7 +117,8 @@ scope.registerCommand({
       ? "Запустить " + destination.value + " с данными формы Canvas."
       : "Отправить форму исполнителю Canvas и записать его ответ в " + props.block.target + ".",
   run: async () => {
-    if (busy.value || props.doc.archived || !form.validate()) return;
+    if (current.value?.canvas?.templateId || busy.value || props.doc.archived || !form.validate())
+      return;
     pending.value = true;
     failure.value = "";
     try {
@@ -147,10 +149,17 @@ scope.registerCommand({
       const started = await startWorkflowRun({
         projectId: props.projectId,
         workflowId: block.workflowId,
-        canvas: { id: latest.id, blockId: block.id, baseRevision: latest.revision },
+        canvas: {
+          id: latest.id,
+          blockId: block.id,
+          baseRevision: latest.revision,
+          ...(block.showAsk ? { newTask: true } : {}),
+        },
         ...(block.fields?.length || block.input ? { input } : {}),
       });
-      if (active) runId.value = started.id;
+      if (active && started.canvas?.id && started.canvas.id !== latest.id) {
+        await props.execute("ide.canvas.open", { canvasId: started.canvas.id, blockId: block.id });
+      } else if (active) runId.value = started.id;
       return started;
     } finally {
       pending.value = false;
@@ -175,7 +184,16 @@ async function openRun() {
 </script>
 <template>
   <form ref="action" tabindex="-1" @submit.prevent="submit">
-    <fieldset :disabled="doc.archived || busy">
+    <UiButton
+      v-if="current?.canvas?.templateId"
+      size="sm"
+      data-command="ide.canvas.open"
+      @click="
+        execute('ide.canvas.open', { canvasId: current.canvas.templateId, blockId: block.id })
+      "
+      >Новая задача</UiButton
+    >
+    <fieldset v-else :disabled="doc.archived || busy">
       <component
         v-for="field in block.fields"
         :key="field.name"
@@ -200,6 +218,13 @@ async function openRun() {
       @click="openRun"
       >{{ block.workflowId }} · {{ current ? statusLabel(current.status) : "загрузка" }}</UiButton
     >
+    <CanvasExecution
+      v-if="current?.canvas?.exclusive"
+      :key="current.id"
+      :run="current"
+      :doc="doc"
+      :execute="execute"
+    />
     <WorkflowAgents v-if="block.type === 'workflow' && current?.steps?.length" :run="current" />
     <p v-if="current?.taskResolution" role="status">
       {{ current.taskResolution === "merge" ? "Изменения приняты" : "Изменения отклонены" }}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { provideChatContext } from "../chat/index.ts";
 import CanvasContent from "./CanvasContent.vue";
 import { computed, provide, ref, shallowRef, watch } from "vue";
 import type { CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
@@ -21,6 +22,7 @@ provide(
   widgetProjectKey,
   computed(() => props.projectId),
 );
+provideChatContext(props.projectId, { executeCommand: props.execute });
 const canvasScope = useCanvasScope(doc, () => props.projectId);
 watch(
   () => [props.projectId, props.canvasId] as const,

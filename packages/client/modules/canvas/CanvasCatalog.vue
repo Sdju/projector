@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import type { CanvasDocument, CanvasSummary } from "@ai-projector/core/modules/canvas/index.ts";
 import { UiButton } from "../ui/UiButton/index.ts";
 import { useTabReadout } from "../ui/runtime/index.ts";
-import { changes, subscribeCanvas } from "./api.ts";
+import { changes, subscribeCanvas, type canvasHistory } from "./api.ts";
 
 const props = defineProps<{
   projectId: string;
@@ -11,6 +11,11 @@ const props = defineProps<{
 }>();
 const records = ref<CanvasSummary[]>([]);
 const title = ref("");
+const history = ref<{
+  id: string;
+  baseRevision: number;
+  items: Awaited<ReturnType<typeof canvasHistory>>;
+}>();
 const drafts = ref<Record<string, string>>({});
 const busy = ref(false);
 const loading = ref(true);
@@ -41,6 +46,7 @@ watch(
   () => props.projectId,
   (project, _, cleanup) => {
     generation++;
+    history.value = undefined;
     records.value = [];
     drafts.value = {};
     title.value = "";
@@ -72,8 +78,20 @@ async function run(command: string, args: unknown) {
   busy.value = true;
   error.value = "";
   try {
-    await props.execute(command, args);
+    const result = await props.execute(command, args);
     if (current !== generation) return;
+    if (command === "ide.canvas.history") {
+      const { canvasId, baseRevision } = args as { canvasId: string; baseRevision: number };
+      history.value =
+        history.value?.id === canvasId
+          ? undefined
+          : {
+              id: canvasId,
+              baseRevision,
+              items: result as Awaited<ReturnType<typeof canvasHistory>>,
+            };
+    }
+    if (command === "ide.canvas.rollback") history.value = undefined;
     if (command === "ide.canvas.create") title.value = "";
     if (command === "ide.canvas.rename")
       delete drafts.value[(args as { canvasId: string }).canvasId];
@@ -124,7 +142,14 @@ async function run(command: string, args: unknown) {
             @click="run('ide.canvas.open', { canvasId: doc.id })"
             >{{ doc.title }}</UiButton
           >
-          <small>Версия {{ doc.revision }}</small>
+          <UiButton
+            size="sm"
+            appearance="quiet"
+            data-command="ide.canvas.history"
+            :disabled="busy"
+            @click="run('ide.canvas.history', { canvasId: doc.id, baseRevision: doc.revision })"
+            >История · Версия {{ doc.revision }}</UiButton
+          >
           <form
             v-if="!doc.archived"
             @submit.prevent="
@@ -162,12 +187,60 @@ async function run(command: string, args: unknown) {
             "
             >{{ doc.archived ? "Восстановить" : "В архив" }}</UiButton
           >
+          <section v-if="history?.id === doc.id" class="versions">
+            <p v-if="!history.items.length">Предыдущих версий нет</p>
+            <div v-for="item in history.items" :key="item.revision">
+              <small>{{ item.revision }} · {{ item.title }}</small>
+              <UiButton
+                v-for="id in Object.values(item.runs)"
+                :key="id"
+                size="sm"
+                appearance="quiet"
+                data-command="ide.workflow.run.open"
+                @click="run('ide.workflow.run.open', { runId: id })"
+                >Запуск {{ id.slice(0, 8) }}</UiButton
+              >
+              <UiButton
+                v-if="!doc.archived"
+                size="sm"
+                :disabled="busy || doc.revision !== history.baseRevision"
+                data-command="ide.canvas.rollback"
+                @click="
+                  run('ide.canvas.rollback', {
+                    canvasId: doc.id,
+                    baseRevision: doc.revision,
+                    revision: item.revision,
+                  })
+                "
+                >Вернуть версию {{ item.revision }}</UiButton
+              >
+            </div>
+            <p v-if="doc.revision !== history.baseRevision">
+              Документ изменился. Откройте историю заново.
+            </p>
+          </section>
         </div>
       </section>
     </template>
   </article>
 </template>
 <style scoped>
+.versions {
+  flex-basis: 100%;
+  max-height: 20rem;
+  overflow: auto;
+}
+.versions div {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  flex-wrap: wrap;
+  padding: var(--sp-1);
+}
+.versions small {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
 .canvas-catalog {
   max-width: 900px;
   margin: auto;

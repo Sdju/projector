@@ -42,14 +42,15 @@ export function removeAgentPreset(id: string, projectId?: string): Promise<Agent
   });
 }
 
+type PresetRun = { id: string; workflowId: string; workflowTitle: string; canvas?: { id: string } };
 export async function startPresetWorkflowRun(body: {
   workflowId: string;
   projectId?: string;
   input?: unknown;
-  canvas?: { id: string; blockId: string; baseRevision: number };
-}): Promise<{ id: string; workflowId: string; workflowTitle: string }> {
+  canvas?: { id: string; blockId: string; baseRevision: number; newTask?: boolean };
+}): Promise<PresetRun> {
   const data = await call<{
-    run?: { id: string; workflowId: string; workflowTitle: string };
+    run?: PresetRun;
   }>("/api/workflows/runs", {
     method: "POST",
     json: body,

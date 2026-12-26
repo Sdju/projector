@@ -2,7 +2,7 @@
 import { UiPanel } from "../../ui/UiPanel/index.ts";
 import { ImageModal } from "../../ui/ImageModal/index.ts";
 import { computed, ref } from "vue";
-import { activateChat } from "../../agent-core/index.ts";
+import { activateChat, type AgentBackendId } from "../../agent-core/index.ts";
 import {
   chatDropHandlers,
   useChatViewport,
@@ -19,7 +19,6 @@ import {
 import { useAgentChatViewBindings, type AgentChatComposerElement } from "../model/chat-bindings.ts";
 import { useAgentChatSession } from "../model/chat-session.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
-import type { AgentBackendId } from "../../agent-core/index.ts";
 import { useChatFeatures } from "../model/chat-features.ts";
 import { useChatComposer } from "../model/chat-composer.ts";
 import { useChatInteractions } from "../model/chat-interactions.ts";
@@ -202,6 +201,7 @@ const {
   chipPreview,
   copied,
   copyMessage,
+  saveAnswer,
   dismissError,
   bannerError,
 } = useChatComposer({ props, session, toBottom });
@@ -341,6 +341,7 @@ const {
             formAnswered: answerFormFor(turn).formAnswered,
             phase: turn.role === 'assistant' && turn.id === turns.at(-1)?.id ? phase : undefined,
           }"
+          @canvas="saveAnswer"
           @copy="copyMessage"
           @open="openChip"
           @edit="editMessage"

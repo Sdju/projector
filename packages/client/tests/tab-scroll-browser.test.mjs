@@ -55,11 +55,22 @@ const workspaceTest = browserTest(() => ({
     "/__tab_scroll": html,
     "/__file_scroll": filesHtml,
     "/workspace": workspaceHtml,
+    "/restore-canvas": workspaceHtml.replace("persist: false", "persist: true"),
     "/framed": framedPage,
   },
   responses: [
     { equals: "/api/ide/keybindings", type: "application/json", body: '{"bindings":[]}' },
     { startsWith: "/api/agent/jobs", type: "application/json", body: '{"jobs":[]}' },
+    {
+      startsWith: "/api/projects/browser-tab-test/canvases/11111111-1111-1111-1111-111111111111",
+      type: "application/json",
+      body: JSON.stringify({
+        id: "11111111-1111-1111-1111-111111111111",
+        title: "Сеанс",
+        revision: 2,
+        blocks: [{ type: "text", id: "content", text: "Восстановлено" }],
+      }),
+    },
     { startsWith: "/api/", type: "application/json", body: "{}" },
   ],
 }));
@@ -105,6 +116,8 @@ const workspaceHtml = `<!doctype html>
   import ProjectWorkspace from '/packages/client/modules/workspace/ui/ProjectWorkspace.vue';
   import { registerWorkspaceProfile } from '/packages/client/modules/workspace-api/index.ts';
 
+  import {answerCanvas} from '/packages/client/modules/chat/index.ts';
+  window.answerCanvas=answerCanvas;
   import {registerBuiltinWidgets} from '/packages/client/app/widgets.ts';
   registerBuiltinWidgets();
   const projectId = 'browser-tab-test';
@@ -113,7 +126,9 @@ const workspaceHtml = `<!doctype html>
     features: { terminals: false, docker: false, agent: false, settings: false, persist: false, externalFiles: false },
     providers: { files: {
       assetUrl: (path) => path,
-      read: async () => ({ entries: [] }),
+      read: async (action, params) => action === 'file' && params.path === 'src/main.ts'
+        ? { content: '// source\\nconst canvasLinkTarget = 42;' }
+        : { entries: [] },
     } },
   });
   const router = createRouter({
@@ -297,6 +312,32 @@ workspaceTest(
         "fixture.run('ide.workbench.tab.read',{id:'canvas:'+canvasId}).then(r=>r.text)",
       ),
     ).toContain("Проверено");
+    const text =
+      '# Виджет\n[Код](src/main.ts#L2)\n![пример](/api/agent/attachments/example)\n\n<script>return {counter:ref(2)}</script>\n<Card><button id="count" @click="counter++">{{counter}}</button></Card>';
+    await browser.evaluate(`(async()=>{
+     const previous=window.fetch;
+     window.fetch=(url,init)=>String(url).endsWith("/example")?Promise.resolve(new Response(new Blob(["image"],{type:"image/png"}))):previous(url,init);
+     const doc=await answerCanvas("browser-tab-test","chat",{id:"turn",text:${JSON.stringify(text)}});
+     window.saved=await fixture.run("ide.canvas.create",doc);
+    })()`);
+    expect(await browser.evaluate("saved.data.origin")).toMatchObject({
+      turnId: "turn",
+      chat: "chat",
+    });
+    await expect
+      .poll(() => browser.evaluate('document.querySelector("#count")?.textContent'))
+      .toBe("2");
+    await browser.click("#count");
+    await expect
+      .poll(() => browser.evaluate('document.querySelector("#count")?.textContent'))
+      .toBe("3");
+    expect(
+      await browser.evaluate("saved.blocks[0].images['/api/agent/attachments/example']"),
+    ).toMatch(/^data:image/);
+    await browser.click("article.canvas a[data-chat-file]");
+    await expect
+      .poll(() => browser.evaluate("document.body.innerText"))
+      .toContain("canvasLinkTarget");
   },
 );
 
@@ -312,6 +353,8 @@ workspaceTest.for([1120, 390])(
  window.fetch=async(url,init)=>{
  if(!String(url).includes('/canvases'))return original(url,init);
  const body=JSON.parse(init.body||'{}');
+ if(url.endsWith('/history'))return Response.json([{revision:1,title:"План",runs:{}}]);
+ if(body.action==="rollback")body.title="План";
  if(init.method==='POST')doc={...body,id:crypto.randomUUID(),revision:1};
  if(init.method==='PUT')doc={...doc,title:body.title??doc.title,archived:body.action==='archive',revision:doc.revision+1};
  return Response.json(url.endsWith('/canvases')&&!init.method?(doc?[doc]:[]):doc);
@@ -319,7 +362,7 @@ workspaceTest.for([1120, 390])(
  }`);
     const catalog = () => browser.evaluate("fixture.run('ide.canvas.catalog')");
     const click = (action) =>
-      browser.click('.canvas-catalog [data-command="ide.canvas.' + action + '"]');
+      browser.click('.canvas-catalog [data-command="ide.canvas.' + action + '"]', { stable: true });
     const fill = async (selector, value) =>
       browser.evaluate(
         `{const i=document.querySelector('.canvas-catalog '+${JSON.stringify(selector)});i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));}`,
@@ -349,12 +392,22 @@ workspaceTest.for([1120, 390])(
     await expect.poll(content).toContain("Восстановить");
     await click("restore");
     await expect.poll(content).toContain("Версия 4");
+    await click("history");
+    await expect.poll(content).toContain("Вернуть версию 1");
+    await click("rollback");
+    await expect.poll(content).toContain("Версия 5");
+    expect(await content()).toContain("План");
     await click("open");
+    await expect
+      .poll(() =>
+        browser.evaluate("!!document.querySelector('article.canvas')?.getClientRects().length"),
+      )
+      .toBe(true);
     await expect
       .poll(() =>
         browser.evaluate("document.querySelector('article.canvas')?.getAttribute('aria-label')"),
       )
-      .toBe("Релиз");
+      .toBe("План");
   },
 );
 
@@ -374,7 +427,7 @@ workspaceTest.for([1120, 390])(
  if(String(url).includes('/canvases')){reads++;return Response.json(doc)}
  if(String(url).includes('/workflows/runs')){
  if(init.method==='POST')requests.push(JSON.parse(init.body));
- return Response.json({run:{id:'run1',status:'done',output:'Готово'}});
+ return Response.json({run:{id:'run1',steps:[],status:'done',output:'Готово'}});
  }
  return original(url,init);
  };
@@ -516,14 +569,14 @@ workspaceTest(
  {type:'text',id:'summary',text:'Проверка завершена. Осталось согласовать исправления.'},
  {type:'workflow',id:'go',workflowId:'user/review',label:'Запустить проверку',showResult:true,showAsk:true}]};
  window.posts=[];
- let run={id:'abc123',rev:5,status:'needs-user',pending:{stepId:'apply',createdAt:1,prompt:'Как поступить с замечаниями?',options:[{id:'fix',label:'Исправить'},{id:'skip',label:'Оставить как есть'}]}};
+ let run={id:'abc123',steps:[],rev:5,status:'needs-user',pending:{stepId:'apply',createdAt:1,prompt:'Как поступить с замечаниями?',options:[{id:'fix',label:'Исправить'},{id:'skip',label:'Оставить как есть'}]}};
  if(!${restored}){delete doc.runs;doc.revision=1}
  window.fetch=async(url,init={})=>{
  if(String(url).includes('/canvases'))return Response.json(doc);
  if(String(url).includes('/workflows/runs')){
  if(init.method==='POST'){
  posts.push(JSON.parse(init.body));
- if(String(url).endsWith('/answer'))run={id:'abc123',status:'done',rev:6,output:'Исправления согласованы'};
+ if(String(url).endsWith('/answer'))run={id:'abc123',steps:[],status:'done',rev:6,output:'Исправления согласованы'};
  }
  return Response.json({run});
  }
@@ -566,12 +619,16 @@ workspaceTest(
  window.fetch=async(url,init={})=>{
  if(String(url).includes('/canvases'))return Response.json(doc);
  if(String(url).includes('/workflows/runs/')){
+ if(!run.steps.length)run.steps=[{id:'review',label:'Ревью 1',kind:'step',status:'done',startedAt:1,endedAt:2,output:'FIX: проверка'},
+ {id:'confirm',label:'Разрешение',kind:'ask',status:run.status,startedAt:2,input:{prompt:"Allow?"}}];
  if(init.method==="POST"){
  if(!url.endsWith("/canvas"))throw Error("wrong endpoint");
  const body=JSON.parse(init.body);
  posts.push(body);
  if(body.action==="diff")return Response.json({patch:"+draft",files:["draft.md"]});
- delete run.pending;run.status="done";run.endedAt=2;run.rev++;
+ delete run.pending;run.status="done";run.endedAt=2;run.rev++;run.output={approved:false};
+ run.steps[1].status="done";run.steps[1].output="yes";
+ run.steps.push({id:"fix",kind:"step",label:"Исправление 2",status:"done",startedAt:3});
  }
  return Response.json({run});
  }
@@ -592,15 +649,56 @@ workspaceTest(
     await load();
     await browser.evaluate("fixture.run('ide.canvas.open',{canvasId:'" + id + "'})");
     await expect.poll(() => browser.evaluate("document.body.innerText")).toContain("Allow?");
+    await expect
+      .poll(() =>
+        browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
+      )
+      .toBe("confirm");
+    await browser.click('.execution [data-step-id="review"]');
+    await expect
+      .poll(() =>
+        browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
+      )
+      .toBe("review");
     await click("ide.canvas.workflow.answer");
     await expect
       .poll(() => browser.evaluate("document.body.innerText"))
       .toContain("Принять изменения");
+    await expect
+      .poll(() => browser.evaluate("document.querySelector('.execution')?.innerText"))
+      .toContain("Черновик");
+    expect(await browser.evaluate("document.querySelector('.execution')?.innerText")).toContain(
+      "Ревью 1 → Исправление 2",
+    );
+    await click("ide.canvas.workflow.step");
+    await expect
+      .poll(() =>
+        browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
+      )
+      .toBe("fix");
     await click("ide.canvas.worktree.diff");
     await expect.poll(() => browser.evaluate("document.body.innerText")).toContain("+draft");
     expect(await browser.evaluate("posts")).toEqual([
       { action: "answer", value: "yes", rev: 5, canvasId: id, blockId: "go" },
       { action: "diff", worktreeId: "12345678", canvasId: id, blockId: "go" },
     ]);
+  },
+);
+
+workspaceTest(
+  "Canvas restores the active document after a fresh workspace mount",
+  { skip: !chromium, timeout: 45000 },
+  async ({ session: { fixture, browser } }) => {
+    const url = fixture.url("/restore-canvas");
+    await browser.open(url);
+    await browser.evaluate(
+      "fixture.run('ide.canvas.open',{canvasId:'11111111-1111-1111-1111-111111111111'})",
+    );
+    const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
+    await expect.poll(content).toContain("Восстановлено");
+    await browser.evaluate("dispatchEvent(new Event('pagehide'))");
+    await browser.open(fixture.url("/workspace"));
+    await browser.open(url);
+    await expect.poll(content).toContain("Восстановлено");
   },
 );

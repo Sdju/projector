@@ -720,7 +720,7 @@ test("Canvas permission cannot be granted through tool-result, jobs or generic w
     await request(runs, "POST", {
       projectId: "p1",
       workflowId,
-      canvas: { id, blockId: "go", baseRevision: 1 },
+      canvas: { id, blockId: "go", baseRevision: 1, newTask: true },
     })
   ).json();
   const path = runs + "/" + run.id;
@@ -738,7 +738,16 @@ test("Canvas permission cannot be granted through tool-result, jobs or generic w
   expect((await request(jobPath + "/answer", "POST", { request: card, allow: true })).ok).toBe(
     false,
   );
-  const body = { action: "answer", value: "no", rev: pending.rev, canvasId: id, blockId: "go" };
+  expect(run.canvas.templateId).toBe(id);
+  expect(run.canvas.id).not.toBe(id);
+  const body = {
+    action: "answer",
+    value: "no",
+    rev: pending.rev,
+    canvasId: run.canvas.id,
+    blockId: "go",
+  };
+  expect((await request(path + "/canvas", "POST", { ...body, canvasId: id })).status).toBe(409);
   expect((await request(path + "/answer", "POST", body)).status).toBe(409);
   const answers = await Promise.all([1, 2].map(() => request(path + "/canvas", "POST", body)));
   expect(answers.filter((r) => r.ok)).toHaveLength(1);

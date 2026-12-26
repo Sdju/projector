@@ -135,7 +135,7 @@ export interface WorkflowPendingQuestion {
 }
 
 export interface WorkflowRun {
-  canvas?: { id: string; blockId: string; exclusive?: boolean };
+  canvas?: { id: string; blockId: string; exclusive?: boolean; templateId?: string };
   taskResolution?: "merge" | "discard";
   taskWorktree?: { id: string; branch: string };
   id: string;
@@ -184,7 +184,7 @@ export interface WorkflowRunSummary {
 }
 
 export interface StartWorkflowRequest {
-  canvas?: { id: string; blockId: string; baseRevision: number };
+  canvas?: { id: string; blockId: string; baseRevision: number; newTask?: boolean };
   workflowId: string;
   projectId?: string;
   input?: unknown;

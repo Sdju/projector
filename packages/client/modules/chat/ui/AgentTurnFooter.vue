@@ -25,6 +25,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   fork: [];
+  canvas: [];
   copy: [];
   retry: [];
   continue: [];
@@ -64,6 +65,14 @@ const visible = computed(
         aria-hidden="true"
       />
     </UiButton>
+    <UiButton
+      size="sm"
+      class="copy-button"
+      data-command="ide.canvas.create"
+      title="Сохранить ответ и вложения в Canvas"
+      @click="emit('canvas')"
+      >Canvas</UiButton
+    >
     <UiButton
       v-if="last && !turn.failure"
       shape="icon"

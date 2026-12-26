@@ -5,6 +5,7 @@ import {
 } from "@ai-projector/core/modules/agent-preset/index.ts";
 import { canvasFieldsFromPresetForm } from "../modules/agent-presets/model/canvas-form.ts";
 import {
+  executeWorkflowPreset,
   chatPresetsOf,
   matchingCanvasWorkflowBlock,
   preparePresetCanvas,
@@ -248,4 +249,22 @@ test("preparePresetCanvas preserves custom workflow fields when preset has no fo
     fields: [{ name: "custom", label: "Своё поле", type: "text" }],
     showResult: false,
   });
+});
+
+test("Canvas preset opens the task instance returned by the server", async () => {
+  const template = { id: "template", title: "Шаблон", revision: 1, blocks: [] };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url, init = {}) => {
+      if (init.method === "POST") {
+        expect(JSON.parse(init.body).canvas).toMatchObject({ id: "template", newTask: true });
+        return jsonResponse({ run: { id: "run", canvas: { id: "instance" } } });
+      }
+      if (url.endsWith("/instance")) throw new Error("Instance unavailable");
+      return jsonResponse(template);
+    }),
+  );
+  await expect(
+    executeWorkflowPreset({ ...workflow, canvasId: "template" }, "proj", {}),
+  ).resolves.toEqual({ kind: "canvas", id: "instance", title: "Шаблон" });
 });

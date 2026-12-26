@@ -325,3 +325,53 @@ test("Canvas persists view blocks, shared script, data, and key-level PATCH /dat
     expect((await request(origin, url + "/data", "PATCH", { set: { x: 99 } })).status).toBe(409);
   });
 });
+
+test("Canvas history survives reopening, isolates projects and rolls back with exact revision", async () => {
+  await withServer(async (origin) => {
+    const path = "/api/projects/p1/canvases";
+    const doc = await (
+      await request(origin, path, "POST", {
+        title: "Old",
+        blocks: [],
+        script: "return {}",
+        data: { a: 1 },
+      })
+    ).json();
+    const url = path + "/" + doc.id;
+    await request(origin, url, "PUT", {
+      baseRevision: 1,
+      script: null,
+      upsert: [{ type: "text", id: "one", text: "changed" }],
+    });
+    await request(origin, url + "/data", "PATCH", { set: { a: 2 } });
+    expect(await (await request(origin, url + "/history")).json()).toMatchObject([
+      { revision: 2 },
+      { revision: 1 },
+    ]);
+    expect((await request(origin, url.replace("p1", "p2") + "/history")).status).toBe(404);
+    const rollback = { action: "rollback", baseRevision: 2, revision: 1 };
+    expect((await request(origin, url, "PUT", rollback)).status).toBe(409);
+    const restored = await (
+      await request(origin, url, "PUT", { ...rollback, baseRevision: 3 })
+    ).json();
+    expect(restored).toEqual({ ...doc, revision: 4 });
+    expect(
+      (await request(origin, url + "/data", "PATCH", { baseRevision: 3, set: { a: 99 } })).status,
+    ).toBe(409);
+    expect(
+      await (
+        await request(origin, url, "PUT", { ...rollback, baseRevision: 4, revision: 3 })
+      ).json(),
+    ).toMatchObject({ revision: 5, data: { a: 2 }, blocks: [{ id: "one" }] });
+    // Concurrent edits to independent keys still share a structural revision.
+    for (const key of ["first", "second"]) {
+      expect(
+        (await request(origin, url + "/data", "PATCH", { baseRevision: 5, set: { [key]: true } }))
+          .status,
+      ).toBe(200);
+    }
+    expect(await (await request(origin, url, "GET")).json()).toMatchObject({
+      data: { first: true, second: true },
+    });
+  });
+});

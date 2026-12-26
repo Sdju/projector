@@ -99,6 +99,7 @@ export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScop
   const version = ref(0);
   const actions = new Map<string, () => Promise<unknown>>();
   const persisted = new Map<string, PersistedEntry>();
+  let pendingRevision: number | undefined;
   const pending = new Map<string, PendingOp>();
   const inFlight = new Set<string>();
   let syncing = false;
@@ -182,7 +183,8 @@ export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScop
       if (op.kind === "set") set[key] = op.value;
       else remove.push(key);
     }
-    const body: { set?: Record<string, unknown>; remove?: string[] } = {
+    const body = {
+      baseRevision: pendingRevision ?? current.revision,
       ...(Object.keys(set).length ? { set } : {}),
       ...(remove.length ? { remove } : {}),
     };
@@ -246,6 +248,7 @@ export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScop
             return;
           }
           try {
+            if (!pending.size) pendingRevision = doc.value?.revision;
             pending.set(
               key,
               next === undefined ? { kind: "remove" } : { kind: "set", value: cloneJson(next) },
@@ -310,6 +313,7 @@ export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScop
         }
         if (lastDocId !== undefined && lastDocId !== next.id) forgetDocument();
         lastDocId = next.id;
+        if (pending.size && pendingRevision === undefined) pendingRevision = next.revision;
         loaded = next;
         for (const key of persisted.keys()) resync(key);
         const scriptCode = next.script ?? "";

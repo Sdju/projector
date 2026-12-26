@@ -47,7 +47,8 @@ export function bindWorkflowCanvas(
         !previous.canvas))
   )
     throw new HttpError(400, "Неверная привязка Canvas");
-  const { id, blockId } = binding;
+  let id = binding.id;
+  const blockId = binding.blockId;
   function access(operation: "bind" | "read" | "patch", change?: unknown) {
     signal.throwIfAborted();
     const store = canvasStore();
@@ -75,6 +76,35 @@ export function bindWorkflowCanvas(
       if (operation === "read") return doc;
       if (operation === "patch" && (!change || typeof change !== "object" || "action" in change))
         throw new HttpError(400, "Ожидается обновление блоков");
+      if (
+        operation === "bind" &&
+        !previous &&
+        run.canvas?.exclusive &&
+        (owner || options.canvas?.newTask === true)
+      ) {
+        const task =
+          run.input && typeof run.input === "object" && "task" in run.input
+            ? run.input.task
+            : undefined;
+        const title =
+          typeof task === "string" && task.trim()
+            ? task.trim().replace(/\s+/g, " ").slice(0, 160)
+            : doc.title.slice(0, 160);
+        const instance = store.create(
+          project!,
+          {
+            title: title + " · " + run.id.slice(0, 8),
+            blocks: doc.blocks,
+            script: doc.script,
+            data: doc.data,
+          },
+          { [blockId]: run.id },
+        );
+        run.canvas.templateId = id;
+        id = instance.id;
+        broadcastEvent("canvas-changed", { projectId: project, id, revision: instance.revision });
+        return instance;
+      }
       const updated =
         operation === "bind"
           ? store.bind(project!, doc, blockId, run.id)
@@ -86,6 +116,6 @@ export function bindWorkflowCanvas(
     }
   }
   access("bind");
-  run.canvas = { ...run.canvas, id, blockId };
+  run.canvas = { ...previous?.canvas, ...run.canvas, id, blockId };
   return { ...run.canvas, read: () => access("read"), patch: (change) => access("patch", change) };
 }

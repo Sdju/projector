@@ -1,3 +1,4 @@
+export { answerCanvas } from "./lib/answer-canvas.ts";
 export { chatDropHandlers } from "./lib/chat-drop.ts";
 export { chatImageSource } from "./lib/image-source.ts";
 export type { ComposerSuggestion } from "./lib/suggestions.ts";

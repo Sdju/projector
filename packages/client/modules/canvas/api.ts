@@ -38,11 +38,19 @@ export function canvasRequest<T = CanvasDocument>(
   );
 }
 
+export function canvasHistory(project: string, id: string) {
+  return send<{ revision: number; title: string; runs: Record<string, string> }[]>(
+    project,
+    canvasUrl(project, id, "/history"),
+    { cache: "no-store" },
+  );
+}
+
 /** Key-level write of document data; does not conflict with a base revision of the blocks. */
 export function canvasDataRequest(
   project: string,
   id: string,
-  body: { set?: Record<string, unknown>; remove?: string[] },
+  body: { baseRevision: number; set?: Record<string, unknown>; remove?: string[] },
   options?: { keepalive?: boolean },
 ): Promise<CanvasDocument> {
   return send<CanvasDocument>(project, canvasUrl(project, id, "/data"), {

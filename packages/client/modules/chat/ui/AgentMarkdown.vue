@@ -28,13 +28,16 @@ import CodeCopyButton from "./CodeCopyButton.vue";
  * the text streams, a render that took long (a big open code block) is followed by a pause three
  * times as long, so rendering never takes more than a quarter of the main thread.
  */
-const props = defineProps<{ text: string; streaming?: boolean }>();
+const props = defineProps<{ text: string; streaming?: boolean; images?: Record<string, string> }>();
 const turnId = inject(chatImageTurnKey, undefined);
 const projectId = inject(chatProjectKey, "");
 const linkActions = inject(chatLinkActionsKey, undefined);
 const stream = createMarkdownStream((markdown) =>
   renderChatMarkdown(markdown, {
-    resolveImage: (src) => chatImageSource(src, projectId, turnId?.()),
+    resolveImage: (src) =>
+      props.images && Object.hasOwn(props.images, src)
+        ? props.images[src]
+        : chatImageSource(src, projectId, turnId?.()),
   }),
 );
 const appContext = getCurrentInstance()?.appContext ?? null;

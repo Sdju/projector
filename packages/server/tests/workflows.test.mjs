@@ -1509,13 +1509,16 @@ test("Canvas task routes questions exclusively and resumes the same copy for rev
         startWorkflow({ projectId, workflowId, resumeFromRunId: next.id }),
       ).rejects.toMatchObject({ status: 409 });
       const last = await start();
+      expect(last.canvas.id).not.toBe(id);
+      expect(store.read(projectId, id).runs.go).toBe(next.id);
+      expect(store.read(projectId, last.canvas.id).runs.go).toBe(last.id);
       await wait(last, "name");
       await stopWorkflowRun(last.id);
       await expect
         .poll(async () => (await readJob(last.steps[0].jobId)).job.status)
         .toBe("stopped");
       expect(
-        (await canvasWorktree(last.id, binding, last.taskWorktree.id, "discard")).removed,
+        (await canvasWorktree(last.id, last.canvas, last.taskWorktree.id, "discard")).removed,
       ).toBe(true);
     } finally {
       store.close();

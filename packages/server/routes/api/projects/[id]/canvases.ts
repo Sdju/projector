@@ -10,7 +10,7 @@ import {
   type RouteDefinition,
 } from "../../../../modules/transport/index.ts";
 
-async function handle({ req, res, params }: RouteContext) {
+async function handle({ req, res, params }: RouteContext, history = false) {
   const write = req.method !== "GET";
   if (!accessAllowed(req, write)) throw new HttpError(403, "Canvas доступен только из Projector");
   if (!(await findProject(params.id))) throw new HttpError(404, "Проект не найден");
@@ -19,6 +19,11 @@ async function handle({ req, res, params }: RouteContext) {
   try {
     const project = params.id;
     const id = params.canvasId;
+    if (history) {
+      res.setHeader("Cache-Control", "no-store");
+      json(res, 200, store.history(project, id));
+      return;
+    }
     const result = write
       ? id
         ? req.method === "PATCH"
@@ -45,6 +50,7 @@ export const routes: RouteDefinition[] = [
   { method: "GET", path, handler: handle },
   { method: "POST", path, handler: handle },
   { method: "GET", path: path + "/:canvasId", handler: handle },
+  { method: "GET", path: path + "/:canvasId/history", handler: (ctx) => handle(ctx, true) },
   { method: "PUT", path: path + "/:canvasId", handler: handle },
   { method: "PATCH", path: path + "/:canvasId/data", handler: handle },
 ];

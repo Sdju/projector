@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
+import { AgentMarkdown } from "../chat/index.ts";
 import CanvasAction from "./CanvasAction.vue";
 import CanvasView from "./CanvasView.vue";
 import type { CanvasScope } from "./scope.ts";
@@ -22,6 +23,12 @@ const containers = { card: widgets.Card, columns: widgets.Columns, row: widgets.
   <template v-for="block in items" :key="block.id">
     <h2 v-if="block.type === 'heading'">{{ block.text }}</h2>
     <p v-else-if="block.type === 'text'">{{ block.text }}</p>
+    <AgentMarkdown
+      v-else-if="block.type === 'markdown'"
+      :key="JSON.stringify(block.images)"
+      :text="block.text"
+      :images="block.images"
+    />
     <CanvasView
       v-else-if="block.type === 'view'"
       :block="block"

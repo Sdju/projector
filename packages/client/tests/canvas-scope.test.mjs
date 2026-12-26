@@ -9,6 +9,24 @@ import {
 } from "../modules/widget-runtime/index.ts";
 import { CANVAS_SCRIPT_ARGS, createCanvasScope } from "../modules/canvas/scope.ts";
 
+test("usePersist keeps the original revision when rollback arrives before flush", async () => {
+  const doc = shallowRef(makeDoc({ revision: 2, data: { count: 2 } }));
+  const patchData = vi.fn(async () => {
+    throw new Error("Canvas изменился");
+  });
+  const scope = createCanvasScope({ doc, projectId: () => "p1", patchData });
+  try {
+    const count = scope.usePersist("count", 0);
+    count.value = 3;
+    doc.value = makeDoc({ revision: 3, data: { count: 1 } });
+    await scope.flush();
+    expect(patchData.mock.calls[0][2]).toEqual({ baseRevision: 2, set: { count: 3 } });
+    expect(count.value).toBe(1);
+  } finally {
+    scope.stop();
+  }
+});
+
 function makeDoc(overrides = {}) {
   return {
     id: "canvas-1",
@@ -65,7 +83,7 @@ test("usePersist persists deep local mutations and reacts to external updates wi
     // Deep local mutation triggers debounced PATCH
     params.value.zoom = 2.5;
     await scope.flush();
-    expect(patches).toEqual([{ set: { params: { zoom: 2.5 } } }]);
+    expect(patches).toEqual([{ baseRevision: 1, set: { params: { zoom: 2.5 } } }]);
 
     // External update (e.g. workflow ctx.canvas.patch) updates ref and triggers reactive effects,
     // without echoing a PATCH back to the server.
@@ -253,7 +271,12 @@ test("changes made before the document loads are kept and saved once it arrives"
     doc.value = makeDoc({ data: { rate: 15 } });
     expect(rate.value).toBe(20);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(patchData).toHaveBeenCalledWith("p1", "canvas-1", { set: { rate: 20 } }, undefined);
+    expect(patchData).toHaveBeenCalledWith(
+      "p1",
+      "canvas-1",
+      { baseRevision: 1, set: { rate: 20 } },
+      undefined,
+    );
   } finally {
     scope.stop();
   }

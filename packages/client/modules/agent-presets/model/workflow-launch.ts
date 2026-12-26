@@ -193,10 +193,21 @@ export async function startWorkflowPreset(
     projectId,
     ...(Object.keys(input).length ? { input } : {}),
     ...(canvas
-      ? { canvas: { id: canvas.id, blockId: canvas.blockId, baseRevision: canvas.baseRevision } }
+      ? {
+          canvas: {
+            id: canvas.id,
+            blockId: canvas.blockId,
+            baseRevision: canvas.baseRevision,
+            newTask: true,
+          },
+        }
       : {}),
   });
-  return { ...run, ...(canvas ? { canvas: { id: canvas.id, title: canvas.title } } : {}) };
+  // The tab loads its actual title. A failed follow-up read must not turn a successful start into a retry.
+  return {
+    ...run,
+    canvas: canvas ? { id: run.canvas?.id ?? canvas.id, title: canvas.title } : undefined,
+  };
 }
 
 export type WorkflowPresetOutcome =

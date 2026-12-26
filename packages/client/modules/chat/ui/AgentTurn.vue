@@ -56,6 +56,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  canvas: [id: string];
   copy: [id: string, text: string];
   open: [chip: MessageChip];
   edit: [id: string];
@@ -179,6 +180,7 @@ onBeforeUnmount(() => {
         :doctor="doctor"
         :doctor-live="doctorLive"
         @fork="emit('fork', turn.id, 'after')"
+        @canvas="emit('canvas', turn.id)"
         @copy="emit('copy', turn.id, turn.text)"
         @retry="emit('retry', turn.id)"
         @continue="emit('continue')"
