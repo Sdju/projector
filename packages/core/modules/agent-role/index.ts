@@ -278,8 +278,9 @@ export function normalizeAgentRole(value: unknown): AgentRole | undefined {
   const rawRouterId = typeof row.routerId === "string" ? row.routerId.trim() : "";
   if (row.routerId !== undefined && rawRouterId !== "" && !ROUTER_ID.test(rawRouterId))
     return undefined;
-  const routerId = kind === "chat" && rawRouterId ? rawRouterId : undefined;
-  if (kind !== "chat" && rawRouterId) return undefined;
+  const routerId =
+    rawRouterId && (kind === "chat" || !serviceRoleMedia(id)) ? rawRouterId : undefined;
+  if (rawRouterId && !routerId) return undefined;
   return {
     id,
     name,
@@ -307,9 +308,9 @@ export function resolveRoleSelection(
   return { ...fallback, ...role?.selection };
 }
 
-/** A service role follows the chat when it names no Projector provider of its own. */
-export function serviceRoleInheritsModel(role: Pick<AgentRole, "selection">): boolean {
-  return !role.selection.provider;
+/** A service role follows the chat when it names neither a router nor a Projector provider. */
+export function serviceRoleInheritsModel(role: Pick<AgentRole, "selection" | "routerId">): boolean {
+  return !role.routerId && !role.selection.provider;
 }
 
 /** The media capability of a built-in role; absent for roles that call a chat model. */

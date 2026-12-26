@@ -5,6 +5,7 @@ import {
   BUILTIN_SERVICE_ROLES,
   COMMIT_MESSAGE_ROLE,
   MEDIA_ROLE_CONTEXT_LIMIT,
+  SERVICE_AGENT,
   SERVICE_ROLE_IDS,
   isServiceRoleId,
   normalizeAgentRole,
@@ -17,15 +18,30 @@ import {
   type AgentRoleView,
   type ServiceRoleId,
 } from "@ai-projector/core/modules/agent-role/index.ts";
+import { ROUTER_ID } from "@ai-projector/core/modules/agent-router/index.ts";
 import { createJsonStore, InvalidJsonDataError } from "../atomic-files/index.ts";
+import { readHotState, setHotState } from "../hot-state/index.ts";
 import { projectRoleState } from "./project.ts";
 import { reorderByIds } from "./order.ts";
+
+export type ServiceRouteResolver = (
+  routerId: string | undefined,
+  context: { message: string; roleId?: string; allowedBackends?: string[] },
+) => Promise<{ backend: string; selection: Record<string, string> } | undefined>;
+
+const SERVICE_ROUTE_RESOLVER_KEY = "projectorServiceRouteResolver";
+
+/** Registers the router resolver used by service roles; wired by server app composition. */
+export function configureServiceRouteResolver(resolver: ServiceRouteResolver): void {
+  setHotState(SERVICE_ROUTE_RESOLVER_KEY, resolver);
+}
 
 /** The user's choices for the built-in service roles: `$XDG_DATA_HOME/projector/agent/roles.json`. */
 export const rolesFile = () => join(dataDir(), "agent", "roles.json");
 
-/** What the settings keep for a built-in role: its model and optional prompt override. */
+/** What the settings keep for a built-in role: its model or router, and optional prompt override. */
 interface ServiceRoleOverride {
+  routerId?: string;
   selection: AgentRoleSelection;
   prompt?: string;
   language?: string;
@@ -65,11 +81,21 @@ function stateOf(raw: unknown): StoredRoles {
     for (const id of SERVICE_ROLE_IDS) {
       const row = (data.builtins as Record<string, unknown>)[id];
       if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-      const selection = normalizeRoleSelection((row as { selection?: unknown }).selection);
+      const rawRouterId = (row as { routerId?: unknown }).routerId;
+      const routerId =
+        !serviceRoleMedia(id) &&
+        typeof rawRouterId === "string" &&
+        ROUTER_ID.test(rawRouterId.trim())
+          ? rawRouterId.trim()
+          : undefined;
+      const selection = routerId
+        ? {}
+        : normalizeRoleSelection((row as { selection?: unknown }).selection);
       const prompt = normalizeServicePrompt(id, (row as { prompt?: unknown }).prompt);
       const language = normalizeLanguage(id, (row as { language?: unknown }).language);
-      if (Object.keys(selection).length || prompt || language)
+      if (routerId || Object.keys(selection).length || prompt || language)
         builtins[id] = {
+          ...(routerId ? { routerId } : {}),
           selection,
           ...(prompt ? { prompt } : {}),
           ...(language ? { language } : {}),
@@ -94,12 +120,14 @@ const store = createJsonStore<StoredRoles>({ file: rolesFile, empty, parse: stat
 
 function serviceRoleView(role: AgentRole, stored?: ServiceRoleOverride): AgentRoleView {
   const selection = stored?.selection ?? {};
+  const routerId = stored?.routerId;
   return {
     ...role,
+    ...(routerId ? { routerId } : {}),
     selection,
     ...(stored?.language ? { language: stored.language } : {}),
     ...(stored?.prompt ? { prompt: stored.prompt } : {}),
-    inherited: serviceRoleInheritsModel({ selection }),
+    inherited: serviceRoleInheritsModel({ selection, routerId }),
   };
 }
 
@@ -153,9 +181,17 @@ export async function saveServiceRole(
   value: unknown,
   prompt?: unknown,
   language?: unknown,
+  routerId?: unknown,
 ): Promise<AgentRoleSettings> {
   if (!isServiceRoleId(id)) throw new Error(`Неизвестная служебная роль: ${id}`);
-  const selection = normalizeRoleSelection(value);
+  const rawRouterId = typeof routerId === "string" ? routerId.trim() : "";
+  if (routerId !== undefined && routerId !== null && typeof routerId !== "string")
+    throw new Error("Некорректный идентификатор роутера");
+  if (rawRouterId && serviceRoleMedia(id)) throw new Error("Медиа-роль не поддерживает роутер");
+  if (rawRouterId && !ROUTER_ID.test(rawRouterId))
+    throw new Error("Некорректный идентификатор роутера");
+  const nextRouterId = rawRouterId || undefined;
+  const selection = nextRouterId ? {} : normalizeRoleSelection(value);
   const code = normalizeLanguage(id, language);
   if (language !== undefined && language !== "" && !code)
     throw new Error("Для Listener укажите двухбуквенный код языка или пустую строку");
@@ -165,8 +201,9 @@ export async function saveServiceRole(
         ? current.builtins[id]?.prompt
         : normalizeServicePrompt(id, prompt);
     const nextLanguage = language === undefined ? current.builtins[id]?.language : code;
-    if (Object.keys(selection).length || nextPrompt || nextLanguage)
+    if (nextRouterId || Object.keys(selection).length || nextPrompt || nextLanguage)
       current.builtins[id] = {
+        ...(nextRouterId ? { routerId: nextRouterId } : {}),
         selection,
         ...(nextPrompt ? { prompt: nextPrompt } : {}),
         ...(nextLanguage ? { language: nextLanguage } : {}),
@@ -243,13 +280,25 @@ export async function deleteChatRole(id: string): Promise<AgentRoleSettings> {
   return settingsOf(state);
 }
 
-/** The model the service call should use: the role's own provider over the chat's fallback. */
+/** The model the service call should use: the role's router or provider over the chat's fallback. */
 export async function serviceRoleSelection(
   id: ServiceRoleId,
   fallback?: AgentRoleSelection,
 ): Promise<AgentRoleSelection> {
   const state = await store.read();
-  return { ...fallback, ...state.builtins[id]?.selection };
+  const stored = state.builtins[id];
+  if (stored?.routerId) {
+    const resolveRoute = readHotState<ServiceRouteResolver>(SERVICE_ROUTE_RESOLVER_KEY);
+    if (resolveRoute) {
+      const routed = await resolveRoute(stored.routerId, {
+        message: "",
+        roleId: id,
+        allowedBackends: [SERVICE_AGENT],
+      });
+      if (routed) return { ...fallback, ...routed.selection };
+    }
+  }
+  return { ...fallback, ...stored?.selection };
 }
 
 /** The context a media role sends with its call; undefined for roles without one. */

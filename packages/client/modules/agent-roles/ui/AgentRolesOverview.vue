@@ -9,8 +9,10 @@ import {
   roleDisplayName,
   type AgentRoleView,
 } from "@ai-projector/core/modules/agent-role/index.ts";
+import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
 import type { ListenerState } from "../api/roles.ts";
 import { SERVICE_ICONS, serviceSubtitle } from "../model/service-role.ts";
+import { serviceRoleTarget, type AgentTargetValue } from "../model/target-select.ts";
 
 export interface RoleBotSummary {
   paused?: boolean;
@@ -22,9 +24,10 @@ const props = defineProps<{
   chatRoles: AgentRoleView[];
   serviceRoles: AgentRoleView[];
   agents: ClientAgent[];
+  routers?: readonly AgentRouter[];
   file: string;
   busy: string;
-  drafts: Record<string, string>;
+  drafts: Record<string, AgentTargetValue>;
   listener?: ListenerState | null;
   botByRole?: Record<string, RoleBotSummary>;
 }>();
@@ -34,8 +37,17 @@ const agentTitleOf = (backend: string) =>
   props.agents.find((agent) => agent.backend === backend)?.title ?? backend;
 const agentIconOf = (backend: string) =>
   props.agents.find((agent) => agent.backend === backend)?.icon;
+const routerNameOf = (id: string) => {
+  const router = props.routers?.find((item) => item.id === id);
+  return router ? `Роутер · ${router.name}` : `Роутер (${id})`;
+};
 const subtitleOf = (role: AgentRoleView) =>
-  serviceSubtitle(role, props.drafts[role.id] ?? role.selection?.provider ?? "", props.listener);
+  serviceSubtitle(
+    role,
+    props.drafts[role.id] ?? serviceRoleTarget(role),
+    props.routers,
+    props.listener,
+  );
 </script>
 
 <template>
@@ -87,7 +99,7 @@ const subtitleOf = (role: AgentRoleView) =>
         <span class="tile-sub">
           {{
             role.routerId
-              ? `${role.displayName && role.displayName !== role.name ? `${role.name} · ` : ""}Роутер (${role.routerId})`
+              ? `${role.displayName && role.displayName !== role.name ? `${role.name} · ` : ""}${routerNameOf(role.routerId)}`
               : role.displayName && role.displayName !== role.name
                 ? `${role.name} · ${agentTitleOf(role.agent)}`
                 : agentTitleOf(role.agent)

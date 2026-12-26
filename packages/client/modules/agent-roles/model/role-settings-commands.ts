@@ -26,6 +26,7 @@ export interface RoleSettingsCommandsOptions {
     provider: string,
     prompt?: string,
     language?: string,
+    routerId?: string,
   ) => Promise<unknown>;
   resetService: (role: string) => Promise<unknown>;
   createChat: () => Promise<unknown>;
@@ -57,6 +58,7 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
           description: role.description,
           kind: role.kind,
           agent: role.agent,
+          routerId: role.routerId,
           selection: role.selection,
           media: role.media,
           prompt: role.prompt,
@@ -75,10 +77,11 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
     palette: false,
     title: "Настроить служебную роль",
     description:
-      "Задаёт модель служебной роли Projector. provider — provider:model из настроек провайдеров. Пустая строка возвращает модель по умолчанию. prompt задаёт контекст распознавания у listener или системный промпт у commit-message. При смене модели без prompt текст сохраняется. Пустой prompt у commit-message возвращает стандартный промпт.",
+      "Задаёт модель или роутер служебной роли Projector. provider — provider:model из настроек провайдеров, routerId — ID роутера (только для текстовых служебных ролей). Пустые provider и routerId возвращают модель по умолчанию. prompt задаёт контекст распознавания у listener или системный промпт у commit-message. При смене модели без prompt текст сохраняется. Пустой prompt у commit-message возвращает стандартный промпт.",
     arguments: {
       role: "string: id служебной роли из ide.agent.roles.list",
       provider: "string: provider:model из настроек провайдеров; пустая строка — автоматически",
+      routerId: "string: ID роутера (вместо provider); пустая строка — без роутера",
       language:
         "string: язык диктовки listener (ru, en и т. д.), пустая строка для автоопределения",
       prompt: "string: контекст listener или системный промпт commit-message (необязательно)",
@@ -88,12 +91,24 @@ export function registerRoleSettingsCommands(options: RoleSettingsCommandsOption
       const args = commandArgs(value);
       if (typeof args.role !== "string" || !args.role)
         throw new Error("role: id служебной роли из ide.agent.roles.list");
-      if (typeof args.provider !== "string")
+      const hasProvider = typeof args.provider === "string";
+      const hasRouter = typeof args.routerId === "string";
+      if (!hasProvider && !hasRouter)
+        throw new Error("Укажите provider (provider:model или пустая строка) или routerId");
+      if (args.provider !== undefined && !hasProvider)
         throw new Error("provider: строка provider:model или пустая строка");
+      if (args.routerId !== undefined && !hasRouter)
+        throw new Error("routerId: строка ID роутера или пустая строка");
       const prompt = typeof args.prompt === "string" ? args.prompt : undefined;
       if (args.language !== undefined && typeof args.language !== "string")
         throw new Error("language: ожидается код языка или пустая строка");
-      return options.setService(args.role, args.provider, prompt, args.language);
+      return options.setService(
+        args.role,
+        hasProvider ? (args.provider as string) : "",
+        prompt,
+        args.language,
+        hasRouter ? (args.routerId as string) : "",
+      );
     },
   });
   commands.scope.registerCommand({

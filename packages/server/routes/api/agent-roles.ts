@@ -128,7 +128,11 @@ export const routes: RouteDefinition[] = [
             body.selection && typeof body.selection === "object" && !Array.isArray(body.selection)
               ? body.selection
               : {};
-          json(res, 200, await saveServiceRole(id, selection, body.prompt, body.language));
+          json(
+            res,
+            200,
+            await saveServiceRole(id, selection, body.prompt, body.language, body.routerId),
+          );
         } else {
           const saved = await readAgentRole(id);
           const result = await saveChatRole(

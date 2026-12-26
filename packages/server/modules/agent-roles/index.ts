@@ -1,4 +1,5 @@
 export {
+  configureServiceRouteResolver,
   createChatRole,
   deleteChatRole,
   readAgentRole,
@@ -11,6 +12,7 @@ export {
   serviceRolePrompt,
   serviceRoleSelection,
   type AgentRoleSettings,
+  type ServiceRouteResolver,
 } from "./store.ts";
 export {
   createProjectRole,

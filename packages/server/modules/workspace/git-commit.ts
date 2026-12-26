@@ -8,7 +8,7 @@ import {
   COMMIT_MESSAGE_ROLE,
   DEFAULT_COMMIT_MESSAGE_PROMPT,
 } from "@ai-projector/core/modules/agent-role/index.ts";
-import { readAgentRole } from "../agent-roles/index.ts";
+import { readAgentRole, serviceRoleSelection } from "../agent-roles/index.ts";
 import { HttpError } from "../http/index.ts";
 import { generateProviderText, quietChatModel } from "../providers/index.ts";
 import { recordTaskSpend } from "../spend/index.ts";
@@ -159,7 +159,7 @@ export async function generateProjectCommitMessage(
   }
 
   const role = await readAgentRole(COMMIT_MESSAGE_ROLE);
-  const quiet = await quietChatModel(role?.selection, true);
+  const quiet = await quietChatModel(await serviceRoleSelection(COMMIT_MESSAGE_ROLE), true);
   const result = await generateProviderText({
     model: quiet.model,
     system: role?.prompt ?? DEFAULT_COMMIT_MESSAGE_PROMPT,

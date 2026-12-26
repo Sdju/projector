@@ -12,10 +12,13 @@ import {
   type AgentRole,
   type AgentRoleView,
 } from "@ai-projector/core/modules/agent-role/index.ts";
+import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
+import { loadAgentRouters } from "../../agent-routers/index.ts";
 import { focusedRoleId } from "../model/nav.ts";
 import { useAgentRoleSettings } from "../model/roles.ts";
 import { roleResources } from "../model/resources.ts";
 import { canResetServiceRole } from "../model/service-role.ts";
+import { serviceRoleTarget, type AgentTargetValue } from "../model/target-select.ts";
 
 const props = defineProps<{
   /** Role selected from the SettingsSidebar navigation; absent on the overview page. */
@@ -58,7 +61,8 @@ const activate = () => commands.scope.activate();
 
 /** Fallback selection when mounted standalone without SettingsWorkbench navigation. */
 const localRoleId = ref("");
-const drafts = ref<Record<string, string>>({});
+const drafts = ref<Record<string, AgentTargetValue>>({});
+const routers = ref<AgentRouter[]>([]);
 const listenerLanguage = ref<string>();
 const prompts = ref<Record<string, string>>({});
 
@@ -82,16 +86,16 @@ watch(
   { immediate: true },
 );
 
-const providerOf = (role: { id: string; selection?: Record<string, string> }) =>
-  drafts.value[role.id] ?? role.selection?.provider ?? "";
+const targetOf = (role: { id: string; routerId?: string; selection?: Record<string, string> }) =>
+  drafts.value[role.id] ?? serviceRoleTarget(role);
 
 const promptOf = (role: { id: string; prompt?: string }) =>
   prompts.value[role.id] ??
   role.prompt ??
   (role.id === COMMIT_MESSAGE_ROLE ? DEFAULT_COMMIT_MESSAGE_PROMPT : "");
 
-function choose(role: { id: string }, provider: string) {
-  drafts.value = { ...drafts.value, [role.id]: provider };
+function choose(role: { id: string }, target: AgentTargetValue) {
+  drafts.value = { ...drafts.value, [role.id]: target };
 }
 
 function editPrompt(role: { id: string }, prompt: string) {
@@ -111,12 +115,18 @@ function clearServiceDraft(role: { id: string }) {
   delete prompts.value[role.id];
 }
 
-async function saveServiceRole(role: { id: string }) {
+async function saveServiceRole(role: {
+  id: string;
+  routerId?: string;
+  selection?: Record<string, string>;
+}) {
+  const target = targetOf(role);
   await setService(
     role.id,
-    providerOf(role),
+    target.kind === "model" ? target.value : "",
     prompts.value[role.id],
     role.id === "listener" ? listenerLanguage.value : undefined,
+    target.kind === "router" ? target.id : "",
   )
     .then(() => clearServiceDraft(role))
     .catch(() => undefined);
@@ -156,7 +166,14 @@ async function removeChatRole(role: { id: string }) {
   openRole(undefined);
 }
 
-onMounted(() => void load().catch(() => undefined));
+onMounted(() => {
+  void load().catch(() => undefined);
+  void loadAgentRouters()
+    .then((data) => {
+      routers.value = data.routers;
+    })
+    .catch(() => undefined);
+});
 </script>
 
 <template>
@@ -201,15 +218,16 @@ onMounted(() => void load().catch(() => undefined));
         :key="selectedRole.id"
         :role="selectedRole"
         :busy="busy === selectedRole.id"
-        :provider="providerOf(selectedRole)"
+        :target="targetOf(selectedRole)"
         :prompt="promptOf(selectedRole)"
         :language="listenerLanguage ?? selectedRole.language ?? ''"
         @language="listenerLanguage = $event"
         :model-options="modelOptions"
+        :routers="routers"
         :media-options="selectedRole.media ? mediaOptionsFor(selectedRole) : []"
         :listener="listener"
         :can-reset="canReset(selectedRole)"
-        @provider="choose(selectedRole, $event)"
+        @target="choose(selectedRole, $event)"
         @prompt="editPrompt(selectedRole, $event)"
         @save="saveServiceRole(selectedRole)"
         @reset="resetServiceRole(selectedRole)"
@@ -221,6 +239,7 @@ onMounted(() => void load().catch(() => undefined));
         :chat-roles="chatRoles"
         :service-roles="serviceRoles"
         :agents="agents"
+        :routers="routers"
         :file="file"
         :busy="busy"
         :drafts="drafts"

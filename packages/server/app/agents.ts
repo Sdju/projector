@@ -6,6 +6,8 @@ import {
   unregisterAgentBackend,
   type AgentBackend,
 } from "../modules/agent/index.ts";
+import { configureServiceRouteResolver } from "../modules/agent-roles/index.ts";
+import { resolveOptionalRoute } from "../modules/agent-routers/index.ts";
 import { configureAgentPreferences } from "../modules/preferences/index.ts";
 import { configureTerminalPrograms } from "../modules/terminal/index.ts";
 import { antigravityBackend } from "../modules/agents/antigravity/index.ts";
@@ -89,6 +91,8 @@ export function registerBuiltinAgents(): void {
   );
   // Quota failures without a reset of their own ask the shared limits watch for the reset.
   configureAgentUsageLimits((backend) => readWatchedUsage(backend, { fresh: "auto" }));
+  // Service roles resolve router targets through the shared router engine without a module cycle.
+  configureServiceRouteResolver(resolveOptionalRoute);
   // Plugin agents join the same registry. Discovery is async, so the first API request waits.
   configurePluginCode(applyPluginCatalog);
   ready = undefined;

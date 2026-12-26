@@ -231,10 +231,13 @@ export function useAgentRoleSettings() {
     provider: string,
     prompt?: string,
     language?: string,
+    routerId?: string,
   ): Promise<AgentRoleSettings> {
     const known = state.data.roles.find((item) => item.id === role && item.kind === "service");
     if (!known) throw new Error(`Неизвестная служебная роль: ${role}`);
-    const selection: AgentRoleSelection = provider.trim() ? { provider: provider.trim() } : {};
+    const cleanRouterId = routerId?.trim() ?? "";
+    const selection: AgentRoleSelection =
+      !cleanRouterId && provider.trim() ? { provider: provider.trim() } : {};
     busy.value = role;
     try {
       return await perform(async () => {
@@ -243,6 +246,7 @@ export function useAgentRoleSettings() {
           selection,
           known.media && prompt === undefined ? known.prompt : prompt,
           language,
+          cleanRouterId,
         );
         applyAgentRoles(data);
         await loadListener().catch(() => undefined);

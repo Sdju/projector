@@ -5,6 +5,15 @@ export { default as AgentRoleProfileTab } from "./ui/AgentRoleProfileTab.vue";
 export { default as AgentRolePromptTab } from "./ui/AgentRolePromptTab.vue";
 export { default as AgentRoleAgentTab } from "./ui/AgentRoleAgentTab.vue";
 export { default as AgentRoleResourcesTab } from "./ui/AgentRoleResourcesTab.vue";
+export { default as AgentTargetSelect } from "./ui/AgentTargetSelect.vue";
+export {
+  decodeAgentTarget,
+  encodeAgentTarget,
+  sameAgentTarget,
+  serviceRoleTarget,
+  type AgentTargetOption,
+  type AgentTargetValue,
+} from "./model/target-select.ts";
 export {
   adoptRoleDraft,
   createRoleDraft,

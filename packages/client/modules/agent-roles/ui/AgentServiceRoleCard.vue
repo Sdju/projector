@@ -13,28 +13,33 @@ import {
   COMMIT_MESSAGE_ROLE,
   MEDIA_ROLE_CONTEXT_LIMIT,
   ROLE_LIMITS,
+  SERVICE_AGENT,
   mediaModelSelection,
   type AgentRoleView,
 } from "@ai-projector/core/modules/agent-role/index.ts";
+import type { AgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
 import type { ListenerState } from "../api/roles.ts";
 import type { RoleControlOption } from "../model/roles.ts";
 import type { RoleMediaOption } from "../model/role-media.ts";
 import { mediaModelOf } from "../model/role-media.ts";
 import { SERVICE_ICONS } from "../model/service-role.ts";
+import type { AgentTargetOption, AgentTargetValue } from "../model/target-select.ts";
+import AgentTargetSelect from "./AgentTargetSelect.vue";
 
 const props = defineProps<{
   role: AgentRoleView;
   busy: boolean;
-  provider: string;
+  target: AgentTargetValue;
   prompt: string;
   language: string;
   modelOptions: RoleControlOption[];
+  routers: readonly AgentRouter[];
   mediaOptions: RoleMediaOption[];
   listener?: ListenerState | null;
   canReset: boolean;
 }>();
 const emit = defineEmits<{
-  provider: [value: string];
+  target: [value: AgentTargetValue];
   prompt: [value: string];
   language: [value: string];
   save: [];
@@ -57,6 +62,8 @@ const languages: Record<string, string> = {
 const isCommitMessage = computed(() => props.role.id === COMMIT_MESSAGE_ROLE);
 const icon = computed(() => SERVICE_ICONS[props.role.id] ?? "settings");
 
+const mediaProvider = computed(() => (props.target.kind === "model" ? props.target.value : ""));
+
 /** Media models in provider groups: the same model id may be offered by two providers. */
 const mediaGroups = computed(() => {
   const groups = new Map<
@@ -73,25 +80,34 @@ const mediaGroups = computed(() => {
     groups.set(option.providerId, group);
   }
   // A saved model may have disappeared from the catalog; keep it selectable with a warning.
-  if (props.provider && !props.mediaOptions.some((option) => option.value === props.provider))
+  if (
+    mediaProvider.value &&
+    !props.mediaOptions.some((option) => option.value === mediaProvider.value)
+  )
     return [
       ...groups.values(),
       {
         id: "saved",
         providerName: "Сохранённая модель",
-        options: [{ value: props.provider, name: `${props.provider} — недоступна` }],
+        options: [{ value: mediaProvider.value, name: `${mediaProvider.value} — недоступна` }],
       },
     ];
   return [...groups.values()];
 });
 
-/** A saved model may have disappeared from the provider list; keep it visible with a warning. */
-const modelChoices = computed(() => {
-  const value = props.provider;
-  const options = props.modelOptions;
-  if (!value || options.some((option) => option.value === value)) return options;
-  return [...options, { value, name: `${value} — недоступна` }];
-});
+const routerTargetOptions = computed<AgentTargetOption[]>(() =>
+  props.routers
+    .filter((router) => router.candidates.some((candidate) => candidate.backend === SERVICE_AGENT))
+    .map((router) => ({ value: router.id, label: router.name })),
+);
+
+const modelTargetOptions = computed<AgentTargetOption[]>(() =>
+  props.modelOptions.map((option) => ({ value: option.value, label: option.name })),
+);
+
+function selectMediaModel(value: string) {
+  emit("target", value ? { kind: "model", value } : { kind: "default" });
+}
 
 /** The model the role would call now: its own choice, or Listener's automatic resolution. */
 const activeModel = computed(() => {
@@ -127,32 +143,36 @@ const mediaSummary = computed(() => {
       </div>
     </header>
 
-    <UiField v-slot="{ control }" :label="role.media ? 'модель распознавания' : 'модель'">
+    <UiField
+      v-slot="{ control }"
+      :label="role.media ? 'модель распознавания' : 'модель или роутер'"
+    >
       <UiControl
+        v-if="role.media"
         as="select"
         v-bind="control"
-        :value="provider"
+        :value="mediaProvider"
         :disabled="busy"
-        @change="emit('provider', ($event.target as HTMLSelectElement).value)"
+        @change="selectMediaModel(($event.target as HTMLSelectElement).value)"
       >
-        <option value="">
-          <template v-if="role.media">Автоматически — первая доступная</template>
-          <template v-else-if="isCommitMessage">Первая у активного провайдера</template>
-          <template v-else>Как в чате</template>
-        </option>
-        <template v-if="role.media">
-          <optgroup v-for="group in mediaGroups" :key="group.id" :label="group.providerName">
-            <option v-for="option in group.options" :key="option.value" :value="option.value">
-              {{ option.name }}
-            </option>
-          </optgroup>
-        </template>
-        <template v-else>
-          <option v-for="option in modelChoices" :key="option.value" :value="option.value">
+        <option value="">Автоматически — первая доступная</option>
+        <optgroup v-for="group in mediaGroups" :key="group.id" :label="group.providerName">
+          <option v-for="option in group.options" :key="option.value" :value="option.value">
             {{ option.name }}
           </option>
-        </template>
+        </optgroup>
       </UiControl>
+      <AgentTargetSelect
+        v-else
+        v-bind="control"
+        :model-value="target"
+        :default-label="isCommitMessage ? 'Первая у активного провайдера' : 'Как в чате'"
+        :routers="routerTargetOptions"
+        :models="modelTargetOptions"
+        :disabled="busy"
+        data-testid="service-role-target-select"
+        @update:model-value="emit('target', $event)"
+      />
     </UiField>
 
     <UiField v-if="role.id === 'listener'" v-slot="{ control }" label="язык диктовки">
@@ -202,7 +222,10 @@ const mediaSummary = computed(() => {
       </UiButton>
     </UiInline>
 
-    <UiHint v-if="!provider && !isCommitMessage">
+    <UiHint v-if="!role.media && target.kind === 'router'">
+      При каждом вызове роутер выберет доступную модель Projector.
+    </UiHint>
+    <UiHint v-else-if="target.kind === 'default' && !isCommitMessage">
       <template v-if="role.media">
         Модель берётся автоматически: первая доступная модель распознавания речи.
       </template>

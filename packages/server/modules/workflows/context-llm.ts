@@ -6,6 +6,7 @@ import type {
   WorkflowStepUsage,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { readAgentRole } from "../agent-roles/index.ts";
+import { resolveOptionalRoute } from "../agent-routers/index.ts";
 import { generateProviderText, quietChatModel } from "../providers/index.ts";
 import { recordTaskSpend } from "../spend/index.ts";
 import { applyExecutorOverride, mergeWorkflowSelection } from "./selection.ts";
@@ -24,7 +25,18 @@ export async function executeLlmStep(
 ): Promise<WorkflowLlmResult> {
   const options = applyExecutorOverride(rawOptions, env.stepOverrides?.()?.[stepId]);
   const role = options.role ? await readAgentRole(options.role) : undefined;
-  const selection = mergeWorkflowSelection("projector", role?.selection, options);
+  const routed = role?.routerId
+    ? await resolveOptionalRoute(role.routerId, {
+        message: options.prompt,
+        roleId: role.id,
+        allowedBackends: ["projector"],
+      })
+    : undefined;
+  const selection = mergeWorkflowSelection(
+    "projector",
+    routed?.selection ?? role?.selection,
+    options,
+  );
   const quiet = await quietChatModel(selection, options.preferDefaultModel ?? true, {
     thinking: options.thinking,
     thinkingBudget: options.thinkingBudget,

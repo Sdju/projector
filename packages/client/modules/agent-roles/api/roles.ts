@@ -24,10 +24,11 @@ export function writeServiceRole(
   selection: AgentRoleSelection,
   prompt?: string,
   language?: string,
+  routerId?: string,
 ): Promise<AgentRoleSettings> {
   return call<AgentRoleSettings>(`/api/agent/roles/${encodeURIComponent(role)}`, {
     method: "PUT",
-    json: { selection, prompt, language },
+    json: { selection, prompt, language, routerId },
   });
 }
 
