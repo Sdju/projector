@@ -24,6 +24,9 @@ export function latestPlan(turn: AgentTurn | undefined, backend: string): PlanIt
   return planOf(turn, backend) ?? [];
 }
 
+const isOpenPlanItem = (item: PlanItem): boolean =>
+  item.status === "pending" || item.status === "in_progress";
+
 /**
  * The plan the chat pins: the last answer's list while it has unfinished items, or the latest one
  * that still does; a finished plan shows only for the answer that finished it.
@@ -33,9 +36,7 @@ export function shownPlan(turns: AgentTurn[], backend: string): PlanItem[] {
   for (const turn of answers.toReversed()) {
     const items = planOf(turn, backend);
     if (!items) continue;
-    return turn === answers.at(-1) || items.some((item) => item.status !== "completed")
-      ? items
-      : [];
+    return turn === answers.at(-1) || items.some(isOpenPlanItem) ? items : [];
   }
   return [];
 }

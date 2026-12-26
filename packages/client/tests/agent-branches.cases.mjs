@@ -8,6 +8,7 @@ import {
 import { turnChanges } from "../modules/agent-core/lib/turn-changes.ts";
 import { applyAgentEvent } from "../modules/agent-core/model/turn-events.ts";
 import { latestPlan, shownPlan } from "../modules/agent-core/lib/plan.ts";
+import { toolLabel } from "../modules/agent-core/lib/tool-labels.ts";
 import { chatMarkdown } from "../modules/agent/lib/export.ts";
 import { registerBuiltinClientAgents } from "../app/agents.ts";
 import { readTodosPlan, registerClientAgent } from "../modules/agents-integration/catalog/index.ts";
@@ -250,6 +251,68 @@ test("a cleared plan does not fall back to an earlier answer", () => {
     ],
   };
   expect(shownPlan([turn("u1", "user"), open, turn("u2", "user"), cleared], "kimi")).toEqual([]);
+});
+
+test("Antigravity's update_steps carries the plan and labels cleanly", () => {
+  const answer = {
+    ...turn("a1", "assistant"),
+    tools: [
+      {
+        id: "1",
+        name: "Run update_steps",
+        status: "done",
+        detail: "",
+        input: JSON.stringify({
+          steps: [
+            { title: "Baseline", status: "done" },
+            { title: "Polish UI", status: "in_progress" },
+            { title: "Optional", status: "skipped" },
+            { title: "Broken", status: "failed" },
+            { title: "Verify", status: "pending" },
+          ],
+        }),
+      },
+    ],
+  };
+  expect(latestPlan(answer, "antigravity").map((item) => `${item.content}:${item.status}`)).toEqual(
+    [
+      "Baseline:completed",
+      "Polish UI:in_progress",
+      "Optional:skipped",
+      "Broken:failed",
+      "Verify:pending",
+    ],
+  );
+  expect(latestPlan(answer, "claude-code")).toEqual([]);
+  expect(toolLabel("update_steps", "", { backend: "antigravity" })).toBe("План задач");
+  expect(toolLabel("Run update_steps", "", { backend: "antigravity" })).toBe("План задач");
+
+  const settled = {
+    ...turn("a2", "assistant"),
+    tools: [
+      {
+        id: "2",
+        name: "update_steps",
+        status: "done",
+        detail: "",
+        input: JSON.stringify({
+          steps: [
+            { title: "Baseline", status: "done" },
+            { title: "Optional", status: "skipped" },
+            { title: "Broken", status: "failed" },
+          ],
+        }),
+      },
+    ],
+  };
+  // A plan with only terminal statuses stays visible on the answer that settled it, then clears.
+  expect(shownPlan([turn("u1", "user"), settled], "antigravity")).toHaveLength(3);
+  expect(
+    shownPlan(
+      [turn("u1", "user"), settled, turn("u2", "user"), turn("a3", "assistant")],
+      "antigravity",
+    ),
+  ).toEqual([]);
 });
 
 test("the chat exports as markdown", () => {

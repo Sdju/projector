@@ -14,6 +14,8 @@ const SUBAGENT_TITLES = new Set([
   "Run invoke_subagent?",
 ]);
 
+const PLAN_TITLE_RE = /^(?:run(?:ning)?\s+)?update_steps\??$/i;
+
 interface SubagentLaunch {
   role: string;
   prompt: string;
@@ -45,6 +47,13 @@ function isSubagentCall(update: AcpUpdate): boolean {
   const title = typeof update.title === "string" ? update.title : undefined;
   if ((kind !== undefined && kind !== "other") || !title || !SUBAGENT_TITLES.has(title))
     return false;
+  const meta = recordOf(update._meta);
+  return meta?.is_mcp_tool_call !== true;
+}
+
+function isPlanCall(update: AcpUpdate): boolean {
+  const title = text(update.title);
+  if (!PLAN_TITLE_RE.test(title)) return false;
   const meta = recordOf(update._meta);
   return meta?.is_mcp_tool_call !== true;
 }
@@ -109,6 +118,7 @@ export function createAntigravityDialect(): AcpDialect {
     tool(update) {
       if (update.kind === "execute") return { name: "bash" };
       if (isSubagentCall(update)) return { name: "subagent" };
+      if (isPlanCall(update)) return { name: "update_steps" };
       return { name: text(update.title) || text(update.kind) || "tool" };
     },
     call(update, id) {

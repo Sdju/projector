@@ -51,7 +51,7 @@ export function lensHistory(turns: AgentTurn[]): AgentHistoryTurn[] {
  */
 export function lensHasMaterial(turns: AgentTurn[], plan: PlanItem[] = []): boolean {
   // A plan names the current step even before the model has reasoned about it.
-  if (plan.some((item) => item.status !== "completed")) return true;
+  if (plan.some((item) => item.status === "pending" || item.status === "in_progress")) return true;
   const last = turns.at(-1);
   if (last?.role !== "assistant") return false;
   if (last.text.trim()) return true;

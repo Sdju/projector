@@ -38,6 +38,7 @@ export const toolLabels: Record<string, string> = {
   subagent: "Субагент",
   TodoWrite: "План задач",
   TodoList: "План задач",
+  update_steps: "План задач",
 };
 
 /** Labels are written for the agents that name a tool in CamelCase or snake_case alike. */

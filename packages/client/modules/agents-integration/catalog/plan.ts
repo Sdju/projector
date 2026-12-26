@@ -1,7 +1,7 @@
 /** One item of the agent's own task list, as the chat pins and shows it. */
 export interface AgentPlanItem {
   content: string;
-  status: "pending" | "in_progress" | "completed";
+  status: "pending" | "in_progress" | "completed" | "skipped" | "failed";
   /** What the agent says while the item is being done. */
   active?: string;
 }
@@ -23,6 +23,8 @@ const STATUSES: Record<string, AgentPlanItem["status"]> = {
   in_progress: "in_progress",
   completed: "completed",
   done: "completed",
+  skipped: "skipped",
+  failed: "failed",
 };
 
 /**

@@ -27,6 +27,12 @@ const current = computed(() => props.items.find((item) => item.status === "in_pr
       <li v-for="(item, index) in items" :key="index" :class="item.status">
         <ProjectorIcon name="check" v-if="item.status === 'completed'" aria-hidden="true" />
         <UiSpinner v-else-if="item.status === 'in_progress'" />
+        <ProjectorIcon name="minus" v-else-if="item.status === 'skipped'" aria-hidden="true" />
+        <ProjectorIcon
+          name="circle-alert"
+          v-else-if="item.status === 'failed'"
+          aria-hidden="true"
+        />
         <ProjectorIcon name="circle" v-else aria-hidden="true" />
         <span>{{ item.content }}</span>
       </li>
@@ -97,9 +103,13 @@ li {
 li svg {
   margin-top: 2px;
 }
-li.completed {
+li.completed,
+li.skipped {
   color: var(--faint);
   text-decoration: line-through;
+}
+li.failed {
+  color: var(--err);
 }
 li.in_progress {
   color: var(--text);

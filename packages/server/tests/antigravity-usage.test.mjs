@@ -238,6 +238,19 @@ test("Antigravity permission handler routes interaction_* questions to ask and s
 test("Antigravity dialect normalizes shell output and tracks subagent batches", () => {
   const dialect = createAntigravityDialect();
   expect(dialect.tool({ kind: "execute", title: "ls -la" })).toStrictEqual({ name: "bash" });
+  expect(dialect.tool({ kind: "other", title: "Run update_steps" })).toStrictEqual({
+    name: "update_steps",
+  });
+  expect(dialect.tool({ kind: "other", title: "Running update_steps" })).toStrictEqual({
+    name: "update_steps",
+  });
+  expect(
+    dialect.tool({
+      kind: "other",
+      title: "Run update_steps",
+      _meta: { is_mcp_tool_call: true },
+    }),
+  ).toStrictEqual({ name: "Run update_steps" });
   expect(
     dialect.result({ rawOutput: { combinedOutput: "ok\n", exitCode: 0 } }, "t1", '{"raw":true}'),
   ).toBe("ok\n");
