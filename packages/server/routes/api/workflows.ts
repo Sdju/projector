@@ -1,5 +1,6 @@
 import {
   type StartWorkflowRequest,
+  type WorkflowRunControlRequest,
   isWorkflowSlotId,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
@@ -10,16 +11,17 @@ import type { RouteContext, RouteDefinition } from "../../modules/transport/inde
 import {
   canvasWorktree,
   answerWorkflowRun,
+  controlWorkflowRun,
   deleteWorkflowRun,
   forkWorkflow,
   getWorkflowCatalog,
   listWorkflowRuns,
+  normalizeStepOverrides,
   readSlotOverrides,
   readWorkflowRun,
   setProjectWorkflowTrust,
   setWorkflowDefaults,
   startWorkflow,
-  stopWorkflowRun,
   writeSlotOverride,
 } from "../../modules/workflows/index.ts";
 
@@ -141,6 +143,8 @@ export const routes: RouteDefinition[] = [
       const projectId = asString(body.projectId).trim() || undefined;
       const resumeFromRunId = asString(body.resumeFromRunId).trim() || undefined;
       const fromStepId = asString(body.fromStepId).trim() || undefined;
+      const requestId = asString(body.requestId).trim() || undefined;
+      const stepOverrides = normalizeStepOverrides(body.stepOverrides);
       const run = await startWorkflow({
         workflowId,
         projectId,
@@ -149,6 +153,8 @@ export const routes: RouteDefinition[] = [
         input: body.input,
         resumeFromRunId,
         fromStepId,
+        stepOverrides,
+        requestId,
       });
       json(res, 201, { run });
     },
@@ -172,7 +178,31 @@ export const routes: RouteDefinition[] = [
       pageOnly(req, true);
       res.setHeader("Cache-Control", "no-store");
       const id = decodeURIComponent(params.id ?? "");
-      const run = await stopWorkflowRun(id);
+      const body = await readBody(req).catch(() => ({}) as Record<string, unknown>);
+      const run = await controlWorkflowRun(id, {
+        action: "stop",
+        rev: typeof body.rev === "number" ? body.rev : undefined,
+        requestId: asString(body.requestId).trim() || undefined,
+      });
+      json(res, 200, { run });
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/workflows/runs/:id/control",
+    handler: async ({ req, res, params }) => {
+      pageOnly(req, true);
+      res.setHeader("Cache-Control", "no-store");
+      const id = decodeURIComponent(params.id ?? "");
+      const body = await readBody(req);
+      const action = asString(body.action).trim();
+      if (!["pause", "resume", "stop", "retry", "change-executor"].includes(action)) {
+        throw new HttpError(400, "Неизвестное действие управления запуском");
+      }
+      const run = await controlWorkflowRun(id, {
+        ...body,
+        action,
+      } as unknown as WorkflowRunControlRequest);
       json(res, 200, { run });
     },
   },
@@ -185,7 +215,16 @@ export const routes: RouteDefinition[] = [
       const id = decodeURIComponent(params.id ?? "");
       const body = await readBody(req);
       const value = asString(body.value);
-      const run = await answerWorkflowRun(id, value, body.rev as number | undefined);
+      if (body.rev !== undefined && (typeof body.rev !== "number" || !Number.isFinite(body.rev))) {
+        throw new HttpError(400, "rev должен быть числом.");
+      }
+      const run = await answerWorkflowRun(
+        id,
+        value,
+        body.rev as number | undefined,
+        undefined,
+        asString(body.requestId).trim() || undefined,
+      );
       json(res, 200, { run });
     },
   },
@@ -203,7 +242,13 @@ export const routes: RouteDefinition[] = [
         typeof body.value === "string" &&
         typeof body.rev === "number"
       ) {
-        const run = await answerWorkflowRun(id, body.value, body.rev, binding);
+        const run = await answerWorkflowRun(
+          id,
+          body.value,
+          body.rev,
+          binding,
+          asString(body.requestId).trim() || undefined,
+        );
         json(res, 200, { run });
         return;
       }

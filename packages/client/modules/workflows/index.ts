@@ -1,6 +1,7 @@
 export {
   canvasRunAction,
   answerWorkflowRun,
+  controlWorkflowRun,
   deleteWorkflowRun,
   fetchWorkflowCatalog,
   fetchWorkflowRun,

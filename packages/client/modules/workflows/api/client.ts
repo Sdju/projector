@@ -2,6 +2,7 @@ import type {
   StartWorkflowRequest,
   WorkflowCatalog,
   WorkflowRun,
+  WorkflowRunControlRequest,
   WorkflowRunSummary,
   WorkflowSlotId,
 } from "@ai-projector/core/modules/workflows/index.ts";
@@ -89,22 +90,30 @@ export async function startWorkflowRun(body: StartWorkflowRequest): Promise<Work
   return run;
 }
 
-export async function stopWorkflowRun(id: string): Promise<WorkflowRun> {
+export async function controlWorkflowRun(
+  id: string,
+  body: WorkflowRunControlRequest,
+): Promise<WorkflowRun> {
   const { run } = await request<{ run: WorkflowRun }>(
-    `/api/workflows/runs/${encodeURIComponent(id)}/stop`,
-    { method: "POST" },
+    `/api/workflows/runs/${encodeURIComponent(id)}/control`,
+    { method: "POST", body: JSON.stringify(body) },
   );
   return run;
+}
+
+export function stopWorkflowRun(id: string): Promise<WorkflowRun> {
+  return controlWorkflowRun(id, { action: "stop" });
 }
 
 export async function answerWorkflowRun(
   id: string,
   value: string,
   rev?: number,
+  requestId?: string,
 ): Promise<WorkflowRun> {
   const { run } = await request<{ run: WorkflowRun }>(
     `/api/workflows/runs/${encodeURIComponent(id)}/answer`,
-    { method: "POST", body: JSON.stringify({ value, rev }) },
+    { method: "POST", body: JSON.stringify({ value, rev, requestId }) },
   );
   return run;
 }
@@ -112,16 +121,18 @@ export async function answerWorkflowRun(
 export function canvasRunAction(
   run: WorkflowRun,
   body:
-    | { action: "answer"; value: string; rev: number }
+    | { action: "answer"; value: string; rev: number; requestId?: string }
     | { action: "diff" | "merge" | "discard"; worktreeId: string },
 ) {
-  return request<{ patch?: string; files?: string[]; truncated?: boolean; message?: string }>(
-    "/api/workflows/runs/" + encodeURIComponent(run.id) + "/canvas",
-    {
-      method: "POST",
-      body: JSON.stringify({ ...body, canvasId: run.canvas?.id, blockId: run.canvas?.blockId }),
-    },
-  );
+  return request<{
+    patch?: string;
+    files?: string[];
+    truncated?: boolean;
+    message?: string;
+  }>("/api/workflows/runs/" + encodeURIComponent(run.id) + "/canvas", {
+    method: "POST",
+    body: JSON.stringify({ ...body, canvasId: run.canvas?.id, blockId: run.canvas?.blockId }),
+  });
 }
 
 export async function deleteWorkflowRun(id: string): Promise<void> {

@@ -1,11 +1,14 @@
 import type { WorkflowRun } from "@ai-projector/core/modules/workflows/index.ts";
 import { broadcastEvent } from "../events/index.ts";
 import { hotState } from "../hot-state/index.ts";
+import { STOPPED_WORKFLOW_ERROR } from "./finalize.ts";
 
 export interface ActiveWorkflowRun {
   run: WorkflowRun;
   controller: AbortController;
   done: Promise<WorkflowRun>;
+  pauseWaiters: Set<() => void>;
+  persist: () => void;
   pendingAnswer?: {
     request?: { jobId: string; id: string; answer?: string };
     resolve: (value: string) => void;
@@ -54,4 +57,27 @@ export function removeRetainedWorkflowRun(id: string): WorkflowRun | undefined {
 
 export function listRetainedWorkflowRuns(): WorkflowRun[] {
   return [...(workflowRunState.retained?.values() ?? [])];
+}
+
+export async function waitIfRunPaused(entry: ActiveWorkflowRun): Promise<void> {
+  entry.controller.signal.throwIfAborted();
+  if (!entry.run.pauseRequested && entry.run.status !== "paused") return;
+  if (entry.run.status !== "paused") {
+    entry.run.status = "paused";
+    delete entry.run.pauseRequested;
+    entry.persist();
+  }
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      entry.pauseWaiters.delete(resume);
+      reject(new Error(STOPPED_WORKFLOW_ERROR));
+    };
+    const resume = () => {
+      entry.controller.signal.removeEventListener("abort", onAbort);
+      entry.pauseWaiters.delete(resume);
+      resolve();
+    };
+    entry.pauseWaiters.add(resume);
+    entry.controller.signal.addEventListener("abort", onAbort, { once: true });
+  });
 }

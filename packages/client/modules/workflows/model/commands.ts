@@ -1,14 +1,17 @@
-import type { WorkflowSlotId } from "@ai-projector/core/modules/workflows/index.ts";
+import type {
+  WorkflowRunControlRequest,
+  WorkflowSlotId,
+} from "@ai-projector/core/modules/workflows/index.ts";
 import { useId } from "vue";
 import { useCommandScope } from "../../ui/commands/index.ts";
 import {
   answerWorkflowRun,
+  controlWorkflowRun,
   fetchWorkflowCatalog,
   fetchWorkflowRuns,
   forkWorkflowScript,
   setWorkflowSlot,
   startWorkflowRun,
-  stopWorkflowRun,
 } from "../api/client.ts";
 
 export interface WorkflowCommandHandlers {
@@ -64,18 +67,76 @@ export function registerWorkflowCommands(handlers: WorkflowCommandHandlers): voi
     },
   });
 
-  scope.registerCommand({
-    id: "ide.workflow.stop",
-    title: "Остановить запуск Workflow",
-    description: "Останавливает выполняющийся запуск workflow. Аргументы: { runId }.",
-    run: async (args: unknown) => {
-      const { runId } = (args ?? {}) as { runId?: string };
-      if (!runId) throw new Error("Укажите runId");
-      const run = await stopWorkflowRun(runId);
-      await handlers.refresh();
-      return run;
-    },
-  });
+  const controlSpecs = [
+    [
+      "stop",
+      "stop",
+      "Остановить запуск Workflow",
+      "Останавливает активный или приостановленный запуск workflow.",
+      { runId: "ID запуска", rev: "Ревизия запуска", requestId: "Ключ идемпотентности" },
+    ],
+    [
+      "pause",
+      "pause",
+      "Приостановить запуск Workflow",
+      "Ставит активный запуск workflow на паузу на границе шагов.",
+      { runId: "ID запуска", rev: "Ревизия запуска", requestId: "Ключ идемпотентности" },
+    ],
+    [
+      "resume",
+      "resume",
+      "Продолжить запуск Workflow",
+      "Продолжает приостановленный или прерванный запуск без повтора завершённых шагов.",
+      { runId: "ID запуска", rev: "Ревизия запуска", requestId: "Ключ идемпотентности" },
+    ],
+    [
+      "retryStep",
+      "retry",
+      "Повторить шаг Workflow",
+      "Повторяет выбранный шаг с сохранением чекпоинтов.",
+      {
+        runId: "ID запуска",
+        fromStepId: "ID шага для повтора",
+        stepOverrides: "Переопределения исполнителей по stepId",
+        rev: "Ревизия запуска",
+        requestId: "Ключ идемпотентности",
+      },
+    ],
+    [
+      "changeExecutor",
+      "change-executor",
+      "Сменить исполнителя шага Workflow",
+      "Меняет роль/бэкенд/модель для шага workflow.",
+      {
+        runId: "ID запуска",
+        stepId: "ID шага",
+        executor: "Параметры исполнителя (role/backend/model)",
+        retry: "Повторить сразу (false сохраняет на паузе)",
+        rev: "Ревизия запуска",
+        requestId: "Ключ идемпотентности",
+      },
+    ],
+  ] as const;
+
+  for (const [cmd, action, title, description, argsSpec] of controlSpecs) {
+    scope.registerCommand({
+      id: `ide.workflow.${cmd}`,
+      title,
+      description,
+      arguments: argsSpec,
+      run: async (args: unknown) => {
+        const { runId, ...rest } = (args ?? {}) as Record<string, unknown> & { runId?: string };
+        if (!runId) throw new Error("Укажите runId");
+        const run = await controlWorkflowRun(runId, {
+          ...rest,
+          action,
+        } as WorkflowRunControlRequest);
+        await handlers.refresh();
+        if (run.id !== runId) await handlers.selectRun(run.id);
+        return run;
+      },
+    });
+  }
 
   scope.registerCommand({
     id: "ide.workflow.answer",

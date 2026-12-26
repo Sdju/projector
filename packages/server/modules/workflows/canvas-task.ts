@@ -25,11 +25,12 @@ import {
 import { readRunRecord, writeRunRecord } from "./store.ts";
 
 const settling = hotState("projectorCanvasSettling", () => new Set<string>());
-type Binding = NonNullable<WorkflowRun["canvas"]>;
-function assertCanvasOwner(run: WorkflowRun, binding: Binding) {
+export type CanvasBinding = NonNullable<WorkflowRun["canvas"]>;
+
+export function assertCanvasRunOwner(run: WorkflowRun, binding: CanvasBinding) {
   if (
     !run.projectId ||
-    !run.canvas?.exclusive ||
+    !run.canvas ||
     run.canvas.id !== binding.id ||
     run.canvas.blockId !== binding.blockId
   )
@@ -42,16 +43,21 @@ function assertCanvasOwner(run: WorkflowRun, binding: Binding) {
       (b) =>
         b.id === binding.blockId &&
         b.type === "workflow" &&
-        b.showAsk &&
-        b.workflowId === run.workflowId,
+        b.workflowId === run.workflowId &&
+        (!run.canvas?.exclusive || b.showAsk),
     )
   )
     throw new HttpError(409, "Блок Canvas изменился");
 }
 
+function assertCanvasOwner(run: WorkflowRun, binding: CanvasBinding) {
+  if (!run.canvas?.exclusive) throw new HttpError(409, "Неверная привязка Canvas");
+  assertCanvasRunOwner(run, binding);
+}
+
 export function checkCanvasAnswer(
   live: ActiveWorkflowRun,
-  binding: Binding | undefined,
+  binding: CanvasBinding | undefined,
   value: string,
   rev?: number,
 ) {
@@ -73,6 +79,7 @@ export async function checkTaskBinding(
   run: WorkflowRun,
   options: StartWorkflowRequest,
   previous?: WorkflowRun,
+  allowLiveCopy = false,
 ) {
   if (!run.projectId) return;
   if (previous?.taskWorktree) {
@@ -80,7 +87,7 @@ export async function checkTaskBinding(
     if (!run.cwd || previous.projectId !== run.projectId || previous.workflowId !== run.workflowId)
       throw new HttpError(409, "Задача другого проекта или workflow");
     await worktreeCwd(run.projectId, copy.id, run.cwd);
-    await assertCopyAvailable(run.projectId, copy.id, "job");
+    if (!allowLiveCopy) await assertCopyAvailable(run.projectId, copy.id, "job");
     if (
       (await readRunRecord(previous.id))?.taskWorktree?.id !== copy.id ||
       settling.has(previous.id)
@@ -122,7 +129,7 @@ export function createCanvasTask(run: WorkflowRun, persist: () => void, signal: 
 
 export async function canvasWorktree(
   runId: string,
-  binding: Binding,
+  binding: CanvasBinding,
   id: string,
   action: "diff" | "merge" | "discard",
 ) {

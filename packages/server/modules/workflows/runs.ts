@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import {
   isWorkflowRunFinished,
   summarizeWorkflowRun,
@@ -5,6 +6,7 @@ import {
   type WorkflowRunSummary,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { HttpError } from "../http/index.ts";
+import { loadProjects } from "../projects/index.ts";
 import { ownsTask } from "./canvas.ts";
 import {
   listRetainedWorkflowRuns,
@@ -15,6 +17,18 @@ import {
 } from "./run-state.ts";
 import { persistFinalWorkflowRun, STOPPED_WORKFLOW_ERROR } from "./stale.ts";
 import { listRunRecords, readRunRecord, removeRunRecord } from "./store.ts";
+
+export async function resolveProjectCwd(
+  projectId?: string,
+  explicitCwd?: string,
+): Promise<string | undefined> {
+  if (explicitCwd) return realpath(explicitCwd);
+  if (!projectId) return undefined;
+  const projects = await loadProjects();
+  const project = projects.find((item) => item.id === projectId);
+  if (!project) throw new HttpError(404, `Проект "${projectId}" не найден.`);
+  return realpath(project.path);
+}
 
 export async function readWorkflowRun(id: string): Promise<WorkflowRun | undefined> {
   const live = workflowRunState.active.get(id);

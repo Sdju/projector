@@ -1,5 +1,6 @@
 import {
   effectScope,
+  inject,
   onBeforeUnmount,
   provide,
   reactive,
@@ -10,8 +11,18 @@ import {
   type Ref,
 } from "vue";
 import type { CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
+import { commandHostKey, type CommandHost, type CommandScope } from "../ui/commands/index.ts";
 import { compileScript, scriptHelpers, useWidgetReply } from "../widget-runtime/index.ts";
 import { canvasDataRequest } from "./api.ts";
+import {
+  cloneJson,
+  createCanvasCommandBridge,
+  sameJsonValue,
+  type CanvasChildScopeMeta,
+  type CanvasScriptApi,
+} from "./script-commands.ts";
+
+export type { CanvasScriptApi } from "./script-commands.ts";
 
 const DATA_KEY = /^[a-zA-Z0-9_.-]{1,80}$/;
 
@@ -26,14 +37,6 @@ const RESERVED = new Set([...Object.keys(scriptHelpers), ...CANVAS_SCRIPT_ARGS, 
 
 export type UsePersist = <T = unknown>(key: string, defaultValue?: T | (() => T)) => Ref<T>;
 
-export interface CanvasScriptApi {
-  readonly id: string;
-  readonly title: string;
-  readonly archived: boolean;
-  readonly data: Record<string, unknown>;
-  run(blockId: string): Promise<unknown>;
-}
-
 export interface CanvasScope {
   shared: Record<string, unknown>;
   usePersist: UsePersist;
@@ -44,6 +47,7 @@ export interface CanvasScope {
   saveError: Ref<string>;
   version: Ref<number>;
   registerAction(blockId: string, run: () => Promise<unknown>): () => void;
+  registerChildScope(scope: CommandScope, meta?: CanvasChildScopeMeta): () => void;
   flush(keepalive?: boolean): Promise<void>;
   stop(): void;
 }
@@ -52,29 +56,6 @@ export const canvasScopeKey: InjectionKey<CanvasScope> = Symbol.for("projector:c
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function cloneJson<T>(value: T): T {
-  if (value === undefined) return value;
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function sameJsonValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== typeof right || left === null || right === null) return false;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
-    return left.every((item, index) => sameJsonValue(item, right[index]));
-  }
-  if (typeof left === "object") {
-    const a = left as Record<string, unknown>;
-    const b = right as Record<string, unknown>;
-    const aKeys = Object.keys(a).filter((key) => a[key] !== undefined);
-    const bKeys = Object.keys(b).filter((key) => b[key] !== undefined);
-    if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((key) => Object.hasOwn(b, key) && sameJsonValue(a[key], b[key]));
-  }
-  return false;
 }
 
 function validDataKey(key: string): boolean {
@@ -87,6 +68,9 @@ export interface CreateCanvasScopeOptions {
   debounceMs?: number;
   patchData?: typeof canvasDataRequest;
   reply?: (data: unknown, summary?: string) => unknown;
+  commandHost?: CommandHost;
+  isUserActivated?: () => boolean;
+  confirm?: (commandId: string, title: string) => Promise<boolean>;
 }
 
 interface PersistedEntry {
@@ -98,7 +82,15 @@ interface PersistedEntry {
 type PendingOp = { kind: "set"; value: unknown } | { kind: "remove" };
 
 export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScope {
-  const { doc, projectId, debounceMs = 300, patchData = canvasDataRequest } = options;
+  const {
+    doc,
+    projectId,
+    debounceMs = 300,
+    patchData = canvasDataRequest,
+    commandHost,
+    isUserActivated,
+    confirm,
+  } = options;
   const reply = options.reply ?? (() => {});
   const rootScope = effectScope(true);
   const shared = reactive<Record<string, unknown>>({});
@@ -117,9 +109,20 @@ export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScop
   let loaded: CanvasDocument | undefined;
   let lastScriptCode: string | undefined;
 
+  const commands = createCanvasCommandBridge({
+    doc,
+    projectId,
+    commandHost,
+    isUserActivated,
+    confirm,
+  });
+
   const canvasApi: CanvasScriptApi = {
     get id() {
       return doc.value?.id ?? "";
+    },
+    get projectId() {
+      return projectId();
     },
     get title() {
       return doc.value?.title ?? "";
@@ -130,11 +133,15 @@ export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScop
     get data() {
       return doc.value?.data ?? {};
     },
+    get runs() {
+      return Object.freeze({ ...doc.value?.runs });
+    },
     async run(blockId: string) {
       const action = actions.get(blockId);
       if (!action) throw new Error(`Действие «${blockId}» не найдено на Canvas`);
       return action();
     },
+    exec: (commandId, args) => commands.exec(commandId, args),
   };
 
   /** Return a key to the saved value unless a local change is still waiting for the server. */
@@ -339,6 +346,7 @@ export function createCanvasScope(options: CreateCanvasScopeOptions): CanvasScop
         if (actions.get(blockId) === run) actions.delete(blockId);
       };
     },
+    registerChildScope: (child, meta) => commands.registerChildScope(child, meta),
     flush,
     stop,
   };
@@ -349,7 +357,8 @@ export function useCanvasScope(
   projectId: () => string,
 ): CanvasScope {
   const reply = useWidgetReply();
-  const scope = createCanvasScope({ doc, projectId, reply });
+  const commandHost = inject(commandHostKey, undefined);
+  const scope = createCanvasScope({ doc, projectId, reply, commandHost });
   provide(canvasScopeKey, scope);
   // Closing or reloading the page does not unmount components: send what is waiting now.
   const leave = () => void scope.flush(true);

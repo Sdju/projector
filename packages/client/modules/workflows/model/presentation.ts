@@ -166,7 +166,7 @@ export function sourceLabel(source: WorkflowSource): string {
 export function runStatusTone(status: WorkflowRunStatus): string {
   if (status === "done") return "success";
   if (status === "error" || status === "stopped") return "danger";
-  if (status === "needs-user") return "warning";
+  if (status === "needs-user" || status === "paused") return "warning";
   if (status === "running" || status === "queued") return "active";
   return "neutral";
 }
@@ -237,7 +237,9 @@ export function formatWorkflowJson(value: unknown): string {
 }
 
 export function isWorkflowRunLive(status: WorkflowRunStatus): boolean {
-  return status === "queued" || status === "running" || status === "needs-user";
+  return (
+    status === "queued" || status === "running" || status === "needs-user" || status === "paused"
+  );
 }
 
 /** Step to re-run so a blocked pipeline does not start from the first node. */

@@ -1,4 +1,10 @@
 export { canvasWorktree } from "./canvas-task.ts";
+export {
+  answerWorkflowRun,
+  controlWorkflowRun,
+  normalizeExecutorOverride,
+  normalizeStepOverrides,
+} from "./control.ts";
 export { setWorkflowDefaults } from "./input.ts";
 export {
   BUILTIN_WORKFLOWS,
@@ -22,7 +28,6 @@ export {
   type LoadedWorkflow,
 } from "./loader.ts";
 export {
-  answerWorkflowRun,
   runSlotWorkflow,
   runWorkflowAndWait,
   startWorkflow,

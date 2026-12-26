@@ -1,6 +1,6 @@
 import { handlePendingCard } from "./agent-requests.ts";
 import type { createCanvasTask } from "./canvas-task.ts";
-import { mergeWorkflowSelection } from "./selection.ts";
+import { applyExecutorOverride, mergeWorkflowSelection } from "./selection.ts";
 export { mergeWorkflowSelection } from "./selection.ts";
 import {
   WorkflowAgentError,
@@ -9,6 +9,8 @@ import {
   type WorkflowAgentOptions,
   type WorkflowAgentResult,
   type WorkflowAgentRetryOptions,
+  type WorkflowStepAttempt,
+  type WorkflowStepExecutorOverride,
   type WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { snapshotOfRole } from "@ai-projector/core/modules/agent-role/index.ts";
@@ -32,6 +34,7 @@ export interface AgentStepEnv {
   projectId?: string;
   cwd?: string;
   signal: AbortSignal;
+  stepOverrides?(): Record<string, WorkflowStepExecutorOverride> | undefined;
   onStepUpdate(stepId: string, patch: Partial<WorkflowStepRecord>): void;
 }
 
@@ -198,38 +201,82 @@ async function launchAttempt(
 export async function executeAgentStep(
   env: AgentStepEnv,
   stepId: string,
-  options: WorkflowAgentOptions,
+  rawOptions: WorkflowAgentOptions,
 ): Promise<WorkflowAgentResult> {
+  const options = applyExecutorOverride(rawOptions, env.stepOverrides?.()?.[stepId]);
   const retryPolicy = normalizeRetry(options.retry);
+  const attempts: WorkflowStepAttempt[] = [];
   let attempt = 0;
 
   while (true) {
     attempt += 1;
     if (env.signal.aborted) throw new Error("Запуск workflow остановлен.");
 
-    const { job, backend, selection, continued } = await launchAttempt(env, options);
+    const attemptRecord: WorkflowStepAttempt = {
+      id: `${stepId}#${attempt}`,
+      startedAt: Date.now(),
+      status: "running",
+      ...(attempt > 1 ? { retryOfAttemptId: `${stepId}#${attempt - 1}` } : {}),
+    };
+    attempts.push(attemptRecord);
+
+    let launched: Awaited<ReturnType<typeof launchAttempt>>;
+    try {
+      launched = await launchAttempt(env, options);
+    } catch (error) {
+      attemptRecord.endedAt = Date.now();
+      attemptRecord.status = "error";
+      attemptRecord.error = error instanceof Error ? error.message : String(error);
+      env.onStepUpdate(stepId, { attempts: attempts.map((item) => ({ ...item })) });
+      throw error;
+    }
+    const { job, backend, selection, continued } = launched;
     let lastRev = -1;
     const publish = (current: AgentJob) => {
       if (lastRev === current.rev) return;
       lastRev = current.rev;
       const chosen = current.selection ?? selection;
       const [provider, ...model] = chosen?.provider?.split(":") ?? [];
+      const resolvedModel = chosen?.model || model.join(":") || undefined;
+      const resolvedRole = current.role?.displayName || current.role?.name || options.role;
+      const usage = {
+        provider: provider || backend,
+        model: resolvedModel,
+        thinking: chosen?.thinking ?? chosen?.effort,
+        ...current.usage,
+      };
+      attemptRecord.jobId = current.id;
+      if (isFinished(current.status)) {
+        attemptRecord.endedAt = Date.now();
+        attemptRecord.status = current.status === "done" ? "done" : "error";
+        if (current.status !== "done") {
+          attemptRecord.error =
+            current.error ||
+            toWorkflowFailure(current)?.message ||
+            `Задание агента завершилось со статусом ${current.status}`;
+        }
+      } else {
+        attemptRecord.status = current.status === "needs-user" ? "needs-user" : "running";
+      }
+      attemptRecord.executor = {
+        role: resolvedRole,
+        backend,
+        provider: provider || backend,
+        model: resolvedModel,
+      };
+      attemptRecord.usage = usage;
       env.onStepUpdate(stepId, {
         jobId: current.id,
         status: current.status === "needs-user" ? "needs-user" : "running",
         agent: {
           backend,
-          role: current.role?.displayName || current.role?.name || options.role,
+          role: resolvedRole,
           operation: current.pending[0]?.title || current.operation,
           files: current.files,
           sessionCost: current.sessionCost,
         },
-        usage: {
-          provider: provider || backend,
-          model: chosen?.model || model.join(":") || undefined,
-          thinking: chosen?.thinking ?? chosen?.effort,
-          ...current.usage,
-        },
+        usage,
+        attempts: attempts.map((item) => ({ ...item })),
       });
     };
 

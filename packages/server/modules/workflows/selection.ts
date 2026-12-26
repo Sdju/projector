@@ -1,4 +1,32 @@
+import type { WorkflowStepExecutorOverride } from "@ai-projector/core/modules/workflows/index.ts";
 import { agentIsBuiltin } from "../agent/index.ts";
+
+export function applyExecutorOverride<
+  T extends {
+    role?: string;
+    backend?: string;
+    router?: string;
+    provider?: string;
+    model?: string;
+    thinking?: WorkflowStepExecutorOverride["thinking"];
+  },
+>(options: T, override: WorkflowStepExecutorOverride | undefined): T {
+  if (!override) return options;
+  const next = { ...options };
+  if (override.role && override.role !== options.role) {
+    next.role = override.role;
+    if (!override.backend) delete next.backend;
+    if (!override.router) delete next.router;
+    if (!override.provider) delete next.provider;
+    if (!override.model) delete next.model;
+  }
+  if (override.backend) next.backend = override.backend;
+  if (override.router) next.router = override.router;
+  if (override.provider) next.provider = override.provider;
+  if (override.model) next.model = override.model;
+  if (override.thinking) next.thinking = override.thinking;
+  return next;
+}
 
 export function mergeWorkflowSelection(
   backend: string | undefined,

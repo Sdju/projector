@@ -1,6 +1,5 @@
 import { copyCheckpoint, initCheckpoints } from "./checkpoint-data.ts";
 import { randomBytes } from "node:crypto";
-import { realpath } from "node:fs/promises";
 import {
   isWorkflowRunFinished,
   type StartWorkflowRequest,
@@ -11,10 +10,10 @@ import {
   type WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { HttpError } from "../http/index.ts";
-import { loadProjects } from "../projects/index.ts";
-import { createCanvasTask, checkTaskBinding, checkCanvasAnswer } from "./canvas-task.ts";
+import { createCanvasTask, checkTaskBinding } from "./canvas-task.ts";
 import { bindWorkflowCanvas } from "./canvas.ts";
 import { createWorkflowContext } from "./context.ts";
+import { withWorkflowIdempotency } from "./idempotency.ts";
 import { resolveRunInput } from "./input.ts";
 import { closeOpenWorkflowSteps } from "./finalize.ts";
 import { resolveSlotWorkflow, resolveWorkflow } from "./loader.ts";
@@ -22,25 +21,15 @@ import {
   readRetainedWorkflowRun,
   retainWorkflowRun,
   scheduleWorkflowBroadcast,
+  waitIfRunPaused,
   workflowRunState,
   type ActiveWorkflowRun,
 } from "./run-state.ts";
+import { resolveProjectCwd } from "./runs.ts";
 import { STOPPED_WORKFLOW_ERROR } from "./stale.ts";
 import { prepareCheckpoints } from "./checkpoints.ts";
 import { createWorkflowRunPersistence, workflowSaveErrorMessage } from "./run-persistence.ts";
 import { pruneOldWorkflowRuns, readRunRecordWithCheckpoints } from "./store.ts";
-
-async function resolveProjectCwd(
-  projectId?: string,
-  explicitCwd?: string,
-): Promise<string | undefined> {
-  if (explicitCwd) return realpath(explicitCwd);
-  if (!projectId) return undefined;
-  const projects = await loadProjects();
-  const project = projects.find((item) => item.id === projectId);
-  if (!project) throw new HttpError(404, `Проект "${projectId}" не найден.`);
-  return realpath(project.path);
-}
 
 const MAX_WORKFLOW_CALL_DEPTH = 10;
 
@@ -55,6 +44,23 @@ export interface StartWorkflowOptions extends StartWorkflowRequest {
 }
 
 export async function startWorkflow(options: StartWorkflowOptions): Promise<WorkflowRun> {
+  return withWorkflowIdempotency(
+    `start:${options.workflowId}`,
+    options.requestId,
+    {
+      workflowId: options.workflowId,
+      projectId: options.projectId,
+      input: options.input,
+      resumeFromRunId: options.resumeFromRunId,
+      fromStepId: options.fromStepId,
+      stepOverrides: options.stepOverrides,
+      canvas: options.canvas,
+    },
+    () => startWorkflowInner(options),
+  );
+}
+
+async function startWorkflowInner(options: StartWorkflowOptions): Promise<WorkflowRun> {
   const loaded = await resolveWorkflow(options.workflowId, options.projectId);
   const definition = loaded.definition!;
   const callStack = options.callStack ?? [];
@@ -88,6 +94,10 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
   );
   const id = randomBytes(6).toString("hex");
   const now = Date.now();
+  const mergedOverrides =
+    previous?.stepOverrides || options.stepOverrides
+      ? { ...previous?.stepOverrides, ...options.stepOverrides }
+      : undefined;
   const run: WorkflowRun = {
     id,
     workflowId: definition.id,
@@ -101,6 +111,9 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     startedAt: now,
     input: parsedInput,
     steps: [],
+    ...(mergedOverrides && Object.keys(mergedOverrides).length > 0
+      ? { stepOverrides: mergedOverrides }
+      : {}),
     resumedFromRunId: options.resumeFromRunId,
     resumedFromStepId: options.fromStepId,
     parentRunId: options.parentRunId,
@@ -139,6 +152,8 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     run,
     controller,
     done: Promise.resolve(run),
+    pauseWaiters: new Set(),
+    persist,
   };
 
   const task = run.canvas?.exclusive
@@ -154,6 +169,8 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     signal: controller.signal,
     checkpoints,
     saveCheckpoint,
+    stepOverrides: () => run.stepOverrides,
+    waitIfPaused: () => waitIfRunPaused(entry),
     onStepStart(step: WorkflowStepRecord) {
       if (!step.id.trim() || run.steps.some((existing) => existing.id === step.id))
         throw new Error(`Пустой или повторный идентификатор шага «${step.id}».`);
@@ -177,14 +194,14 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
       if (!target) return;
       Object.assign(target, patch);
       if (patch.status === "needs-user") {
-        run.status = "needs-user";
+        if (entry.pauseWaiters.size === 0) run.status = "needs-user";
       } else if (
         run.status === "needs-user" &&
         patch.status === "running" &&
         !run.pending &&
         !run.steps.some((item) => item.status === "needs-user")
       ) {
-        run.status = "running";
+        run.status = entry.pauseWaiters.size > 0 ? "paused" : "running";
       }
       persist();
     },
@@ -265,7 +282,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
             controller.signal.removeEventListener("abort", onAbort);
             entry.pendingAnswer = undefined;
             run.pending = undefined;
-            run.status = "running";
+            run.status = entry.pauseWaiters.size > 0 ? "paused" : "running";
             persist();
             if (request) request.answer = value;
             resolveAnswer(value);
@@ -295,6 +312,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     }
     const endedAt = Date.now();
     run.pending = undefined;
+    delete run.pauseRequested;
     run.endedAt = endedAt;
     if (isWorkflowRunFinished(finalStatus)) closeOpenWorkflowSteps(run, finalError, endedAt);
     if (finalStatus === "done") run.output = finalOutput;
@@ -302,6 +320,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
     const saved = await persistence.persistCurrent((snapshot) => {
       snapshot.status = finalStatus;
       snapshot.pending = undefined;
+      delete snapshot.pauseRequested;
       snapshot.endedAt = endedAt;
       if (finalStatus !== "done") delete snapshot.output;
       if (finalError !== undefined) snapshot.error = finalError;
@@ -370,24 +389,6 @@ export async function runSlotWorkflow<TOutput = unknown>(
     input: options.input,
     signal: options.signal,
   });
-}
-
-export async function answerWorkflowRun(
-  id: string,
-  value: string,
-  rev?: number,
-  binding?: { id: string; blockId: string },
-): Promise<WorkflowRun> {
-  const live = workflowRunState.active.get(id);
-  if (!live) throw new HttpError(404, `Активный запуск workflow "${id}" не найден.`);
-  if (rev !== undefined && live.run.rev !== rev)
-    throw new HttpError(409, "Вопрос workflow изменился");
-  if (!live.pendingAnswer) {
-    throw new HttpError(409, `Запуск workflow "${id}" не ожидает ответа пользователя.`);
-  }
-  checkCanvasAnswer(live, binding, value, rev);
-  live.pendingAnswer.resolve(value);
-  return live.run;
 }
 
 export { deleteWorkflowRun, listWorkflowRuns, readWorkflowRun, stopWorkflowRun } from "./runs.ts";

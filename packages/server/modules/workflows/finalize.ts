@@ -41,6 +41,7 @@ export function finalizeWorkflowRun(
   run.error = error;
   run.endedAt = now;
   run.pending = undefined;
+  delete run.pauseRequested;
   run.rev += 1;
   return run;
 }

@@ -4,6 +4,7 @@ import type {
   WorkflowSlotId,
   WorkflowSlotSpec,
   WorkflowStepUsage,
+  WorkflowThinkingLevel,
 } from "@ai-projector/workflow-api";
 import type { WorkflowInputSchema } from "./input-schema.ts";
 
@@ -23,7 +24,40 @@ export type WorkflowStepKind =
 
 export type WorkflowStepStatus = "running" | "needs-user" | "done" | "error" | "skipped";
 
-export type WorkflowRunStatus = "queued" | "running" | "needs-user" | "done" | "error" | "stopped";
+export type WorkflowRunStatus =
+  | "queued"
+  | "running"
+  | "paused"
+  | "needs-user"
+  | "done"
+  | "error"
+  | "stopped";
+
+export interface WorkflowStepExecutorOverride {
+  role?: string;
+  backend?: string;
+  router?: string;
+  provider?: string;
+  model?: string;
+  thinking?: WorkflowThinkingLevel;
+}
+
+export interface WorkflowStepAttempt {
+  id: string;
+  startedAt: number;
+  endedAt?: number;
+  status: WorkflowStepStatus;
+  error?: string;
+  jobId?: string;
+  executor?: {
+    role?: string;
+    backend?: string;
+    provider?: string;
+    model?: string;
+  };
+  usage?: WorkflowStepUsage;
+  retryOfAttemptId?: string;
+}
 
 export interface WorkflowDescriptor {
   id: string;
@@ -86,6 +120,8 @@ export interface WorkflowStepRecord {
   childWorkflowId?: string;
   cached?: boolean;
   usage?: WorkflowStepUsage;
+  attempts?: WorkflowStepAttempt[];
+  executorOverride?: WorkflowStepExecutorOverride;
 }
 
 export interface WorkflowPendingQuestion {
@@ -109,6 +145,7 @@ export interface WorkflowRun {
   cwd?: string;
   slot?: WorkflowSlotId;
   status: WorkflowRunStatus;
+  pauseRequested?: boolean;
   rev: number;
   createdAt: number;
   startedAt?: number;
@@ -120,6 +157,7 @@ export interface WorkflowRun {
   saveError?: string;
   steps: WorkflowStepRecord[];
   pending?: WorkflowPendingQuestion;
+  stepOverrides?: Record<string, WorkflowStepExecutorOverride>;
   resumedFromRunId?: string;
   resumedFromStepId?: string;
   parentRunId?: string;
@@ -153,9 +191,32 @@ export interface StartWorkflowRequest {
   useDefaults?: boolean;
   resumeFromRunId?: string;
   fromStepId?: string;
+  stepOverrides?: Record<string, WorkflowStepExecutorOverride>;
+  requestId?: string;
 }
 
 export interface AnswerWorkflowRequest {
   rev?: number;
   value: string;
+  requestId?: string;
 }
+
+export type WorkflowRunControlAction =
+  | { action: "pause" | "resume" | "stop" }
+  | {
+      action: "retry";
+      fromStepId?: string;
+      stepOverrides?: Record<string, WorkflowStepExecutorOverride>;
+    }
+  | {
+      action: "change-executor";
+      stepId: string;
+      executor: WorkflowStepExecutorOverride;
+      retry?: boolean;
+    };
+
+export type WorkflowRunControlRequest = WorkflowRunControlAction & {
+  rev?: number;
+  requestId?: string;
+  canvas?: { id: string; blockId: string };
+};

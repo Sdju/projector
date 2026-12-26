@@ -75,6 +75,9 @@ const fallbackApi = {
   get id() {
     return props.doc.id;
   },
+  get projectId() {
+    return props.projectId;
+  },
   get title() {
     return props.doc.title;
   },
@@ -84,7 +87,13 @@ const fallbackApi = {
   get data() {
     return props.doc.data ?? {};
   },
+  get runs() {
+    return Object.freeze({ ...props.doc.runs });
+  },
   run: async () => {
+    throw new Error("Canvas scope не инициализирован — обновите вкладку");
+  },
+  exec: async () => {
     throw new Error("Canvas scope не инициализирован — обновите вкладку");
   },
 };

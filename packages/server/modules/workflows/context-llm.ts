@@ -1,25 +1,28 @@
 import type {
   WorkflowLlmOptions,
   WorkflowLlmResult,
+  WorkflowStepExecutorOverride,
   WorkflowStepRecord,
   WorkflowStepUsage,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { readAgentRole } from "../agent-roles/index.ts";
 import { generateProviderText, quietChatModel } from "../providers/index.ts";
 import { recordTaskSpend } from "../spend/index.ts";
-import { mergeWorkflowSelection } from "./context-agent.ts";
+import { applyExecutorOverride, mergeWorkflowSelection } from "./selection.ts";
 
 export interface LlmStepEnv {
   workflowId: string;
   signal: AbortSignal;
+  stepOverrides?(): Record<string, WorkflowStepExecutorOverride> | undefined;
   onStepUpdate(stepId: string, patch: Partial<WorkflowStepRecord>): void;
 }
 
 export async function executeLlmStep(
   env: LlmStepEnv,
   stepId: string,
-  options: WorkflowLlmOptions,
+  rawOptions: WorkflowLlmOptions,
 ): Promise<WorkflowLlmResult> {
+  const options = applyExecutorOverride(rawOptions, env.stepOverrides?.()?.[stepId]);
   const role = options.role ? await readAgentRole(options.role) : undefined;
   const selection = mergeWorkflowSelection("projector", role?.selection, options);
   const quiet = await quietChatModel(selection, options.preferDefaultModel ?? true, {

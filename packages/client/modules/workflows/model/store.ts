@@ -100,7 +100,7 @@ export function statusDotTone(
 ): "success" | "danger" | "warning" | "muted" | "faint" {
   if (status === "done") return "success";
   if (status === "error") return "danger";
-  if (status === "needs-user") return "warning";
+  if (status === "needs-user" || status === "paused") return "warning";
   if (status === "running" || status === "queued") return "muted";
   return "faint";
 }
@@ -111,6 +111,8 @@ export function statusLabel(status: WorkflowRunStatus): string {
       return "в очереди";
     case "running":
       return "выполняется";
+    case "paused":
+      return "на паузе";
     case "needs-user":
       return "ждёт ответа";
     case "done":

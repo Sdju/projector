@@ -52,7 +52,13 @@ export async function reconcileStaleWorkflowRuns(): Promise<number> {
   for (const id of ids) {
     if (isLiveWorkflowRun(id)) continue;
     const run = await readRunRecord(id);
-    if (!run || isWorkflowRunFinished(run.status) || isLiveWorkflowRun(run.id)) continue;
+    if (
+      !run ||
+      isWorkflowRunFinished(run.status) ||
+      run.status === "paused" ||
+      isLiveWorkflowRun(run.id)
+    )
+      continue;
     const visited = new Set<string>();
     await persistFinalWorkflowRun(run, "error", STALE_WORKFLOW_ERROR, visited);
     count += visited.size;

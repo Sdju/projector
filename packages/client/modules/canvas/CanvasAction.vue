@@ -13,6 +13,7 @@ import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/can
 import { useCommandScope } from "../ui/commands/index.ts";
 import CanvasWorktree from "./CanvasWorktree.vue";
 import CanvasQuestion from "./CanvasQuestion.vue";
+import CanvasRunControls from "./CanvasRunControls.vue";
 import { UiButton } from "../ui/UiButton/index.ts";
 import { createForm, formKey } from "../agent-widgets/form/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
@@ -72,7 +73,7 @@ const busy = computed(
     !!current.value?.taskWorktree ||
     (!!runId.value &&
       ((!current.value && !error.value) ||
-        ["queued", "running", "needs-user"].includes(current.value?.status ?? ""))),
+        ["queued", "running", "paused", "needs-user"].includes(current.value?.status ?? ""))),
 );
 const { scope } = useCommandScope("canvas-action:" + useId(), () => ({
   surface: "canvas",
@@ -96,9 +97,14 @@ const canvasScope = inject(canvasScopeKey, null);
 const unregisterAction = canvasScope?.registerAction(props.block.id, () =>
   scope.executeCommand(command),
 );
+const unregisterScope = canvasScope?.registerChildScope(scope, {
+  blockId: () => props.block.id,
+  runId: () => runId.value || undefined,
+});
 onBeforeUnmount(() => {
   active = false;
   unregisterAction?.();
+  unregisterScope?.();
   controller.abort();
 });
 scope.registerCommand({
@@ -215,6 +221,14 @@ async function openRun() {
           : JSON.stringify(current.output, null, 2)
       }}</pre>
   </form>
+  <CanvasRunControls
+    v-if="block.type === 'workflow' && current"
+    :run="current"
+    :project-id="projectId"
+    :archived="doc.archived"
+    @run-change="(next) => (runId = next.id)"
+    @refresh="refresh"
+  />
   <CanvasWorktree
     v-if="current?.taskWorktree && current.endedAt && !doc.archived"
     :key="current.id"
