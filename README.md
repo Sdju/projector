@@ -159,9 +159,9 @@ projector-install-desktop
 
 **Требования для npm-установки:**
 
-- `@ai-projector/ide`: Node.js `24.11–24.x`; на Linux — Python 3, `make` и C++ компилятор для сборки `node-pty`. Также используются `git`, GNU `mv` и желательно `rg` (ripgrep): без него поиск по проекту и быстрое открытие файлов работают через встроенный обход на Node.js — медленнее на больших проектах.
+- `@ai-projector/ide`: Node.js `26.x`; на Linux — Python 3, `make` и C++ компилятор для сборки `node-pty`. Также используются `git`, GNU `mv` и желательно `rg` (ripgrep): без него поиск по проекту и быстрое открытие файлов работают через встроенный обход на Node.js — медленнее на больших проектах.
 - `@ai-projector/native`: GTK4, GObject Introspection, `pkg-config` и C++ компилятор для `node-gtk`.
-- `@ai-projector/hub`: только Node.js `24.11–24.x`.
+- `@ai-projector/hub`: только Node.js `26.x`.
 
 > Пакеты публикуются из GitHub Releases. Если нужной версии ещё нет в registry, используйте установку из исходников. Обновления для npm-установки проверяются в **Настройки → О приложении**.
 

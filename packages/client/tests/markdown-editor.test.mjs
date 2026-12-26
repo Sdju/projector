@@ -93,7 +93,8 @@ test.concurrent(
         const paragraph = quote.querySelector('p');
         const quoteRange = document.createRange();
         quoteRange.setStart(paragraph.firstChild, 3); quoteRange.collapse(true);
-        quoteSelection.removeAllRanges(); quoteSelection.addRange(quoteRange); editor.focus();
+        editor.focus();
+        quoteSelection.removeAllRanges(); quoteSelection.addRange(quoteRange);
         await wait(() => {
           const caret = editor.querySelector('.prosemirror-virtual-cursor');
           if (!caret) return false;

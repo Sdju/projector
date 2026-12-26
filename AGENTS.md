@@ -4,7 +4,7 @@
 
 ## Начало работы
 
-Требуются Node.js 24, Vite+ (`vp`), GTK4 и GObject Introspection; для `node-pty` — Python 3, make и C++ compiler. Платформенные зависимости и установка описаны в [README](README.md) и [документации](docs/usage.md).
+Требуются Node.js 26, Vite+ (`vp`), GTK4 и GObject Introspection; для `node-pty` — Python 3, make и C++ compiler. Платформенные зависимости и установка описаны в [README](README.md) и [документации](docs/usage.md).
 
 ```bash
 vp install

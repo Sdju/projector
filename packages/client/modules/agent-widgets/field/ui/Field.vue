@@ -57,9 +57,9 @@ const textModel = computed<string>({
     typeof model.value === "string" ? model.value : model.value == null ? "" : String(model.value),
   set: (value) => (model.value = value),
 });
-const numberModel = computed<number>({
+const numberModel = computed<number | "">({
   get: () => (typeof model.value === "number" ? model.value : Number(model.value) || 0),
-  set: (value) => (model.value = value),
+  set: (value) => (model.value = typeof value === "number" ? value : Number(value) || 0),
 });
 const booleanModel = computed<boolean>({
   get: () => model.value === true,

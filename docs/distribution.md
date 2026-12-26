@@ -4,10 +4,10 @@
 
 | Пакет                      | Содержимое                                             | Требования                                                                     |
 | -------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `@ai-projector/ide`        | Сервер, готовый веб-интерфейс, CLI, терминалы и агенты | Node.js 24.11–24.x; Python, make и C++ compiler для сборки `node-pty` на Linux |
+| `@ai-projector/ide`        | Сервер, готовый веб-интерфейс, CLI, терминалы и агенты | Node.js 26.x; Python, make и C++ compiler для сборки `node-pty` на Linux       |
 | `@ai-projector/native`     | GTK-палитра и каталог приложений GIO                   | IDE той же версии, GTK4, GObject Introspection и зависимости сборки `node-gtk` |
-| `@ai-projector/hub`        | Общий веб-origin Hub и туннели к устройствам с IDE     | Node.js 24.11–24.x; не требует GTK или сборочного окружения                    |
-| `@ai-projector/plugin-api` | Типы и helper `definePlugin` для авторов плагинов      | Node.js 24.11–24.x; только `dist/` (JS + `.d.ts`), без зависимостей            |
+| `@ai-projector/hub`        | Общий веб-origin Hub и туннели к устройствам с IDE     | Node.js 26.x; не требует GTK или сборочного окружения                          |
+| `@ai-projector/plugin-api` | Типы и helper `definePlugin` для авторов плагинов      | Node.js 26.x; только `dist/` (JS + `.d.ts`), без зависимостей                  |
 
 Публикуемые пакеты лежат в workspace: `packages/ide`, `packages/native`, `packages/hub` и `packages/plugin-api`. Их манифесты, README и `bin`/`exports` статические, а собранное печатается рядом и целиком игнорируется git: `dist/`, `packages/`, `resources/`, `bin/`, `LICENSE`. Сборка каждого пакета живёт в `packages/<name>/scripts/build.mjs`, а `vp run build:distribution` запускает их по порядку после `vp run build`. Внутренние `@ai-projector/client`, `server`, `core` и `cli` остаются `private` и копируются внутрь IDE при сборке.
 
@@ -162,5 +162,5 @@ node packages/native/scripts/build.mjs
 
 - npm 12 по умолчанию не запускает install-скрипты. Для IDE разрешите `node-pty`, для native — ещё и `node-gtk`: `npm install -g --allow-scripts=node-pty @ai-projector/ide` и `npm install -g --allow-scripts=node-pty,node-gtk @ai-projector/native`. Hub не требует install-скриптов.
 - Глобальная установка `@ai-projector/native` на npm 11/12 может упасть в install-скрипте `node-gtk` (`npx node-pre-gyp`). Если это произошло, установите native с `--ignore-scripts` и соберите `node-gtk` вручную из его каталога через `@mapbox/node-pre-gyp install --fallback-to-build`; установка native в проект вместо глобальной также обходит это ограничение.
-- `engines` допускает Node `>=24.11.0 <25`. На Node 26 npm выдаёт `EBADENGINE`; расширять диапазон можно после проверки PTY и сервера на новой версии.
+- `engines` допускает Node `>=26.0.0 <27`. На других мажорных версиях npm выдаёт `EBADENGINE`; расширять диапазон можно после проверки PTY и сервера на новой версии.
 - Глобальная установка из npm проверялась на Linux. На Windows и macOS для `node-pty` и `node-gtk` нужны собственные build tools; Projector не поставляет prebuilt-бинарники, сборка идёт при установке.

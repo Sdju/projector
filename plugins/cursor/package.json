@@ -22,7 +22,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "devDependencies": {
-    "vite-plus": "1.10.0"
+    "vite-plus": "1.12.0"
   },
   "engines": {
     "projector": ">=0.11.0"

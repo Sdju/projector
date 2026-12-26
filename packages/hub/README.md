@@ -15,4 +15,4 @@ The browser password and the device token must differ. Hub listens on `127.0.0.1
 
 Then open <http://localhost:4180>, sign in and add the Hub in Projector **Settings → Hub** with the same URL, device id and token. After the device is connected, **Settings → Hub** or the Hub device list can show a QR code so a phone signs in without the browser password. Projects, files, terminals and agents stay on the connected devices.
 
-Requirements: Node.js 24.11–24.x. Hub does not need GTK or a build toolchain.
+Requirements: Node.js 26.x. Hub does not need GTK or a build toolchain.

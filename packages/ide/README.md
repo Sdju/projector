@@ -25,7 +25,7 @@ projector start | restart | quit
 
 Use `--json` for machine-readable output. `projector open` also accepts a project id or name, `gh:/owner/repository` and `gl:/<instance>/<group>/<project>`.
 
-Requirements: Node.js 24.11–24.x; on Linux, Python 3, `make` and a C++ compiler to build `node-pty`. Projector also uses `git`, `rg` and GNU `mv`.
+Requirements: Node.js 26.x; on Linux, Python 3, `make` and a C++ compiler to build `node-pty`. Projector also uses `git`, `rg` and GNU `mv`.
 
 To add a desktop entry and the `projector` command:
 

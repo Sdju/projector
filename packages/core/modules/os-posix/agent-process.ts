@@ -48,6 +48,7 @@ async function terminateTree(child: AgentProcess): Promise<void> {
 
 const PATH_MARK = "__PROJECTOR_PATH__";
 let userPath: Promise<string | undefined> | undefined;
+let userPathShell: string | undefined;
 
 /**
  * The PATH an interactive terminal would have. The server often starts from a desktop launcher
@@ -55,17 +56,21 @@ let userPath: Promise<string | undefined> | undefined;
  * while terminal sessions run `$SHELL -i -c exec <program>`. The result is cached for the process.
  */
 function interactiveShellPath(): Promise<string | undefined> {
-  userPath ??= new Promise((resolve) => {
-    execFile(
-      process.env.SHELL || "/bin/bash",
-      ["-i", "-c", `printf '${PATH_MARK}%s${PATH_MARK}' "$PATH"`],
-      { timeout: 5000, env: process.env },
-      (error, stdout) => {
-        const match = new RegExp(`${PATH_MARK}(.*)${PATH_MARK}`, "s").exec(String(stdout));
-        resolve(error && !match ? undefined : match?.[1] || undefined);
-      },
-    );
-  });
+  const shell = process.env.SHELL || "/bin/bash";
+  if (!userPath || userPathShell !== shell) {
+    userPathShell = shell;
+    userPath = new Promise((resolve) => {
+      execFile(
+        shell,
+        ["-i", "-c", `printf '${PATH_MARK}%s${PATH_MARK}' "$PATH"`],
+        { timeout: 5000, env: process.env },
+        (error, stdout) => {
+          const match = new RegExp(`${PATH_MARK}(.*)${PATH_MARK}`, "s").exec(String(stdout));
+          resolve(error && !match ? undefined : match?.[1] || undefined);
+        },
+      );
+    });
+  }
   return userPath;
 }
 

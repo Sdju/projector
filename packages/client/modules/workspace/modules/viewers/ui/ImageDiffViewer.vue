@@ -51,39 +51,52 @@ const singleNotice = computed(() => {
   return "";
 });
 
-const panes = computed(() => {
+interface DiffPane {
+  side: string;
+  badge: string;
+  cls: string;
+  head: string;
+  src: string;
+  alt: string;
+  label: string;
+  size: string;
+  id: string;
+}
+
+const panes = computed<DiffPane[]>(() => {
   const split = hasBoth.value && mode.value === "split";
   const origPath = props.originalPath ?? props.path;
-  const list = [
-    props.originalSrc &&
-      (split || mode.value === "original" || !props.modifiedSrc) && {
-        side: "original",
-        badge: "Было",
-        cls: "removed",
-        head:
-          props.originalPath && props.originalPath !== props.path
-            ? `${props.originalLabel} · ${props.originalPath}`
-            : props.originalLabel,
-        src: props.originalSrc,
-        alt: `${origPath} (${props.originalLabel})`,
-        label: `Было: ${props.originalLabel}`,
-        size: formatByteSize(props.originalSize),
-        id: `${origPath}:${props.originalLabel}:${split ? "original" : "single-original"}`,
-      },
-    props.modifiedSrc &&
-      (split || mode.value === "modified" || !props.originalSrc) && {
-        side: "modified",
-        badge: "Стало",
-        cls: "added",
-        head: props.modifiedLabel,
-        src: props.modifiedSrc,
-        alt: `${props.path} (${props.modifiedLabel})`,
-        label: `Стало: ${props.modifiedLabel}`,
-        size: formatByteSize(props.modifiedSize),
-        id: `${props.path}:${props.modifiedLabel}:${split ? "modified" : "single-modified"}`,
-      },
-  ];
-  return list.filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const list: DiffPane[] = [];
+  if (props.originalSrc && (split || mode.value === "original" || !props.modifiedSrc)) {
+    list.push({
+      side: "original",
+      badge: "Было",
+      cls: "removed",
+      head:
+        props.originalPath && props.originalPath !== props.path
+          ? `${props.originalLabel} · ${props.originalPath}`
+          : props.originalLabel,
+      src: props.originalSrc,
+      alt: `${origPath} (${props.originalLabel})`,
+      label: `Было: ${props.originalLabel}`,
+      size: formatByteSize(props.originalSize),
+      id: `${origPath}:${props.originalLabel}:${split ? "original" : "single-original"}`,
+    });
+  }
+  if (props.modifiedSrc && (split || mode.value === "modified" || !props.originalSrc)) {
+    list.push({
+      side: "modified",
+      badge: "Стало",
+      cls: "added",
+      head: props.modifiedLabel,
+      src: props.modifiedSrc,
+      alt: `${props.path} (${props.modifiedLabel})`,
+      label: `Стало: ${props.modifiedLabel}`,
+      size: formatByteSize(props.modifiedSize),
+      id: `${props.path}:${props.modifiedLabel}:${split ? "modified" : "single-modified"}`,
+    });
+  }
+  return list;
 });
 </script>
 
