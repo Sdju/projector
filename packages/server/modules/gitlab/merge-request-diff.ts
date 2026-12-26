@@ -1,10 +1,11 @@
-import type {
-  PullRequestComparison,
-  PullRequestDiffRefs,
+import {
+  binaryDiff,
+  type PullRequestComparison,
+  type PullRequestDiffRefs,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { HttpError } from "../http/index.ts";
 import type { GitlabReader } from "./api.ts";
-import { isBinaryDiff, readGitlabFileAt, type ApiDiff } from "./browser.ts";
+import { diffStatus, isBinaryDiff, readGitlabFileAt, type ApiDiff } from "./browser.ts";
 
 interface ApiDiffVersion {
   id: number;
@@ -57,6 +58,7 @@ export async function readDiffFile(
   diffs: ApiDiff[],
   path: string,
   pinned: boolean,
+  fromFork = false,
 ): Promise<PullRequestComparison> {
   const file = diffs.find((item) => item.new_path === path || item.old_path === path);
   if (!file) throw new HttpError(404, "Файл не входит в этот merge request");
@@ -65,10 +67,23 @@ export async function readDiffFile(
     parent: refs.baseSha.slice(0, 7),
     ...(pinned ? { baseSha: refs.baseSha } : {}),
   };
+  // Asset URLs resolve commits in the target repository `id`; fork head commits live in `headProject`.
+  const bin: PullRequestComparison = {
+    ...binaryDiff(path, {
+      originalPath: file.old_path,
+      includeOriginalPath: true,
+      modified: !file.deleted_file,
+      original: !file.new_file,
+      allowModifiedImage: !fromFork,
+      status: diffStatus(file),
+    }),
+    ...base,
+    parentHash: refs.baseSha,
+    tooLarge: false,
+  };
   if (file.too_large === true)
     return { path, original: "", modified: "", ...base, binary: false, tooLarge: true };
-  if (isBinaryDiff(file))
-    return { path, original: "", modified: "", ...base, binary: true, tooLarge: false };
+  if (isBinaryDiff(file) || bin.image !== undefined) return bin;
   const read = async (project: string, ref: string, name: string) => {
     try {
       return await readGitlabFileAt(reader, project, ref, name);
@@ -87,8 +102,7 @@ export async function readDiffFile(
   ]);
   if (!originalSide || !modifiedSide)
     return { path, original: "", modified: "", ...base, binary: false, tooLarge: true };
-  if (originalSide.binary || modifiedSide.binary)
-    return { path, original: "", modified: "", ...base, binary: true, tooLarge: false };
+  if (originalSide.binary || modifiedSide.binary) return bin;
   return {
     path,
     original: originalSide.content,

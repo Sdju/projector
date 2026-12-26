@@ -7,13 +7,9 @@ import { MAX_BYTES, decode, location, pathExcluded, validatePath } from "./paths
 import { isExcludedPath } from "@ai-projector/core/modules/workspace/index.ts";
 import { excludePatterns } from "./files-exclude.ts";
 import { parseNumstat, type Numstat } from "./git-numstat.ts";
-import { mutateProjectEntry, mutationLocation, readProjectFile } from "./files.ts";
+import { mutateProjectEntry, mutationLocation } from "./files.ts";
 import { MAX_TEXT_BYTES } from "@ai-projector/core/modules/workspace/index.ts";
-import type {
-  FileComparison,
-  GitGutter,
-  GitOverview,
-} from "@ai-projector/core/modules/workspace/index.ts";
+import type { GitGutter, GitOverview } from "@ai-projector/core/modules/workspace/index.ts";
 
 export interface GitOptions {
   maxBuffer?: number;
@@ -302,38 +298,6 @@ export async function gitText(root: string, ref: string, path: string) {
   const prefix = (await git(root, ["rev-parse", "--show-prefix"])).trim();
   const value = await git(root, ["show", `${ref}:${prefix}${path}`], MAX_TEXT_BYTES);
   return decode(Buffer.from(value));
-}
-export async function projectComparison(
-  root: string,
-  path: string,
-  staged: boolean,
-): Promise<FileComparison> {
-  validatePath(path);
-  const overview = await projectGit(root);
-  const change = overview.changes.find((item) => item.path === path);
-  if (!change) throw new HttpError(404, "Изменение больше не найдено. Обновите Git.");
-  if (
-    change.index === "U" ||
-    change.worktree === "U" ||
-    ["AA", "DD"].includes(change.index + change.worktree)
-  )
-    throw new HttpError(
-      409,
-      "Конфликт слияния. Откройте файл в дереве, чтобы просмотреть маркеры конфликта.",
-    );
-  const status = staged ? change.index : change.worktree;
-  if (status === " ") throw new HttpError(404, "Изменение больше не найдено");
-  const untracked = change.index === "?";
-  const originalPath = staged ? (change.originalPath ?? path) : path;
-  const original =
-    untracked || status === "A" ? "" : await gitText(root, staged ? "HEAD" : "", originalPath);
-  const modified =
-    status === "D"
-      ? ""
-      : staged
-        ? await gitText(root, "", path)
-        : (await readProjectFile(root, path)).content;
-  return { path, original, modified, staged };
 }
 /**
  * Index version of a tracked file for editor gutter decorations. Like VS Code,

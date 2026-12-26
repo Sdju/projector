@@ -258,7 +258,12 @@ export async function browseGitlabMergeRequestDiff(
     );
   const diffs = version?.diffs ?? (await mergeRequestDiffs(reader, id, iid)).files;
   const headProject = raw.source_project_id ? String(raw.source_project_id) : id;
-  return readDiffFile(reader, id, headProject, refs, diffs, path, !!version);
+  const fromFork = Boolean(
+    raw.source_project_id &&
+    raw.target_project_id &&
+    raw.source_project_id !== raw.target_project_id,
+  );
+  return readDiffFile(reader, id, headProject, refs, diffs, path, !!version, fromFork);
 }
 
 /** One page of the project merge requests, most recently updated first. */

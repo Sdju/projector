@@ -61,13 +61,13 @@ const files = computed<ChangedFileItem[]>(() =>
       tooLarge: file.tooLarge,
       generated: file.generated,
       expandable: !!props.diffRefs && !file.binary && !file.tooLarge,
-      openable: !!props.diffRefs && !file.binary && !file.tooLarge,
+      openable: !!props.diffRefs && !file.tooLarge,
       disabledTitle: !props.diffRefs
         ? "Diff недоступен"
-        : file.binary
-          ? "Бинарный файл"
-          : file.tooLarge
-            ? "Файл слишком большой для diff"
+        : file.tooLarge
+          ? "Файл слишком большой для diff"
+          : file.binary
+            ? "Открыть бинарный файл во вкладке"
             : "Показать изменения",
       share:
         file.additions + file.deletions ? file.additions / (file.additions + file.deletions) : 0,

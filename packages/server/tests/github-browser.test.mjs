@@ -383,8 +383,15 @@ test("GitHub history paginates filtered commits and reads exact before/after blo
     mode = "pages";
     expect((await browseGithubCommit("octocat/repo", head)).files.length).toBe(101);
     mode = "binary";
-    await expect(browseGithubComparison("octocat/repo", head, "new.txt")).rejects.toMatchObject({
-      status: 415,
+    expect(await browseGithubComparison("octocat/repo", head, "new.txt")).toMatchObject({
+      path: "new.txt",
+      original: "",
+      modified: "",
+      hash: head,
+      parent: parent.slice(0, 7),
+      parentHash: parent,
+      binary: true,
+      status: "M",
     });
     await expect(browseGithubComparison("octocat/repo", head, "missing")).rejects.toMatchObject({
       status: 404,
@@ -815,7 +822,27 @@ test("GitHub comparison reads changed paths and both file sides", async () => {
             sha: blob,
             size: 7,
           },
+          {
+            path: "logo.png",
+            type: "blob",
+            mode: "100644",
+            sha: "5".repeat(40),
+            size: 42,
+          },
+          {
+            path: "raw.bin",
+            type: "blob",
+            mode: "100644",
+            sha: "6".repeat(40),
+            size: 3,
+          },
         ],
+      });
+    if (url.pathname.endsWith(`/${"6".repeat(40)}`))
+      return Response.json({
+        encoding: "base64",
+        size: 3,
+        content: Buffer.from([0, 1, 2]).toString("base64"),
       });
     return Response.json({
       encoding: "base64",
@@ -836,6 +863,24 @@ test("GitHub comparison reads changed paths and both file sides", async () => {
       path: "README.md",
       original: "# Hello",
       modified: "# Hello",
+    });
+    expect(await api.browseGithubCompareFile("octocat/repo", from, to, "logo.png")).toStrictEqual({
+      path: "logo.png",
+      original: "",
+      modified: "",
+      binary: true,
+      image: true,
+      originalImage: true,
+      originalSize: 42,
+      size: 42,
+    });
+    expect(await api.browseGithubCompareFile("octocat/repo", from, to, "raw.bin")).toStrictEqual({
+      path: "raw.bin",
+      original: "",
+      modified: "",
+      binary: true,
+      originalSize: 3,
+      size: 3,
     });
   } finally {
     fetch.mockRestore();

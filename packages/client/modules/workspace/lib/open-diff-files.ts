@@ -1,6 +1,7 @@
 import type { Ref } from "vue";
 import { workspaceRequest } from "../../workspace-api/index.ts";
 import type { OpenFile } from "../open-file.ts";
+import { resolveCommitDiffTabFields } from "./read-file.ts";
 
 export interface DiffOpenersContext {
   projectId: () => string;
@@ -39,11 +40,7 @@ export function createDiffOpeners(ctx: DiffOpenersContext) {
       if (preview) ctx.dropPreview(key);
       ctx.tabs.value.push({
         key,
-        path,
-        content: data.modified,
-        original: data.original,
-        commit: data.hash,
-        parent: data.parent,
+        ...resolveCommitDiffTabFields(ctx.projectId(), path, data),
         preview,
       });
       ctx.selectTab(key);
@@ -80,16 +77,15 @@ export function createDiffOpeners(ctx: DiffOpenersContext) {
         ...(base ? { base } : {}),
       });
       if (generation !== ctx.generation()) return;
-      if (data.binary) throw new Error("Бинарный файл нельзя сравнить как текст");
       if (data.tooLarge) throw new Error("Файл слишком большой для просмотра изменений");
       if (preview) ctx.dropPreview(key);
       ctx.tabs.value.push({
         key,
-        path,
-        content: data.modified,
-        original: data.original,
-        commit: data.hash,
-        parent: data.parent,
+        ...resolveCommitDiffTabFields(ctx.projectId(), path, data, {
+          headRef: head || data.hash,
+          baseRef: base || data.baseSha || data.parentHash,
+          fallbackRaster: true,
+        }),
         pull: number,
         pullBase: base || undefined,
         preview,

@@ -1,8 +1,9 @@
 import { HttpError } from "../http/index.ts";
-import type {
-  CommitComparison,
-  GitCommitDetail,
-  GitLog,
+import {
+  binaryDiff,
+  type CommitComparison,
+  type GitCommitDetail,
+  type GitLog,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { gitlabReader, type GitlabPage, type GitlabReader } from "./api.ts";
 import {
@@ -146,22 +147,38 @@ export async function browseGitlabComparison(
   const { data, diffs } = await commitDetail(reader, hash);
   const file = diffs.find((item) => item.new_path === path || item.old_path === path);
   if (!file) throw new HttpError(404, "Файл не входит в этот коммит");
-  if (isBinaryDiff(file)) throw new HttpError(415, "Бинарный файл нельзя сравнить как текст");
   const parent = data.parent_ids?.[0] || "";
+  const commitHash = data.id || data.sha || hash;
+  const hasOriginal = Boolean(parent) && !file.new_file;
+  const hasModified = !file.deleted_file;
+  const bin: CommitComparison = {
+    ...binaryDiff(path, {
+      originalPath: file.old_path,
+      includeOriginalPath: true,
+      modified: hasModified,
+      original: hasOriginal,
+      status: diffStatus(file),
+    }),
+    hash: commitHash,
+    parent: parent.slice(0, 7),
+    ...(parent ? { parentHash: parent } : {}),
+  };
+  if (isBinaryDiff(file) || bin.image !== undefined) return bin;
   const read = async (ref: string, name: string) => {
     const content = await browseGitlabFile(repository, ref, name);
-    if (content.binary) throw new HttpError(415, "Бинарный файл нельзя сравнить как текст");
+    if (content.binary) return undefined;
     return content.content;
   };
   const [original, modified] = await Promise.all([
-    file.new_file || !parent ? "" : read(parent, file.old_path),
-    file.deleted_file ? "" : read(data.id || data.sha || hash, file.new_path),
+    !hasOriginal ? "" : read(parent, file.old_path),
+    !hasModified ? "" : read(commitHash, file.new_path),
   ]);
+  if (original === undefined || modified === undefined) return bin;
   return {
     path,
     original,
     modified,
-    hash: data.id || data.sha || hash,
+    hash: commitHash,
     parent: parent.slice(0, 7),
   };
 }

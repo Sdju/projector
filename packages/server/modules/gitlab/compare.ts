@@ -1,8 +1,9 @@
 import { HttpError } from "../http/index.ts";
-import type {
-  FileChange,
-  FileChangeList,
-  FileSides,
+import {
+  binaryDiff,
+  type FileChange,
+  type FileChangeList,
+  type FileSides,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { gitlabReader } from "./api.ts";
 import {
@@ -65,7 +66,7 @@ export async function browseGitlabCompareChanges(
   };
 }
 
-/** Two text sides of one path between refs; a missing side is empty. */
+/** Two sides of one path between refs; binary/image files return metadata instead of 415. */
 export async function browseGitlabCompareFile(
   repository: string,
   from: string,
@@ -79,15 +80,28 @@ export async function browseGitlabCompareFile(
   const id = projectId(reader.target.path);
   const read = async (ref: string, file: string) => {
     try {
-      const data = await readGitlabFileAt(reader, id, ref, file);
-      if (data.binary) throw new HttpError(415, "Бинарный файл нельзя сравнить как текст");
-      return data.content;
+      return await readGitlabFileAt(reader, id, ref, file);
     } catch (error) {
-      if (error instanceof HttpError && error.status === 404) return "";
+      if (error instanceof HttpError && error.status === 404) return undefined;
       throw error;
     }
   };
-  const [original, modified] = await Promise.all([read(from, originalPath), read(to, path)]);
-  if (!original && !modified) throw new HttpError(404, "Файл не найден в этом сравнении");
-  return { path, original, modified };
+  const [originalSide, modifiedSide] = await Promise.all([
+    read(from, originalPath),
+    read(to, path),
+  ]);
+  if (!originalSide && !modifiedSide) throw new HttpError(404, "Файл не найден в этом сравнении");
+  const bin = binaryDiff(path, {
+    originalPath,
+    modified: Boolean(modifiedSide),
+    original: Boolean(originalSide),
+    originalSize: originalSide?.size,
+    size: modifiedSide?.size,
+  });
+  if (originalSide?.binary || modifiedSide?.binary || bin.image !== undefined) return bin;
+  return {
+    path,
+    original: originalSide?.content ?? "",
+    modified: modifiedSide?.content ?? "",
+  };
 }

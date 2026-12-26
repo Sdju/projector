@@ -7,6 +7,7 @@ import { HttpError } from "../http/index.ts";
 import {
   LARGE_FILE_BYTES,
   MAX_TEXT_BYTES,
+  isRasterImagePath,
   moveDestination,
   treePageRange,
 } from "@ai-projector/core/modules/workspace/index.ts";
@@ -28,7 +29,7 @@ import type { FileContent, ArchiveContent } from "@ai-projector/core/modules/wor
 
 import { readProjectImage } from "../workspace-image/index.ts";
 export { imageType, readProjectImage } from "../workspace-image/index.ts";
-export const isRasterImage = (path: string) => /\.(?:png|jpe?g|gif|webp|avif)$/i.test(path);
+export const isRasterImage = isRasterImagePath;
 
 const tooLarge = () =>
   new HttpError(
@@ -114,7 +115,7 @@ export async function previewProjectFile(
   path: string,
   options: { ask?: boolean } = {},
 ): Promise<FileContent & { image?: boolean }> {
-  if (/\.(?:png|jpe?g|gif|webp|avif)$/i.test(path)) {
+  if (isRasterImagePath(path)) {
     await readProjectImage(root, path);
     return { path, content: "", image: true };
   }

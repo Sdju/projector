@@ -146,6 +146,46 @@ test("commit detail lists files against the first parent, limited to the folder"
     await expect(projectCommitComparison(base, second, "../x")).rejects.toMatchObject({
       status: 403,
     });
+
+    await writeFile(join(base, "logo.png"), Buffer.from([137, 80, 78, 71, 0, 1]));
+    await writeFile(join(base, "raw.bin"), Buffer.from([0, 1, 2]));
+    run("add", ".");
+    run("commit", "-qm", "add binary files");
+    const third = run("rev-parse", "HEAD").trim();
+    const addedImage = await projectCommitComparison(base, third, "logo.png");
+    expect(addedImage).toMatchObject({
+      path: "logo.png",
+      binary: true,
+      image: true,
+      originalImage: false,
+      size: 6,
+      status: "A",
+      parentHash: second,
+    });
+    const addedBin = await projectCommitComparison(base, third, "raw.bin");
+    expect(addedBin).toMatchObject({
+      path: "raw.bin",
+      binary: true,
+      size: 3,
+      status: "A",
+    });
+    expect(addedBin.image).toBeUndefined();
+
+    await writeFile(join(base, "logo.png"), Buffer.from([137, 80, 78, 71, 0, 2, 3, 4]));
+    run("add", ".");
+    run("commit", "-qm", "update image");
+    const fourth = run("rev-parse", "HEAD").trim();
+    const modifiedImage = await projectCommitComparison(base, fourth, "logo.png");
+    expect(modifiedImage).toMatchObject({
+      path: "logo.png",
+      binary: true,
+      image: true,
+      originalImage: true,
+      originalSize: 6,
+      size: 8,
+      status: "M",
+      parentHash: third,
+    });
   } finally {
     await rm(base, { recursive: true, force: true });
   }

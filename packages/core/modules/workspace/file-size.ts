@@ -12,3 +12,14 @@ export function largeFileQuestion(path: string, size: number): string {
   const megabytes = (size / 1024 / 1024).toLocaleString("ru", { maximumFractionDigits: 1 });
   return `Файл ${path.split("/").pop() || path} весит ${megabytes} МБ. Редактор может открыть его медленно или подвиснуть. Открыть?`;
 }
+
+/** Bytes as `8 Б`, `1,2 КБ`, `3,4 МБ`, `1,5 ГБ`; null/undefined/invalid returns `""`. */
+export function formatByteSize(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return "";
+  if (value < 1024) return `${Math.round(value)} Б`;
+  if (value < 1024 * 1024)
+    return `${(value / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} КБ`;
+  if (value < 1024 * 1024 * 1024)
+    return `${(value / 1024 / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} МБ`;
+  return `${(value / 1024 / 1024 / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} ГБ`;
+}

@@ -34,7 +34,7 @@ function kindOf(file: OpenFile | undefined, terminal: TerminalSession | undefine
   if (terminal) return "terminal";
   if (!file) return "unknown";
   if (file.virtual) return file.virtual;
-  if (file.image) return "image";
+  if (file.image || file.originalImage) return "image";
   if (file.archive) return "archive";
   if (file.binary) return "binary";
   return file.original !== undefined || file.commit ? "diff" : "file";
@@ -50,7 +50,13 @@ function fileText(file: OpenFile, types: TabRegistry): { text?: string; note?: s
     if (live || base) return { text: live?.text ?? base?.text, note: live?.note ?? base?.note };
     return { note: "Служебная вкладка с интерфейсом: у неё нет текстового содержимого" };
   }
-  if (file.image) return { note: "Изображение: текстового содержимого нет" };
+  if (file.image || file.originalImage)
+    return {
+      note:
+        file.image && file.originalImage
+          ? "Сравнение изображений: текстового содержимого нет"
+          : "Изображение: текстового содержимого нет",
+    };
   if (file.archive)
     return {
       text: file.archive.entries

@@ -65,12 +65,12 @@ const note = computed(() => {
       <button
         type="button"
         class="file"
-        :disabled="!file.expandable"
+        :disabled="!file.expandable && !file.openable"
         :aria-expanded="file.expandable ? expanded : undefined"
         :title="file.disabledTitle"
-        :data-command="toggleCommand"
+        :data-command="file.expandable ? toggleCommand : undefined"
         :draggable="!!projectId && !!commit"
-        @click="emit('toggle')"
+        @click="file.expandable ? emit('toggle') : emit('open')"
         @dragstart.stop="startDrag"
         @dragend.stop
       >

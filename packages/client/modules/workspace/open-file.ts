@@ -24,6 +24,12 @@ export interface OpenFile extends FileContent {
   originalPath?: string;
   external?: boolean;
   image?: string;
+  /** URL of the previous/original image when viewing an image diff. */
+  originalImage?: string;
+  /** Byte size of the previous/original binary file when viewing a binary diff. */
+  originalSize?: number;
+  /** Git change status (`A`, `M`, `D`, `R`, `C`, `?`, …) for binary diff fallback messaging. */
+  diffStatus?: string;
   localFile?: File;
   original?: string;
   staged?: boolean;

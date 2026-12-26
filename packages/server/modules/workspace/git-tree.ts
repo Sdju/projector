@@ -9,9 +9,10 @@ import {
   type TreePage,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { git, gitBytes, gitText } from "./git.ts";
+import { MAX_GIT_IMAGE_BYTES, gitProjectPrefix, inspectGitObject } from "./git-diff.ts";
 import { excludePatterns } from "./files-exclude.ts";
 import { imageType, isRasterImage } from "./files.ts";
-import { MAX_BYTES, validatePath } from "./paths.ts";
+import { validatePath } from "./paths.ts";
 
 const COMMIT = /^[0-9a-f]{7,40}$/i;
 
@@ -79,23 +80,30 @@ export async function listProjectGitTree(
   };
 }
 
-/** Text of a committed file; the answer is always read-only. */
-/** Raw image bytes of a committed file; raster images are shown by URL, SVG is read as text. */
+/** Raw image bytes of a committed, HEAD, or staged (`:index`) file; SVG is read as text. */
 export async function readProjectGitImage(root: string, rev: string, path: string) {
   validateRelativePath(path);
   const type = imageType(path);
   if (!type) throw new HttpError(415, "Поддерживаются только изображения");
-  const commit = await resolveRevision(root, rev);
-  const prefix = (await git(root, ["rev-parse", "--show-prefix"])).trim();
-  const spec = `${commit}:${prefix}${path}`;
-  const kind = (await git(root, ["cat-file", "-t", spec]).catch(() => "")).trim();
-  if (kind !== "blob") throw new HttpError(404, "Изображение не найдено в этом коммите");
-  const size = Number((await git(root, ["cat-file", "-s", spec])).trim());
-  const limit = 8 * MAX_BYTES;
-  if (!Number.isSafeInteger(size) || size < 0)
+  const prefix = await gitProjectPrefix(root);
+  let spec: string;
+  if (rev === ":index") {
+    spec = `:${prefix}${path}`;
+  } else if (rev === "HEAD") {
+    const head = (
+      await git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).catch(() => "")
+    ).trim();
+    if (!head) throw new HttpError(404, "Коммит не найден");
+    spec = `${head}:${prefix}${path}`;
+  } else {
+    const commit = await resolveRevision(root, rev);
+    spec = `${commit}:${prefix}${path}`;
+  }
+  const meta = await inspectGitObject(root, spec);
+  if (meta?.type !== "blob" || meta.size === undefined)
     throw new HttpError(404, "Изображение не найдено в этом коммите");
-  if (size > limit) throw new HttpError(413, "Изображение больше 8 МБ");
-  return { type, content: await gitBytes(root, ["show", spec], limit + 1) };
+  if (meta.size > MAX_GIT_IMAGE_BYTES) throw new HttpError(413, "Изображение больше 8 МБ");
+  return { type, content: await gitBytes(root, ["show", spec], MAX_GIT_IMAGE_BYTES + 1) };
 }
 
 export async function readProjectGitFile(
@@ -107,16 +115,14 @@ export async function readProjectGitFile(
   const commit = await resolveRevision(root, rev);
   validateRelativePath(path);
   if (!path) throw new HttpError(400, "Выберите файл");
-  const prefix = (await git(root, ["rev-parse", "--show-prefix"])).trim();
-  const spec = `${commit}:${prefix}${path}`;
-  const type = (await git(root, ["cat-file", "-t", spec]).catch(() => "")).trim();
-  if (!type) throw new HttpError(404, "Файл не найден в этом коммите");
-  if (type !== "blob") throw new HttpError(400, "Выберите файл");
-  const size = Number((await git(root, ["cat-file", "-s", spec])).trim());
-  if (!Number.isSafeInteger(size) || size < 0)
-    throw new HttpError(404, "Файл не найден в этом коммите");
+  const prefix = await gitProjectPrefix(root);
+  const meta = await inspectGitObject(root, `${commit}:${prefix}${path}`);
+  if (!meta) throw new HttpError(404, "Файл не найден в этом коммите");
+  if (meta.type !== "blob") throw new HttpError(400, "Выберите файл");
+  if (meta.size === undefined) throw new HttpError(404, "Файл не найден в этом коммите");
+  const { size } = meta;
   if (isRasterImage(path)) {
-    if (size > 8 * MAX_BYTES) throw new HttpError(413, "Изображение больше 8 МБ");
+    if (size > MAX_GIT_IMAGE_BYTES) throw new HttpError(413, "Изображение больше 8 МБ");
     return { path, content: "", image: true, readonly: true, size };
   }
   if (size > MAX_TEXT_BYTES)

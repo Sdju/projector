@@ -43,8 +43,8 @@ const files = computed<ChangedFileItem[]>(() =>
       deletions: file.deletions,
       binary: file.binary,
       expandable: !file.binary,
-      openable: !file.binary,
-      disabledTitle: file.binary ? "Бинарный файл" : "Показать код",
+      openable: true,
+      disabledTitle: file.binary ? "Открыть бинарный файл во вкладке" : "Показать код",
       // Share of changed lines that are additions; binary files have no bar.
       share:
         file.additions + file.deletions ? file.additions / (file.additions + file.deletions) : 0,

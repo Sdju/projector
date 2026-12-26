@@ -4,7 +4,7 @@ import { UiToolbar } from "../../ui/UiToolbar/index.ts";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { copyWithNotice } from "../../ui/runtime/index.ts";
 import { workspaceSiteUrl } from "../../workspace-api/index.ts";
-import { shortRevision } from "@ai-projector/core/modules/workspace/index.ts";
+import { formatByteSize, shortRevision } from "@ai-projector/core/modules/workspace/index.ts";
 import { useTabHost, useWorkspaceTabs, workspaceTabView } from "../lib/tab-views.ts";
 import { isCsv, isEditable, isHtml, isLiveFile, isMarkdown, type OpenFile } from "../open-file.ts";
 import { TabReadoutScope } from "../../ui/TabReadoutScope/index.ts";
@@ -14,12 +14,14 @@ import {
   CsvViewer,
   EditorStatusLine,
   HtmlViewer,
+  ImageDiffViewer,
   ImageViewport,
   MarkdownViewer,
   SvgViewer,
   provideEditorStatus,
   provideEditorTopbar,
 } from "../modules/viewers/index.ts";
+import { UiButton } from "../../ui/UiButton/index.ts";
 import { isTrajectoryFilePath, TrajectoryDocumentView } from "../../agent-trajectory/index.ts";
 
 /** Содержимое одной вкладки файла: верхняя панель (путь и действия редактора), ошибка сохранения и подходящий просмотрщик. */
@@ -64,6 +66,45 @@ const trajectoryFile = computed(
     props.file.original === undefined &&
     isTrajectoryFilePath(props.file.path),
 );
+const isDiff = computed(
+  () =>
+    props.file.original !== undefined ||
+    Boolean(props.file.commit) ||
+    props.file.scope?.kind === "compare",
+);
+const originalLabel = computed(() =>
+  props.file.commit
+    ? props.file.parent || "∅"
+    : props.file.scope?.kind === "compare"
+      ? shortRevision(props.file.scope.from)
+      : props.file.staged
+        ? "HEAD"
+        : "Индекс",
+);
+const modifiedLabel = computed(() =>
+  props.file.commit
+    ? props.file.commit.slice(0, 7)
+    : props.file.scope?.kind === "compare"
+      ? shortRevision(props.file.scope.to)
+      : props.file.staged
+        ? "Индекс"
+        : "Рабочий файл",
+);
+function withRevision(url?: string) {
+  if (!url || /^(?:data|blob):/.test(url) || !isLiveFile(props.file) || props.file.commit)
+    return url;
+  return `${url}${url.includes("?") ? "&" : "?"}v=${props.revision}`;
+}
+const imageSrc = computed(() => withRevision(props.file.image));
+const originalImageSrc = computed(() => withRevision(props.file.originalImage));
+const binaryDiffMeta = computed(() => {
+  const before = formatByteSize(props.file.originalSize);
+  const after = formatByteSize(props.file.size);
+  if (before && after)
+    return `${originalLabel.value}: ${before} → ${modifiedLabel.value}: ${after}`;
+  if (after) return `${modifiedLabel.value}: ${after}`;
+  return before ? `Удалён (${originalLabel.value}: ${before})` : "";
+});
 /** Текстовый файл: у него есть строка состояния с позицией, языком и переводом строк. */
 const hasStatusLine = computed(
   () =>
@@ -71,6 +112,7 @@ const hasStatusLine = computed(
     !props.file.virtual &&
     !props.file.binary &&
     !props.file.image &&
+    !props.file.originalImage &&
     !props.file.archive,
 );
 const body = ref<HTMLElement>();
@@ -160,10 +202,35 @@ async function copyPath(event: MouseEvent) {
         Плагин вкладки недоступен: он выключен, удалён или требует повторного доверия. Вкладку можно
         закрыть.
       </p>
+      <ImageDiffViewer
+        v-else-if="isDiff && (imageSrc || originalImageSrc)"
+        :path="file.path"
+        :original-path="file.originalPath"
+        :original-src="originalImageSrc"
+        :modified-src="imageSrc"
+        :original-label="originalLabel"
+        :modified-label="modifiedLabel"
+        :original-size="file.originalSize"
+        :modified-size="file.size"
+        :status="file.diffStatus"
+      />
+      <div v-else-if="file.binary && isDiff" class="binary-diff">
+        <p class="binary-title">Бинарный файл — текстовое сравнение недоступно</p>
+        <p v-if="binaryDiffMeta" class="binary-meta">{{ binaryDiffMeta }}</p>
+        <UiButton
+          v-if="isLiveFile(file) && !file.commit && file.diffStatus !== 'D'"
+          size="sm"
+          @click="emit('open', file.path)"
+        >
+          Открыть актуальный файл
+        </UiButton>
+      </div>
       <p v-else-if="file.binary && !file.image" class="file-error">
-        Бинарный файл · {{ file.size }} байт
+        Бинарный файл<template v-if="file.size !== undefined">
+          · {{ formatByteSize(file.size) }}</template
+        >
       </p>
-      <ImageViewport v-else-if="file.image" :src="file.image" :alt="file.path" />
+      <ImageViewport v-else-if="imageSrc" :src="imageSrc" :alt="file.path" :identity="file.path" />
       <ArchiveViewer v-else-if="file.archive" :archive="file.archive" />
       <SvgViewer
         v-else-if="
@@ -247,24 +314,8 @@ async function copyPath(event: MouseEvent) {
         :content="file.draft ?? file.content"
         :editable="isEditable(file)"
         :original="file.original"
-        :original-label="
-          file.commit
-            ? file.parent || '∅'
-            : file.scope?.kind === 'compare'
-              ? shortRevision(file.scope.from)
-              : file.staged
-                ? 'HEAD'
-                : 'Индекс'
-        "
-        :modified-label="
-          file.commit
-            ? file.commit.slice(0, 7)
-            : file.scope?.kind === 'compare'
-              ? shortRevision(file.scope.to)
-              : file.staged
-                ? 'Индекс'
-                : 'Рабочий файл'
-        "
+        :original-label="originalLabel"
+        :modified-label="modifiedLabel"
         :line="file.line"
         :end-line="file.endLine"
         :column="file.column"
@@ -336,6 +387,24 @@ async function copyPath(event: MouseEvent) {
   color: var(--muted);
   font-size: var(--fs-xs);
   border-bottom: 1px solid var(--line);
+}
+.binary-diff {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.binary-title {
+  margin: 0;
+  color: var(--text);
+}
+.binary-meta {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
 }
 
 .file-conflict span {

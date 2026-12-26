@@ -479,9 +479,20 @@ test("GitLab history maps commits, search, commit detail and comparison", async 
   await expect(
     browseGitlabComparison("gitlab.com/group/project", hash, "missing.ts"),
   ).rejects.toMatchObject({ status: 404 });
-  await expect(
-    browseGitlabComparison("gitlab.com/group/project", hash, "image.png"),
-  ).rejects.toMatchObject({ status: 415 });
+  expect(await browseGitlabComparison("gitlab.com/group/project", hash, "image.png")).toMatchObject(
+    {
+      path: "image.png",
+      original: "",
+      modified: "",
+      hash,
+      parent: parent.slice(0, 7),
+      parentHash: parent,
+      binary: true,
+      image: true,
+      originalImage: true,
+      status: "M",
+    },
+  );
 });
 
 test("GitLab search errors stay explicit and API failures keep their status", async () => {
@@ -595,6 +606,24 @@ test("GitLab comparison reads changed paths and both file sides", async () => {
         (url.searchParams.get("ref") || "").startsWith("b")
       )
         return Response.json({ message: "404 File Not Found" }, { status: 404 });
+      if (path.includes(encodeURIComponent("logo.png"))) {
+        const bytes = (url.searchParams.get("ref") || "").startsWith("a")
+          ? Buffer.from([137, 80, 78, 71, 0, 1])
+          : Buffer.from([137, 80, 78, 71, 0, 2, 3, 4]);
+        return Response.json({
+          encoding: "base64",
+          size: bytes.length,
+          content: bytes.toString("base64"),
+        });
+      }
+      if (path.includes(encodeURIComponent("raw.bin"))) {
+        const bytes = Buffer.from([0, 1, 2]);
+        return Response.json({
+          encoding: "base64",
+          size: bytes.length,
+          content: bytes.toString("base64"),
+        });
+      }
       const content = (url.searchParams.get("ref") || "").startsWith("a") ? "old\n" : "new\n";
       return Response.json({
         encoding: "base64",
@@ -631,6 +660,24 @@ test("GitLab comparison reads changed paths and both file sides", async () => {
     path: "new.txt",
     original: "old\n",
     modified: "new\n",
+  });
+  expect(await browseGitlabCompareFile(repository, from, to, "logo.png")).toStrictEqual({
+    path: "logo.png",
+    original: "",
+    modified: "",
+    binary: true,
+    image: true,
+    originalImage: true,
+    originalSize: 6,
+    size: 8,
+  });
+  expect(await browseGitlabCompareFile(repository, from, to, "raw.bin")).toStrictEqual({
+    path: "raw.bin",
+    original: "",
+    modified: "",
+    binary: true,
+    originalSize: 3,
+    size: 3,
   });
 });
 

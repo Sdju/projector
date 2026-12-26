@@ -189,12 +189,12 @@ defineExpose({ reveal });
             :aria-level="row.depth + 1"
             :aria-selected="selected === row.path"
             :class="{ selected: selected === row.path, lifted: row.file?.generated }"
-            :disabled="row.file?.binary || row.file?.tooLarge"
+            :disabled="row.file?.tooLarge"
             :title="
-              row.file?.binary
-                ? 'Бинарный файл'
-                : row.file?.tooLarge
-                  ? 'Файл слишком большой для diff'
+              row.file?.tooLarge
+                ? 'Файл слишком большой для diff'
+                : row.file?.binary
+                  ? `${row.path} · бинарный файл`
                   : row.path
             "
             :style="{ paddingLeft: `${12 + row.depth * 14}px` }"

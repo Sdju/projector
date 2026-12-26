@@ -97,8 +97,12 @@ test("a compared file has two text sides, including missing and renamed sides", 
     original: "rename\n",
     modified: "rename\n",
   });
-  await expect(compareProjectFile(base, first, second, "binary.bin")).rejects.toMatchObject({
-    status: 415,
+  expect(await compareProjectFile(base, first, second, "binary.bin")).toStrictEqual({
+    path: "binary.bin",
+    original: "",
+    modified: "",
+    binary: true,
+    size: 4,
   });
   await expect(compareProjectFile(base, first, second, "missing.txt")).rejects.toMatchObject({
     status: 404,

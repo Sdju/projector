@@ -227,15 +227,25 @@ test("GitLab merge request diff reads both pinned sides and handles added/delete
 test("GitLab merge request diff reports binary, too large, missing refs and unknown files", async () => {
   await setup();
   let refs = { base_sha: base, start_sha: base, head_sha: head };
+  let sourceProjectId = 42;
   let files = [
     { old_path: "logo.png", new_path: "logo.png" },
+    { old_path: "added.png", new_path: "added.png", new_file: true },
+    { old_path: "gone.png", new_path: "gone.png", deleted_file: true },
+    { old_path: "old.png", new_path: "new.png", renamed_file: true },
     { old_path: "huge.bin", new_path: "huge.bin", too_large: true },
   ];
   mockFetch((address) => {
     const url = new URL(address);
     const path = url.pathname;
     if (path.endsWith("/merge_requests/7"))
-      return Response.json(mergeRequest({ diff_refs: refs, changes_count: "2" }));
+      return Response.json(
+        mergeRequest({
+          diff_refs: refs,
+          changes_count: "5",
+          source_project_id: sourceProjectId,
+        }),
+      );
     if (path.endsWith("/merge_requests/7/diffs")) return Response.json(files);
     return Response.json({}, { status: 404 });
   });
@@ -243,9 +253,46 @@ test("GitLab merge request diff reports binary, too large, missing refs and unkn
   expect(await browseGitlabMergeRequestDiff(repository, 7, "logo.png")).toMatchObject({
     binary: true,
     tooLarge: false,
+    image: true,
+    originalImage: true,
+    parentHash: base,
+    status: "M",
     original: "",
     modified: "",
   });
+  expect(await browseGitlabMergeRequestDiff(repository, 7, "added.png")).toMatchObject({
+    binary: true,
+    image: true,
+    originalImage: false,
+    status: "A",
+  });
+  expect(await browseGitlabMergeRequestDiff(repository, 7, "gone.png")).toMatchObject({
+    binary: true,
+    image: false,
+    originalImage: true,
+    status: "D",
+  });
+  expect(await browseGitlabMergeRequestDiff(repository, 7, "new.png")).toMatchObject({
+    binary: true,
+    image: true,
+    originalImage: true,
+    originalPath: "old.png",
+    status: "R",
+  });
+  sourceProjectId = 77;
+  expect(await browseGitlabMergeRequestDiff(repository, 7, "logo.png")).toMatchObject({
+    binary: true,
+    image: false,
+    originalImage: true,
+    status: "M",
+  });
+  expect(await browseGitlabMergeRequestDiff(repository, 7, "added.png")).toMatchObject({
+    binary: true,
+    image: false,
+    originalImage: false,
+    status: "A",
+  });
+  sourceProjectId = 42;
   expect(await browseGitlabMergeRequestDiff(repository, 7, "huge.bin")).toMatchObject({
     binary: false,
     tooLarge: true,

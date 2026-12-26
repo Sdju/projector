@@ -1,6 +1,7 @@
 import { HttpError } from "../http/index.ts";
 import {
   MAX_TEXT_BYTES,
+  binaryDiff,
   commitChangeKind,
   isExcludedPath,
   type FileChange,
@@ -8,6 +9,7 @@ import {
   type FileSides,
 } from "@ai-projector/core/modules/workspace/index.ts";
 import { git, gitText } from "./git.ts";
+import { MAX_GIT_IMAGE_BYTES, inspectGitObject, isGitDiffBinary } from "./git-diff.ts";
 import { parseNumstat } from "./git-numstat.ts";
 import { excludePatterns } from "./files-exclude.ts";
 import { resolveRevision, validateRelativePath } from "./git-tree.ts";
@@ -91,25 +93,43 @@ export async function compareProjectFile(
     resolveRevision(root, to),
   ]);
   const prefix = await projectPrefix(root);
-  const read = async (hash: string, file: string) => {
-    const spec = `${hash}:${prefix}${file}`;
-    const type = (await git(root, ["cat-file", "-t", spec]).catch(() => "")).trim();
-    if (!type) return "";
-    if (type !== "blob") throw new HttpError(400, "Выберите файл");
-    const size = Number((await git(root, ["cat-file", "-s", spec])).trim());
-    if (!Number.isSafeInteger(size) || size < 0)
-      throw new HttpError(404, "Файл не найден в этом снимке");
-    if (size > MAX_TEXT_BYTES)
-      throw new HttpError(
-        413,
-        `Файл больше ${MAX_TEXT_BYTES / 1024 / 1024} МБ: редактор не сможет его открыть`,
-      );
-    return gitText(root, hash, file);
+  const inspect = async (hash: string, file: string) => {
+    const meta = await inspectGitObject(root, `${hash}:${prefix}${file}`);
+    if (!meta) return undefined;
+    if (meta.type !== "blob") throw new HttpError(400, "Выберите файл");
+    if (meta.size === undefined) throw new HttpError(404, "Файл не найден в этом снимке");
+    return { size: meta.size };
   };
-  const [original, modified] = await Promise.all([
-    read(fromHash, originalPath),
-    read(toHash, path),
+  const [fromMeta, toMeta] = await Promise.all([
+    inspect(fromHash, originalPath),
+    inspect(toHash, path),
   ]);
-  if (!original && !modified) throw new HttpError(404, "Файл не найден в этом сравнении");
-  return { path, original, modified };
+  if (!fromMeta && !toMeta) throw new HttpError(404, "Файл не найден в этом сравнении");
+  const bin = binaryDiff(path, {
+    originalPath,
+    modified: Boolean(toMeta),
+    original: Boolean(fromMeta),
+    maxImageBytes: MAX_GIT_IMAGE_BYTES,
+    originalSize: fromMeta?.size,
+    size: toMeta?.size,
+  });
+  if (bin.image !== undefined) return bin;
+  if ((fromMeta && fromMeta.size > MAX_TEXT_BYTES) || (toMeta && toMeta.size > MAX_TEXT_BYTES)) {
+    const diffPaths = originalPath !== path ? [originalPath, path] : [path];
+    if (await isGitDiffBinary(root, ["-M", fromHash, toHash, "--", ...diffPaths])) return bin;
+    throw new HttpError(
+      413,
+      `Файл больше ${MAX_TEXT_BYTES / 1024 / 1024} МБ: редактор не сможет его открыть`,
+    );
+  }
+  try {
+    const [original, modified] = await Promise.all([
+      fromMeta ? gitText(root, fromHash, originalPath) : "",
+      toMeta ? gitText(root, toHash, path) : "",
+    ]);
+    return { path, original, modified };
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 415) return bin;
+    throw error;
+  }
 }

@@ -30,6 +30,7 @@ import {
   revealProjectEntry,
   saveProjectFile,
   readProjectImage,
+  readProjectGitImage,
   previewProjectFile,
   withFilesExclude,
 } from "../modules/workspace/index.ts";
@@ -654,6 +655,81 @@ test("project comparison reports staged, working, renamed, deleted and nested fi
       git("reset", "--hard", "-q");
       await rm(join(root, "src/code.ts"));
       expect((await projectComparison(root, "src/code.ts", false)).modified).toBe("");
+
+      // Binary and image diffs return metadata instead of 415, and Git index/HEAD images are readable.
+      git("reset", "--hard", "-q");
+      const pngV1 = Buffer.from([137, 80, 78, 71, 0, 1]);
+      const pngV2 = Buffer.from([137, 80, 78, 71, 0, 2, 3]);
+      const pngV3 = Buffer.from([137, 80, 78, 71, 0, 4, 5, 6]);
+      await writeFile(join(root, "pic.png"), pngV1);
+      await writeFile(join(root, "data.bin"), Buffer.from([0, 1, 2]));
+      git("add", "pic.png", "data.bin");
+      git("commit", "-qm", "binary baseline");
+      await writeFile(join(root, "pic.png"), pngV2);
+      git("add", "pic.png");
+      await writeFile(join(root, "pic.png"), pngV3);
+      await writeFile(join(root, "data.bin"), Buffer.from([0, 1, 2, 3, 4]));
+
+      const stagedImage = await projectComparison(root, "pic.png", true);
+      expect(stagedImage).toMatchObject({
+        path: "pic.png",
+        staged: true,
+        binary: true,
+        image: true,
+        originalImage: true,
+        originalSize: pngV1.length,
+        size: pngV2.length,
+        status: "M",
+      });
+      const workingImage = await projectComparison(root, "pic.png", false);
+      expect(workingImage).toMatchObject({
+        path: "pic.png",
+        staged: false,
+        binary: true,
+        image: true,
+        originalImage: true,
+        originalSize: pngV2.length,
+        size: pngV3.length,
+        status: "M",
+      });
+      expect((await readProjectGitImage(root, "HEAD", "pic.png")).content).toStrictEqual(pngV1);
+      expect((await readProjectGitImage(root, ":index", "pic.png")).content).toStrictEqual(pngV2);
+
+      const workingBin = await projectComparison(root, "data.bin", false);
+      expect(workingBin).toMatchObject({
+        path: "data.bin",
+        staged: false,
+        binary: true,
+        originalSize: 3,
+        size: 5,
+        status: "M",
+      });
+      expect(workingBin.image).toBeUndefined();
+
+      await writeFile(join(root, "new.png"), pngV1);
+      const untrackedImage = await projectComparison(root, "new.png", false);
+      expect(untrackedImage).toMatchObject({
+        path: "new.png",
+        binary: true,
+        image: true,
+        originalImage: false,
+        size: pngV1.length,
+        status: "?",
+      });
+
+      // Renaming a raster image to a non-image extension only marks the raster side as an image.
+      git("reset", "--hard", "-q");
+      git("mv", "pic.png", "pic.bin");
+      const renamedImageToBin = await projectComparison(root, "pic.bin", true);
+      expect(renamedImageToBin).toMatchObject({
+        path: "pic.bin",
+        originalPath: "pic.png",
+        binary: true,
+        image: false,
+        originalImage: true,
+        status: "R",
+      });
+
       await expect(projectComparison(root, "../outside", false)).rejects.toMatchObject({
         status: 403,
       });

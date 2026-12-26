@@ -1,13 +1,16 @@
 import { HttpError } from "../http/index.ts";
 import { validatePath } from "./paths.ts";
 import { git, gitText } from "./git.ts";
-import type {
-  CommitComparison,
-  GitCommit,
-  GitCommitDetail,
-  GitCommitFile,
-  GitLog,
-  GitRef,
+import { MAX_GIT_IMAGE_BYTES, gitBlobSize, gitProjectPrefix } from "./git-diff.ts";
+import {
+  binaryDiff,
+  isRasterImagePath,
+  type CommitComparison,
+  type GitCommit,
+  type GitCommitDetail,
+  type GitCommitFile,
+  type GitLog,
+  type GitRef,
 } from "@ai-projector/core/modules/workspace/index.ts";
 
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -195,7 +198,7 @@ export async function projectCommit(root: string, hash: string): Promise<GitComm
   };
 }
 
-/** Before/after text of one file of a commit, for the diff tab. */
+/** Before/after text or binary metadata of one file of a commit, for the diff tab. */
 export async function projectCommitComparison(
   root: string,
   hash: string,
@@ -205,12 +208,48 @@ export async function projectCommitComparison(
   const detail = await projectCommit(root, hash);
   const file = detail.files.find((item) => item.path === path);
   if (!file) throw new HttpError(404, "Файл не входит в этот коммит");
-  if (file.binary) throw new HttpError(415, "Бинарный файл нельзя сравнить как текст");
   const parent = detail.parents[0];
-  const original =
-    !parent || file.status === "A" || (file.status === "C" && !file.originalPath)
-      ? ""
-      : await gitText(root, parent, file.originalPath ?? path);
-  const modified = file.status === "D" ? "" : await gitText(root, detail.hash, path);
-  return { path, original, modified, hash: detail.hash, parent: parent?.slice(0, 7) ?? "" };
+  const hasOriginal =
+    Boolean(parent) && file.status !== "A" && !(file.status === "C" && !file.originalPath);
+  const hasModified = file.status !== "D";
+  const originalPath = file.originalPath ?? path;
+  const binaryResponse = async (): Promise<CommitComparison> => {
+    const prefix = await gitProjectPrefix(root);
+    const [originalSize, size] = await Promise.all([
+      hasOriginal && parent
+        ? gitBlobSize(root, parent, originalPath, prefix)
+        : Promise.resolve(undefined),
+      hasModified ? gitBlobSize(root, detail.hash, path, prefix) : Promise.resolve(undefined),
+    ]);
+    return {
+      ...binaryDiff(path, {
+        originalPath: file.originalPath,
+        includeOriginalPath: true,
+        modified: hasModified,
+        original: hasOriginal,
+        maxImageBytes: MAX_GIT_IMAGE_BYTES,
+        originalSize,
+        size,
+        status: file.status,
+      }),
+      hash: detail.hash,
+      parent: parent?.slice(0, 7) ?? "",
+      ...(parent ? { parentHash: parent } : {}),
+    };
+  };
+  if (
+    file.binary ||
+    (hasModified && isRasterImagePath(path)) ||
+    (hasOriginal && isRasterImagePath(originalPath))
+  ) {
+    return binaryResponse();
+  }
+  try {
+    const original = hasOriginal && parent ? await gitText(root, parent, originalPath) : "";
+    const modified = hasModified ? await gitText(root, detail.hash, path) : "";
+    return { path, original, modified, hash: detail.hash, parent: parent?.slice(0, 7) ?? "" };
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 415) return binaryResponse();
+    throw error;
+  }
 }

@@ -71,18 +71,33 @@ export interface GitOverview {
   branch: string;
   changes: GitChange[];
 }
-export interface FileComparison {
+/** Shared metadata for binary and raster-image diffs across working copy, snapshots and commits. */
+export interface BinaryDiffMeta {
+  binary?: boolean;
+  /** Raster image preview is available for the current/modified side. */
+  image?: boolean;
+  /** Raster image preview is available for the original/before side. */
+  originalImage?: boolean;
+  /** Old path when the file was renamed or copied. */
+  originalPath?: string;
+  /** Byte size of the original version, when binary. */
+  originalSize?: number;
+  /** Byte size of the modified version, when binary. */
+  size?: number;
+  /** Git status mark (`A`, `M`, `D`, `R`, `C`, `?`, …) for binary fallback display. */
+  status?: string;
+}
+export interface FileComparison extends BinaryDiffMeta {
   path: string;
   original: string;
   modified: string;
   staged: boolean;
 }
 /** Two sides of a file compared between snapshots; no working-copy state is involved. */
-export interface FileSides {
+export interface FileSides extends BinaryDiffMeta {
   path: string;
   original: string;
   modified: string;
-  binary?: boolean;
   tooLarge?: boolean;
 }
 /** Index text of a tracked file; the editor diffs against it live, like VS Code. */
@@ -137,13 +152,15 @@ export interface GitCommitDetail extends Omit<GitCommit, "unpushed"> {
   /** Changes of this commit against its first parent, limited to the project folder. */
   files: GitCommitFile[];
 }
-export interface CommitComparison {
+export interface CommitComparison extends BinaryDiffMeta {
   path: string;
   original: string;
   modified: string;
   hash: string;
   /** Short hash of the first parent; empty for a root commit. */
   parent: string;
+  /** Full hash of the first parent, when needed to fetch binary assets of the before side. */
+  parentHash?: string;
 }
 
 export interface GitBranch {

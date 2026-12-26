@@ -1,13 +1,14 @@
 import { githubReader, browseGithubFile, browseGithubTree } from "./browser.ts";
 import { HttpError } from "../http/index.ts";
-import type {
-  FileChange,
-  FileChangeList,
-  FileSides,
-  GitCommit,
-  GitCommitDetail,
-  GitLog,
-  CommitComparison,
+import {
+  binaryDiff,
+  type FileChange,
+  type FileChangeList,
+  type FileSides,
+  type GitCommit,
+  type GitCommitDetail,
+  type GitLog,
+  type CommitComparison,
 } from "@ai-projector/core/modules/workspace/index.ts";
 
 interface RemoteCommit {
@@ -143,8 +144,8 @@ export async function browseGithubCommit(
       .sort((a, b) => a.path.localeCompare(b.path)),
   };
 }
-/** Text of one path at a commit; `undefined` means the path does not exist there. */
-async function githubTextAt(repository: string, ref: string, path: string) {
+/** Tree blob entry of one path at a commit; `undefined` means the path does not exist there. */
+async function githubBlobEntryAt(repository: string, ref: string, path: string) {
   if (
     !path ||
     path.includes("\\") ||
@@ -155,6 +156,7 @@ async function githubTextAt(repository: string, ref: string, path: string) {
   const get = await githubReader(repository);
   const info = await get<{ tree: { sha: string } }>(`/git/commits/${hash(ref)}`);
   let sha = info.tree.sha;
+  let size: number | undefined;
   const parts = path.split("/");
   for (const [index, name] of parts.entries()) {
     const directory = await browseGithubTree(repository, sha);
@@ -164,8 +166,15 @@ async function githubTextAt(repository: string, ref: string, path: string) {
     if (index < parts.length - 1 ? entry.type !== "tree" : entry.type !== "blob")
       throw new HttpError(415, "Этот объект нельзя сравнить как текст");
     sha = entry.sha;
+    size = entry.size;
   }
-  const blob = await browseGithubFile(repository, sha, path);
+  return { sha, size };
+}
+/** Text of one path at a commit; `undefined` means the path does not exist there. */
+async function githubTextAt(repository: string, ref: string, path: string) {
+  const entry = await githubBlobEntryAt(repository, ref, path);
+  if (!entry) return undefined;
+  const blob = await browseGithubFile(repository, entry.sha, path);
   if (blob.binary) throw new HttpError(415, "Бинарный файл нельзя сравнить как текст");
   return blob.content;
 }
@@ -227,13 +236,29 @@ export async function browseGithubCompareFile(
   path: string,
   originalPath = path,
 ): Promise<FileSides> {
-  const [original, modified] = await Promise.all([
-    githubTextAt(repository, from, originalPath),
-    githubTextAt(repository, to, path),
+  const [fromEntry, toEntry] = await Promise.all([
+    githubBlobEntryAt(repository, from, originalPath),
+    githubBlobEntryAt(repository, to, path),
   ]);
-  if (original === undefined && modified === undefined)
-    throw new HttpError(404, "Файл не найден в этом сравнении");
-  return { path, original: original ?? "", modified: modified ?? "" };
+  if (!fromEntry && !toEntry) throw new HttpError(404, "Файл не найден в этом сравнении");
+  const bin = binaryDiff(path, {
+    originalPath,
+    modified: Boolean(toEntry),
+    original: Boolean(fromEntry),
+    originalSize: fromEntry?.size,
+    size: toEntry?.size,
+  });
+  if (bin.image !== undefined) return bin;
+  const [originalBlob, modifiedBlob] = await Promise.all([
+    fromEntry ? browseGithubFile(repository, fromEntry.sha, originalPath) : undefined,
+    toEntry ? browseGithubFile(repository, toEntry.sha, path) : undefined,
+  ]);
+  if (originalBlob?.binary || modifiedBlob?.binary) return bin;
+  return {
+    path,
+    original: originalBlob?.content ?? "",
+    modified: modifiedBlob?.content ?? "",
+  };
 }
 
 export async function browseGithubComparison(
@@ -252,14 +277,35 @@ export async function browseGithubComparison(
   const file = detail.files.find((item) => item.path === path);
   if (!file) throw new HttpError(404, "Файл не входит в этот коммит");
   const parent = detail.parents[0];
+  const hasOriginal = Boolean(parent) && file.status !== "A";
+  const hasModified = file.status !== "D";
+  const originalPath = file.originalPath ?? path;
+  const bin: CommitComparison = {
+    ...binaryDiff(path, {
+      originalPath: file.originalPath,
+      includeOriginalPath: true,
+      modified: hasModified,
+      original: hasOriginal,
+      status: file.status,
+    }),
+    hash: detail.hash,
+    parent: parent?.slice(0, 7) || "",
+    ...(parent ? { parentHash: parent } : {}),
+  };
+  if (file.binary || bin.image !== undefined) return bin;
   const text = async (ref: string, filename: string) => {
     const value = await githubTextAt(repository, ref, filename);
     if (value === undefined) throw new HttpError(404, "Файл не найден в коммите");
     return value;
   };
-  const [original, modified] = await Promise.all([
-    !parent || file.status === "A" ? "" : text(parent, file.originalPath || path),
-    file.status === "D" ? "" : text(detail.hash, path),
-  ]);
-  return { path, original, modified, hash: detail.hash, parent: parent?.slice(0, 7) || "" };
+  try {
+    const [original, modified] = await Promise.all([
+      !hasOriginal || !parent ? "" : text(parent, originalPath),
+      !hasModified ? "" : text(detail.hash, path),
+    ]);
+    return { path, original, modified, hash: detail.hash, parent: parent?.slice(0, 7) || "" };
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 415) return bin;
+    throw error;
+  }
 }

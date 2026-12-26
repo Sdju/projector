@@ -3,14 +3,26 @@ export type { GitOverview, RepositoryList } from "./contract.ts";
 export type { SearchHit } from "./contract.ts";
 export type { SearchMatch, SearchOptions } from "./contract.ts";
 export { SEARCH_QUERY_MAX } from "./contract.ts";
-export type { FileEntry } from "./contract.ts";
+export type { FileEntry, BinaryDiffMeta } from "./contract.ts";
 export { TREE_PAGE_SIZE, treePageRange, type TreePage } from "./tree-page.ts";
 export type { FileContent } from "./contract.ts";
 export type { ArchiveContent, ArchiveEntry } from "./contract.ts";
-export { LARGE_FILE_BYTES, MAX_TEXT_BYTES, largeFileQuestion } from "./file-size.ts";
+export {
+  LARGE_FILE_BYTES,
+  MAX_TEXT_BYTES,
+  formatByteSize,
+  largeFileQuestion,
+} from "./file-size.ts";
 export { hitsInBlob, hitsInText, searchMatches, wordMatches } from "./search.ts";
 export { pathSearchOptions, rankPaths, type ProjectPath } from "./path-search.ts";
-export { parentPath, moveDestination, relocatedPath, trimDriveSlash } from "./paths.ts";
+export {
+  parentPath,
+  moveDestination,
+  relocatedPath,
+  trimDriveSlash,
+  isRasterImagePath,
+  binaryDiff,
+} from "./paths.ts";
 export {
   TRASH_DIR,
   TRASH_META_DIR,

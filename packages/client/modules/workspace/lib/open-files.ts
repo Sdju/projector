@@ -6,9 +6,7 @@ import type { DockTarget } from "../../dock/index.ts";
 import {
   workspaceRequest,
   saveWorkspaceFile,
-  workspaceAssetUrl,
   workspaceCapabilities,
-  workspaceScopeAssetUrl,
   type TabParams,
   type TabRegistry,
 } from "../../workspace-api/index.ts";
@@ -28,7 +26,7 @@ import { createDiffOpeners } from "./open-diff-files.ts";
 import { ensureTab } from "./service-tabs.ts";
 import { confirmUnsavedClose, useDirtyGuard } from "./dirty-guard.ts";
 import { useFileSync } from "./file-sync.ts";
-import { confirmBrowserFile, readOpenData } from "./read-file.ts";
+import { confirmBrowserFile, readOpenData, resolveOpenFileDiffFields } from "./read-file.ts";
 
 export interface OpenFilesContext {
   projectId: () => string;
@@ -107,24 +105,20 @@ export function useOpenFiles(ctx: OpenFilesContext) {
       if (!data || generation !== fileGeneration) return;
       if (asPreview) dropPreviewExcept(key);
       const file: OpenFile = {
-        ...data,
+        path,
+        binary: "binary" in data ? data.binary : undefined,
+        size: "size" in data ? data.size : undefined,
+        large: "large" in data ? data.large : undefined,
         readonly: (!!scope && !isLiveScope(scope)) || !workspaceCapabilities(ctx.projectId()).write,
         external,
-        image:
-          "image" in data && data.image
-            ? !scope || isLiveScope(scope)
-              ? workspaceAssetUrl(ctx.projectId(), path, external)
-              : scope.kind === "commit"
-                ? workspaceScopeAssetUrl(ctx.projectId(), scope, path)
-                : undefined
-            : undefined,
-        path,
-        content: "modified" in data ? data.modified : data.content,
-        archive: "archive" in data ? data.archive : undefined,
-        original: "original" in data ? data.original : undefined,
         staged,
         scope,
-        originalPath,
+        ...resolveOpenFileDiffFields(ctx.projectId(), path, data, {
+          external,
+          staged,
+          scope,
+          originalPath,
+        }),
         line,
         endLine,
         column,

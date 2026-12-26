@@ -31,11 +31,11 @@ export { findProjectPaths } from "./find-paths.ts";
 export {
   projectGit,
   projectHostedRepository,
-  projectComparison,
   projectGutter,
   initializeProjectGit,
   mutateProjectGit,
 } from "./git.ts";
+export { projectComparison } from "./git-diff.ts";
 export { projectBranches, mutateProjectBranch } from "./git-branches.ts";
 export { commitProjectGit, generateProjectCommitMessage } from "./git-commit.ts";
 export { mutateProjectSync } from "./git-sync.ts";
