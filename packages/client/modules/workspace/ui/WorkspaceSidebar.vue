@@ -2,8 +2,7 @@
 import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { computed, shallowReactive, ref } from "vue";
 import type { SidebarRegistry, WorkspaceCapabilities } from "../../workspace-api/index.ts";
-import type { GitBranchesState, GitHistoryState, GitOverviewState } from "../modules/git/index.ts";
-import type { useGitChangeSync } from "../lib/git-change-sync.ts";
+import type { WorkspaceGitView } from "../lib/workspace-git.ts";
 import type { useOpenFiles } from "../lib/open-files.ts";
 import type { OpenFile } from "../open-file.ts";
 import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";
@@ -35,11 +34,8 @@ const props = defineProps<{
   hidden: boolean;
   active?: OpenFile;
   revision: number;
-  overview: GitOverviewState;
-  history: GitHistoryState;
-  branches: GitBranchesState;
+  git: WorkspaceGitView;
   files: ReturnType<typeof useOpenFiles>;
-  gitSync: ReturnType<typeof useGitChangeSync>;
   /** Хосты телепорта для динамических секций, связанных с вкладками. */
   sidebarHosts?: PanelHosts;
   /** Panels of the sections the embedding page owns. */
@@ -83,20 +79,11 @@ const host: SidebarHost = {
   get revision() {
     return props.revision;
   },
-  get overview() {
-    return props.overview;
-  },
-  get history() {
-    return props.history;
-  },
-  get branches() {
-    return props.branches;
+  get git() {
+    return props.git;
   },
   get files() {
     return props.files;
-  },
-  get gitSync() {
-    return props.gitSync;
   },
   get sidebarHosts() {
     return props.sidebarHosts;

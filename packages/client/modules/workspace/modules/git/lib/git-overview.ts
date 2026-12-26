@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { getCurrentScope, onScopeDispose, ref } from "vue";
 import type { GitOverview } from "@ai-projector/core/modules/workspace/index.ts";
 import {
   initializeWorkspaceGit,
@@ -55,6 +55,7 @@ export function useGitOverview(projectId: () => string) {
   function cancel() {
     ++generation;
   }
+  if (getCurrentScope()) onScopeDispose(cancel);
   return { git, error, loading, gutterRevision, load, mutate, initialize, apply, reset, cancel };
 }
 export type GitOverviewState = ReturnType<typeof useGitOverview>;

@@ -7,7 +7,6 @@ import {
   type WorkspaceCapabilities,
   type WorkspaceProfile,
 } from "../../workspace-api/index.ts";
-import type { GitBranchesState, GitHistoryState, GitOverviewState } from "../modules/git/index.ts";
 import {
   fileChangeDecorations,
   fileScopeKey,
@@ -37,7 +36,7 @@ import { tabSidebarView } from "./linked-tab-sections.ts";
 import { ScopeTreeSection } from "../modules/tree/index.ts";
 import { TrashPanel, trashCount } from "../modules/trash/index.ts";
 import type { OpenFile, OpenFileOptions } from "../open-file.ts";
-import type { useGitChangeSync } from "./git-change-sync.ts";
+import type { WorkspaceGitView } from "./workspace-git.ts";
 import type { useOpenFiles } from "./open-files.ts";
 
 /** Sections every workspace has; profiles add their own through `profile.sidebar`. */
@@ -72,11 +71,8 @@ export interface SidebarHost {
   readonly projectId: string;
   readonly active: OpenFile | undefined;
   readonly revision: number;
-  readonly overview: GitOverviewState;
-  readonly history: GitHistoryState;
-  readonly branches: GitBranchesState;
+  readonly git: WorkspaceGitView;
   readonly files: ReturnType<typeof useOpenFiles>;
-  readonly gitSync: ReturnType<typeof useGitChangeSync>;
   readonly sidebarHosts?: PanelHosts;
   openFile(
     path: string,
@@ -154,7 +150,9 @@ export const baseSidebarViews: SidebarViews = {
       beforeChange: host.files.prepareEntryChange,
       selected: host.active?.path ?? "",
       revision: host.revision,
-      decorations: fileChangeDecorations(gitChangesToFileChanges(host.overview.git.value.changes)),
+      decorations: fileChangeDecorations(
+        gitChangesToFileChanges(host.git.overview.git.value.changes),
+      ),
       onChanged: host.changed,
       onDeleted: host.deleted,
       onOpen: (path: string, pinned?: boolean) =>
@@ -221,13 +219,13 @@ export const baseSidebarViews: SidebarViews = {
     component: GitPanel,
     props: (host) => ({
       projectId: host.projectId,
-      overview: host.overview,
-      history: host.history,
-      branches: host.branches,
+      overview: host.git.overview,
+      history: host.git.history,
+      branches: host.git.branches,
       selected: host.active ? { path: host.active.path, staged: host.active.staged } : undefined,
-      prepare: host.gitSync.prepare,
+      prepare: host.git.sync.prepare,
       invalidate: host.files.invalidate,
-      applied: host.gitSync.applied,
+      applied: host.git.sync.applied,
       onOpen: (path: string, staged?: boolean, pinned?: boolean) =>
         host.openFile(path, undefined, undefined, staged, { preview: !pinned }),
       reveal: (path: string) => host.command("ide.workbench.tree.reveal", { path }),
@@ -236,8 +234,8 @@ export const baseSidebarViews: SidebarViews = {
       onOpenCommitDiff: (hash: string, path: string, pinned?: boolean) =>
         host.files.openCommitFile(hash, path, !pinned),
     }),
-    badge: (host) => host.overview.git.value.changes.length,
-    activate: (host) => void host.overview.load(),
+    badge: (host) => host.git.overview.git.value.changes.length,
+    activate: (host) => void host.git.overview.load(),
     ...panelRefresh,
   },
   // Service section from `workspaceUtility`: it is drawn in the bottom group of the rail.

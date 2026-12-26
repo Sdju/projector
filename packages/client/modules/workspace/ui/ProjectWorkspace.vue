@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { UiLoader } from "../../ui/UiLoader/index.ts";
 import { UiButton } from "../../ui/UiButton/index.ts";
@@ -15,7 +15,8 @@ import DockWidgets from "./DockWidgets.vue";
 import { TerminalCloseDialog } from "../../terminal/index.ts";
 import type { TabViews } from "../lib/tab-views.ts";
 import type { SidebarViews } from "../lib/sidebar-views.ts";
-import { useProjectWorkspace } from "../lib/project-workspace.ts";
+import { useWorkspaceCore } from "../lib/workspace-core.ts";
+import { useWorkspaceWiring } from "../lib/workspace-wiring.ts";
 
 const props = defineProps<{
   projectId: string;
@@ -28,115 +29,60 @@ const props = defineProps<{
 }>();
 const frame = ref<InstanceType<typeof WorkspaceFrame>>();
 const workspaceElement = computed(() => frame.value?.element);
-const {
-  capabilities,
-  mobile,
-  mobileSurface,
-  mobileMenuOpen,
-  mobileSidebarOpen,
-  sidebarInvisible,
-  sizes,
-  resizeTree,
-  resizeTreeKey,
-  resizeAside,
-  resizeAsideKey,
-  sidebar,
-  asidePanel,
-  editorCommands,
-  zenMode,
-  zenShortcut,
-  hasInbox,
-  overview,
-  history,
-  branches,
-  section,
-  openCommitTree,
-  openSearch,
-  openSection,
-  sections,
-  rightViews,
-  asideTarget,
-  revision,
-  tabs,
-  workbench,
-  restoringSession,
-  terminals,
-  layoutGroups,
-  currentPreset,
-  presetsAvailable,
-  asideHidden,
-  asideBottom,
-  asideShown,
-  asideSection,
-  asideRegistry,
-  sidebarLayout,
-  leftSidebarSections,
-  rightSections,
-  releaseElementsDelegate,
-  releaseAgentTurnEnd,
-  files,
-  loading,
-  openFile,
-  openTab,
-  sidebarHosts,
-  tabActions,
-  editorKeydown,
-  editorFocus,
-  runWorkspaceCommand,
-  panelHosts,
-  active,
-  openQuickFile,
-  gitSync,
-  refresh,
-  treeChanged,
-  entryDeleted,
-  entryMoved,
-} = useProjectWorkspace(props, workspaceElement);
-defineExpose({ openFile, refresh, openTab, openSection });
-onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overview.cancel()));
+const core = useWorkspaceCore(props, workspaceElement);
+const wiring = useWorkspaceWiring(props, core);
+const { capabilities, commands, files, tabs, workbench, panels, mobile, zen } = core;
+const { sidebar, asidePanel } = panels;
+const git = { ...core.git, sync: wiring.gitSync };
+defineExpose({
+  openFile: files.openFile,
+  refresh: wiring.refresh,
+  openTab: files.openTab,
+  openSection: panels.openSection,
+});
 </script>
 
 <template>
   <QuickOpenDialog
     :project-id="projectId"
-    :commands="editorCommands"
-    :active="active"
-    :restoring="restoringSession"
+    :commands="commands.editor"
+    :active="tabs.active.value"
+    :restoring="workbench.restoringSession.value"
     :focused-tree-scope="() => sidebar?.focusedFileScope() ?? asidePanel?.focusedFileScope()"
-    :mobile="mobile"
-    :open-file="openQuickFile"
+    :mobile="mobile.active.value"
+    :open-file="wiring.openQuickFile"
   />
   <WorkspaceFrame
     ref="frame"
-    :sidebar-invisible="sidebarInvisible"
-    :aside-shown="asideShown"
-    :aside-hidden="asideHidden"
-    :aside-bottom="asideBottom"
-    :zen="zenMode"
-    :mobile="mobile"
-    :mobile-surface="mobileSurface"
-    :mobile-sidebar-open="mobileSidebarOpen"
-    :sizes="sizes"
-    @tree-pointer="resizeTree"
-    @tree-key="resizeTreeKey"
-    @aside-pointer="resizeAside"
-    @aside-key="resizeAsideKey"
-    @close-sidebar="editorCommands.run('ide.workbench.sidebar.toggle')"
+    :sidebar-invisible="mobile.sidebarInvisible.value"
+    :aside-shown="panels.aside.shown.value"
+    :aside-hidden="panels.aside.hidden.value"
+    :aside-bottom="panels.aside.bottom.value"
+    :zen="zen.active.value"
+    :mobile="mobile.active.value"
+    :mobile-surface="mobile.surface.value"
+    :mobile-sidebar-open="mobile.sidebarOpen.value"
+    :sizes="panels.resize.sizes.value"
+    @tree-pointer="panels.resize.resizeTree"
+    @tree-key="panels.resize.resizeTreeKey"
+    @aside-pointer="panels.resize.resizeAside"
+    @aside-key="panels.resize.resizeAsideKey"
+    @close-sidebar="commands.editor.run('ide.workbench.sidebar.toggle')"
   >
     <template #toolbar>
       <Teleport to="#header-tools" defer>
         <WorkbenchToolbar
           :project-id="projectId"
           :capabilities="capabilities"
-          :mobile="mobile"
-          :sidebar-hidden="sidebarInvisible"
-          :terminals-busy="terminals.busy.value"
-          :terminals-error="terminals.error.value"
-          :layout-groups="layoutGroups"
-          :preset="currentPreset"
-          :presets-available="presetsAvailable"
-          :inbox="hasInbox()"
-          @command="(id, args) => editorCommands.run(id, args)"
+          :mobile="mobile.active.value"
+          :sidebar-hidden="mobile.sidebarInvisible.value"
+          :terminals-busy="workbench.terminals.busy.value"
+          :terminals-error="workbench.terminals.error.value"
+          :layout-groups="workbench.layoutGroups.value"
+          :preset="workbench.currentPreset.value"
+          :presets-available="workbench.presetsAvailable.value"
+          :inbox="panels.hasInbox()"
+          @command="(id, args) => commands.editor.run(id, args)"
         >
           <template v-if="$slots['project-run']" #project-run><slot name="project-run" /></template>
           <template v-if="$slots['project-repository']" #project-repository
@@ -149,153 +95,154 @@ onBeforeUnmount(() => (releaseElementsDelegate(), releaseAgentTurnEnd(), overvie
     <template #sidebar>
       <WorkspaceSidebar
         ref="sidebar"
-        v-model:section="section"
-        :inert="zenMode"
+        v-model:section="panels.section.value"
+        :inert="zen.active.value"
         :project-id="projectId"
         :capabilities="capabilities"
-        :sections="leftSidebarSections"
-        :layout="sidebarLayout"
-        :owned-sections="mobile ? leftSidebarSections : sections"
+        :sections="panels.leftSections.value"
+        :layout="panels.layout"
+        :owned-sections="mobile.active.value ? panels.leftSections.value : panels.sections.value"
         :opposite-target="asidePanel?.panelTarget"
-        :opposite-section="asideSection"
-        :views="rightViews"
+        :opposite-section="panels.aside.section.value"
+        :views="panels.rightViews.value"
         :external-refreshing="
-          !mobile && asideRegistry.has(section) && asidePanel?.sectionRefreshing(section)
+          !mobile.active.value &&
+          panels.aside.registry.has(panels.section.value) &&
+          asidePanel?.sectionRefreshing(panels.section.value)
         "
-        :hidden="sidebarInvisible"
-        :rail="!mobile"
-        :active="active"
-        :revision="revision"
-        :overview="overview"
-        :history="history"
-        :branches="branches"
+        :hidden="mobile.sidebarInvisible.value"
+        :rail="!mobile.active.value"
+        :active="tabs.active.value"
+        :revision="tabs.revision.value"
+        :git="git"
         :files="files"
-        :git-sync="gitSync"
-        :sidebar-hosts="sidebarHosts"
-        :execute-command="(id, args) => editorCommands.scope.executeCommand(id, args)"
-        @command="runWorkspaceCommand"
-        @navigate="mobileSidebarOpen = false"
-        @open-commit-tree="openCommitTree"
-        @open-search="openSearch"
-        @refresh="refresh"
-        @changed="treeChanged"
-        @deleted="entryDeleted"
-        @moved="entryMoved"
+        :sidebar-hosts="panels.sidebarHosts"
+        :execute-command="(id, args) => commands.editor.scope.executeCommand(id, args)"
+        @command="wiring.runWorkspaceCommand"
+        @navigate="mobile.sidebarOpen.value = false"
+        @open-commit-tree="panels.openCommitTree"
+        @open-search="panels.openSearch"
+        @refresh="wiring.refresh"
+        @changed="tabs.treeChanged"
+        @deleted="tabs.entryDeleted"
+        @moved="wiring.entryMoved"
       />
     </template>
     <template #aside>
       <WorkspaceSidebar
         ref="asidePanel"
         class="aside"
-        :inert="zenMode"
-        v-model:section="asideSection"
+        :inert="zen.active.value"
+        v-model:section="panels.aside.section.value"
         side="right"
         :project-id="projectId"
         :capabilities="capabilities"
-        :sections="rightSections"
-        :layout="sidebarLayout"
-        :owned-sections="asideRegistry"
+        :sections="panels.rightSections"
+        :layout="panels.layout"
+        :owned-sections="panels.aside.registry"
         :opposite-target="sidebar?.panelTarget"
-        :opposite-section="section"
-        :views="rightViews"
+        :opposite-section="panels.section.value"
+        :views="panels.rightViews.value"
         :external-refreshing="
-          !asideRegistry.has(asideSection) && sidebar?.sectionRefreshing(asideSection)
+          !panels.aside.registry.has(panels.aside.section.value) &&
+          sidebar?.sectionRefreshing(panels.aside.section.value)
         "
-        :hidden="asideHidden"
-        :rail="!asideBottom"
-        :active="active"
-        :revision="revision"
-        :overview="overview"
-        :history="history"
-        :branches="branches"
+        :hidden="panels.aside.hidden.value"
+        :rail="!panels.aside.bottom.value"
+        :active="tabs.active.value"
+        :revision="tabs.revision.value"
+        :git="git"
         :files="files"
-        :git-sync="gitSync"
-        :sidebar-hosts="sidebarHosts"
-        :execute-command="(id, args) => editorCommands.scope.executeCommand(id, args)"
+        :sidebar-hosts="panels.sidebarHosts"
+        :execute-command="(id, args) => commands.editor.scope.executeCommand(id, args)"
         toggle-command="ide.workbench.aside.toggle"
         refresh-command="ide.workbench.aside.refresh"
         :close-command="
-          asideRegistry.has(asideSection)
+          panels.aside.registry.has(panels.aside.section.value)
             ? 'ide.workbench.aside.section.close'
             : 'ide.workbench.section.close'
         "
-        @command="runWorkspaceCommand"
-        @open-commit-tree="openCommitTree"
-        @open-search="openSearch"
-        @refresh="refresh"
-        @changed="treeChanged"
-        @deleted="entryDeleted"
-        @moved="entryMoved"
+        @command="wiring.runWorkspaceCommand"
+        @open-commit-tree="panels.openCommitTree"
+        @open-search="panels.openSearch"
+        @refresh="wiring.refresh"
+        @changed="tabs.treeChanged"
+        @deleted="tabs.entryDeleted"
+        @moved="wiring.entryMoved"
       />
     </template>
     <template #dock>
       <section
         class="dock-pane"
-        :inert="mobile && mobileSidebarOpen && !zenMode"
+        :inert="mobile.active.value && mobile.sidebarOpen.value && !zen.active.value"
         aria-label="Блоки редактора и терминалов"
-        @focusin="editorFocus"
-        @keydown.capture="editorKeydown"
+        @focusin="wiring.editorFocus"
+        @keydown.capture="wiring.editorKeydown"
       >
-        <UiLoader v-if="loading" class="loading">читаю файл…</UiLoader>
+        <UiLoader v-if="files.loading.value" class="loading">читаю файл…</UiLoader>
         <WorkbenchDock
           :project-id="projectId"
           :workbench="workbench"
-          :mobile="mobile"
-          :mobile-surface="mobileSurface"
-          :zen="zenMode"
-          :aside="asideShown && !zenMode"
-          :aside-target="asideTarget"
+          :mobile="mobile.active.value"
+          :mobile-surface="mobile.surface.value"
+          :zen="zen.active.value"
+          :aside="panels.aside.shown.value && !zen.active.value"
+          :aside-target="panels.aside.target.value"
           :files="files"
-          :tab-actions="tabActions"
-          :panel-hosts="panelHosts"
-          :gutter-revision="overview.gutterRevision.value"
-          :tabs="tabs"
-          :terminals-busy="terminals.busy.value"
+          :tab-actions="wiring.tabActions"
+          :panel-hosts="wiring.panelHosts"
+          :gutter-revision="git.overview.gutterRevision.value"
+          :tabs="tabs.items.value"
+          :terminals-busy="workbench.terminals.busy.value"
           :agent="capabilities.agent"
-          @command="(id, args) => editorCommands.run(id, args)"
+          @command="(id, args) => commands.editor.run(id, args)"
         />
       </section>
     </template>
     <MobileSurfaces
-      v-if="mobile"
-      v-show="!zenMode"
-      :inert="zenMode"
+      v-if="mobile.active.value"
+      v-show="!zen.active.value"
+      :inert="zen.active.value"
       :terminals="capabilities.terminals"
-      :surface="mobileSurface"
-      :menu-open="mobileMenuOpen"
-      :inbox="hasInbox()"
-      @command="(id, args) => editorCommands.run(id, args)"
+      :surface="mobile.surface.value"
+      :menu-open="mobile.menuOpen.value"
+      :inbox="panels.hasInbox()"
+      @command="(id, args) => commands.editor.run(id, args)"
     />
     <MobileDockSheet
-      v-if="mobile && !zenMode"
-      v-model:open="mobileMenuOpen"
-      :inbox="hasInbox()"
-      @command="(id, args) => editorCommands.run(id, args)"
+      v-if="mobile.active.value && !zen.active.value"
+      v-model:open="mobile.menuOpen.value"
+      :inbox="panels.hasInbox()"
+      @command="(id, args) => commands.editor.run(id, args)"
     />
     <TerminalCloseDialog
-      :session="terminals.pendingClose.value"
-      :busy="terminals.busy.value"
-      @cancel="terminals.cancelClose"
-      @confirm="terminals.confirmClose"
+      :session="workbench.terminals.pendingClose.value"
+      :busy="workbench.terminals.busy.value"
+      @cancel="workbench.terminals.cancelClose"
+      @confirm="workbench.terminals.confirmClose"
     />
     <StatusBar
-      v-if="!mobile"
-      v-show="!zenMode"
-      :inert="zenMode"
-      :inbox="hasInbox()"
+      v-if="!mobile.active.value"
+      v-show="!zen.active.value"
+      :inert="zen.active.value"
+      :inbox="panels.hasInbox()"
       class="workspace-status"
-      @command="(id, args) => editorCommands.run(id, args)"
+      @command="(id, args) => commands.editor.run(id, args)"
     />
-    <DockWidgets :inbox="hasInbox()" :mobile="mobile" @command="runWorkspaceCommand" />
+    <DockWidgets
+      :inbox="panels.hasInbox()"
+      :mobile="mobile.active.value"
+      @command="wiring.runWorkspaceCommand"
+    />
     <UiButton
-      v-if="zenMode"
+      v-if="zen.active.value"
       shape="icon"
       size="sm"
       class="zen-exit"
-      :title="`Выйти из режима Zen (${zenShortcut ? `${zenShortcut} · ` : ''}Esc)`"
+      :title="`Выйти из режима Zen (${zen.shortcut.value ? `${zen.shortcut.value} · ` : ''}Esc)`"
       aria-label="Выйти из режима Zen"
       data-command="ide.workbench.zen.toggle"
-      @click="editorCommands.run('ide.workbench.zen.toggle', { on: false })"
+      @click="commands.editor.run('ide.workbench.zen.toggle', { on: false })"
     >
       <ProjectorIcon name="minimize-2" aria-hidden="true" />
     </UiButton>

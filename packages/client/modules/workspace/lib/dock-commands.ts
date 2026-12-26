@@ -1,4 +1,4 @@
-import { computed, provide, shallowRef, useId } from "vue";
+import { computed, getCurrentScope, onScopeDispose, provide, shallowRef, useId } from "vue";
 import type { WorkspaceCapability } from "../../workspace-api/index.ts";
 import {
   DOCK_ACTION_DELEGATES,
@@ -36,12 +36,14 @@ export function useDockWorkspace(register: DockCommandRegistrar, inbox: () => bo
   provide(DOCK_ACTION_DELEGATES, delegates);
   function registerDelegate(action: string, delegate: DockActionDelegate) {
     delegates.value = new Map(delegates.value).set(action, delegate);
-    return () => {
+    const release = () => {
       if (delegates.value.get(action) !== delegate) return;
       const next = new Map(delegates.value);
       next.delete(action);
       delegates.value = next;
     };
+    if (getCurrentScope()) onScopeDispose(release);
+    return release;
   }
   const catalog = useDockCatalog();
   const dockInbox = computed(inbox);

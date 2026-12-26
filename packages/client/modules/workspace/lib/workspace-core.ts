@@ -7,12 +7,10 @@ import {
   type WorkspaceCapability,
 } from "../../workspace-api/index.ts";
 import { useCommandScope } from "../../ui/commands/index.ts";
-import { useGitOverview, useGitHistory, useGitBranches } from "../modules/git/index.ts";
 import { useSidebarResize } from "./sidebar-resize.ts";
 import { useOpenFiles } from "./open-files.ts";
 import { useWorkbenchLayout } from "./workbench-layout.ts";
 import { registerAgentCommands } from "../../agent/index.ts";
-import { onAgentTurnEnd } from "../../agent-core/index.ts";
 import { useTemporarySidebarSections } from "./temporary-sidebar-sections.ts";
 import { useLinkedTabSections } from "./linked-tab-sections.ts";
 import DockElementsMenu from "../ui/DockElementsMenu.vue";
@@ -33,6 +31,7 @@ import { useSurfaceSwipe } from "./surface-swipe.ts";
 import { registerProjectWidgetCommands } from "../../project-widgets/index.ts";
 import { isLiveScope } from "@ai-projector/core/modules/workspace/index.ts";
 import { useWorkspaceZen } from "./zen.ts";
+import { useWorkspaceGit } from "./workspace-git.ts";
 
 export interface WorkspaceProps {
   projectId: string;
@@ -68,27 +67,19 @@ export function useWorkspaceCore(
     },
   });
   const sidebarHidden = ref(false);
-  const {
-    mobile,
-    mobileSurface,
-    mobileMenuOpen,
-    mobileSidebarOpen,
-    sidebarInvisible,
-    showSidebar,
-  } = useMobileSurfaces(sidebarHidden);
-  const { treeWidth, asideWidth, sizes, resizeTree, resizeTreeKey, resizeAside, resizeAsideKey } =
-    useSidebarResize(workspaceElement);
+  const mobileNav = useMobileSurfaces(sidebarHidden);
+  const resize = useSidebarResize(workspaceElement);
   const sidebar = ref<WorkspaceSidebarHandle>(),
     asidePanel = ref<WorkspaceSidebarHandle>();
   const editorCommands = useCommandScope(`editor:${props.projectId}`, () => ({
     surface: "editor",
     projectId: props.projectId,
   }));
-  const { zenMode, shortcut: zenShortcut } = useWorkspaceZen(editorCommands);
+  const zen = useWorkspaceZen(editorCommands);
   useSurfaceSwipe({
     workspace: workspaceElement,
-    mobile,
-    surface: mobileSurface,
+    mobile: mobileNav.mobile,
+    surface: mobileNav.mobileSurface,
     terminals: () => capabilities.terminals,
     show: (surface) => editorCommands.run("ide.workbench.mobile.surface.show", { surface }),
   });
@@ -111,9 +102,13 @@ export function useWorkspaceCore(
   const dockWorkspace = useDockWorkspace(registerEditor, hasInbox);
   registerAgentCommands(registerEditor, props.projectId);
   registerProjectWidgetCommands(editorCommands.scope, () => props.projectId);
+  const git = useWorkspaceGit({
+    projectId: () => props.projectId,
+    enabled: capabilities.git,
+  });
   function treeChanged() {
     revision.value++;
-    void loadGit();
+    void git.load();
   }
   function entryDeleted(path: string) {
     files.invalidate();
@@ -125,15 +120,9 @@ export function useWorkspaceCore(
         (tab.path !== path && !tab.path.startsWith(path + "/")),
     );
     revision.value++;
-    void loadGit();
+    void git.load();
     sidebar.value?.refreshSearch();
   }
-  const overview = useGitOverview(() => props.projectId);
-  const history = useGitHistory(() => props.projectId);
-  const branches = useGitBranches(() => props.projectId);
-  const loadGit = () => (capabilities.git ? overview.load() : Promise.resolve());
-  /** An answer of the agent may leave edits and commits: the Git panel reads them again. */
-  const releaseAgentTurnEnd = onAgentTurnEnd(props.projectId, () => void loadGit());
   const section = ref("files"),
     {
       extraSections,
@@ -188,25 +177,14 @@ export function useWorkspaceCore(
     selectTab: (key) => files.selectTab(key),
     closeTab: (key) => files.closeTab(key),
     closeManyTabs: (ids) => files.closeManyTabs(ids),
-    showSidebar,
+    showSidebar: mobileNav.showSidebar,
     onRevealAside: () => {
       if (asideVisible.value && asideRegistry.has("terminals")) showSection("terminals");
     },
     register: registerEditor,
   });
-  const {
-    layout,
-    restoringSession,
-    terminals,
-    fileOf,
-    activeKey,
-    revealPanel,
-    layoutGroups,
-    currentPreset,
-    presetsAvailable,
-  } = workbench;
   const refreshSection = (id: string) =>
-    !mobile.value && asideRegistry.has(id)
+    !mobileNav.mobile.value && asideRegistry.has(id)
       ? asidePanel.value?.refreshSection(id)
       : sidebar.value?.refreshSection(id);
   const {
@@ -222,10 +200,10 @@ export function useWorkspaceCore(
   } = useWorkspaceAsidePanel({
     profile,
     capabilities,
-    mobile,
+    mobile: mobileNav.mobile,
     enabled: () => rightPanelEnabled.value,
     override: rightPanelOverride,
-    layout,
+    layout: workbench.layout,
     register: registerEditor,
     views: props.asideViews,
     addedSections: () => movedSections.value,
@@ -243,11 +221,11 @@ export function useWorkspaceCore(
     asideRegistry,
     section,
     asideSection,
-    showSidebar,
+    showSidebar: mobileNav.showSidebar,
     showAside,
     rightAvailable: () => asideShown.value,
-    includeAsideOnLeft: () => mobile.value,
-    canTransfer: () => asideShown.value && !asideBottom.value && !zenMode.value,
+    includeAsideOnLeft: () => mobileNav.mobile.value,
+    canTransfer: () => asideShown.value && !asideBottom.value && !zen.zenMode.value,
     register: registerEditor,
   });
   const rightViews = computed(() => ({ ...mergedSidebarViews.value, ...asideViews.value }));
@@ -261,7 +239,7 @@ export function useWorkspaceCore(
       projectSettings: capabilities.settings,
     }),
   );
-  const releaseElementsDelegate = dockWorkspace.registerDelegate("elements", {
+  dockWorkspace.registerDelegate("elements", {
     component: DockElementsMenu,
     props: () => ({
       inbox: hasInbox(),
@@ -269,120 +247,93 @@ export function useWorkspaceCore(
       openSection: showSection,
     }),
   });
-  const active = computed(() => tabs.value.find((file) => file.key === activeKey.value));
+  const active = computed(() => tabs.value.find((file) => file.key === workbench.activeKey.value));
   const files = useOpenFiles({
     projectId: () => props.projectId,
     tabs,
     active: () => active.value,
-    activeKey: () => activeKey.value,
-    reveal: revealPanel,
+    activeKey: () => workbench.activeKey.value,
+    reveal: workbench.revealPanel,
     isDirty,
-    saved: () => void loadGit(),
+    saved: () => void git.load(),
     pending,
     tabTypes,
   });
-  const { loading, openFile, openTab, saveFile, toggleFileSource } = files;
   const { sidebarHosts, closeLinkedSection } = useLinkedTabSections({
     sections: linkedSections,
-    activeKey,
+    activeKey: workbench.activeKey,
     section,
     asideSection,
-    leftCollapsed: sidebarInvisible,
+    leftCollapsed: mobileNav.sidebarInvisible,
     rightCollapsed: asideHidden,
     sideOf: (id) => sidebarLayout.sideOf(id),
     hasSection: (id) => sections.value.has(id),
-    revealTab: revealPanel,
+    revealTab: workbench.revealPanel,
     closeTab: (key) => files.closeTab(key),
     provideHost: true,
   });
   return {
-    profile,
     capabilities,
-    tabTypes,
-    sidebarHidden,
-    mobile,
-    mobileSurface,
-    mobileMenuOpen,
-    mobileSidebarOpen,
-    sidebarInvisible,
-    showSidebar,
-    treeWidth,
-    asideWidth,
-    sizes,
-    resizeTree,
-    resizeTreeKey,
-    resizeAside,
-    resizeAsideKey,
-    sidebar,
-    asidePanel,
-    editorCommands,
-    zenMode,
-    zenShortcut,
-    registerEditor,
-    hasInbox,
-    dockWorkspace,
-    treeChanged,
-    entryDeleted,
-    overview,
-    history,
-    branches,
-    loadGit,
-    releaseAgentTurnEnd,
-    section,
-    extraSections,
-    openTree,
-    openCommitTree,
-    openSearch,
-    restoreSections,
-    closeSection,
-    openSection,
-    rightPanelOverride,
-    rightPanelEnabled,
-    pluginSidebarSections,
-    mergedSidebarViews,
-    lastSession,
-    linkedSections,
-    sections,
-    revision,
-    isDirty,
-    tabs,
-    pending,
-    workbench,
-    layout,
-    restoringSession,
-    terminals,
-    fileOf,
-    activeKey,
-    revealPanel,
-    layoutGroups,
-    currentPreset,
-    presetsAvailable,
-    refreshSection,
-    asideHidden,
-    asideBottom,
-    asideShown,
-    asideVisible,
-    showAside,
-    asideTarget,
-    asideSection,
-    asideRegistry,
-    asideViews,
-    sidebarLayout,
-    movedSections,
-    leftSidebarSections,
-    rightSections,
-    showSection,
-    rightViews,
-    allSidebarItems,
-    releaseElementsDelegate,
+    commands: {
+      editor: editorCommands,
+      register: registerEditor,
+    },
+    git,
+    tabs: {
+      items: tabs,
+      active,
+      types: tabTypes,
+      revision,
+      treeChanged,
+      entryDeleted,
+    },
     files,
-    active,
-    loading,
-    openFile,
-    openTab,
-    saveFile,
-    toggleFileSource,
-    sidebarHosts,
-    closeLinkedSection,
+    workbench,
+    lastSession,
+    mobile: {
+      active: mobileNav.mobile,
+      surface: mobileNav.mobileSurface,
+      menuOpen: mobileNav.mobileMenuOpen,
+      sidebarOpen: mobileNav.mobileSidebarOpen,
+      sidebarInvisible: mobileNav.sidebarInvisible,
+    },
+    zen: {
+      active: zen.zenMode,
+      shortcut: zen.shortcut,
+    },
+    panels: {
+      sidebar,
+      asidePanel,
+      sidebarHidden,
+      section,
+      sections,
+      leftSections: leftSidebarSections,
+      rightSections,
+      rightViews,
+      layout: sidebarLayout,
+      extraSections,
+      linkedSections,
+      sidebarHosts,
+      hasInbox,
+      showSection,
+      refreshSection,
+      openTree,
+      openCommitTree,
+      openSearch,
+      openSection,
+      restoreSections,
+      closeSection,
+      closeLinkedSection,
+      resize,
+      aside: {
+        hidden: asideHidden,
+        bottom: asideBottom,
+        shown: asideShown,
+        target: asideTarget,
+        section: asideSection,
+        registry: asideRegistry,
+        override: rightPanelOverride,
+      },
+    },
   };
 }

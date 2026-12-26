@@ -37,7 +37,7 @@ export function useMobileSurfaces(sidebarHidden: Ref<boolean>) {
 /** Commands and reactions that switch mobile surfaces; terminals appear only if the profile has them. */
 export function registerMobileCommands(options: {
   editorCommands: ReturnType<typeof useCommandScope>;
-  capabilities: Readonly<WorkspaceCapabilities>;
+  capabilities: Readonly<Pick<WorkspaceCapabilities, "terminals">>;
   surface: Ref<MobileSurface>;
   menuOpen: Ref<boolean>;
   mobile: Ref<boolean>;

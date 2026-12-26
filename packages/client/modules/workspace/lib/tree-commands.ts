@@ -9,7 +9,9 @@ import type { FileScope } from "@ai-projector/core/modules/workspace/index.ts";
 
 export interface TreeCommandsContext {
   projectId: string;
-  capabilities: Readonly<WorkspaceCapabilities>;
+  capabilities: Readonly<
+    Pick<WorkspaceCapabilities, "git" | "write" | "agent" | "search" | "snapshots" | "compare">
+  >;
   /** Opens a read-only tree or comparison section in the sidebar. */
   openTree(scope: FileScope): void;
   /** Opens a sidebar section by id. */

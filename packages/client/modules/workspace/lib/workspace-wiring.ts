@@ -24,156 +24,108 @@ export function useWorkspaceWiring(
   props: WorkspaceProps,
   core: ReturnType<typeof useWorkspaceCore>,
 ) {
-  const {
-    capabilities,
-    tabTypes,
-    editorCommands,
-    registerEditor,
-    mobile,
-    mobileSurface,
-    mobileMenuOpen,
-    mobileSidebarOpen,
-    sidebarHidden,
-    tabs,
-    files,
-    openFile,
-    openTab,
-    saveFile,
-    toggleFileSource,
-    openTree,
-    openCommitTree,
-    openSection,
-    showSection,
-    sidebar,
-    loadGit,
-    overview,
-    history,
-    branches,
-    section,
-    asideSection,
-    sidebarLayout,
-    sections,
-    extraSections,
-    linkedSections,
-    closeSection,
-    closeLinkedSection,
-    layout,
-    restoringSession,
-    activeKey,
-    treeWidth,
-    asideWidth,
-    rightPanelOverride,
-    lastSession,
-    terminals,
-    restoreSections,
-    workbench,
-    refreshSection,
-    revision,
-    fileOf,
-    revealPanel,
-    active,
-  } = core;
+  const { capabilities, commands, git, tabs, files, workbench, panels, mobile, lastSession } = core;
   provideTabHost({
     projectId: props.projectId,
-    openFile: (path, line) => void openFile(path, line),
-    openTab,
+    openFile: (path, line) => void files.openFile(path, line),
+    openTab: files.openTab,
     closeTab: (key) => void files.closeTab(key),
     openCommitDiff: (hash, path) => void files.openCommitFile(hash, path),
-    openCommitTree,
-    openCompareTree: (from, to) => openTree({ kind: "compare", from, to }),
+    openCommitTree: panels.openCommitTree,
+    openCompareTree: (from, to) => panels.openTree({ kind: "compare", from, to }),
     openPullFile: (number, path, head, pinned, base) => {
       // Opening a file must not replace the merge request preview tab that led to it.
-      const pull = tabs.value.find(
+      const pull = tabs.items.value.find(
         (tab) => tab.virtual === "pull" && Number(tab.params?.number) === number,
       );
       if (pull) pull.preview = false;
       void files.openPullFile(number, path, head, !pinned, base);
     },
-    openSection,
-    run: (command, args) => editorCommands.run(command, args),
-    executeCommand: (command, args) => editorCommands.scope.executeCommand(command, args),
+    openSection: panels.openSection,
+    run: (command, args) => commands.editor.run(command, args),
+    executeCommand: (command, args) => commands.editor.scope.executeCommand(command, args),
   });
   connectReviewWorkspace({
     projectId: props.projectId,
-    register: registerEditor,
-    run: (id, args) => editorCommands.scope.executeCommand(id, args),
-    openTab,
+    register: commands.register,
+    run: (id, args) => commands.editor.scope.executeCommand(id, args),
+    openTab: files.openTab,
     openFile: (path, from, to, staged) =>
-      openFile(path, from, undefined, staged, { endLine: to, preview: false }),
+      files.openFile(path, from, undefined, staged, { endLine: to, preview: false }),
   });
   const { tabActions, editorKeydown, editorFocus } = registerEditorCommands({
     projectId: props.projectId,
-    editorCommands,
-    register: registerEditor,
-    tabs,
-    active: () => active.value,
-    activeKey: () => activeKey.value,
-    fileOf,
-    saveFile,
+    editorCommands: commands.editor,
+    register: commands.register,
+    tabs: tabs.items,
+    active: () => tabs.active.value,
+    activeKey: () => workbench.activeKey.value,
+    fileOf: workbench.fileOf,
+    saveFile: files.saveFile,
     reloadFromDisk: files.reloadFromDisk,
     keepMine: files.keepMine,
-    openFile,
+    openFile: files.openFile,
     openFileAt: (path, line, endLine, column, options) =>
-      openFile(path, line, column, undefined, { endLine, ...options }),
-    openTab,
-    selectTab: (key) => revealPanel(key),
-    onOpenTab: () => (mobileSidebarOpen.value = false),
-    toggleFileSource,
+      files.openFile(path, line, column, undefined, { endLine, ...options }),
+    openTab: files.openTab,
+    selectTab: (key) => workbench.revealPanel(key),
+    onOpenTab: () => (mobile.sidebarOpen.value = false),
+    toggleFileSource: files.toggleFileSource,
     revealInTree: async (path, scope) => {
       const id = scope && !isLiveScope(scope) ? `tree:${fileScopeKey(scope)}` : "files";
-      if (!sections.value.has(id)) return;
-      showSection(id);
+      if (!panels.sections.value.has(id)) return;
+      panels.showSection(id);
       await nextTick();
-      sidebar.value?.reveal(path, id);
+      panels.sidebar.value?.reveal(path, id);
     },
-    tabTypes,
+    tabTypes: tabs.types,
   });
   registerPluginWorkspaceCommands({
     agentEnabled: capabilities.agent,
-    tabTypes,
-    registerEditor,
-    openTab,
-    showSection,
+    tabTypes: tabs.types,
+    registerEditor: commands.register,
+    openTab: files.openTab,
+    showSection: panels.showSection,
   });
-  editorCommands.scope.activate();
+  commands.editor.scope.activate();
   const docker = useDocker(props.projectId, {
     enabled: capabilities.docker,
-    sidebar: () => showSection("docker"),
-    open: () => openTab("docker"),
+    sidebar: () => panels.showSection("docker"),
+    open: () => files.openTab("docker"),
     terminal: async (session) => {
-      await terminals.refresh();
-      revealPanel(`terminal:${session.id}`);
+      await workbench.terminals.refresh();
+      workbench.revealPanel(`terminal:${session.id}`);
     },
   });
   const runWorkspaceCommand = (id: string, args?: unknown) =>
-    (id.startsWith("ide.docker.") ? docker.commands : editorCommands).run(id, args);
+    (id.startsWith("ide.docker.") ? docker.commands : commands.editor).run(id, args);
   const panelHosts = createPanelHosts();
-  registerEditor(
+  commands.register(
     "ide.workbench.sidebar.refresh",
     "Обновить раздел боковой панели",
-    () => refreshSection(section.value),
+    () => panels.refreshSection(panels.section.value),
     () => true,
   );
   registerTreeCommands({
     projectId: props.projectId,
     capabilities,
-    openTree,
-    openSection: showSection,
-    register: registerEditor,
+    openTree: panels.openTree,
+    openSection: panels.showSection,
+    register: commands.register,
   });
   registerSectionCloseCommand({
-    register: registerEditor,
-    temporary: extraSections,
-    linked: linkedSections,
-    closeTemporary: closeSection,
-    closeLinked: closeLinkedSection,
+    register: commands.register,
+    temporary: panels.extraSections,
+    linked: panels.linkedSections,
+    closeTemporary: panels.closeSection,
+    closeLinked: panels.closeLinkedSection,
   });
-  registerEditor(
+  commands.register(
     "ide.workbench.sidebar.toggle",
     "Показать или скрыть боковую панель",
     () => {
-      if (mobile.value) mobileSidebarOpen.value = !mobileSidebarOpen.value;
-      else sidebarHidden.value = !sidebarHidden.value;
+      if (mobile.active.value) mobile.sidebarOpen.value = !mobile.sidebarOpen.value;
+      else panels.sidebarHidden.value = !panels.sidebarHidden.value;
     },
     () => true,
   );
@@ -181,41 +133,41 @@ export function useWorkspaceWiring(
     persist: capabilities.persist,
     initialLayout: workbench.initialLayout,
     projectId: () => props.projectId,
-    tabs,
-    layout,
-    restoringSession,
-    activeKey,
-    section,
-    sections: sections.value,
-    sectionExists: (id) => sections.value.has(id),
-    extraSections,
-    restoreSections,
-    treeWidth,
-    asideWidth,
-    sidebarHidden,
-    rightPanel: rightPanelOverride,
+    tabs: tabs.items,
+    layout: workbench.layout,
+    restoringSession: workbench.restoringSession,
+    activeKey: workbench.activeKey,
+    section: panels.section,
+    sections: panels.sections.value,
+    sectionExists: (id) => panels.sections.value.has(id),
+    extraSections: panels.extraSections,
+    restoreSections: panels.restoreSections,
+    treeWidth: panels.resize.treeWidth,
+    asideWidth: panels.resize.asideWidth,
+    sidebarHidden: panels.sidebarHidden,
+    rightPanel: panels.aside.override,
     launcher: lastSession,
-    mobile,
-    mobileSurface,
+    mobile: mobile.active,
+    mobileSurface: mobile.surface,
     terminals: capabilities.terminals,
-    ensureTab: (id, params) => ensureTab(tabs, tabTypes, id, params),
-    openFile,
+    ensureTab: (id, params) => ensureTab(tabs.items, tabs.types, id, params),
+    openFile: files.openFile,
     fileGeneration: files.generation,
     resetFiles: files.reset,
     openCommitFile: files.openCommitFile,
     openPullFile: files.openPullFile,
-    resetGit: () => (overview.reset(), history.reset(), branches.reset()),
-    reloadGit: () => void loadGit(),
+    resetGit: git.reset,
+    reloadGit: () => void git.load(),
   });
   registerMobileCommands({
-    editorCommands,
+    editorCommands: commands.editor,
     capabilities,
-    surface: mobileSurface,
-    menuOpen: mobileMenuOpen,
-    mobile,
-    activeKey,
+    surface: mobile.surface,
+    menuOpen: mobile.menuOpen,
+    mobile: mobile.active,
+    activeKey: workbench.activeKey,
     focusedPanel: () => workbench.focusedGroup.value?.active,
-    restoringSession,
+    restoringSession: workbench.restoringSession,
   });
   async function openQuickFile(
     path: string,
@@ -225,38 +177,40 @@ export function useWorkspaceWiring(
     beside: boolean,
   ) {
     const key = fileTabKey(path, { scope });
-    const file = fileOf(key);
+    const file = workbench.fileOf(key);
     if (line && file?.line === line && file?.column === column) {
       file.line = undefined;
       await nextTick();
     }
-    await openFile(path, line, column, undefined, { scope, preview: !beside, beside });
-    if (activeKey.value !== key) return;
-    mobileSidebarOpen.value = false;
-    if (mobile.value) mobileSurface.value = "editor";
+    await files.openFile(path, line, column, undefined, { scope, preview: !beside, beside });
+    if (workbench.activeKey.value !== key) return;
+    mobile.sidebarOpen.value = false;
+    if (mobile.active.value) mobile.surface.value = "editor";
   }
   const gitSync = useGitChangeSync({
     projectId: () => props.projectId,
-    tabs,
-    active: () => active.value,
+    tabs: tabs.items,
+    active: () => tabs.active.value,
     files,
-    bumpRevision: () => revision.value++,
-    refreshSearch: () => sidebar.value?.refreshSearch(),
+    bumpRevision: () => tabs.revision.value++,
+    refreshSearch: () => panels.sidebar.value?.refreshSearch(),
   });
   const { refresh, entryMoved } = useWorkspaceRefresh({
     projectId: () => props.projectId,
     capabilities,
-    tabs,
-    layout,
+    tabs: tabs.items,
+    layout: workbench.layout,
     files,
-    active: () => active.value,
-    activeKey: () => activeKey.value,
-    revision,
+    active: () => tabs.active.value,
+    activeKey: () => workbench.activeKey.value,
+    revision: tabs.revision,
     section: computed(() =>
-      sidebarLayout.sideOf("search") === "right" ? asideSection.value : section.value,
+      panels.layout.sideOf("search") === "right"
+        ? panels.aside.section.value
+        : panels.section.value,
     ),
-    searchPanel: () => sidebar.value,
-    loadGit,
+    searchPanel: () => panels.sidebar.value,
+    loadGit: git.load,
   });
   return {
     tabActions,
@@ -265,7 +219,6 @@ export function useWorkspaceWiring(
     docker,
     runWorkspaceCommand,
     panelHosts,
-    active,
     openQuickFile,
     gitSync,
     refresh,
