@@ -161,11 +161,12 @@ export function mergeLaunchEnv(
   return merged;
 }
 
-/** The environment an override adds to: the server's own is enough for a synchronous check. */
+/** The environment an override adds to: callers may pass the interactive-shell environment. */
 function launchEnvironment(
   override: AgentLaunchOverride | undefined,
+  baseEnv: Record<string, string | undefined> = process.env,
 ): Record<string, string | undefined> {
-  return mergeLaunchEnv(process.env, override?.env);
+  return mergeLaunchEnv(baseEnv, override?.env);
 }
 
 function isAbsoluteExecutable(file: string): boolean {
@@ -203,10 +204,20 @@ export function acpTerminalExecutable(id: AgentBackendId, fallback: string): str
   return launchOverride(id)?.command ?? fallback;
 }
 
+let warmedEnv: Record<string, string | undefined> | undefined;
+
+/** Warms the interactive-shell PATH so synchronous `acpLaunchAvailable` sees user-installed CLIs. */
+export async function warmAcpLaunchEnv(): Promise<Record<string, string | undefined>> {
+  return (warmedEnv = await os.tools.agentEnv(process.env));
+}
+
 /** Whether the command this machine will actually start can be found. */
-export function acpLaunchAvailable(id: AgentBackendId): boolean {
+export function acpLaunchAvailable(
+  id: AgentBackendId,
+  baseEnv: Record<string, string | undefined> = warmedEnv ?? process.env,
+): boolean {
   const override = launchOverride(id);
-  const env = launchEnvironment(override);
+  const env = launchEnvironment(override, baseEnv);
   const launch = resolveAcpLaunch(acpProgram(id), override, (command) =>
     acpCommandExists(command, env),
   );
@@ -214,12 +225,14 @@ export function acpLaunchAvailable(id: AgentBackendId): boolean {
 }
 
 /** What the settings, the chat menu and the status checks read. */
-export function acpLaunchSettings(): AgentLaunchSettingsView {
+export function acpLaunchSettings(
+  baseEnv: Record<string, string | undefined> = process.env,
+): AgentLaunchSettingsView {
   const defaultExistsCache = new Map<string, boolean>();
   const defaultExists = (command: string) => {
     const cached = defaultExistsCache.get(command);
     if (cached !== undefined) return cached;
-    const ok = acpCommandExists(command);
+    const ok = acpCommandExists(command, baseEnv);
     defaultExistsCache.set(command, ok);
     return ok;
   };
@@ -228,7 +241,7 @@ export function acpLaunchSettings(): AgentLaunchSettingsView {
     .map((program) => {
       const override = launchOverride(program.id);
       const defaultPlan = resolveAcpLaunch(program, undefined, defaultExists);
-      const env = launchEnvironment(override);
+      const env = launchEnvironment(override, baseEnv);
       const exists = override?.env
         ? (command: string) => acpCommandExists(command, env)
         : defaultExists;
@@ -259,7 +272,7 @@ export async function setAcpLaunchOverride(
   });
   cache = undefined;
   revision++;
-  return acpLaunchSettings();
+  return acpLaunchSettings(await warmAcpLaunchEnv());
 }
 
 /** Removes the override of one backend. */

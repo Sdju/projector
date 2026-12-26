@@ -28,9 +28,12 @@ export function isProviderConfigured(provider: OpenAIProviderPublic): boolean {
   return provider.configured;
 }
 
-function isAgentInstalled(backend: AgentBackendSummary): boolean {
+function isAgentInstalled(
+  backend: AgentBackendSummary,
+  env: Record<string, string | undefined>,
+): boolean {
   const command = backend.terminal?.executable ?? backend.terminal?.program ?? backend.program;
-  return command ? os.tools.commandExists(command) : false;
+  return command ? os.tools.commandExists(command, env) : false;
 }
 
 function isOfficialAgentCatalogEntry(name: string, description: string): boolean {
@@ -90,10 +93,11 @@ export async function getOnboardingState(
       hasAnySubscription: true,
     };
   }
-  const [providersPayload, installedPlugins, catalogEntries] = await Promise.all([
+  const [providersPayload, installedPlugins, catalogEntries, agentShellEnv] = await Promise.all([
     loadPublicProviders(envFallbackFromProcess()),
     discoverPlugins(),
     readOfficialCatalogEntries(),
+    os.tools.agentEnv(process.env),
   ]);
   const disabled = new Set(prefs.disabledAgents);
   const externalBackends = listAgentBackends().filter(
@@ -105,7 +109,7 @@ export async function getOnboardingState(
     title: backend.label,
     caption: backend.caption ?? "",
     enabled: !disabled.has(backend.id),
-    installed: isAgentInstalled(backend),
+    installed: isAgentInstalled(backend, agentShellEnv),
   }));
 
   const installedByName = new Map(installedPlugins.plugins.map((plugin) => [plugin.id, plugin]));

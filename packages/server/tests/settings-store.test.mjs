@@ -71,6 +71,45 @@ test("only the offline script imports settings and trust, once per section", asy
   expect(await readFile(join(dir, "files-exclude.json"), "utf8")).toContain("dist");
 });
 
+test("migration splits launcher.json into settings.json#launcher and launcher-usage.json", async () => {
+  const dir = dirname(settingsFile());
+  const usageFile = join(dir, "launcher-usage.json");
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, "launcher.json"),
+    JSON.stringify({
+      mode: "window",
+      shortcut: "Alt+Space",
+      favorites: ["project:demo"],
+      usage: { "project:demo": { count: 4, last: 1700000000000 } },
+    }),
+  );
+
+  expect(await migrateSettings()).toEqual({
+    settings: ["launcher"],
+    trust: [],
+    launcherUsage: true,
+  });
+  expect(JSON.parse(await readFile(settingsFile(), "utf8")).launcher).toEqual({
+    mode: "window",
+    shortcut: "Alt+Space",
+    favorites: ["project:demo"],
+  });
+  expect(JSON.parse(await readFile(usageFile, "utf8"))).toEqual({
+    "project:demo": { count: 4, last: 1700000000000 },
+  });
+  expect(await migrateSettings()).toEqual({ settings: [], trust: [] });
+
+  // Partial migration restores missing launcher-usage.json without touching settings.json; usage: null is ignored.
+  await rm(usageFile);
+  expect(await migrateSettings()).toEqual({ settings: [], trust: [], launcherUsage: true });
+  await writeFile(usageFile, JSON.stringify({ keep: { count: 9, last: 1 } }));
+  await rm(settingsFile());
+  await writeFile(join(dir, "launcher.json"), JSON.stringify({ mode: "native", usage: null }));
+  expect(await migrateSettings()).toEqual({ settings: ["launcher"], trust: [] });
+  expect(JSON.parse(await readFile(usageFile, "utf8"))).toEqual({ keep: { count: 9, last: 1 } });
+});
+
 test("migration validates trust before writing settings", async () => {
   const dir = dirname(settingsFile());
   await mkdir(dir, { recursive: true });

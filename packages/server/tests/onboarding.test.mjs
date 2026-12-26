@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { os } from "@ai-projector/core/modules/os/index.ts";
 import { registerBuiltinAgents } from "../app/agents.ts";
 import {
   completeOnboarding,
@@ -67,6 +68,23 @@ describe("onboarding", () => {
     expect(state.catalogPlugins.some((item) => item.name === "@ai-projector/example-ui")).toBe(
       false,
     );
+  });
+
+  it("checks CLI availability through os.tools.agentEnv (interactive shell PATH)", async () => {
+    const fakeEnv = { ...process.env, PATH: "/fake/interactive/bin" };
+    const envSpy = vi.spyOn(os.tools, "agentEnv").mockResolvedValueOnce(fakeEnv);
+    const existsSpy = vi
+      .spyOn(os.tools, "commandExists")
+      .mockImplementation((command, env) => env === fakeEnv && command === "kimi");
+    try {
+      const state = await getOnboardingState();
+      expect(envSpy).toHaveBeenCalledTimes(1);
+      expect(state.agents.find((item) => item.backend === "kimi")?.installed).toBe(true);
+      expect(state.agents.find((item) => item.backend === "opencode")?.installed).toBe(false);
+    } finally {
+      existsSpy.mockRestore();
+      envSpy.mockRestore();
+    }
   });
 
   it("refuses to complete when no external agent or Projector provider is active", async () => {

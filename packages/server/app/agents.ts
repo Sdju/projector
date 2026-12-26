@@ -9,7 +9,7 @@ import {
 import { configureAgentPreferences } from "../modules/preferences/index.ts";
 import { configureTerminalPrograms } from "../modules/terminal/index.ts";
 import { antigravityBackend } from "../modules/agents/antigravity/index.ts";
-import { unregisterAcpProgram } from "../modules/agents/acp/index.ts";
+import { unregisterAcpProgram, warmAcpLaunchEnv } from "../modules/agents/acp/index.ts";
 import { codexBackend } from "../modules/agents/codex/index.ts";
 import { kimiBackend } from "../modules/agents/kimi/index.ts";
 import { opencodeBackend } from "../modules/agents/opencode/index.ts";
@@ -306,14 +306,15 @@ async function applyPluginCatalog(candidates: PluginCandidate[]): Promise<Plugin
 
 /** Loads the plugin catalog once and lets its agents join the registry. */
 export function syncPluginAgents(): Promise<void> {
-  ready = discoverPlugins()
-    .then(() => undefined)
-    .catch((error: unknown) => {
+  ready = Promise.all([
+    discoverPlugins().catch((error: unknown) => {
       console.error(
         "Плагины-агенты:",
         error instanceof Error ? error.message : "не удалось прочитать каталог",
       );
-    });
+    }),
+    warmAcpLaunchEnv().catch(() => undefined),
+  ]).then(() => undefined);
   return ready;
 }
 

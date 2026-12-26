@@ -1,15 +1,8 @@
-import { join } from "node:path";
-import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { shortcuts, type InterfaceMode } from "@ai-projector/core/modules/launcher/index.ts";
-import { createJsonStore } from "../atomic-files/index.ts";
-interface Usage {
-  count: number;
-  last: number;
-}
+import { settingsSection } from "../settings-store/index.ts";
 interface Preferences {
   mode: InterfaceMode;
   shortcut: string;
-  usage: Record<string, Usage>;
   /** Ids (`app:…`, `project:…`) pinned to the top of the palette. */
   favorites: string[];
   /** Absolute folders whose projects rank first, whose unregistered children appear in search, and in which new projects are created. */
@@ -43,27 +36,13 @@ export function configureAgentPreferences(value: AgentPreferencesCatalog): void 
   catalog = value;
 }
 
-const preferencesPath = () => join(dataDir(), "launcher.json");
-function defaultPreferences(): Preferences {
-  return {
-    mode: "native",
-    shortcut: "Ctrl+Alt+Space",
-    usage: {},
-    favorites: [],
-    directories: [],
-    agentModes: {},
-    agentDefaults: {},
-    disabledAgents: [],
-    rightPanel: false,
-    onboardingCompleted: false,
-  };
-}
-
-function normalizePreferences(data: Partial<Preferences>): Preferences {
+function normalizePreferences(raw: unknown): Preferences {
+  const data = (
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
+  ) as Partial<Preferences>;
   return {
     mode: interfaceMode(data.mode),
     shortcut: shortcuts.includes(data.shortcut!) ? data.shortcut! : "Ctrl+Alt+Space",
-    usage: data.usage ?? {},
     favorites: Array.isArray(data.favorites)
       ? data.favorites.filter((id: unknown): id is string => typeof id === "string")
       : [],
@@ -78,12 +57,7 @@ function normalizePreferences(data: Partial<Preferences>): Preferences {
   };
 }
 
-const store = createJsonStore<Preferences>({
-  file: preferencesPath,
-  empty: defaultPreferences,
-  parse: (raw) => normalizePreferences((raw ?? {}) as Partial<Preferences>),
-  onReadError: () => defaultPreferences(),
-});
+const store = settingsSection<Preferences>("launcher", normalizePreferences);
 
 export async function preferences(): Promise<Preferences> {
   return store.read();
@@ -116,9 +90,10 @@ function agentModes(value: unknown): Record<string, AgentSessionMode> {
 export function interfaceMode(value: unknown): InterfaceMode {
   return value === "window" || value === "browser" ? value : "native";
 }
-export async function updatePreferences(update: (value: Preferences) => void): Promise<void> {
+async function updatePreferences(update: (value: Preferences) => void): Promise<void> {
   await store.update((value) => {
     update(value);
+    return value;
   });
 }
 export function saveInterface(mode: InterfaceMode, shortcut?: string): Promise<void> {

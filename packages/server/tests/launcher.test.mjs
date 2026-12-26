@@ -167,8 +167,13 @@ if (process.argv.includes("--prepare")) {
       const args = JSON.parse(launched);
       expect(args[0]).toBe("Projector Probe");
       expect(args[1]).toBe(mac ? await realpath(bundle) : join(apps, "projector probe.desktop"));
-      const settings = JSON.parse(await readFile(join(data, "projector", "launcher.json"), "utf8"));
-      expect(settings.usage[appId].count).toBe(2);
+      const settings = JSON.parse(await readFile(join(data, "projector", "settings.json"), "utf8"));
+      expect(settings.launcher.mode).toBe("native");
+      expect(settings.launcher.usage).toBeUndefined();
+      const usage = JSON.parse(
+        await readFile(join(data, "projector", "launcher-usage.json"), "utf8"),
+      );
+      expect(usage[appId].count).toBe(2);
       expect((await searchLauncher("")).items[0].id).toBe(appId);
       const browsed = (await searchLauncher("")).items;
       expect(browsed[0].section).toBe("recent");

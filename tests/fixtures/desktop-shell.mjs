@@ -92,7 +92,10 @@ if (role === "resident") {
     await command("show");
     assert.deepEqual(requests.shift(), { toggle: false, mode: "browser" });
     await mkdir(join(directory, "projector"), { recursive: true });
-    await writeFile(join(directory, "projector/launcher.json"), '{"mode":"window"}');
+    await writeFile(
+      join(directory, "projector/settings.json"),
+      '{"version":1,"launcher":{"mode":"window"}}',
+    );
     await command("toggle");
     assert.deepEqual(requests.shift(), { toggle: true, mode: "window" });
     await command("quit");

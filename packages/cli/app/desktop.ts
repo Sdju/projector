@@ -12,7 +12,7 @@ function desktopAction(value: string | undefined): DesktopAction {
   throw new Error("Действие: show | toggle | tray | quit");
 }
 
-function installedMode(settings: { mode?: InterfaceMode }): InterfaceMode {
+function installedMode(settings: { mode?: unknown }): InterfaceMode {
   return settings.mode === "window" ? "window" : "browser";
 }
 
@@ -23,11 +23,13 @@ async function main(): Promise<void> {
     if (!value) throw new Error("Укажите адрес сервера");
     const client = createLauncherClient(value);
     const open = async (toggle = false) => {
-      let settings: { mode?: InterfaceMode } = {};
+      let settings: { mode?: unknown } = {};
       try {
-        settings = JSON.parse(
-          await readFile(join(dataDir(), "launcher.json"), "utf8"),
-        ) as typeof settings;
+        const raw = JSON.parse(await readFile(join(dataDir(), "settings.json"), "utf8")) as {
+          launcher?: unknown;
+        };
+        if (raw?.launcher && typeof raw.launcher === "object")
+          settings = raw.launcher as typeof settings;
       } catch {
         // Missing settings select the browser in the shell without GTK.
       }

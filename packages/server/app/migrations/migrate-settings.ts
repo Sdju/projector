@@ -12,6 +12,7 @@ const settings = {
   judge: "agent/judge.json",
   agentFeatures: "agent/features.json",
   appearance: "appearance.json",
+  launcher: "launcher.json",
 };
 
 const trust = {
@@ -60,11 +61,20 @@ export async function migrateSettings() {
     if (key === "keybindings" || key === "hiddenActions") {
       if (!Array.isArray(raw)) throw new Error(`Некорректный файл ${name}`);
       doc[key] = raw;
+    } else if (key === "launcher") {
+      const { usage: _usage, ...rest } = object(raw, name);
+      doc[key] = rest;
     } else {
       const value = object(raw, name);
       doc[key] = key === "filesExclude" ? object(value.exclude ?? value, name) : value;
     }
     added.push(key);
+  }
+  let launcherUsage: Record<string, unknown> | undefined;
+  if ((await read("launcher-usage.json")) === undefined) {
+    const raw = await read("launcher.json");
+    const usage = raw === undefined ? undefined : object(raw, "launcher.json").usage;
+    if (usage != null) launcherUsage = object(usage, "launcher.json");
   }
   for (const [key, name] of Object.entries(trust)) {
     if (Object.hasOwn(registry, key)) continue;
@@ -77,11 +87,20 @@ export async function migrateSettings() {
   }
   if (added.length)
     await writeFileAtomic(join(dataDir(), "settings.json"), JSON.stringify(doc, null, 2) + "\n");
+  if (launcherUsage !== undefined)
+    await writeFileAtomic(
+      join(dataDir(), "launcher-usage.json"),
+      JSON.stringify(launcherUsage, null, 2) + "\n",
+    );
   if (imported.length)
     await writeFileAtomic(join(dataDir(), "trust.json"), JSON.stringify(registry, null, 2) + "\n", {
       ownerOnly: true,
     });
-  return { settings: added, trust: imported };
+  return {
+    settings: added,
+    trust: imported,
+    ...(launcherUsage !== undefined ? { launcherUsage: true } : {}),
+  };
 }
 
 if (import.meta.main) console.log(await migrateSettings());

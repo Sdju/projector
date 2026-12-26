@@ -232,8 +232,8 @@ async function own(
     const configuredShortcut = async () => {
       try {
         const shortcut = JSON.parse(
-          await readFile(join(options.dataDirectory, "launcher.json"), "utf8"),
-        ).shortcut;
+          await readFile(join(options.dataDirectory, "settings.json"), "utf8"),
+        )?.launcher?.shortcut;
         return typeof shortcut === "string" ? shortcut : "Ctrl+Alt+Space";
       } catch {
         return "Ctrl+Alt+Space";

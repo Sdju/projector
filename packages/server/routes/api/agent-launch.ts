@@ -2,6 +2,7 @@ import {
   acpLaunchSettings,
   resetAcpLaunchOverride,
   setAcpLaunchOverride,
+  warmAcpLaunchEnv,
 } from "../../modules/agents/acp/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
@@ -29,10 +30,10 @@ export const routes: RouteDefinition[] = [
   {
     method: "GET",
     path: "/api/agent/launch",
-    handler: ({ req, res }) => {
+    handler: async ({ req, res }) => {
       pageOnly(req);
       res.setHeader("Cache-Control", "no-store");
-      json(res, 200, acpLaunchSettings());
+      json(res, 200, acpLaunchSettings(await warmAcpLaunchEnv()));
     },
   },
   {

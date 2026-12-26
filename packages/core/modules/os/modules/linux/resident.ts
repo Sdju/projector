@@ -93,10 +93,10 @@ export async function runResident(
     bus,
     async () => {
       try {
-        return (
-          JSON.parse(await readFile(join(options.dataDirectory, "launcher.json"), "utf8"))
-            .shortcut ?? "Ctrl+Alt+Space"
-        );
+        const value = JSON.parse(
+          await readFile(join(options.dataDirectory, "settings.json"), "utf8"),
+        )?.launcher?.shortcut;
+        return typeof value === "string" ? value : "Ctrl+Alt+Space";
       } catch {
         return "Ctrl+Alt+Space";
       }

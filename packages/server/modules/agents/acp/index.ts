@@ -27,6 +27,7 @@ export {
   resetAcpLaunchOverride,
   resolveAcpLaunch,
   setAcpLaunchOverride,
+  warmAcpLaunchEnv,
 } from "./acp-launch.ts";
 export { usageReportOf } from "./acp-usage.ts";
 export {

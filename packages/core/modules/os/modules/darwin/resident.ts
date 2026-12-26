@@ -154,9 +154,8 @@ export async function runResident(
   let configure: (shortcut: string) => Promise<void> = async () => {};
   const configured = async () => {
     try {
-      const shortcut = JSON.parse(
-        await readFile(join(directory, "launcher.json"), "utf8"),
-      ).shortcut;
+      const shortcut = JSON.parse(await readFile(join(directory, "settings.json"), "utf8"))
+        ?.launcher?.shortcut;
       return typeof shortcut === "string" ? shortcut : "Ctrl+Alt+Space";
     } catch {
       return "Ctrl+Alt+Space";

@@ -37,7 +37,8 @@ export {
 function runDesktop(args: string[], options: { timeout?: number; maxBuffer?: number } = {}) {
   return os.tools.execFile(process.execPath, [...desktopArgs(), ...args], options);
 }
-import { preferences, toggleFavorite, updatePreferences } from "../preferences/index.ts";
+import { preferences, toggleFavorite } from "../preferences/index.ts";
+import { readLaunchUsage, recordLaunchUsage } from "./usage.ts";
 export { preferences, interfaceMode, saveInterface, saveRightPanel } from "../preferences/index.ts";
 export async function shortcutStatus(): Promise<{
   supported: boolean;
@@ -129,7 +130,7 @@ export async function searchLauncher(
   const hosted = gitHostAdapter(parsed.scope);
   if (hosted) return searchHosted(hosted, parsed.text);
   let warning: string | undefined;
-  const [apps, projects, prefs] = await Promise.all([
+  const [apps, projects, prefs, usage] = await Promise.all([
     applications().catch(() => {
       warning = os.capabilities.giLoader
         ? "Системные приложения недоступны. Проверьте node-gtk и системные библиотеки GIO."
@@ -138,6 +139,7 @@ export async function searchLauncher(
     }),
     loadProjects(),
     preferences(),
+    readLaunchUsage(),
   ]);
   const input = query.trim();
   const directPath = expandPath(input);
@@ -176,12 +178,12 @@ export async function searchLauncher(
     })),
     ...(disk ? await potentialItems(prefs.directories, projects) : []),
   ].map((item) => (prefs.favorites.includes(item.id) ? { ...item, favorite: true } : item));
-  if (!text) return { items: browse(items, prefs.usage), warning };
+  if (!text) return { items: browse(items, usage), warning };
 
   const ranked = items.map((item) => ({
     item,
     score: matchScore(item, text),
-    usage: prefs.usage[item.id],
+    usage: usage[item.id],
   }));
   ranked.sort(
     (a, b) =>
@@ -214,10 +216,7 @@ async function rememberOpen(
   result.route = opened.route;
   if (!inline) await openRoute(result.route);
   const id = `project:${opened.project.id}`;
-  await updatePreferences((value) => {
-    const usage = value.usage[id];
-    value.usage[id] = { count: (usage?.count ?? 0) + 1, last: Date.now() };
-  });
+  await recordLaunchUsage(id);
   return result;
 }
 
@@ -314,10 +313,7 @@ export async function launchItem(
         else openBrowser(url);
       } else if (action === "window") startProject(project, arg || undefined, "window");
       else throw new Error("Проект не запущен");
-      await updatePreferences((value) => {
-        const usage = value.usage[id];
-        value.usage[id] = { count: (usage?.count ?? 0) + 1, last: Date.now() };
-      });
+      await recordLaunchUsage(id);
       return result;
     }
     if (action !== "run") {
@@ -335,10 +331,7 @@ export async function launchItem(
       } else startProject(project, arg || undefined);
     }
   } else throw new Error("Неизвестный результат поиска");
-  await updatePreferences((value) => {
-    const usage = value.usage[id];
-    value.usage[id] = { count: (usage?.count ?? 0) + 1, last: Date.now() };
-  });
+  await recordLaunchUsage(id);
   return result;
 }
 

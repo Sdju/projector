@@ -1,13 +1,15 @@
 import "../../../tests/helpers/builtins.mjs";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAgentLaunchOverride } from "../../core/modules/agent-launch/index.ts";
+import { os } from "../../core/modules/os/index.ts";
 import {
   acpCommandExists,
+  acpLaunchAvailable,
   acpLaunchFile,
   acpLaunchRevision,
   acpLaunchSettings,
@@ -18,6 +20,7 @@ import {
   resetAcpLaunchOverride,
   resolveAcpLaunch,
   setAcpLaunchOverride,
+  warmAcpLaunchEnv,
 } from "../modules/agents/acp/index.ts";
 import { initializeAcp, startAcp } from "../modules/agents/acp/acp-process.ts";
 import { registerAgentBackend } from "../modules/agent/index.ts";
@@ -220,6 +223,34 @@ test("startAcp applies the machine override command, args, env and project cwd",
     else process.env.XDG_DATA_HOME = previous;
     await rm(directory, { recursive: true, force: true });
     await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("acpLaunchSettings and warmed acpLaunchAvailable resolve CLIs from interactive shell PATH", async () => {
+  const fakeEnv = { ...process.env, PATH: "/fake/interactive/bin" };
+  const isKimi = (command, env) => env === fakeEnv && command === "kimi";
+  const envSpy = vi.spyOn(os.tools, "agentEnv").mockResolvedValueOnce(fakeEnv);
+  const existsSpy = vi.spyOn(os.tools, "commandExists").mockImplementation(isKimi);
+  const pathSpy = vi
+    .spyOn(os.tools, "commandPath")
+    .mockImplementation((cmd, env) =>
+      isKimi(cmd, env) ? "/fake/interactive/bin/kimi" : undefined,
+    );
+  try {
+    expect(acpLaunchSettings(fakeEnv).agents.find((a) => a.id === "kimi")?.effective).toMatchObject(
+      {
+        command: "kimi",
+        found: true,
+        path: "/fake/interactive/bin/kimi",
+      },
+    );
+    await warmAcpLaunchEnv();
+    expect(acpLaunchAvailable("kimi")).toBe(true);
+    expect(acpLaunchAvailable("opencode")).toBe(false);
+  } finally {
+    pathSpy.mockRestore();
+    existsSpy.mockRestore();
+    envSpy.mockRestore();
   }
 });
 
