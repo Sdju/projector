@@ -88,7 +88,7 @@ const panes = computed(() => {
 </script>
 
 <template>
-  <UiPanel as="div" sizing="flex" class="image-diff">
+  <UiPanel as="div" class="image-diff">
     <div class="bar">
       <div v-if="hasBoth" class="modes" role="group" aria-label="Режим сравнения изображений">
         <UiButton
@@ -158,6 +158,7 @@ const panes = computed(() => {
   min-height: 0;
   display: grid;
   grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, 1fr);
 }
 .panes.split {
   grid-template-columns: 1fr 1fr;
@@ -187,7 +188,7 @@ const panes = computed(() => {
 @media (max-width: 720px) {
   .panes.split {
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
   .panes.split .pane + .pane {
     border-left: 0;
