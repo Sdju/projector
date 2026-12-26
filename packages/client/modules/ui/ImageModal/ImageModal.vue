@@ -5,13 +5,20 @@ import UiButton from "../UiButton/index.ts";
 import UiDialog from "../UiDialog/index.ts";
 import ImageViewport from "../ImageViewport/index.ts";
 
-const props = defineProps<{
-  src?: string;
-  svg?: string;
-  width?: number;
-  height?: number;
-  alt: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    src?: string;
+    svg?: string;
+    width?: number;
+    height?: number;
+    alt: string;
+    label?: string;
+    regionLabel?: string;
+    backgroundControls?: boolean;
+    viewportKey?: string | number;
+  }>(),
+  { backgroundControls: true },
+);
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<InstanceType<typeof UiDialog>>();
 const title = computed(() => props.alt || "Изображение");
@@ -40,7 +47,7 @@ onMounted(() => dialog.value?.open());
   <UiDialog
     ref="dialog"
     class="image-modal"
-    :label="alt || 'Просмотр изображения'"
+    :label="label || alt || 'Просмотр изображения'"
     width="1400px"
     fullscreen
     flush
@@ -63,14 +70,22 @@ onMounted(() => dialog.value?.open());
       </header>
       <div class="stage">
         <ImageViewport
+          :key="viewportKey"
           :src="src"
           :svg="svg"
           :width="width"
           :height="height"
           :alt="alt"
+          :label="label"
+          :region-label="regionLabel"
           :identity="src"
           background="transparent"
-        />
+          :background-controls="backgroundControls"
+        >
+          <template v-if="$slots.default" #default>
+            <slot />
+          </template>
+        </ImageViewport>
       </div>
     </div>
   </UiDialog>

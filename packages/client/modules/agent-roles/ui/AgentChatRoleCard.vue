@@ -1,11 +1,6 @@
 <script setup lang="ts">
-import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { UiBadge } from "../../ui/UiBadge/index.ts";
-import { UiButton } from "../../ui/UiButton/index.ts";
-import { UiCard } from "../../ui/UiCard/index.ts";
-import { UiHint } from "../../ui/UiHint/index.ts";
-import { UiInline } from "../../ui/UiInline/index.ts";
-import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiEditorCard, type EditorCardTab } from "../../ui/UiEditorCard/index.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import RoleAvatar from "./RoleAvatar.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
@@ -79,6 +74,16 @@ const previewTitle = computed(() =>
   }),
 );
 const resourceSummary = computed(() => resourceSummaryOf(draft));
+const tabs = computed<EditorCardTab[]>(() => {
+  const list: EditorCardTab[] = [
+    { id: "profile", label: "Профиль" },
+    { id: "prompt", label: "Промпт", dot: Boolean(draft.prompt.trim()) },
+    { id: "agent", label: "Агент и модель" },
+    { id: "resources", label: "Навыки и MCP", meta: resourceSummary.value || undefined },
+  ];
+  if (props.botTab) list.push({ id: "bot", label: "Бот", dot: props.botActive });
+  return list;
+});
 
 async function loadControls(agent: string) {
   loading.value = true;
@@ -185,159 +190,80 @@ async function remove() {
 </script>
 
 <template>
-  <UiCard as="section" appearance="frame" class="role" :data-role-id="role.id">
-    <header class="editor-head">
-      <div class="identity">
-        <RoleAvatar
-          :avatar="draft.avatar"
-          :name="previewTitle"
-          :fallback-icon="currentAgent?.icon"
-          :size="40"
-        />
-        <div class="identity-copy">
-          <div class="title-row">
-            <h4>{{ draft.name.trim() || role.name }}</h4>
-            <UiBadge v-if="botActive" tone="neutral">бот</UiBadge>
-            <UiBadge v-if="botPaused" tone="warning">на паузе</UiBadge>
-            <UiBadge v-if="dirty" tone="warning">Не сохранено</UiBadge>
-            <UiBadge v-if="role.builtin" tone="neutral">встроенная</UiBadge>
-          </div>
-          <p class="subtitle">
-            <span v-if="draft.displayName.trim() && draft.displayName.trim() !== draft.name.trim()">
-              В чате: {{ draft.displayName.trim() }} ·
-            </span>
-            <span>{{ currentAgent?.title ?? draft.agent }}</span>
-            <span v-if="draft.template"> · шаблон</span>
-          </p>
-        </div>
-      </div>
-      <UiInline :gap="2" class="head-actions">
-        <UiButton appearance="solid" size="sm" :busy="busy" :disabled="busy || !dirty" @click="save"
-          >Сохранить</UiButton
-        >
-        <UiButton
-          v-if="dirty"
-          appearance="quiet"
-          size="sm"
-          :disabled="busy"
-          title="Отменить несохранённые правки"
-          @click="revert"
-          >Отменить</UiButton
-        >
-        <UiButton
-          appearance="outline"
-          size="sm"
-          :disabled="busy"
-          title="Создать копию роли"
-          @click="duplicate"
-        >
-          <ProjectorIcon name="copy" class="btn-icon" aria-hidden="true" />
-        </UiButton>
-        <UiButton
-          appearance="outline"
-          size="sm"
-          :disabled="busy"
-          title="Удалить роль"
-          @click="remove"
-          >Удалить</UiButton
-        >
-      </UiInline>
-    </header>
-
-    <nav class="tabs" role="tablist" aria-label="Разделы настроек роли">
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        :aria-selected="activeTab === 'profile'"
-        :class="{ active: activeTab === 'profile' }"
-        @click="activeTab = 'profile'"
-      >
-        Профиль
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        :aria-selected="activeTab === 'prompt'"
-        :class="{ active: activeTab === 'prompt' }"
-        @click="activeTab = 'prompt'"
-      >
-        Промпт
-        <span v-if="draft.prompt.trim()" class="tab-dot" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        :aria-selected="activeTab === 'agent'"
-        :class="{ active: activeTab === 'agent' }"
-        @click="activeTab = 'agent'"
-      >
-        Агент и модель
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        :aria-selected="activeTab === 'resources'"
-        :class="{ active: activeTab === 'resources' }"
-        @click="activeTab = 'resources'"
-      >
-        Навыки и MCP
-        <span v-if="resourceSummary" class="tab-meta">{{ resourceSummary }}</span>
-      </button>
-      <button
-        v-if="botTab"
-        type="button"
-        role="tab"
-        class="tab"
-        :aria-selected="activeTab === 'bot'"
-        :class="{ active: activeTab === 'bot' }"
-        @click="activeTab = 'bot'"
-      >
-        Бот
-        <span v-if="botActive" class="tab-dot" aria-hidden="true" />
-      </button>
-    </nav>
-
-    <div v-if="activeTab === 'profile'" class="tab-pane">
-      <AgentRoleProfileTab
-        :draft="draft"
-        :preview-title="previewTitle"
+  <UiEditorCard
+    class="role"
+    :data-role-id="role.id"
+    :title="draft.name.trim() || role.name"
+    :dirty="dirty"
+    :busy="busy"
+    :error="error"
+    :tabs="tabs"
+    :active-tab="activeTab"
+    tabs-label="Разделы настроек роли"
+    duplicate-title="Создать копию роли"
+    remove-title="Удалить роль"
+    @update:active-tab="activeTab = $event as EditorTab"
+    @save="save"
+    @revert="revert"
+    @duplicate="duplicate"
+    @remove="remove"
+  >
+    <template #avatar>
+      <RoleAvatar
+        :avatar="draft.avatar"
+        :name="previewTitle"
         :fallback-icon="currentAgent?.icon"
-        :busy="busy"
+        :size="40"
       />
-    </div>
-    <div v-else-if="activeTab === 'prompt'" class="tab-pane">
-      <AgentRolePromptTab :draft="draft" :busy="busy" />
-    </div>
-    <div v-else-if="activeTab === 'agent'" class="tab-pane">
-      <AgentRoleAgentTab
-        :draft="draft"
-        :agents="agents"
-        :routers="routers"
-        :controls="controls"
-        :loading="loading"
-        :error="error"
-        :busy="busy"
-      />
-    </div>
-    <div v-else-if="activeTab === 'resources'" class="tab-pane">
-      <AgentRoleResourcesTab
-        :draft="draft"
-        :resources="resources"
-        :resources-loading="resourcesLoading"
-        :busy="busy"
-      />
-    </div>
-    <div v-else-if="activeTab === 'bot' && botTab" class="tab-pane">
-      <slot name="bot-tab" :role="role" :save-role="saveIfDirty" />
-    </div>
+    </template>
 
-    <UiMessage v-if="error" tone="danger" size="xs" flush role="alert">{{ error }}</UiMessage>
+    <template #badges>
+      <UiBadge v-if="botActive" tone="neutral">бот</UiBadge>
+      <UiBadge v-if="botPaused" tone="warning">на паузе</UiBadge>
+      <UiBadge v-if="role.builtin" tone="neutral">встроенная</UiBadge>
+    </template>
 
-    <UiHint class="footer-hint">
+    <template #subtitle>
+      <span v-if="draft.displayName.trim() && draft.displayName.trim() !== draft.name.trim()">
+        В чате: {{ draft.displayName.trim() }} ·
+      </span>
+      <span>{{ currentAgent?.title ?? draft.agent }}</span>
+      <span v-if="draft.template"> · шаблон</span>
+    </template>
+
+    <AgentRoleProfileTab
+      v-if="activeTab === 'profile'"
+      :draft="draft"
+      :preview-title="previewTitle"
+      :fallback-icon="currentAgent?.icon"
+      :busy="busy"
+    />
+    <AgentRolePromptTab v-else-if="activeTab === 'prompt'" :draft="draft" :busy="busy" />
+    <AgentRoleAgentTab
+      v-else-if="activeTab === 'agent'"
+      :draft="draft"
+      :agents="agents"
+      :routers="routers"
+      :controls="controls"
+      :loading="loading"
+      :error="error"
+      :busy="busy"
+    />
+    <AgentRoleResourcesTab
+      v-else-if="activeTab === 'resources'"
+      :draft="draft"
+      :resources="resources"
+      :resources-loading="resourcesLoading"
+      :busy="busy"
+    />
+    <slot
+      v-else-if="activeTab === 'bot' && botTab"
+      name="bot-tab"
+      :role="role"
+      :save-role="saveIfDirty"
+    />
+
+    <template #footer>
       <template v-if="botActive">
         Для обычных чатов роль применяется снимком при создании чата. Правки этой роли автоматически
         обновляют привязанного бота.
@@ -346,106 +272,6 @@ async function remove() {
         Роль применяется при создании нового чата и сохраняется снимком — правка роли не меняет уже
         начатые чаты.
       </template>
-    </UiHint>
-  </UiCard>
+    </template>
+  </UiEditorCard>
 </template>
-
-<style scoped>
-.role {
-  display: grid;
-  gap: var(--sp-3);
-  align-content: start;
-}
-.editor-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
-}
-.identity {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-width: 0;
-  flex: 1;
-}
-.identity-copy {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-h4 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.subtitle {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-.head-actions {
-  flex-shrink: 0;
-}
-.btn-icon {
-  width: 13px;
-  height: 13px;
-}
-.tabs {
-  display: flex;
-  gap: var(--sp-1);
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-}
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: var(--sp-2) var(--sp-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.tab:hover {
-  color: var(--text);
-}
-.tab.active {
-  color: var(--text);
-  border-bottom-color: var(--info, var(--text));
-}
-.tab-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-full);
-  background: var(--info, #3b82f6);
-}
-.tab-meta {
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-}
-.tab-pane {
-  display: grid;
-  gap: var(--sp-3);
-}
-.footer-hint {
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--line);
-}
-</style>

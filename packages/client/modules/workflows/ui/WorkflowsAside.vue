@@ -38,6 +38,7 @@ import {
 import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
 import WorkflowPresetsSection from "./WorkflowPresetsSection.vue";
 import WorkflowCatalogSection from "./WorkflowCatalogSection.vue";
+import WorkflowAsideRow from "./WorkflowAsideRow.vue";
 
 const props = defineProps<{
   projectId?: string;
@@ -280,25 +281,26 @@ defineExpose({
         :open="isSectionOpen('active')"
         @toggle="toggleSection('active')"
       >
-        <div
+        <WorkflowAsideRow
           v-for="run in activeRuns"
           :key="run.id"
-          class="wf-aside-row is-clickable"
+          :title="run.workflowTitle"
           @click="emit('openRun', run.id, run.workflowTitle)"
         >
-          <UiStatusDot :tone="statusDotTone(run.status)" />
-          <div class="wf-aside-row-main">
-            <div class="wf-aside-row-title">{{ run.workflowTitle }}</div>
-            <div class="wf-aside-row-sub">
-              #{{ run.id.slice(0, 6) }}
-              <template v-if="run.parentRunId"> · ↳ #{{ run.parentRunId.slice(0, 6) }}</template>
-              · {{ statusLabel(run.status) }}
-            </div>
-          </div>
-          <UiButton shape="icon" size="sm" title="Остановить" @click.stop="handleStop(run.id)">
-            <ProjectorIcon name="square" :size="12" />
-          </UiButton>
-        </div>
+          <template #leading>
+            <UiStatusDot :tone="statusDotTone(run.status)" />
+          </template>
+          <template #subtitle>
+            #{{ run.id.slice(0, 6) }}
+            <template v-if="run.parentRunId"> · ↳ #{{ run.parentRunId.slice(0, 6) }}</template>
+            · {{ statusLabel(run.status) }}
+          </template>
+          <template #actions>
+            <UiButton shape="icon" size="sm" title="Остановить" @click="handleStop(run.id)">
+              <ProjectorIcon name="square" :size="12" />
+            </UiButton>
+          </template>
+        </WorkflowAsideRow>
       </UiSidebarSection>
 
       <WorkflowCatalogSection
@@ -324,22 +326,21 @@ defineExpose({
         :open="isSectionOpen('recent')"
         @toggle="toggleSection('recent')"
       >
-        <div
+        <WorkflowAsideRow
           v-for="run in recentRuns"
           :key="run.id"
-          class="wf-aside-row is-clickable"
+          :title="run.workflowTitle"
           @click="emit('openRun', run.id, run.workflowTitle)"
         >
-          <UiStatusDot :tone="statusDotTone(run.status)" />
-          <div class="wf-aside-row-main">
-            <div class="wf-aside-row-title">{{ run.workflowTitle }}</div>
-            <div class="wf-aside-row-sub">
-              #{{ run.id.slice(0, 6) }}
-              <template v-if="run.parentRunId"> · ↳ #{{ run.parentRunId.slice(0, 6) }}</template>
-              · {{ run.stepCount }} ш. · {{ statusLabel(run.status) }}
-            </div>
-          </div>
-        </div>
+          <template #leading>
+            <UiStatusDot :tone="statusDotTone(run.status)" />
+          </template>
+          <template #subtitle>
+            #{{ run.id.slice(0, 6) }}
+            <template v-if="run.parentRunId"> · ↳ #{{ run.parentRunId.slice(0, 6) }}</template>
+            · {{ run.stepCount }} ш. · {{ statusLabel(run.status) }}
+          </template>
+        </WorkflowAsideRow>
       </UiSidebarSection>
 
       <UiSidebarSection
@@ -358,20 +359,17 @@ defineExpose({
         <template #actions>
           <UiButton appearance="quiet" size="sm" @click="emit('openSlots')">Настроить</UiButton>
         </template>
-        <div
+        <WorkflowAsideRow
           v-for="slot in catalog.slots"
           :key="slot.id"
-          class="wf-aside-row is-clickable"
+          :title="slot.title"
+          :subtitle="catalog.bindings.find((b) => b.slot === slot.id)?.workflowId ?? 'не назначен'"
           @click="emit('openSlots')"
         >
-          <ProjectorIcon name="zap" :size="13" class="wf-aside-icon" />
-          <div class="wf-aside-row-main">
-            <div class="wf-aside-row-title">{{ slot.title }}</div>
-            <div class="wf-aside-row-sub">
-              {{ catalog.bindings.find((b) => b.slot === slot.id)?.workflowId ?? "не назначен" }}
-            </div>
-          </div>
-        </div>
+          <template #leading>
+            <ProjectorIcon name="zap" :size="13" class="wf-aside-icon" />
+          </template>
+        </WorkflowAsideRow>
       </UiSidebarSection>
     </UiScrollArea>
     <WorkflowPresetFormDialog
@@ -400,66 +398,6 @@ defineExpose({
   flex-direction: column;
   min-height: 0;
   flex: 1;
-}
-
-.wf-aside-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 6px var(--sp-3);
-  transition: background var(--t-fast);
-}
-
-.wf-aside-row.is-clickable {
-  cursor: pointer;
-}
-
-.wf-aside-row.is-clickable:hover {
-  background: var(--hover);
-}
-
-.wf-aside-icon {
-  color: var(--muted);
-  flex-shrink: 0;
-}
-
-.wf-aside-row-main {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.wf-aside-row-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  color: var(--text);
-}
-
-.wf-aside-row-title-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-aside-row-sub {
-  font-size: var(--fs-2xs);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.wf-aside-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
 }
 
 .wf-aside-trust {

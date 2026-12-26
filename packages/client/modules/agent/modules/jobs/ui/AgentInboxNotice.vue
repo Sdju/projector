@@ -3,7 +3,7 @@ import { ProjectorIcon } from "../../../../ui/icons/index.ts";
 import { computed } from "vue";
 import type { TrustNotice } from "@ai-projector/core/modules/trust-notices/index.ts";
 import { UiButton } from "../../../../ui/UiButton/index.ts";
-import { UiStatusDot } from "../../../../ui/UiStatusDot/index.ts";
+import AgentInboxEntry from "./AgentInboxEntry.vue";
 
 const props = defineProps<{
   notice: TrustNotice;
@@ -36,25 +36,22 @@ const when = computed(() =>
     minute: "2-digit",
   }),
 );
+const meta = computed(() => `${props.notice.name} · ${kind.value} · ${when.value}`);
 </script>
 
 <template>
-  <article class="item" :class="{ read: !unread }">
-    <a
-      :href="href"
-      class="main"
-      :title="action"
-      data-command="ide.inbox.notice.open"
-      @click="emit('open', $event)"
-    >
-      <span class="head">
-        <UiStatusDot tone="warning" />
-        <span class="topic">{{ notice.title }}</span>
-      </span>
-      <span class="meta">{{ notice.name }} · {{ kind }} · {{ when }}</span>
-      <span class="preview">{{ notice.body }}</span>
-    </a>
-    <div class="actions">
+  <AgentInboxEntry
+    :href="href"
+    :read="!unread"
+    tone="warning"
+    :topic="notice.title"
+    :meta="meta"
+    :link-title="action"
+    command="ide.inbox.notice.open"
+    @open="emit('open', $event)"
+  >
+    <span class="preview notice-preview">{{ notice.body }}</span>
+    <template #actions>
       <UiButton
         shape="icon"
         size="sm"
@@ -76,80 +73,12 @@ const when = computed(() =>
       >
         <ProjectorIcon name="check" aria-hidden="true" />
       </UiButton>
-    </div>
-  </article>
+    </template>
+  </AgentInboxEntry>
 </template>
 
 <style scoped>
-.item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  min-width: 0;
-  border-top: 1px solid var(--line);
-}
-.item:hover {
-  background: var(--hover);
-}
-.main {
-  --indent: calc(7px + var(--sp-2));
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  color: var(--text-2);
-  text-align: left;
-  text-decoration: none;
-}
-.head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.head :deep(.ui-status-dot) {
-  align-self: center;
-}
-.topic {
-  min-width: 0;
-  overflow: hidden;
-  display: -webkit-box;
+.notice-preview {
   -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-  color: var(--text);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  line-height: 1.35;
-}
-.item.read .topic {
-  color: var(--text-2);
-  font-weight: 400;
-}
-.meta {
-  padding-left: var(--indent);
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.preview {
-  padding-left: var(--indent);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-  line-height: 1.4;
-}
-.actions {
-  display: flex;
-  gap: 2px;
-  padding: var(--sp-1) var(--sp-2) 0 0;
 }
 </style>

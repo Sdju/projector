@@ -5,6 +5,7 @@ import { UiButton } from "../../ui/UiButton/index.ts";
 import { UiSidebarSection } from "../../ui/UiSidebarSection/index.ts";
 import type { AgentPresetView } from "@ai-projector/core/modules/agent-preset/index.ts";
 import { presetBindsCanvas } from "../../agent-presets/index.ts";
+import WorkflowAsideRow from "./WorkflowAsideRow.vue";
 
 defineProps<{
   presets: AgentPresetView[];
@@ -16,24 +17,21 @@ const emit = defineEmits<{ toggle: []; pick: [preset: AgentPresetView] }>();
 
 <template>
   <UiSidebarSection title="Пресеты" :count="presets.length" :open="open" @toggle="emit('toggle')">
-    <div
+    <WorkflowAsideRow
       v-for="preset in presets"
       :key="`${preset.source}-${preset.id}`"
-      class="wf-aside-row is-clickable"
+      :title="preset.title"
+      :subtitle="preset.description || preset.workflowId"
       @click="emit('pick', preset)"
     >
-      <ProjectorIcon name="waypoints" :size="14" class="wf-aside-icon" />
-      <div class="wf-aside-row-main">
-        <div class="wf-aside-row-title">
-          <span class="wf-aside-row-title-text">{{ preset.title }}</span>
-          <UiBadge v-if="presetBindsCanvas(preset)" tone="info">Canvas</UiBadge>
-          <UiBadge v-else-if="preset.form" tone="info">форма</UiBadge>
-        </div>
-        <div class="wf-aside-row-sub">
-          {{ preset.description || preset.workflowId }}
-        </div>
-      </div>
-      <div class="wf-aside-row-actions" @click.stop>
+      <template #leading>
+        <ProjectorIcon name="waypoints" :size="14" class="wf-aside-icon" />
+      </template>
+      <template #badges>
+        <UiBadge v-if="presetBindsCanvas(preset)" tone="info">Canvas</UiBadge>
+        <UiBadge v-else-if="preset.form" tone="info">форма</UiBadge>
+      </template>
+      <template #actions>
         <UiButton
           shape="icon"
           size="sm"
@@ -53,61 +51,7 @@ const emit = defineEmits<{ toggle: []; pick: [preset: AgentPresetView] }>();
             :size="13"
           />
         </UiButton>
-      </div>
-    </div>
+      </template>
+    </WorkflowAsideRow>
   </UiSidebarSection>
 </template>
-
-<style scoped>
-.wf-aside-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 6px var(--sp-3);
-  transition: background var(--t-fast);
-}
-.wf-aside-row.is-clickable {
-  cursor: pointer;
-}
-.wf-aside-row.is-clickable:hover {
-  background: var(--hover);
-}
-.wf-aside-icon {
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.wf-aside-row-main {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.wf-aside-row-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  color: var(--text);
-}
-.wf-aside-row-title-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wf-aside-row-sub {
-  font-size: var(--fs-2xs);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.wf-aside-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-</style>

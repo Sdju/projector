@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import {
   roleDisplayName,
@@ -20,17 +19,12 @@ import { useProjects } from "../../project/index.ts";
 import {
   createBot as createBotApi,
   deleteBot as deleteBotApi,
-  forgetBotMemory,
-  readBotMemory,
   updateBot as updateBotApi,
-  writeBotMemory,
 } from "../api/bots.ts";
-import { agentBotsCatalog, applyBots, botHomeLocation, loadBots } from "../model/bots.ts";
+import { agentBotsCatalog, applyBots, loadBots } from "../model/bots.ts";
 import { registerBotSettingsCommands } from "../model/bot-settings-commands.ts";
-import AgentBotItems from "./AgentBotItems.vue";
-import AgentBotMemoryCard from "./AgentBotMemoryCard.vue";
-import AgentBotRoutines from "./AgentBotRoutines.vue";
-import AgentBotWaits from "./AgentBotWaits.vue";
+import { useBotActions } from "../model/use-bot-actions.ts";
+import AgentBotWorkspacePanels from "./AgentBotWorkspacePanels.vue";
 
 const props = defineProps<{
   role: AgentRoleView;
@@ -38,8 +32,6 @@ const props = defineProps<{
   saveRole?: () => Promise<boolean>;
 }>();
 
-const route = useRoute();
-const router = useRouter();
 const { projects, load: loadProjects } = useProjects();
 const allBots = agentBotsCatalog;
 const roleBots = computed(() => allBots.value.filter((bot) => bot.role.roleId === props.role.id));
@@ -51,15 +43,20 @@ const addingInstance = ref(false);
 /** Empty string means a universal (project-independent) bot. */
 const createProjectId = ref("");
 const scopeProjectId = ref("");
-const memory = ref("");
-const memoryDraft = ref("");
-const busy = ref("");
-const error = ref("");
 
-const projectOf = (id?: string) =>
-  id ? projects.value.find((project) => project.id === id) : undefined;
-const scopeLabelOf = (bot: AgentBot) =>
-  bot.projectId ? (projectOf(bot.projectId)?.name ?? bot.projectId) : "Все проекты";
+const {
+  busy,
+  error,
+  memory,
+  memoryDraft,
+  perform,
+  scopeLabelOf,
+  setPaused,
+  openHome,
+  saveMemory,
+  forget,
+} = useBotActions(selected, projects);
+
 const availableProjects = computed(() => {
   const used = new Set(roleBots.value.map((bot) => bot.projectId).filter(Boolean));
   return projects.value.filter((project) => !used.has(project.id));
@@ -81,19 +78,6 @@ const commands = useCommandScope(`agent-role-bot-tab:${useId()}`, () => ({
   busy: busy.value,
   bots: allBots.value.length,
 }));
-
-async function perform<T>(key: string, action: () => Promise<T>): Promise<T> {
-  busy.value = key;
-  error.value = "";
-  try {
-    return await action();
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Не удалось выполнить действие";
-    throw cause;
-  } finally {
-    busy.value = "";
-  }
-}
 
 async function enableBot(targetProjectId?: string) {
   const target = (targetProjectId ?? createProjectId.value).trim();
@@ -123,14 +107,6 @@ async function saveScope(bot: AgentBot) {
   }).catch(() => undefined);
 }
 
-async function setPaused(bot: AgentBot, paused: boolean) {
-  return perform(bot.id, async () => {
-    const data = await updateBotApi(bot.id, { paused });
-    applyBots(data.bots);
-    return data.bot;
-  });
-}
-
 async function disableBot(bot: AgentBot) {
   const confirmed = await confirmDialog({
     title: `Выключить режим бота для «${bot.name}»?`,
@@ -144,43 +120,6 @@ async function disableBot(bot: AgentBot) {
     applyBots((await deleteBotApi(bot.id)).bots);
     selectedId.value = "";
   }).catch(() => undefined);
-}
-
-async function openHome(bot: AgentBot) {
-  const location = botHomeLocation(
-    bot,
-    projects.value,
-    route.name === "project" ? route : undefined,
-  );
-  if (!location)
-    throw new Error(
-      bot.projectId ? "Проект бота не найден" : "Сначала добавьте проект в Projector",
-    );
-  await router.push(location);
-}
-
-async function loadMemory(bot: AgentBot) {
-  const data = await perform(`memory:${bot.id}`, () => readBotMemory(bot.id));
-  memory.value = data.text;
-  memoryDraft.value = data.text;
-}
-
-async function saveMemory(bot: AgentBot, text?: string) {
-  return perform(`memory:${bot.id}`, async () => {
-    const data = await writeBotMemory(bot.id, text ?? memoryDraft.value);
-    memory.value = data.text;
-    memoryDraft.value = data.text;
-    return data;
-  });
-}
-
-async function forget(bot: AgentBot, fact: string) {
-  return perform(`memory:${bot.id}`, async () => {
-    const data = await forgetBotMemory(bot.id, fact);
-    memory.value = data.text;
-    memoryDraft.value = data.text;
-    return data;
-  });
 }
 
 registerBotSettingsCommands(commands.scope, {
@@ -219,9 +158,6 @@ watch(
   selected,
   (bot) => {
     scopeProjectId.value = bot?.projectId ?? "";
-    memory.value = "";
-    memoryDraft.value = "";
-    if (bot) void loadMemory(bot).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -384,17 +320,17 @@ onMounted(() => {
         начнётся заново: у неё сменится рабочая папка.
       </UiHint>
 
-      <AgentBotRoutines :bot="selected" />
-      <AgentBotItems :bot="selected" />
-      <AgentBotWaits :bot="selected" />
-      <AgentBotMemoryCard
+      <AgentBotWorkspacePanels
+        :bot="selected"
         :memory="memory"
-        :draft="memoryDraft"
+        :memory-draft="memoryDraft"
         :busy="!!busy"
-        :saving="busy === `memory:${selected.id}`"
-        @update:draft="memoryDraft = $event"
-        @save="commands.run('ide.agent.bot.memory.save', { bot: selected.id, text: memoryDraft })"
-        @forget="
+        :saving-memory="busy === `memory:${selected.id}`"
+        @update:memory-draft="memoryDraft = $event"
+        @save-memory="
+          commands.run('ide.agent.bot.memory.save', { bot: selected.id, text: memoryDraft })
+        "
+        @forget-memory="
           (fact) =>
             selected && commands.run('ide.agent.bot.memory.forget', { bot: selected.id, fact })
         "

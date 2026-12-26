@@ -9,7 +9,6 @@ import { UiHint } from "../../ui/UiHint/index.ts";
 import { UiInline } from "../../ui/UiInline/index.ts";
 import { UiSettingsSection } from "../../ui/UiSettingsSection/index.ts";
 import { computed, onMounted, ref, useId, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
 import type { AgentBot } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { useCommandScope } from "../../ui/commands/index.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
@@ -18,21 +17,16 @@ import { useProjects } from "../../project/index.ts";
 import {
   createBot as createBotApi,
   deleteBot as deleteBotApi,
-  forgetBotMemory,
-  readBotMemory,
   updateBot as updateBotApi,
-  writeBotMemory,
   type CreateBotInput,
   type UpdateBotInput,
 } from "../api/bots.ts";
-import { agentBotsCatalog, applyBots, botHomeLocation, loadBots } from "../model/bots.ts";
+import { agentBotsCatalog, applyBots, loadBots } from "../model/bots.ts";
 import { registerBotSettingsCommands } from "../model/bot-settings-commands.ts";
+import { useBotActions } from "../model/use-bot-actions.ts";
 import AgentBotCreateForm from "./AgentBotCreateForm.vue";
-import AgentBotItems from "./AgentBotItems.vue";
-import AgentBotMemoryCard from "./AgentBotMemoryCard.vue";
 import AgentBotRoleConfig, { type BotConfigTab } from "./AgentBotRoleConfig.vue";
-import AgentBotRoutines from "./AgentBotRoutines.vue";
-import AgentBotWaits from "./AgentBotWaits.vue";
+import AgentBotWorkspacePanels from "./AgentBotWorkspacePanels.vue";
 
 type BotEditorTab = "bot" | BotConfigTab;
 
@@ -43,8 +37,6 @@ const props = defineProps<{
   initialRoleId?: string;
   initialCreating?: boolean;
 }>();
-const route = useRoute();
-const router = useRouter();
 const localId = ref("");
 const activeId = computed(() => (props.onOpen ? (props.botId ?? "") : localId.value));
 const bots = agentBotsCatalog;
@@ -54,37 +46,30 @@ const { projects, load: loadProjects } = useProjects();
 const creating = ref(Boolean(props.initialCreating || props.initialRoleId));
 const activeTab = ref<BotEditorTab>("bot");
 const draftName = ref("");
-const memory = ref("");
-const memoryDraft = ref("");
-const busy = ref("");
-const error = ref("");
+
+const {
+  busy,
+  error,
+  memory,
+  memoryDraft,
+  perform,
+  scopeLabelOf,
+  setPaused,
+  openHome,
+  saveMemory,
+  forget,
+} = useBotActions(selected, projects);
+
 const commands = useCommandScope(`agent-bots-settings:${useId()}`, () => ({
   surface: "agentBots",
   busy: busy.value,
   bots: bots.value.length,
 }));
 const activate = () => commands.scope.activate();
-const projectOf = (id?: string) =>
-  id ? projects.value.find((project) => project.id === id) : undefined;
-const scopeLabelOf = (bot: AgentBot) =>
-  bot.projectId ? (projectOf(bot.projectId)?.name ?? bot.projectId) : "Все проекты";
 
 function open(id?: string) {
   if (props.onOpen) props.onOpen(id);
   else localId.value = id ?? "";
-}
-
-async function perform<T>(key: string, action: () => Promise<T>): Promise<T> {
-  busy.value = key;
-  error.value = "";
-  try {
-    return await action();
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Не удалось выполнить действие";
-    throw cause;
-  } finally {
-    busy.value = "";
-  }
 }
 
 async function create(args: Record<string, unknown> = {}) {
@@ -123,14 +108,6 @@ async function saveConfig(bot: AgentBot, input: UpdateBotInput) {
   });
 }
 
-async function setPaused(bot: AgentBot, paused: boolean) {
-  return perform(bot.id, async () => {
-    const data = await updateBotApi(bot.id, { paused });
-    applyBots(data.bots);
-    return data.bot;
-  });
-}
-
 async function remove(bot: AgentBot) {
   const confirmed = await confirmDialog({
     title: `Удалить бота «${bot.name}»?`,
@@ -144,43 +121,6 @@ async function remove(bot: AgentBot) {
     applyBots((await deleteBotApi(bot.id)).bots);
     open(undefined);
   }).catch(() => undefined);
-}
-
-async function openHome(bot: AgentBot) {
-  const location = botHomeLocation(
-    bot,
-    projects.value,
-    route.name === "project" ? route : undefined,
-  );
-  if (!location)
-    throw new Error(
-      bot.projectId ? "Проект бота не найден" : "Сначала добавьте проект в Projector",
-    );
-  await router.push(location);
-}
-
-async function loadMemory(bot: AgentBot) {
-  const data = await perform(`memory:${bot.id}`, () => readBotMemory(bot.id));
-  memory.value = data.text;
-  memoryDraft.value = data.text;
-}
-
-async function saveMemory(bot: AgentBot, text?: string) {
-  return perform(`memory:${bot.id}`, async () => {
-    const data = await writeBotMemory(bot.id, text ?? memoryDraft.value);
-    memory.value = data.text;
-    memoryDraft.value = data.text;
-    return data;
-  });
-}
-
-async function forget(bot: AgentBot, fact: string) {
-  return perform(`memory:${bot.id}`, async () => {
-    const data = await forgetBotMemory(bot.id, fact);
-    memory.value = data.text;
-    memoryDraft.value = data.text;
-    return data;
-  });
 }
 
 registerBotSettingsCommands(commands.scope, {
@@ -203,9 +143,6 @@ watch(
   (bot) => {
     activeTab.value = "bot";
     draftName.value = bot?.name ?? "";
-    memory.value = "";
-    memoryDraft.value = "";
-    if (bot) void loadMemory(bot).catch(() => undefined);
   },
   { immediate: true },
 );
@@ -314,23 +251,22 @@ onMounted(() => {
         </template>
       </UiCard>
 
-      <template v-if="activeTab === 'bot'">
-        <AgentBotRoutines :bot="selected" />
-        <AgentBotItems :bot="selected" />
-        <AgentBotWaits :bot="selected" />
-        <AgentBotMemoryCard
-          :memory="memory"
-          :draft="memoryDraft"
-          :busy="!!busy"
-          :saving="busy === `memory:${selected.id}`"
-          @update:draft="memoryDraft = $event"
-          @save="commands.run('ide.agent.bot.memory.save', { bot: selected.id, text: memoryDraft })"
-          @forget="
-            (fact) =>
-              selected && commands.run('ide.agent.bot.memory.forget', { bot: selected.id, fact })
-          "
-        />
-      </template>
+      <AgentBotWorkspacePanels
+        v-if="activeTab === 'bot'"
+        :bot="selected"
+        :memory="memory"
+        :memory-draft="memoryDraft"
+        :busy="!!busy"
+        :saving-memory="busy === `memory:${selected.id}`"
+        @update:memory-draft="memoryDraft = $event"
+        @save-memory="
+          commands.run('ide.agent.bot.memory.save', { bot: selected.id, text: memoryDraft })
+        "
+        @forget-memory="
+          (fact) =>
+            selected && commands.run('ide.agent.bot.memory.forget', { bot: selected.id, fact })
+        "
+      />
 
       <AgentBotRoleConfig
         v-else

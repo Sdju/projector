@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { UiBadge } from "../../ui/UiBadge/index.ts";
-import { UiButton } from "../../ui/UiButton/index.ts";
-import { UiCard } from "../../ui/UiCard/index.ts";
-import { UiHint } from "../../ui/UiHint/index.ts";
-import { UiInline } from "../../ui/UiInline/index.ts";
-import { UiMessage } from "../../ui/UiMessage/index.ts";
+import { UiEditorCard, type EditorCardTab } from "../../ui/UiEditorCard/index.ts";
 import { confirmDialog } from "../../../common/utilities/dialog.ts";
 import PresetFormBuilder from "./PresetFormBuilder.vue";
 import AgentPresetPromptTab from "./AgentPresetPromptTab.vue";
@@ -56,6 +52,10 @@ watch(() => props.preset, adopt, { immediate: true });
 const hasForm = computed(() => draft.form.trim().length > 0);
 const isWorkflow = computed(() => draft.executor === "workflow");
 const dirty = computed(() => isPresetDraftDirty(draft, props.preset));
+const tabs = computed<EditorCardTab[]>(() => [
+  { id: "prompt", label: "Запрос" },
+  { id: "form", label: "Форма", dot: hasForm.value },
+]);
 
 function save() {
   if (!draft.title.trim()) {
@@ -112,136 +112,71 @@ async function remove() {
 </script>
 
 <template>
-  <UiCard as="section" appearance="frame" class="preset" :data-preset-id="preset.id">
-    <header class="editor-head">
-      <div class="identity">
-        <span class="kind-icon" :class="{ form: hasForm || isWorkflow }" aria-hidden="true">
-          <ProjectorIcon
-            :name="isWorkflow ? 'waypoints' : hasForm ? 'layout-template' : 'sparkles'"
-          />
-        </span>
-        <div class="identity-copy">
-          <div class="title-row">
-            <h4>{{ draft.title.trim() || preset.title || "Без названия" }}</h4>
-            <UiBadge v-if="isWorkflow" tone="info">workflow</UiBadge>
-            <UiBadge :tone="hasForm ? 'info' : 'neutral'">{{
-              hasForm ? "форма" : "текст"
-            }}</UiBadge>
-            <UiBadge v-if="dirty" tone="warning">Не сохранено</UiBadge>
-          </div>
-          <p class="subtitle">
-            {{
-              draft.description.trim() ||
-              (isWorkflow
-                ? `Запускает workflow ${draft.workflowId.trim() || "…"}`
-                : hasForm
-                  ? "Открывает форму на стартовом экране чата"
-                  : "Подставляет готовый запрос в поле ввода")
-            }}
-          </p>
-        </div>
-      </div>
-      <UiInline :gap="2" class="head-actions">
-        <UiButton appearance="solid" size="sm" :busy="busy" :disabled="busy || !dirty" @click="save"
-          >Сохранить</UiButton
-        >
-        <UiButton
-          v-if="dirty"
-          appearance="quiet"
-          size="sm"
-          :disabled="busy"
-          title="Отменить несохранённые правки"
-          @click="revert"
-          >Отменить</UiButton
-        >
-        <UiButton
-          appearance="outline"
-          size="sm"
-          :disabled="busy"
-          title="Создать копию пресета"
-          @click="duplicate"
-        >
-          <ProjectorIcon name="copy" class="btn-icon" aria-hidden="true" />
-        </UiButton>
-        <UiButton appearance="outline" size="sm" :disabled="busy" @click="remove">Удалить</UiButton>
-      </UiInline>
-    </header>
+  <UiEditorCard
+    class="preset"
+    :data-preset-id="preset.id"
+    :title="draft.title.trim() || preset.title || 'Без названия'"
+    :dirty="dirty"
+    :busy="busy"
+    :error="error"
+    :tabs="tabs"
+    :active-tab="activeTab"
+    tabs-label="Разделы настроек пресета"
+    duplicate-title="Создать копию пресета"
+    @update:active-tab="activeTab = $event as PresetTab"
+    @save="save"
+    @revert="revert"
+    @duplicate="duplicate"
+    @remove="remove"
+  >
+    <template #avatar>
+      <span class="kind-icon" :class="{ form: hasForm || isWorkflow }" aria-hidden="true">
+        <ProjectorIcon
+          :name="isWorkflow ? 'waypoints' : hasForm ? 'layout-template' : 'sparkles'"
+        />
+      </span>
+    </template>
 
-    <nav class="tabs" role="tablist" aria-label="Разделы настроек пресета">
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        :aria-selected="activeTab === 'prompt'"
-        :class="{ active: activeTab === 'prompt' }"
-        @click="activeTab = 'prompt'"
-      >
-        Запрос
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        :aria-selected="activeTab === 'form'"
-        :class="{ active: activeTab === 'form' }"
-        @click="activeTab = 'form'"
-      >
-        Форма
-        <span v-if="hasForm" class="tab-dot" aria-hidden="true" />
-      </button>
-    </nav>
+    <template #badges>
+      <UiBadge v-if="isWorkflow" tone="info">workflow</UiBadge>
+      <UiBadge :tone="hasForm ? 'info' : 'neutral'">{{ hasForm ? "форма" : "текст" }}</UiBadge>
+    </template>
 
-    <div v-if="activeTab === 'prompt'" class="tab-pane">
-      <AgentPresetPromptTab
-        :draft="draft"
-        :workflows="workflows"
-        :canvases="canvases"
-        :workflow-list-id="workflowListId"
-        :canvas-title-list-id="canvasTitleListId"
-        :is-workflow="isWorkflow"
-        :has-form="hasForm"
-        :busy="busy"
-      />
-    </div>
+    <template #subtitle>
+      {{
+        draft.description.trim() ||
+        (isWorkflow
+          ? `Запускает workflow ${draft.workflowId.trim() || "…"}`
+          : hasForm
+            ? "Открывает форму на стартовом экране чата"
+            : "Подставляет готовый запрос в поле ввода")
+      }}
+    </template>
 
-    <div v-else class="tab-pane">
-      <PresetFormBuilder v-model="draft.form" :disabled="busy" />
-    </div>
+    <AgentPresetPromptTab
+      v-if="activeTab === 'prompt'"
+      :draft="draft"
+      :workflows="workflows"
+      :canvases="canvases"
+      :workflow-list-id="workflowListId"
+      :canvas-title-list-id="canvasTitleListId"
+      :is-workflow="isWorkflow"
+      :has-form="hasForm"
+      :busy="busy"
+    />
+    <PresetFormBuilder v-else v-model="draft.form" :disabled="busy" />
 
-    <UiMessage v-if="error" tone="danger" size="xs" flush role="alert">{{ error }}</UiMessage>
-
-    <UiHint class="footer-hint">
+    <template #footer>
       {{
         isWorkflow
           ? "Пресет workflow запускается из меню «Новая сессия» и из панели Workflows. Если указан Canvas, открывается документ, а не только вкладка запуска."
           : "Пресет агента появляется на пустом экране чата у всех агентов."
       }}
-    </UiHint>
-  </UiCard>
+    </template>
+  </UiEditorCard>
 </template>
 
 <style scoped>
-.preset {
-  display: grid;
-  gap: var(--sp-3);
-  align-content: start;
-}
-.editor-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
-}
-.identity {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-width: 0;
-  flex: 1;
-}
 .kind-icon {
   display: inline-flex;
   align-items: center;
@@ -262,74 +197,5 @@ async function remove() {
 .kind-icon svg {
   width: 17px;
   height: 17px;
-}
-.identity-copy {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-h4 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.subtitle {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-2xs);
-}
-.head-actions {
-  flex-shrink: 0;
-}
-.btn-icon {
-  width: 13px;
-  height: 13px;
-}
-.tabs {
-  display: flex;
-  gap: var(--sp-1);
-  border-bottom: 1px solid var(--line);
-}
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: var(--sp-2) var(--sp-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  cursor: pointer;
-}
-.tab:hover {
-  color: var(--text);
-}
-.tab.active {
-  color: var(--text);
-  border-bottom-color: var(--info, var(--text));
-}
-.tab-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-full);
-  background: var(--info, #3b82f6);
-}
-.tab-pane {
-  display: grid;
-  gap: var(--sp-3);
-}
-.footer-hint {
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--line);
 }
 </style>
