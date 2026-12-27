@@ -1,4 +1,5 @@
 import type { WorkflowCanvas } from "./canvas.ts";
+import type { WorkflowMessagePart } from "./message.ts";
 import type {
   DecisionAnswerFor,
   DecisionImageInput,
@@ -54,6 +55,8 @@ export interface WorkflowLlmOptions {
   selection?: Record<string, string>;
   system?: string;
   prompt: string;
+  /** Optional attached files/images; image attachments from Canvas inputs are matched automatically. */
+  parts?: WorkflowMessagePart[];
   maxOutputTokens?: number;
   temperature?: number;
   /** Prefer the active provider's default chat model when no role selection is set. */
@@ -179,6 +182,8 @@ export interface WorkflowAgentOptions {
   /** Unique global chat role name. An explicit role ID takes precedence. */
   roleName?: string;
   task: string;
+  /** Optional attached files/images; attachments from Canvas inputs are matched automatically. */
+  parts?: WorkflowMessagePart[];
   /** Continue a finished agent job by sending `task` as the next message in the same session and worktree. */
   continueJobId?: string;
   /** Resume a native agent session in a new job. */

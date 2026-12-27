@@ -1,3 +1,4 @@
+import { referencedMessageParts } from "@ai-projector/core/modules/agent-message/index.ts";
 import { assertCopyAvailable } from "./worktree-inventory.ts";
 import { isFinished, live, persist, wake } from "./jobs-live.ts";
 import {
@@ -91,9 +92,13 @@ export async function forkJob(id: string, task?: string): Promise<AgentJob | nul
     if (!project) throw new Error("Проект не найден");
     assertAgentRunnable(job.backend, job.projectId);
     const copy = await forkWorktree(project.id, project.path, job.cwd);
+    const customTask = task?.trim();
+    const nextTask = customTask || job.task;
+    const nextParts = customTask ? referencedMessageParts(nextTask, job.parts) : job.parts;
     return await startJob({
       backend: job.backend,
-      task: task?.trim() || job.task,
+      task: nextTask,
+      ...(nextParts?.length ? { parts: nextParts } : {}),
       projectId: job.projectId,
       cwd: copy.cwd,
       worktree: { id: copy.id, branch: copy.branch },
@@ -137,9 +142,11 @@ export async function retryJob(
     // A follow-up keeps the original goal; a retry with new words replaces it.
     const nextTask = text ? (append ? `${job.task}\n\n${text}` : text) : job.task;
     if (worktree) await assertCopyFree(worktree.id, id);
+    const nextParts = !text || append ? job.parts : referencedMessageParts(nextTask, job.parts);
     const next = await startJob({
       backend: job.backend,
       task: nextTask,
+      ...(nextParts?.length ? { parts: nextParts } : {}),
       projectId: job.projectId,
       cwd: job.cwd,
       worktree,

@@ -2,6 +2,7 @@ import { getRequestOrigin } from "../access/index.ts";
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import type { AgentHistoryTurn } from "../providers/index.ts";
+import type { MessagePart } from "./backend.ts";
 import { change, live, persist, record } from "./jobs-live.ts";
 import { drive, isFinished, open, readJob } from "./jobs.ts";
 import { loadJob, publicJob, type AgentJob } from "./jobs-store.ts";
@@ -12,7 +13,11 @@ import { assertAgentRunnable } from "./registry.ts";
 const resuming = new Set<string>();
 
 /** Continues a finished job in the same record, copy and native session. */
-export async function followUpJob(id: string, text: string): Promise<AgentJob | null> {
+export async function followUpJob(
+  id: string,
+  text: string,
+  parts?: MessagePart[],
+): Promise<AgentJob | null> {
   const message = text.trim();
   if (!message) throw new Error("Напишите уточнение агенту");
   const active = live.get(id);
@@ -61,7 +66,7 @@ export async function followUpJob(id: string, text: string): Promise<AgentJob | 
     record(entry, "input", { text: message, followUp: true });
     change(entry, "running");
     await persist(entry);
-    void drive(entry, false, message, job.sessionId ? [] : history);
+    void drive(entry, false, message, job.sessionId ? [] : history, parts ?? []);
     return publicJob(job);
   } finally {
     release?.();

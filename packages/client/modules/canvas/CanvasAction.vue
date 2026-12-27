@@ -22,8 +22,8 @@ import CanvasExecution from "./CanvasExecution.vue";
 import CanvasWorktree from "./CanvasWorktree.vue";
 import CanvasQuestion from "./CanvasQuestion.vue";
 import CanvasRunControls from "./CanvasRunControls.vue";
-import { createForm, formKey } from "../agent-widgets/form/index.ts";
-import { registeredWidgets } from "../widget-runtime/index.ts";
+import { createForm, formKey, richFieldKey } from "../agent-widgets/form/index.ts";
+import { registeredWidgets, widgetProjectKey } from "../widget-runtime/index.ts";
 import {
   WorkflowAgents,
   runStatusTone,
@@ -64,6 +64,14 @@ watchPostEffect(() => {
 const widgets = registeredWidgets();
 const form = createForm();
 provide(formKey, form);
+provide(richFieldKey, true);
+if (!inject(widgetProjectKey, undefined)) {
+  provide(
+    widgetProjectKey,
+    computed(() => props.projectId),
+  );
+}
+const preparing = ref(false);
 const pending = ref(false);
 const failure = ref("");
 const runId = ref("");
@@ -129,13 +137,22 @@ scope.registerCommand({
       ? "Запустить " + destination.value + " с данными формы Canvas."
       : "Отправить форму исполнителю Canvas и записать его ответ в " + props.block.target + ".",
   run: async () => {
-    if (current.value?.canvas?.templateId || busy.value || props.doc.archived || !form.validate())
+    if (current.value?.canvas?.templateId || busy.value || preparing.value || props.doc.archived)
       return;
+    preparing.value = true;
+    let ready = false;
+    try {
+      ready = await form.beforeSubmit();
+    } finally {
+      preparing.value = false;
+    }
+    if (!active || !ready || !form.validate()) return;
     pending.value = true;
     failure.value = "";
     try {
       const block = props.block;
       const input = { ...block.input, ...form.values() };
+      const parts = form.parts();
       // The workflow reads data on the server: save values still waiting in usePersist first.
       await canvasScope?.flush();
       const latest = await canvasRequest(props.projectId, props.doc.id);
@@ -151,6 +168,7 @@ scope.registerCommand({
           doc: latest,
           action: block,
           input,
+          ...(parts.length ? { parts } : {}),
           execute: props.execute,
           signal: controller.signal,
           notify: (message) => {
@@ -168,6 +186,7 @@ scope.registerCommand({
           ...(block.showAsk ? { newTask: true } : {}),
         },
         ...(block.fields?.length || block.input ? { input } : {}),
+        ...(parts.length ? { parts } : {}),
       });
       if (active && started.canvas?.id && started.canvas.id !== latest.id) {
         await props.execute("ide.canvas.open", { canvasId: started.canvas.id, blockId: block.id });
@@ -210,6 +229,7 @@ async function openRun() {
             :key="field.name"
             :is="widgets.Field"
             v-bind="field"
+            :disabled="doc.archived || busy"
           />
         </fieldset>
         <UiInline wrap>
@@ -218,9 +238,9 @@ async function openRun() {
             type="submit"
             appearance="solid"
             :data-command="command"
-            :disabled="doc.archived || busy"
+            :disabled="doc.archived || busy || preparing"
             :title="destination"
-            :busy="pending"
+            :busy="pending || preparing"
           >
             <ProjectorIcon name="play" aria-hidden="true" />
             {{ block.label }}

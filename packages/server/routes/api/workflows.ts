@@ -4,6 +4,7 @@ import {
   isWorkflowSlotId,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
+import { partsFrom } from "../../modules/agent/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { auditProjectTrust } from "../../modules/project-trust/index.ts";
 import { asString, json, readBody } from "../../modules/transport/index.ts";
@@ -151,6 +152,7 @@ export const routes: RouteDefinition[] = [
         canvas: body.canvas as StartWorkflowRequest["canvas"],
         useDefaults: body.useDefaults !== false,
         input: body.input,
+        parts: partsFrom(body.parts),
         resumeFromRunId,
         fromStepId,
         stepOverrides,
@@ -224,6 +226,7 @@ export const routes: RouteDefinition[] = [
         body.rev as number | undefined,
         undefined,
         asString(body.requestId).trim() || undefined,
+        partsFrom(body.parts),
       );
       json(res, 200, { run });
     },
@@ -248,6 +251,7 @@ export const routes: RouteDefinition[] = [
           body.rev,
           binding,
           asString(body.requestId).trim() || undefined,
+          partsFrom(body.parts),
         );
         json(res, 200, { run });
         return;

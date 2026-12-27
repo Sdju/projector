@@ -10,6 +10,7 @@ import type {
   AgentTask,
   AgentTurn,
   MessageChip,
+  MessagePart,
   QueuedMessage,
   RewindScope,
 } from "./types.ts";
@@ -48,7 +49,7 @@ export interface ChatControls {
 export interface ChatFlow {
   send(text: string): Promise<void>;
   /** The exact reply to this request. Busy chats reject instead of queueing. */
-  sendForResult(text: string): Promise<string>;
+  sendForResult(text: string, parts?: MessagePart[]): Promise<string>;
   /** Adds a message to the answer being written; `false` when it could not be added. */
   inject(text: string): Promise<boolean>;
   stop(): void;

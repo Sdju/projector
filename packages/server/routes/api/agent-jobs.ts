@@ -11,6 +11,7 @@ import {
   launchProjectJob,
   listAgentBackends,
   listJobs,
+  partsFrom,
   readJob,
   removeJob,
   retryJob,
@@ -43,9 +44,11 @@ async function startFrom(body: Record<string, unknown>) {
   const role = roleId ? await readAgentRole(roleId, projectId) : undefined;
   if (roleId && !role) throw new Error(`Неизвестная или недоверенная роль: ${roleId}`);
   const catalog = listAgentBackends(projectId);
+  const parts = partsFrom(body.parts);
   const routed = await resolveOptionalRoute(role?.routerId, {
     projectId,
     message: asString(body.task),
+    ...(parts?.length ? { parts } : {}),
     roleId,
     allowedBackends: catalog
       .filter((a) => !a.builtin && isHostedAgent(a.id) && isAgentAvailable(a.id))
@@ -55,6 +58,7 @@ async function startFrom(body: Record<string, unknown>) {
     projectId,
     backend: asString(body.backend),
     task: asString(body.task),
+    parts,
     role,
     routed,
     selection: selectionFrom(body.selection),
@@ -127,12 +131,13 @@ export const routes: RouteDefinition[] = [
       pageOnly(req);
       const found = await readJob(id);
       if (!found) throw new HttpError(404, "Задание не найдено");
-      const text = asString((await readBody(req)).text).trim();
+      const body = await readBody(req);
+      const text = asString(body.text).trim();
       if (!text) throw new HttpError(400, "Напишите уточнение агенту");
       if (isFinished(found.job.status)) {
         // A finished job takes a follow-up as a new run in the same record, copy and session.
         try {
-          const job = await followUpJob(id, text);
+          const job = await followUpJob(id, text, partsFrom(body.parts));
           if (!job) throw new HttpError(404, "Задание не найдено");
           json(res, 200, { accepted: true, continued: true, job });
         } catch (error) {

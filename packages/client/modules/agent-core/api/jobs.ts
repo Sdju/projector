@@ -1,6 +1,6 @@
 import type { JudgeVerdict } from "@ai-projector/core/modules/agent-judge/index.ts";
 import type { AgentFailure } from "@ai-projector/core/modules/agent-failure/index.ts";
-import type { AgentBackendId, AgentSelection } from "../model/types.ts";
+import type { AgentBackendId, AgentSelection, MessagePart } from "../model/types.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
 
@@ -127,6 +127,8 @@ export interface StartJobOptions {
   /** A chat role: its agent, selection and permission mode become the job's snapshot. */
   role?: string;
   task: string;
+  /** Optional attached files/images from a rich composer input. */
+  parts?: MessagePart[];
   /** Explicit model for this job; wins over `selection.model`, the role and the router. */
   model?: string;
   /** Safe model controls (permission controls are not accepted). */

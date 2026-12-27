@@ -98,6 +98,7 @@ import LucidePalette from "~icons/lucide/palette";
 import LucidePanelLeft from "~icons/lucide/panel-left";
 import LucidePanelRight from "~icons/lucide/panel-right";
 import LucidePanelsTopLeft from "~icons/lucide/panels-top-left";
+import LucidePaperclip from "~icons/lucide/paperclip";
 import LucidePause from "~icons/lucide/pause";
 import LucidePencil from "~icons/lucide/pencil";
 import LucidePencilLine from "~icons/lucide/pencil-line";
@@ -263,6 +264,7 @@ export const lucideIcons: Record<string, Component> = {
   "panel-left": LucidePanelLeft,
   "panel-right": LucidePanelRight,
   "panels-top-left": LucidePanelsTopLeft,
+  paperclip: LucidePaperclip,
   pause: LucidePause,
   pencil: LucidePencil,
   "pencil-line": LucidePencilLine,

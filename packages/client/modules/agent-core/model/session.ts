@@ -28,6 +28,7 @@ import { watchChat } from "./chat-sync.ts";
 import { saveChat } from "./save-chat.ts";
 import { useExternalAgent } from "./external.ts";
 import { applyAgentEvent, closeAnswer } from "./turn-events.ts";
+import { composeMessageParts } from "@ai-projector/core/modules/agent-message/index.ts";
 import { hasChips, messageText, normalizeParts } from "../lib/message-parts.ts";
 import { announceAgentTurnEnd } from "../lib/turn-end.ts";
 import { restoreFormSnapshot } from "./form-reply.ts";
@@ -186,7 +187,13 @@ export function useAgent(
     const written =
       chips ??
       (text === undefined && messageText(state.draftParts) === state.draft ? state.draftParts : []);
-    const content = hasChips(written) ? normalizeParts(written) : undefined;
+    const content = hasChips(written)
+      ? normalizeParts(
+          text !== undefined && messageText(written).trim() !== message
+            ? composeMessageParts(message, written)
+            : written,
+        )
+      : undefined;
     if (text === undefined) {
       state.draft = "";
       state.draftParts = [];

@@ -8,6 +8,7 @@ import { appSettingsSection } from "../../settings/index.ts";
 
 const props = defineProps<{
   projectId?: string;
+  compact?: boolean;
   input?: {
     beginDictation(): void;
     insertDictation(text: string): void;
@@ -116,7 +117,7 @@ defineExpose({
 </script>
 
 <template>
-  <div v-if="dictation.phase === 'error'" class="dictation-error" role="alert">
+  <div v-if="dictation.phase === 'error'" class="dictation-error" :class="{ compact }" role="alert">
     <span>{{ dictation.error }}</span>
     <button type="button" @click="commands.run('ide.dictation.retry')">Повторить</button>
     <button
@@ -189,6 +190,7 @@ defineExpose({
 }
 .dictation-error {
   position: absolute;
+  z-index: var(--z-popover);
   right: var(--sp-5);
   bottom: calc(100% - var(--sp-4));
   left: var(--sp-5);
@@ -205,6 +207,12 @@ defineExpose({
   color: var(--err);
   font-size: var(--fs-xs);
   line-height: 1.5;
+}
+.dictation-error.compact {
+  right: 0;
+  bottom: calc(100% + var(--sp-1));
+  left: 0;
+  margin: 0;
 }
 .dictation-error span {
   flex: 1;

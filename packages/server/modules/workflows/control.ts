@@ -1,4 +1,8 @@
 import {
+  dedupeMessageChips,
+  type MessagePart,
+} from "@ai-projector/core/modules/agent-message/index.ts";
+import {
   isWorkflowRunFinished,
   type WorkflowRun,
   type WorkflowRunControlRequest,
@@ -66,19 +70,27 @@ export async function answerWorkflowRun(
   rev?: number,
   binding?: { id: string; blockId: string },
   requestId?: string,
+  parts?: MessagePart[],
 ): Promise<WorkflowRun> {
-  return withWorkflowIdempotency(`answer:${id}`, requestId, { value, rev, binding }, async () => {
-    const live = workflowRunState.active.get(id);
-    if (!live) throw new HttpError(404, `Активный запуск workflow "${id}" не найден.`);
-    if (rev !== undefined && live.run.rev !== rev)
-      throw new HttpError(409, "Вопрос workflow изменился");
-    if (!live.pendingAnswer) {
-      throw new HttpError(409, `Запуск workflow "${id}" не ожидает ответа пользователя.`);
-    }
-    checkCanvasAnswer(live, binding, value, rev);
-    live.pendingAnswer.resolve(value);
-    return live.run;
-  });
+  return withWorkflowIdempotency(
+    `answer:${id}`,
+    requestId,
+    { value, rev, binding, parts },
+    async () => {
+      const live = workflowRunState.active.get(id);
+      if (!live) throw new HttpError(404, `Активный запуск workflow "${id}" не найден.`);
+      if (rev !== undefined && live.run.rev !== rev)
+        throw new HttpError(409, "Вопрос workflow изменился");
+      if (!live.pendingAnswer) {
+        throw new HttpError(409, `Запуск workflow "${id}" не ожидает ответа пользователя.`);
+      }
+      checkCanvasAnswer(live, binding, value, rev);
+      const merged = dedupeMessageChips(live.run.parts, parts);
+      if (merged.length) live.run.parts = merged;
+      live.pendingAnswer.resolve(value);
+      return live.run;
+    },
+  );
 }
 
 async function restartRun(
@@ -124,6 +136,7 @@ async function restartRun(
     workflowId: run.workflowId,
     projectId: run.projectId,
     input: run.input,
+    ...(run.parts?.length ? { parts: run.parts } : {}),
     resumeFromRunId: run.id,
     fromStepId: target,
     stepOverrides: merged,

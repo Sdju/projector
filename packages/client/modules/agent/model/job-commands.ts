@@ -1,5 +1,6 @@
 import { getCurrentInstance } from "vue";
 import { jobSelectionArgs } from "@ai-projector/core/modules/agent-job/index.ts";
+import { sanitizeMessageParts } from "@ai-projector/core/modules/agent-message/index.ts";
 import { commandArgs } from "../../ui/commands/index.ts";
 import {
   answerJob,
@@ -91,11 +92,13 @@ export function registerJobCommands(
       }
       // The command does not know its caller: the chat in the middle of a turn is the one asking.
       const chats = chatsOf(projectId);
+      const parts = sanitizeMessageParts(options.parts);
       const job = await startJob({
         projectId,
         backend: agent?.backend ?? "",
         role: roleId || undefined,
         task: text(options, "task"),
+        ...(parts?.length ? { parts } : {}),
         isolate,
         ...(picked.model ? { model: picked.model } : {}),
         ...(picked.selection ? { selection: picked.selection } : {}),
@@ -111,6 +114,7 @@ export function registerJobCommands(
         agent: `id агента: ${agentIds()}; необязателен, если указан role`,
         role: "id chat-роли из ide.agent.roles.chat.list (необязательно)",
         task: "Полное задание агенту: цель, файлы, критерии готовности",
+        parts: "Необязательный список вложений (файлы и изображения) для задания",
         isolate:
           "true — работать в изолированной копии проекта (для независимых задач, которые идут параллельно)",
         model: "Модель задания: перекрывает selection.model, выбор роли и router (необязательно)",

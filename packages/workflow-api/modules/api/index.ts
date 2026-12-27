@@ -36,6 +36,7 @@ export type {
   DecisionState,
 } from "./decisions.ts";
 export type { WorkflowLaunchField, WorkflowLaunchForm } from "./launch-form.ts";
+export type { WorkflowMessagePart } from "./message.ts";
 export type {
   WorkflowAgentFailure,
   WorkflowAgentFailureClass,

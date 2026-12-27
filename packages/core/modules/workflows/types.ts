@@ -1,4 +1,5 @@
 import type { JudgeVerdict } from "../agent-judge/index.ts";
+import type { MessagePart } from "../agent-message/index.ts";
 import type {
   WorkflowLaunchForm,
   WorkflowQuestionOption,
@@ -153,6 +154,8 @@ export interface WorkflowRun {
   startedAt?: number;
   endedAt?: number;
   input?: unknown;
+  /** Attached file/image chips collected from Canvas launch inputs and question answers. */
+  parts?: MessagePart[];
   output?: unknown;
   error?: string;
   /** Failure to write the run history; shown while the in-memory run remains available. */
@@ -190,6 +193,7 @@ export interface StartWorkflowRequest {
   workflowId: string;
   projectId?: string;
   input?: unknown;
+  parts?: MessagePart[];
   useDefaults?: boolean;
   resumeFromRunId?: string;
   fromStepId?: string;
@@ -200,6 +204,7 @@ export interface StartWorkflowRequest {
 export interface AnswerWorkflowRequest {
   rev?: number;
   value: string;
+  parts?: MessagePart[];
   requestId?: string;
 }
 

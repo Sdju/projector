@@ -1,7 +1,7 @@
-import { computed, type Ref } from "vue";
+import { computed, getCurrentInstance, provide, type Ref } from "vue";
 import { useAnswerForm } from "./answer-form.ts";
 import { useAnswerDoctor } from "./answer-doctor.ts";
-import { useChipActions } from "./use-chip-actions.ts";
+import { chatChipOpenKey, useChipActions } from "./use-chip-actions.ts";
 import { useChatCopy } from "./use-chat-copy.ts";
 import { bannerErrorOf } from "./banner-error.ts";
 
@@ -28,6 +28,7 @@ export function useChatAnswers(options: ChatAnswerOptions) {
   const { open: openChip, image: chipPreview } = useChipActions(projectId, api, (message) => {
     error.value = message;
   });
+  if (getCurrentInstance()) provide(chatChipOpenKey, openChip);
   const { copied, copyError, copyMessage } = useChatCopy();
   function dismissError() {
     error.value = "";

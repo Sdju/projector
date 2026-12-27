@@ -1,4 +1,5 @@
 import type {
+  AnswerWorkflowRequest,
   StartWorkflowRequest,
   WorkflowCatalog,
   WorkflowRun,
@@ -110,10 +111,19 @@ export async function answerWorkflowRun(
   value: string,
   rev?: number,
   requestId?: string,
+  parts?: AnswerWorkflowRequest["parts"],
 ): Promise<WorkflowRun> {
   const { run } = await request<{ run: WorkflowRun }>(
     `/api/workflows/runs/${encodeURIComponent(id)}/answer`,
-    { method: "POST", body: JSON.stringify({ value, rev, requestId }) },
+    {
+      method: "POST",
+      body: JSON.stringify({
+        value,
+        rev,
+        requestId,
+        ...(parts?.length ? { parts } : {}),
+      }),
+    },
   );
   return run;
 }
@@ -121,7 +131,13 @@ export async function answerWorkflowRun(
 export function canvasRunAction(
   run: WorkflowRun,
   body:
-    | { action: "answer"; value: string; rev: number; requestId?: string }
+    | {
+        action: "answer";
+        value: string;
+        rev: number;
+        requestId?: string;
+        parts?: AnswerWorkflowRequest["parts"];
+      }
     | { action: "diff" | "merge" | "discard"; worktreeId: string },
 ) {
   return request<{

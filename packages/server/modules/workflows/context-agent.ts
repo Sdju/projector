@@ -3,6 +3,11 @@ import type { createCanvasTask } from "./canvas-task.ts";
 import { applyExecutorOverride, mergeWorkflowSelection } from "./selection.ts";
 export { mergeWorkflowSelection } from "./selection.ts";
 import {
+  referencedMessageParts,
+  sanitizeMessageParts,
+  type MessagePart,
+} from "@ai-projector/core/modules/agent-message/index.ts";
+import {
   WorkflowAgentError,
   type WorkflowAgentFailure,
   type WorkflowAgentFailureClass,
@@ -34,6 +39,7 @@ export interface AgentStepEnv {
   projectId?: string;
   cwd?: string;
   signal: AbortSignal;
+  runParts?: () => readonly MessagePart[] | undefined;
   stepOverrides?(): Record<string, WorkflowStepExecutorOverride> | undefined;
   onStepUpdate(stepId: string, patch: Partial<WorkflowStepRecord>): void;
 }
@@ -66,28 +72,14 @@ function normalizeRetry(retry: WorkflowAgentOptions["retry"]): Required<
 > & {
   on?: WorkflowAgentFailureClass[];
 } {
-  if (typeof retry === "number") {
-    return {
-      attempts: Math.max(1, Math.min(MAX_RETRY_ATTEMPTS, Math.floor(retry))),
-      delayMs: DEFAULT_RETRY_DELAY_MS,
-      maxDelayMs: DEFAULT_MAX_RETRY_DELAY_MS,
-      retryableOnly: true,
-    };
-  }
-  if (!retry) {
-    return {
-      attempts: 1,
-      delayMs: DEFAULT_RETRY_DELAY_MS,
-      maxDelayMs: DEFAULT_MAX_RETRY_DELAY_MS,
-      retryableOnly: true,
-    };
-  }
+  const cfg: Partial<WorkflowAgentRetryOptions> =
+    typeof retry === "number" ? { attempts: retry } : (retry ?? {});
   return {
-    attempts: Math.max(1, Math.min(MAX_RETRY_ATTEMPTS, Math.floor(retry.attempts || 1))),
-    delayMs: Math.max(0, retry.delayMs ?? DEFAULT_RETRY_DELAY_MS),
-    maxDelayMs: Math.max(0, retry.maxDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS),
-    retryableOnly: retry.retryableOnly !== false,
-    on: retry.on,
+    attempts: Math.max(1, Math.min(MAX_RETRY_ATTEMPTS, Math.floor(cfg.attempts || 1))),
+    delayMs: Math.max(0, cfg.delayMs ?? DEFAULT_RETRY_DELAY_MS),
+    maxDelayMs: Math.max(0, cfg.maxDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS),
+    retryableOnly: cfg.retryableOnly !== false,
+    on: cfg.on,
   };
 }
 
@@ -138,9 +130,14 @@ async function launchAttempt(
   if (env.task && options.continueJobId)
     throw new Error("Задача Canvas требует нового задания в общей копии");
   const continued = Boolean(options.continueJobId?.trim());
+  const parts = referencedMessageParts(
+    options.task,
+    env.runParts?.(),
+    sanitizeMessageParts(options.parts),
+  );
   if (continued) {
     const targetJobId = options.continueJobId!.trim();
-    const resumed = await followUpJob(targetJobId, options.task);
+    const resumed = await followUpJob(targetJobId, options.task, parts);
     if (!resumed) {
       throw new Error(`Не найдено задание агента для продолжения: "${targetJobId}".`);
     }
@@ -167,6 +164,7 @@ async function launchAttempt(
     ? undefined
     : await resolveOptionalRoute(options.router ?? resolvedRole?.routerId, {
         message: options.task,
+        ...(parts?.length ? { parts } : {}),
         roleId: resolvedRole?.id,
         projectId: env.projectId,
       });
@@ -193,6 +191,7 @@ async function launchAttempt(
     backend,
     role,
     task: options.task,
+    ...(parts?.length ? { parts } : {}),
     sessionId: options.sessionId,
     selection,
     canvasTask: env.task?.binding,

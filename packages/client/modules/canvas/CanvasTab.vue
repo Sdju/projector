@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { UiMessage } from "../ui/UiMessage/index.ts";
-import { provideChatContext } from "../chat/index.ts";
+import { ImageModal } from "../ui/ImageModal/index.ts";
+import {
+  AgentChipPreview,
+  chatChipOpenKey,
+  provideChatContext,
+  useChipActions,
+} from "../chat/index.ts";
 import CanvasContent from "./CanvasContent.vue";
 import { computed, provide, ref, shallowRef, watch } from "vue";
 import type { CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
@@ -20,17 +26,32 @@ const emit = defineEmits<{ title: [title: string] }>();
 
 const doc = shallowRef<CanvasDocument>();
 const error = ref("");
+const chipError = ref("");
+const root = ref<HTMLElement>();
 provide(
   widgetProjectKey,
   computed(() => props.projectId),
 );
 provideChatContext(props.projectId, { executeCommand: props.execute });
+const { open: openChipAction, image: chipPreview } = useChipActions(
+  () => props.projectId,
+  { executeCommand: props.execute },
+  (message) => {
+    chipError.value = message;
+  },
+);
+const openChip: typeof openChipAction = (chip) => {
+  chipError.value = "";
+  openChipAction(chip);
+};
+provide(chatChipOpenKey, openChip);
 const canvasScope = useCanvasScope(doc, () => props.projectId);
 watch(
   () => [props.projectId, props.canvasId] as const,
   ([project, id], _, cleanup) => {
     doc.value = undefined;
     error.value = "";
+    chipError.value = "";
     void ensureProjectWidgets(project);
     let request = 0;
     function receive(event: Event) {
@@ -75,15 +96,17 @@ const layout = computed(() => {
 });
 </script>
 <template>
-  <article class="canvas" :aria-label="doc?.title">
+  <article ref="root" class="canvas" :aria-label="doc?.title">
     <UiMessage
-      v-if="error || canvasScope.scriptError.value || canvasScope.saveError.value"
+      v-if="error || chipError || canvasScope.scriptError.value || canvasScope.saveError.value"
       role="alert"
       tone="danger"
       size="xs"
       flush
       wrap
-      >{{ error || canvasScope.scriptError.value || canvasScope.saveError.value }}</UiMessage
+      >{{
+        error || chipError || canvasScope.scriptError.value || canvasScope.saveError.value
+      }}</UiMessage
     >
     <CanvasContent
       v-if="doc"
@@ -96,6 +119,13 @@ const layout = computed(() => {
       :canvas-scope="canvasScope"
     />
     <UiLoader v-else-if="!error" :padding="4">Загрузка Canvas…</UiLoader>
+    <AgentChipPreview :project-id="projectId" :scope="root" />
+    <ImageModal
+      v-if="chipPreview"
+      :src="chipPreview.src"
+      :alt="chipPreview.alt"
+      @close="chipPreview = undefined"
+    />
   </article>
 </template>
 <style scoped>

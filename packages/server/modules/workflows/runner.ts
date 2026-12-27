@@ -1,5 +1,6 @@
 import { copyCheckpoint, initCheckpoints } from "./checkpoint-data.ts";
 import { randomBytes } from "node:crypto";
+import { dedupeMessageChips } from "@ai-projector/core/modules/agent-message/index.ts";
 import {
   isWorkflowRunFinished,
   type StartWorkflowRequest,
@@ -51,6 +52,7 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
       workflowId: options.workflowId,
       projectId: options.projectId,
       input: options.input,
+      parts: options.parts,
       resumeFromRunId: options.resumeFromRunId,
       fromStepId: options.fromStepId,
       stepOverrides: options.stepOverrides,
@@ -98,6 +100,7 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
     previous?.stepOverrides || options.stepOverrides
       ? { ...previous?.stepOverrides, ...options.stepOverrides }
       : undefined;
+  const mergedParts = dedupeMessageChips(previous?.parts, options.parts);
   const run: WorkflowRun = {
     id,
     workflowId: definition.id,
@@ -110,6 +113,7 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
     createdAt: now,
     startedAt: now,
     input: parsedInput,
+    ...(mergedParts.length ? { parts: mergedParts } : {}),
     steps: [],
     ...(mergedOverrides && Object.keys(mergedOverrides).length > 0
       ? { stepOverrides: mergedOverrides }
@@ -169,6 +173,7 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
     signal: controller.signal,
     checkpoints,
     saveCheckpoint,
+    runParts: () => run.parts,
     stepOverrides: () => run.stepOverrides,
     waitIfPaused: () => waitIfRunPaused(entry),
     onStepStart(step: WorkflowStepRecord) {
@@ -229,6 +234,7 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
         cwd: targetCwd,
         slot: request.slot,
         input: request.input,
+        ...(run.parts?.length ? { parts: run.parts } : {}),
         signal: request.signal,
         parentRunId: id,
         parentStepId: request.parentStepId,
@@ -247,6 +253,11 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
 
       const activeChild = workflowRunState.active.get(child.id);
       const finalChild = activeChild ? await activeChild.done : child;
+
+      if (finalChild.parts?.length) {
+        const merged = dedupeMessageChips(run.parts, finalChild.parts);
+        if (merged.length) run.parts = merged;
+      }
 
       if (finalChild.status === "error") {
         throw new Error(
@@ -359,36 +370,19 @@ export async function runWorkflowAndWait<TOutput = unknown>(
   const started = await startWorkflow(options);
   const active = workflowRunState.active.get(started.id);
   const finalRun = active ? await active.done : started;
-  if (finalRun.status === "error") {
+  if (finalRun.status === "error")
     throw new HttpError(500, finalRun.error || "Ошибка выполнения workflow");
-  }
-  if (finalRun.status === "stopped") {
-    throw new HttpError(499, "Запуск workflow остановлен");
-  }
+  if (finalRun.status === "stopped") throw new HttpError(499, "Запуск workflow остановлен");
   return { run: finalRun, output: finalRun.output as TOutput };
 }
 
 export async function runSlotWorkflow<TOutput = unknown>(
   slot: WorkflowSlotId,
-  options: {
-    projectId?: string;
-    cwd?: string;
-    input?: unknown;
-    signal?: AbortSignal;
-  },
+  options: { projectId?: string; cwd?: string; input?: unknown; signal?: AbortSignal },
 ): Promise<{ run: WorkflowRun; output: TOutput }> {
   const resolved = await resolveSlotWorkflow(slot, options.projectId);
-  if (!resolved) {
-    throw new HttpError(404, `Для слота "${slot}" не назначен workflow.`);
-  }
-  return runWorkflowAndWait<TOutput>({
-    workflowId: resolved.descriptor.id,
-    projectId: options.projectId,
-    cwd: options.cwd,
-    slot,
-    input: options.input,
-    signal: options.signal,
-  });
+  if (!resolved) throw new HttpError(404, `Для слота "${slot}" не назначен workflow.`);
+  return runWorkflowAndWait<TOutput>({ ...options, workflowId: resolved.descriptor.id, slot });
 }
 
 export { deleteWorkflowRun, listWorkflowRuns, readWorkflowRun, stopWorkflowRun } from "./runs.ts";

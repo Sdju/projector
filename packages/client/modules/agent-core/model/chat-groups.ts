@@ -58,9 +58,9 @@ export function chatFlowGroup(
 ): ChatFlow & ChatBranch {
   return {
     send: (text) => chat.send(text),
-    async sendForResult(text) {
+    async sendForResult(text, parts) {
       let reply: string | undefined;
-      await chat.send(text, undefined, {
+      await chat.send(text, parts, {
         onAnswer: (value) => {
           reply = value;
         },

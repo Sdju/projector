@@ -1,10 +1,11 @@
 import { join } from "node:path";
 import type { JudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
 import { BOT_ID } from "@ai-projector/core/modules/agent-bot/index.ts";
+import { isMessagePart } from "@ai-projector/core/modules/agent-message/index.ts";
 import type { AgentRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { AgentHistoryTool, AgentHistoryTurn } from "../providers/index.ts";
 import type { AgentSelection } from "./controls.ts";
-import type { AgentBackendId, AgentPermissionMode, FileRange, MessagePart } from "./backend.ts";
+import type { AgentBackendId, AgentPermissionMode, MessagePart } from "./backend.ts";
 import {
   isBoolean,
   isCount,
@@ -100,30 +101,7 @@ export function isAgentRoleSnapshot(value: unknown): value is AgentRoleSnapshot 
   return true;
 }
 
-const isFileRange = (value: unknown): value is FileRange =>
-  isRecord(value) && isCount(value.from) && isCount(value.to);
-
-/** Один фрагмент сообщения пользователя: файл, картинка, команда или текст. */
-export function isMessagePart(value: unknown): value is MessagePart {
-  if (!isRecord(value)) return false;
-  switch (value.type) {
-    case "text":
-      return isText(value.text);
-    case "file":
-      return (
-        isText(value.path) &&
-        value.path.length > 0 &&
-        optionalField(value, "directory", isBoolean) &&
-        optionalField(value, "range", isFileRange)
-      );
-    case "image":
-      return isText(value.id) && isText(value.name) && isText(value.mime);
-    case "command":
-      return isText(value.name) && value.name.length > 0;
-    default:
-      return false;
-  }
-}
+export { isMessagePart };
 
 /**
  * Проверяет запись `run.json`. Ход повторяют после перезапуска сервера и читает отдельный процесс

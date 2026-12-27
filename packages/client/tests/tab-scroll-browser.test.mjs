@@ -436,7 +436,7 @@ workspaceTest.for([1120, 390])(
     const content = () => browser.evaluate("document.querySelector('article.canvas')?.innerText");
     const controls = () =>
       browser.evaluate(
-        "document.querySelectorAll('article.canvas button,article.canvas input').length",
+        "document.querySelectorAll('article.canvas [data-command],article.canvas .rich-input,article.canvas input:not([type=file]),article.canvas textarea,article.canvas select').length",
       );
     await expect.poll(content).toBe("Первая версия");
     expect(await controls()).toBe(0);
@@ -454,7 +454,7 @@ workspaceTest.for([1120, 390])(
     await submit();
     expect(await browser.evaluate("requests.length")).toBe(0);
     await browser.evaluate(
-      `{const field=document.querySelector('article.canvas input');field.value='Отчёт';field.dispatchEvent(new Event('input',{bubbles:true}));doc.blocks[2].text='Новая оценка';doc.revision++;window.dispatchEvent(new Event('projector:events-open'))}`,
+      `{const editor=document.querySelector('article.canvas .cm-content');editor.focus();document.execCommand('insertText',false,'Отчёт');doc.blocks[2].text='Новая оценка';doc.revision++;window.dispatchEvent(new Event('projector:events-open'))}`,
     );
     await expect.poll(content).toContain("Новая оценка");
     await submit();
@@ -529,7 +529,7 @@ workspaceTest(
     const submit = () => browser.click('article.canvas [data-command="ide.canvas.agent.run"]');
     await expect.poll(content).toContain("Исходный контекст");
     await browser.evaluate(
-      `{const field=document.querySelector('article.canvas input');field.value='Релиз';field.dispatchEvent(new Event('input',{bubbles:true}))}`,
+      `{const editor=document.querySelector('article.canvas .cm-content');editor.focus();document.execCommand('insertText',false,'Релиз')}`,
     );
     await submit();
     await expect.poll(content).toContain("План из чата — проверить сборку и опубликовать релиз.");
@@ -768,7 +768,7 @@ workspaceTest(
     await submit();
     expect(await browser.evaluate("requests")).toEqual([]);
     await browser.evaluate(
-      `{const el=document.querySelector('article.canvas textarea'); el.value='Добавить фильтр';el.dispatchEvent(new Event('input',{bubbles:true}))}`,
+      `{const editor=document.querySelector('article.canvas [data-field-name="task"] .cm-content'); editor.focus(); document.execCommand('insertText',false,'Добавить фильтр')}`,
     );
     await submit();
     await expect

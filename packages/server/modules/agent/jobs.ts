@@ -3,13 +3,9 @@ import { stat } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { completeCommandRequest } from "./command-bridge.ts";
 import { removeRun, stopRun } from "./agent-runs.ts";
-import type { AgentBackendId, AgentPermissionMode } from "./backend.ts";
+import type { AgentBackendId, MessagePart } from "./backend.ts";
 import type { AgentSelection } from "./controls.ts";
-import {
-  snapshotOfRole,
-  type AgentRole,
-  type AgentRoleSnapshot,
-} from "@ai-projector/core/modules/agent-role/index.ts";
+import { snapshotOfRole, type AgentRole } from "@ai-projector/core/modules/agent-role/index.ts";
 import { answerPreview } from "@ai-projector/core/modules/agent-answer/index.ts";
 import { mergeJobSelection } from "@ai-projector/core/modules/agent-job/index.ts";
 import { getRequestOrigin, withRequestOrigin } from "../access/index.ts";
@@ -26,6 +22,7 @@ import {
   saveJob,
   type AgentJob,
   type JournalEntry,
+  type StartJobInput,
 } from "./jobs-store.ts";
 
 import { drive } from "./jobs-run.ts";
@@ -41,29 +38,13 @@ import { startJobRetention } from "./jobs-retention.ts";
 
 export { drive } from "./jobs-run.ts";
 export { isFinished, onJobFinished } from "./jobs-live.ts";
-export type { AgentJob, AgentJobStatus, JobPending, JournalEntry } from "./jobs-store.ts";
-
-export interface StartJobInput {
-  backend: AgentBackendId;
-  task: string;
-  projectId: string;
-  cwd: string;
-  canvasTask?: { id: string; blockId: string; runId: string };
-  worktree?: { id: string; branch: string };
-  /** The Projector chat that started the job; only that chat continues on completion. */
-  origin?: string;
-  /** The persistent bot that delegated this job; its completion wakes that bot once. */
-  botId?: string;
-  /** The bot item this job is working on, when the bot linked one. */
-  itemId?: string;
-  /** A native session to resume: a retry goes on in the same conversation. */
-  sessionId?: string;
-  /** The role the job is started with; its snapshot is stored with the job. */
-  role?: AgentRoleSnapshot;
-  selection?: AgentSelection;
-  permissionMode?: AgentPermissionMode;
-  unattended?: boolean;
-}
+export type {
+  AgentJob,
+  AgentJobStatus,
+  JobPending,
+  JournalEntry,
+  StartJobInput,
+} from "./jobs-store.ts";
 
 export function open(job: AgentJob, journal: JournalEntry[]): Live {
   const entry: Live = {
@@ -86,6 +67,7 @@ export async function startJob(input: StartJobInput): Promise<AgentJob> {
     id: newJobId(),
     backend: input.backend,
     task: input.task,
+    ...(input.parts?.length ? { parts: input.parts } : {}),
     projectId: input.projectId,
     cwd: input.cwd,
     ...(input.canvasTask ? { canvasTask: input.canvasTask } : {}),
@@ -120,6 +102,7 @@ export interface LaunchProjectJobInput {
   projectId: string;
   backend?: string;
   task: string;
+  parts?: MessagePart[];
   role?: AgentRole;
   routed?: { backend: string; selection?: AgentSelection };
   /** Controls chosen by the caller; commands pass only safe fields, direct API keeps all. */
@@ -186,6 +169,7 @@ export async function launchProjectJob(input: LaunchProjectJobInput): Promise<Ag
     return await startJob({
       backend,
       task,
+      ...(input.parts?.length ? { parts: input.parts } : {}),
       projectId: project.id,
       cwd,
       worktree,

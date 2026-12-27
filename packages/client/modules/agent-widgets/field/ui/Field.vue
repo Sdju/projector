@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { computed, inject, ref, useId, watch } from "vue";
-import { formKey, normalizeOptions, useField, type WidgetOption } from "../../_/form.ts";
+import { computed, inject, ref, unref, useId, watch } from "vue";
+import type { MessagePart } from "@ai-projector/core/modules/agent-message/index.ts";
+import { AgentRichInput } from "../../../chat/index.ts";
+import { formPresetKey, widgetProjectKey } from "../../../widget-runtime/index.ts";
+import {
+  formKey,
+  normalizeOptions,
+  richFieldKey,
+  useField,
+  type WidgetOption,
+} from "../../_/form.ts";
 
 type FieldType =
   | "text"
@@ -17,26 +26,51 @@ type FieldType =
 
 type FieldValue = string | number | boolean | string[];
 
-const props = defineProps<{
-  /** `unknown` avoids Vue's Boolean casting of a polymorphic model absent from the parent. */
-  modelValue?: unknown;
-  type?: FieldType;
-  name?: string;
-  label?: string;
-  hint?: string;
-  /** `unknown` avoids Vue's Boolean casting when a union prop is absent. */
-  initial?: unknown;
-  placeholder?: string;
-  required?: boolean;
-  disabled?: boolean;
-  options?: (string | WidgetOption)[];
-  min?: number;
-  max?: number;
-  step?: number;
-  unit?: string;
-  rows?: number;
+const props = withDefaults(
+  defineProps<{
+    /** `unknown` avoids Vue's Boolean casting of a polymorphic model absent from the parent. */
+    modelValue?: unknown;
+    type?: FieldType;
+    name?: string;
+    label?: string;
+    hint?: string;
+    /** `unknown` avoids Vue's Boolean casting when a union prop is absent. */
+    initial?: unknown;
+    placeholder?: string;
+    required?: boolean;
+    disabled?: boolean;
+    options?: (string | WidgetOption)[];
+    min?: number;
+    max?: number;
+    step?: number;
+    unit?: string;
+    rows?: number;
+    /** Use the rich composer input (files, images, @mentions) for text/textarea fields. */
+    rich?: boolean;
+    /** Optional bound message parts (chips) when using `rich` outside a Canvas action form. */
+    parts?: MessagePart[];
+  }>(),
+  { rich: undefined },
+);
+const emit = defineEmits<{
+  "update:modelValue": [value: FieldValue];
+  "update:parts": [parts: MessagePart[]];
+  submit: [];
 }>();
-const emit = defineEmits<{ "update:modelValue": [value: FieldValue] }>();
+const localParts = ref<MessagePart[]>(props.parts ? [...props.parts] : []);
+watch(
+  () => props.parts,
+  (value) => {
+    if (value !== undefined && value !== localParts.value) localParts.value = [...value];
+  },
+);
+const partsModel = computed<MessagePart[]>({
+  get: () => localParts.value,
+  set: (value) => {
+    localParts.value = value;
+    emit("update:parts", value);
+  },
+});
 const local = ref<FieldValue>();
 watch(
   () => props.modelValue,
@@ -93,7 +127,23 @@ const selected = computed(() => {
   return value == null || value === "" ? [] : [String(value)];
 });
 const form = inject(formKey, null);
+const preset = inject(formPresetKey, null);
+const projectId = inject(widgetProjectKey, undefined);
+const inheritedRich = inject(richFieldKey, false);
+const isRich = computed(
+  () => (kind.value === "text" || kind.value === "textarea") && (props.rich ?? inheritedRich),
+);
+const isDisabled = computed(
+  () => props.disabled === true || form?.sent.value === true || unref(preset?.readonly) === true,
+);
 const error = computed(() => (props.name && form ? (form.errors[props.name] ?? "") : ""));
+const richHost = ref<HTMLElement>();
+const richInput = ref<InstanceType<typeof AgentRichInput>>();
+
+function submitEnclosingForm() {
+  emit("submit");
+  richHost.value?.closest("form")?.requestSubmit();
+}
 
 function validateField(value: FieldValue): string | undefined {
   if (!props.required) return undefined;
@@ -104,10 +154,13 @@ function validateField(value: FieldValue): string | undefined {
     return typeof value === "number" && Number.isFinite(value) ? undefined : "Укажите число";
   return textModel.value.trim() ? undefined : "Заполните поле";
 }
-useField(props.name, model, fallback.value, validateField);
+useField(props.name, model, fallback.value, validateField, partsModel, () =>
+  richInput.value ? richInput.value.beforeSubmit() : Promise.resolve(true),
+);
 
 const id = useId();
 const controlId = `${id}-control`;
+const labelId = `${id}-label`;
 const hintId = `${id}-hint`;
 
 function toggle(value: string) {
@@ -186,6 +239,32 @@ function toggle(value: string) {
     <small v-if="hint" :id="hintId" class="hint">{{ hint }}</small>
     <small v-if="error" class="error" role="alert">{{ error }}</small>
   </label>
+
+  <div v-else-if="isRich" ref="richHost" class="field">
+    <span v-if="label" :id="labelId" class="label rich-label" @click="richInput?.focus()">
+      {{ label }}<span v-if="required" class="required" aria-hidden="true">*</span>
+    </span>
+    <AgentRichInput
+      ref="richInput"
+      v-model="textModel"
+      v-model:parts="partsModel"
+      :project-id="unref(projectId)"
+      :name="name"
+      :multiline="kind === 'textarea'"
+      :submit-on-enter="kind === 'text'"
+      :prepare-on-submit="!form"
+      :rows="rows"
+      :placeholder="placeholder"
+      :disabled="isDisabled"
+      :aria-labelledby="label ? labelId : undefined"
+      :aria-label="!label ? placeholder || name || 'Поле ввода' : undefined"
+      :aria-describedby="hint ? hintId : undefined"
+      :aria-required="required || undefined"
+      @submit="submitEnclosingForm"
+    />
+    <small v-if="hint" :id="hintId" class="hint">{{ hint }}</small>
+    <small v-if="error" class="error" role="alert">{{ error }}</small>
+  </div>
 
   <label v-else class="field" :for="controlId">
     <span v-if="label" class="label">
@@ -277,6 +356,9 @@ function toggle(value: string) {
 }
 .label {
   color: var(--text);
+}
+.rich-label {
+  cursor: pointer;
 }
 .required {
   color: var(--err);

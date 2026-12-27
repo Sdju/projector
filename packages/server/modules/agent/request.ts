@@ -4,6 +4,7 @@ import { selectionFrom } from "./controls.ts";
 import { worktreeCwd, createWorktree } from "./worktrees.ts";
 import { asString } from "../transport/index.ts";
 import { normalizeJudgeOverride } from "@ai-projector/core/modules/agent-judge/index.ts";
+import { sanitizeMessageParts } from "@ai-projector/core/modules/agent-message/index.ts";
 import { normalizeRoleSnapshot } from "@ai-projector/core/modules/agent-role/index.ts";
 import { ensureBotWorkspace, verifiedBotRole } from "../agent-bots/index.ts";
 
@@ -31,54 +32,9 @@ export function historyTools(value: unknown): AgentHistoryTool[] {
   });
 }
 
-/** A line range from a chip; malformed values are dropped, the file itself is kept. */
-function rangeFrom(value: unknown) {
-  if (!value || typeof value !== "object") return undefined;
-  const range = value as Record<string, unknown>;
-  const from = range.from;
-  const to = range.to;
-  if (
-    typeof from !== "number" ||
-    typeof to !== "number" ||
-    !Number.isInteger(from) ||
-    !Number.isInteger(to) ||
-    from < 1 ||
-    to < from ||
-    to > 10_000_000
-  )
-    return undefined;
-  return { from, to };
-}
-
 /** The chips of a message; anything that is not a well-formed part is dropped. */
 export function partsFrom(value: unknown): MessagePart[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const parts = value.flatMap((item): MessagePart[] => {
-    if (!item || typeof item !== "object") return [];
-    const part = item as Record<string, unknown>;
-    if (part.type === "text" && typeof part.text === "string")
-      return [{ type: "text", text: part.text }];
-    if (part.type === "file" && typeof part.path === "string" && part.path)
-      return [
-        {
-          type: "file",
-          path: part.path,
-          directory: part.directory === true || undefined,
-          range: rangeFrom(part.range),
-        },
-      ];
-    if (part.type === "command" && typeof part.name === "string" && part.name)
-      return [{ type: "command", name: part.name }];
-    if (
-      part.type === "image" &&
-      typeof part.id === "string" &&
-      typeof part.name === "string" &&
-      typeof part.mime === "string"
-    )
-      return [{ type: "image", id: part.id, name: part.name, mime: part.mime }];
-    return [];
-  });
-  return parts.some((part) => part.type !== "text") ? parts.slice(0, 200) : undefined;
+  return sanitizeMessageParts(value, { requireChips: true });
 }
 
 /** A new request from the body of `POST /api/agent`. */

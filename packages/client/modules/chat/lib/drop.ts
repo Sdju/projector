@@ -1,5 +1,5 @@
 import { insertChip } from "./chips.ts";
-import { onMounted, type Ref } from "vue";
+import { watch, type Ref } from "vue";
 import type { EditorView } from "@codemirror/view";
 import {
   isFileDrag,
@@ -48,16 +48,17 @@ export function useComposerDrop(options: {
     return Math.min(at ?? caret, target.state.doc.length);
   }
 
-  async function loadRoot() {
-    const projectId = options.projectId();
+  async function loadRoot(projectId: string | undefined) {
+    root = "";
     if (!projectId) return;
     try {
-      root = (await workspaceRequest(projectId, "root")).root;
+      const loaded = (await workspaceRequest(projectId, "root")).root;
+      if (options.projectId() === projectId) root = loaded;
     } catch {
-      root = "";
+      if (options.projectId() === projectId) root = "";
     }
   }
-  onMounted(loadRoot);
+  watch(options.projectId, (projectId) => void loadRoot(projectId), { immediate: true });
 
   function chipForPath(path: string): MessageChip {
     const inside = root && path.startsWith(`${root}/`);
@@ -130,8 +131,12 @@ export function useComposerDrop(options: {
   /** Puts dropped files, folders and images in as chips; false when there was nothing to take. */
   function dropData(data: DataTransfer, at?: number): boolean {
     const target = options.view.value;
-    if (!target) return false;
+    if (!target) {
+      dragging = false;
+      return false;
+    }
     const position = dropAt(target, at);
+    dragging = false;
     const chips = droppedChips(data);
     if (chips.length) {
       insertDropped(target, chips, position);

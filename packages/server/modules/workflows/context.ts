@@ -1,3 +1,4 @@
+import type { MessagePart } from "@ai-projector/core/modules/agent-message/index.ts";
 import { createStepRunner, type StepHooks } from "./context-step.ts";
 import type {
   DecisionQuestions,
@@ -46,6 +47,7 @@ export interface SubWorkflowCallRequest {
 export interface ContextHooks extends AgentStepEnv, StepHooks {
   canvas?: WorkflowContext["canvas"];
   workflowId: string;
+  runParts?: () => readonly MessagePart[] | undefined;
   onAsk(question: WorkflowPendingQuestion): Promise<string>;
   onRunSubWorkflow(
     request: SubWorkflowCallRequest,

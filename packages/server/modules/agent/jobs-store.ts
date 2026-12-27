@@ -5,7 +5,7 @@ import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import { isRequestOrigin, type RequestOrigin } from "../access/index.ts";
 import { writeFileAtomic } from "../atomic-files/index.ts";
 import { jobsChanged } from "./change-events.ts";
-import { isAgentHistoryTurn, isAgentRoleSnapshot } from "./run-record.ts";
+import { isAgentHistoryTurn, isAgentRoleSnapshot, isMessagePart } from "./run-record.ts";
 import {
   isBoolean,
   isCount,
@@ -17,7 +17,7 @@ import {
   readStateFile,
   type ParsedState,
 } from "./state-file.ts";
-import type { AgentBackendId, AgentPermissionMode } from "./backend.ts";
+import type { AgentBackendId, AgentPermissionMode, MessagePart } from "./backend.ts";
 import type { AgentSelection } from "./controls.ts";
 import { isJudgeVerdict, type JudgeVerdict } from "@ai-projector/core/modules/agent-judge/index.ts";
 import {
@@ -56,10 +56,35 @@ export interface JobPending {
   custom?: boolean;
 }
 
+export interface StartJobInput {
+  backend: AgentBackendId;
+  task: string;
+  parts?: MessagePart[];
+  projectId: string;
+  cwd: string;
+  canvasTask?: { id: string; blockId: string; runId: string };
+  worktree?: { id: string; branch: string };
+  /** The Projector chat that started the job; only that chat continues on completion. */
+  origin?: string;
+  /** The persistent bot that delegated this job; its completion wakes that bot once. */
+  botId?: string;
+  /** The bot item this job is working on, when the bot linked one. */
+  itemId?: string;
+  /** A native session to resume: a retry goes on in the same conversation. */
+  sessionId?: string;
+  /** The role the job is started with; its snapshot is stored with the job. */
+  role?: AgentRoleSnapshot;
+  selection?: AgentSelection;
+  permissionMode?: AgentPermissionMode;
+  unattended?: boolean;
+}
+
 export interface AgentJob {
   id: string;
   backend: AgentBackendId;
   task: string;
+  /** Optional attached files/images from the prompt that launched this job. */
+  parts?: MessagePart[];
   projectId: string;
   /** The folder the agent works in: the project or its isolated copy. */
   cwd: string;
@@ -265,6 +290,8 @@ function parseJob(id: string, value: unknown): ParsedState<AgentJob> | undefined
   )
     return;
   if (!optionalField(value, "role", isAgentRoleSnapshot)) return;
+  if (!optionalField(value, "parts", (item) => Array.isArray(item) && item.every(isMessagePart)))
+    return;
   if (!optionalField(value, "selection", isStringMap)) return;
   for (const key of [
     "messageId",

@@ -2,7 +2,7 @@
 import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { EditorSelection, EditorState, Prec } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
 import {
   chipExtensions,
@@ -15,8 +15,15 @@ import {
 import {
   appendChips as appendEditorChips,
   appendText as appendEditorText,
+  editableExtension,
+  inputContentAttributes,
   insertChips as insertEditorChips,
+  insertDictationText,
   insertQuote as insertEditorQuote,
+  mapDictationRange,
+  resolveExternalParts,
+  singleLineFilter,
+  type DictationRange,
 } from "../lib/editing.ts";
 import { useComposerDrop } from "../lib/drop.ts";
 import {
@@ -32,22 +39,39 @@ import type { MessageChip, MessagePart } from "../../agent-core/index.ts";
 const draft = defineModel<string>({ required: true });
 /** The same message with its chips; kept so a chat that is shown again still has them. */
 const parts = defineModel<MessagePart[]>("parts", { default: () => [] });
-const props = defineProps<{
-  projectId?: string;
-  commands?: { name: string; description?: string }[];
-  mentions?: ComposerSuggestion[];
-  placeholder?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    projectId?: string;
+    commands?: { name: string; description?: string }[];
+    mentions?: ComposerSuggestion[];
+    placeholder?: string;
+    disabled?: boolean;
+    multiline?: boolean;
+    submitOnEnter?: boolean;
+    variant?: "composer" | "field";
+    ariaLabel?: string;
+    ariaLabelledby?: string;
+    ariaDescribedby?: string;
+    ariaRequired?: boolean;
+  }>(),
+  { multiline: true, submitOnEnter: true, variant: "composer" },
+);
 const emit = defineEmits<{ submit: []; open: [chip: MessageChip]; fail: [message: string] }>();
 
 const host = ref<HTMLElement>();
 const view = shallowRef<EditorView>();
-let dictationRange: { from: number; to: number; valid: boolean } | undefined;
-const { acceptsDrag, dropData, pasteImages, rememberCaret, beginDrag, endDrag } = useComposerDrop({
-  projectId: () => props.projectId,
-  view,
-  onFail: (message) => emit("fail", message),
-});
+const editableCompartment = new Compartment();
+const placeholderCompartment = new Compartment();
+const attrsCompartment = new Compartment();
+let dictationRange: DictationRange | undefined;
+const { acceptsDrag, dropData, pasteImages, attachFiles, rememberCaret, beginDrag, endDrag } =
+  useComposerDrop({
+    projectId: () => props.projectId,
+    view,
+    onFail: (message) => emit("fail", message),
+  });
+
+const contentAttrs = () => inputContentAttributes(props);
 
 const trigger = ref<ComposerTrigger>();
 const dismissed = ref("");
@@ -105,9 +129,15 @@ function draftContent(text: string): readonly MessagePart[] {
 }
 
 onMounted(() => {
-  const submit = () => {
+  const enter = (target: EditorView) => {
+    if (props.disabled) return true;
+    if (target.composing) return false;
     if (accept()) return true;
-    emit("submit");
+    if (props.submitOnEnter || !props.multiline) {
+      emit("submit");
+      return true;
+    }
+    target.dispatch(target.state.replaceSelection("\n"), { userEvent: "input" });
     return true;
   };
   const editor = new EditorView({
@@ -118,12 +148,12 @@ onMounted(() => {
         history(),
         chipExtensions,
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({
-          "aria-label": "Сообщение агенту",
-          "aria-multiline": "true",
-          spellcheck: "true",
-        }),
-        placeholderText(props.placeholder ?? "Что нужно сделать в проекте?"),
+        editableCompartment.of(editableExtension(props.disabled === true)),
+        attrsCompartment.of(EditorView.contentAttributes.of(contentAttrs())),
+        placeholderCompartment.of(
+          placeholderText(props.placeholder ?? "Что нужно сделать в проекте?"),
+        ),
+        singleLineFilter(() => props.multiline),
         Prec.highest(
           keymap.of([
             { key: "ArrowDown", run: () => moveActive(1) },
@@ -132,10 +162,21 @@ onMounted(() => {
             { key: "Escape", run: dismiss },
             { key: "Backspace", run: deleteChipBackward },
             { key: "Delete", run: deleteChipForward },
-            { key: "Enter", run: (target) => (target.composing ? false : submit()) },
+            { key: "Enter", run: enter },
+            {
+              key: "Mod-Enter",
+              run: (target) => {
+                if (props.disabled) return true;
+                if (target.composing || !props.multiline || props.submitOnEnter) return false;
+                emit("submit");
+                return true;
+              },
+            },
             {
               key: "Shift-Enter",
               run: (target) => {
+                if (props.disabled) return true;
+                if (!props.multiline) return enter(target);
                 target.dispatch(target.state.replaceSelection("\n"), { userEvent: "input" });
                 return true;
               },
@@ -145,7 +186,7 @@ onMounted(() => {
         keymap.of([...defaultKeymap, ...historyKeymap]),
         EditorView.domEventHandlers({
           dragover(event) {
-            if (!acceptsDrag(event.dataTransfer)) return false;
+            if (props.disabled || !acceptsDrag(event.dataTransfer)) return false;
             beginDrag();
             event.preventDefault();
             // The dock behind the chat would offer to open the drop as a side panel.
@@ -155,13 +196,15 @@ onMounted(() => {
           },
           drop(event) {
             const data = event.dataTransfer;
-            if (!data || !dropData(data)) return false;
+            const handled = !props.disabled && !!data && dropData(data);
+            endDrag();
+            if (!handled) return false;
             event.preventDefault();
             event.stopPropagation();
             return true;
           },
           paste(event) {
-            if (!pasteImages(event.clipboardData)) return false;
+            if (props.disabled || !pasteImages(event.clipboardData)) return false;
             event.preventDefault();
             return true;
           },
@@ -174,18 +217,8 @@ onMounted(() => {
           },
         }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged && dictationRange) {
-            const previous = dictationRange;
-            let valid = previous.valid;
-            update.changes.iterChanges((from, to) => {
-              if (from <= previous.to && to >= previous.from) valid = false;
-            });
-            dictationRange = {
-              from: update.changes.mapPos(previous.from),
-              to: update.changes.mapPos(previous.to),
-              valid,
-            };
-          }
+          if (update.docChanged && dictationRange)
+            dictationRange = mapDictationRange(dictationRange, update.changes);
           if (update.docChanged) commit(update.state);
           if (update.selectionSet) rememberCaret();
           if (update.docChanged || update.selectionSet) {
@@ -215,9 +248,53 @@ watch(draft, (value) => {
   if (!target || value === current || (value && value === current.trim())) return;
   setContent(target, draftContent(value));
 });
+watch(parts, (next) => {
+  const target = view.value;
+  if (!target) return;
+  const desired = resolveExternalParts(contentOf(target.state), next, draft.value);
+  if (desired) setContent(target, desired);
+});
+
+watch(
+  () => props.disabled === true,
+  (disabled) => {
+    if (disabled) suggestions.value = [];
+    view.value?.dispatch({
+      effects: [
+        editableCompartment.reconfigure(editableExtension(disabled)),
+        attrsCompartment.reconfigure(EditorView.contentAttributes.of(contentAttrs())),
+      ],
+    });
+  },
+);
+watch(
+  () => props.placeholder,
+  (value) => {
+    view.value?.dispatch({
+      effects: placeholderCompartment.reconfigure(
+        placeholderText(value ?? "Что нужно сделать в проекте?"),
+      ),
+    });
+  },
+);
+watch(
+  () => [
+    props.multiline,
+    props.ariaLabel,
+    props.ariaLabelledby,
+    props.ariaDescribedby,
+    props.ariaRequired,
+  ],
+  () => {
+    view.value?.dispatch({
+      effects: attrsCompartment.reconfigure(EditorView.contentAttributes.of(contentAttrs())),
+    });
+  },
+);
 
 defineExpose({
   focus: () => view.value?.focus(),
+  attachFiles: (files: File[]) => (props.disabled ? Promise.resolve() : attachFiles(files)),
   insertChips: (chips: MessageChip[]) => {
     if (view.value) insertEditorChips(view.value, chips);
   },
@@ -236,23 +313,9 @@ defineExpose({
     dictationRange = { from, to, valid: true };
   },
   insertDictation: (value: string) => {
-    const target = view.value;
-    const text = value.trim();
-    if (!target || !text) return;
-    const selection = target.state.selection.main;
-    const range = dictationRange?.valid
-      ? dictationRange
-      : { from: selection.from, to: selection.to };
+    const range = dictationRange;
     dictationRange = undefined;
-    const before = target.state.doc.sliceString(Math.max(0, range.from - 1), range.from);
-    const after = target.state.doc.sliceString(range.to, range.to + 1);
-    const insert = `${before && !/\s/.test(before) ? " " : ""}${text}${after && !/\s/.test(after) ? " " : ""}`;
-    target.dispatch({
-      changes: { from: range.from, to: range.to, insert },
-      selection: EditorSelection.cursor(range.from + insert.length),
-      userEvent: "input.paste",
-    });
-    target.focus();
+    if (view.value) insertDictationText(view.value, value, range);
   },
   cancelDictation: () => {
     dictationRange = undefined;
@@ -270,7 +333,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="agent-input">
+  <div class="agent-input" :class="[`variant-${variant}`, { 'single-line': !multiline, disabled }]">
     <div ref="host" class="editor" />
     <UiPopupSurface
       v-if="open"
@@ -309,10 +372,17 @@ defineExpose({
   position: relative;
   min-width: 0;
 }
+.agent-input.disabled {
+  opacity: 0.65;
+}
 .editor :deep(.cm-editor) {
   background: none;
   color: var(--text);
   font: var(--fs-sm) / 1.7 var(--sans);
+}
+.agent-input.variant-field .editor :deep(.cm-editor) {
+  font: inherit;
+  line-height: 1.5;
 }
 .editor :deep(.cm-editor.cm-focused) {
   outline: none;
@@ -324,9 +394,23 @@ defineExpose({
   font-family: inherit;
   scrollbar-width: thin;
 }
+.agent-input.variant-field .editor :deep(.cm-scroller) {
+  min-height: var(--agent-input-min-h, 68px);
+  max-height: 240px;
+}
+.agent-input.single-line .editor :deep(.cm-scroller) {
+  min-height: 0;
+  max-height: 76px;
+}
 .editor :deep(.cm-content) {
   padding: var(--sp-3) var(--sp-3) var(--sp-1);
   caret-color: var(--text);
+}
+.agent-input.variant-field .editor :deep(.cm-content) {
+  padding: 6px 8px;
+}
+.agent-input.single-line .editor :deep(.cm-content) {
+  padding: 5px 8px;
 }
 .editor :deep(.cm-line) {
   padding: 0;

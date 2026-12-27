@@ -135,6 +135,7 @@ async function handleResume(fromStepId?: string): Promise<void> {
       workflowId: run.value.workflowId,
       projectId: run.value.projectId ?? props.projectId,
       input: run.value.input,
+      ...(run.value.parts?.length ? { parts: run.value.parts } : {}),
       ...(fromStepId || run.value.canvas?.exclusive
         ? { resumeFromRunId: previousId, fromStepId }
         : {}),

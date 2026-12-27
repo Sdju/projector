@@ -53,6 +53,7 @@ export type {
   WorkflowLoopOptions,
   WorkflowLoopResult,
   WorkflowLoopStepResult,
+  WorkflowMessagePart,
   WorkflowQuestionOption,
   WorkflowSchema,
   WorkflowShellOptions,

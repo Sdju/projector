@@ -29,6 +29,15 @@ export const fieldWidget = defineWidget({
     step: { type: "number", description: "step for number/slider" },
     unit: { type: "string", description: "unit suffix for number/slider" },
     rows: { type: "number", description: "row count for textarea" },
+    rich: {
+      type: "boolean",
+      description:
+        "rich composer input with @file mentions, files and images (default in Canvas action forms; opt-in for Canvas view blocks with v-model:parts)",
+    },
+    parts: {
+      type: "array",
+      description: "bound message parts (chips) for rich fields via v-model:parts in Canvas views",
+    },
   },
   model: { type: "string | number | boolean | array", description: "bound value" },
   guide: [

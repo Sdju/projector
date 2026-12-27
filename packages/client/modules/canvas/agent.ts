@@ -1,5 +1,5 @@
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
-import { fetchJob, jobFinished, resolveChat } from "../agent-core/index.ts";
+import { fetchJob, jobFinished, resolveChat, type MessagePart } from "../agent-core/index.ts";
 import { canvasRequest } from "./api.ts";
 
 type AgentAction = Extract<CanvasBlock, { type: "agent" }>;
@@ -9,11 +9,16 @@ async function roleReply(
   projectId: string,
   role: string,
   task: string,
+  parts: MessagePart[] | undefined,
   execute: Execute,
   signal: AbortSignal,
   notify: (message: string) => void,
 ) {
-  const started = (await execute("ide.agent.job.start", { role, task })) as { job: string };
+  const started = (await execute("ide.agent.job.start", {
+    role,
+    task,
+    ...(parts?.length ? { parts } : {}),
+  })) as { job: string };
   let rev: number | undefined;
   for (;;) {
     signal.throwIfAborted();
@@ -41,11 +46,12 @@ export async function runCanvasAgent(options: {
   doc: CanvasDocument;
   action: AgentAction;
   input: Record<string, unknown>;
+  parts?: MessagePart[];
   execute: Execute;
   signal: AbortSignal;
   notify: (message: string) => void;
 }) {
-  const { projectId, doc, action, input, execute, signal, notify } = options;
+  const { projectId, doc, action, input, parts, execute, signal, notify } = options;
   const previous = target(doc, action.target);
   const task = [
     action.prompt,
@@ -59,8 +65,8 @@ export async function runCanvasAgent(options: {
   const executor = action.executor;
   const reply =
     "chat" in executor
-      ? await resolveChat(projectId, executor.chat).sendForResult(task)
-      : await roleReply(projectId, executor.role, task, execute, signal, notify);
+      ? await resolveChat(projectId, executor.chat).sendForResult(task, parts)
+      : await roleReply(projectId, executor.role, task, parts, execute, signal, notify);
   signal.throwIfAborted();
   const latest = await canvasRequest(projectId, doc.id);
   signal.throwIfAborted();

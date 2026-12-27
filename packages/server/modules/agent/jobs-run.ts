@@ -3,7 +3,7 @@ import { createApprovalBridge, createQuestionBridge } from "./command-bridge.ts"
 import { createRun, readRun, removeRun, stopRun, trackRun } from "./agent-runs.ts";
 import type { AgentRunRecord } from "./agent-runs.ts";
 import { failureFromError, supplementFailureQuotaReset } from "./failure.ts";
-import type { AgentEventName } from "./backend.ts";
+import type { AgentEventName, MessagePart } from "./backend.ts";
 import type { AgentHistoryTurn } from "../providers/index.ts";
 import { changedSince, snapshotGit } from "./jobs-files.ts";
 import { resolveJudgeSettings } from "@ai-projector/core/modules/agent-judge/index.ts";
@@ -70,6 +70,7 @@ export async function drive(
   attach: boolean,
   message = entry.job.task,
   history: AgentHistoryTurn[] = [],
+  parts: MessagePart[] | undefined = entry.job.parts,
 ): Promise<void> {
   const { job } = entry;
   let untrack: (() => void) | undefined;
@@ -82,6 +83,7 @@ export async function drive(
       run = {
         backend: job.backend,
         message,
+        ...(parts?.length ? { parts } : {}),
         history,
         cwd: job.cwd,
         selection: job.selection,

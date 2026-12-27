@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { UiMessage } from "../ui/UiMessage/index.ts";
-import { permissionTone } from "../chat/index.ts";
-import { computed, ref, useId } from "vue";
+import { AgentRichInput, permissionTone } from "../chat/index.ts";
+import { computed, onBeforeUnmount, ref, useId } from "vue";
+import {
+  dedupeMessageChips,
+  sanitizeMessageParts,
+  type MessagePart,
+} from "@ai-projector/core/modules/agent-message/index.ts";
 import type {
   WorkflowRun,
   WorkflowPendingQuestion,
@@ -10,7 +15,6 @@ import { useCommandScope } from "../ui/commands/index.ts";
 import { ProjectorIcon } from "../ui/icons/index.ts";
 import { UiBadge } from "../ui/UiBadge/index.ts";
 import { UiButton } from "../ui/UiButton/index.ts";
-import { UiControl } from "../ui/UiControl/index.ts";
 import { answerWorkflowRun, canvasRunAction } from "../workflows/index.ts";
 
 const props = defineProps<{
@@ -20,6 +24,9 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ refresh: [] }>();
 const input = ref(props.question.defaultValue ?? "");
+const parts = ref<MessagePart[]>([]);
+const richInput = ref<InstanceType<typeof AgentRichInput>>();
+const preparing = ref(false);
 const busy = ref(false);
 const error = ref("");
 const { scope, run: execute } = useCommandScope("canvas-question:" + useId(), () => ({
@@ -33,10 +40,21 @@ scope.registerCommand({
   id: command,
   title: "Ответить на вопрос workflow",
   description: "Продолжить текущий шаг workflow из Canvas.",
-  arguments: { value: "Текст ответа или ID варианта" },
+  arguments: {
+    value: "Текст ответа или ID варианта",
+    parts: "Необязательный список вложений (файлы и изображения) к ответу",
+  },
   run: async (args) => {
     if (busy.value) return;
-    const value = args && typeof args === "object" && "value" in args ? args.value : input.value;
+    const fromArgs = args && typeof args === "object" && "value" in args;
+    const value = fromArgs ? args.value : input.value;
+    const rawParts =
+      args && typeof args === "object" && "parts" in args
+        ? sanitizeMessageParts(args.parts)
+        : !fromArgs || value === input.value
+          ? parts.value
+          : [];
+    const chips = dedupeMessageChips(rawParts);
     if (
       typeof value !== "string" ||
       (props.question.options?.length && !props.question.options.some((o) => o.id === value))
@@ -46,8 +64,20 @@ scope.registerCommand({
     error.value = "";
     try {
       if (props.run.canvas?.exclusive)
-        await canvasRunAction(props.run, { action: "answer", value, rev: props.run.rev });
-      else await answerWorkflowRun(props.run.id, value, props.run.rev);
+        await canvasRunAction(props.run, {
+          action: "answer",
+          value,
+          rev: props.run.rev,
+          ...(chips.length ? { parts: chips } : {}),
+        });
+      else
+        await answerWorkflowRun(
+          props.run.id,
+          value,
+          props.run.rev,
+          undefined,
+          chips.length ? chips : undefined,
+        );
     } catch (cause) {
       error.value = String(cause);
       throw cause;
@@ -57,6 +87,24 @@ scope.registerCommand({
     }
   },
 });
+
+let active = true;
+onBeforeUnmount(() => {
+  active = false;
+});
+
+async function submitFreeAnswer() {
+  if (busy.value || preparing.value) return;
+  preparing.value = true;
+  let ready = true;
+  try {
+    ready = (await richInput.value?.beforeSubmit()) !== false;
+  } finally {
+    preparing.value = false;
+  }
+  if (!active || !ready || busy.value) return;
+  execute(command, { value: input.value, parts: parts.value });
+}
 
 const judgeTone = computed(() => permissionTone(props.question.judge));
 const judgeIcons = {
@@ -69,7 +117,7 @@ const judgeIcons = {
   <form
     class="question"
     :class="{ 'is-confirm': question.confirm }"
-    @submit.prevent="execute(command, { value: input })"
+    @submit.prevent="submitFreeAnswer"
   >
     <div class="question-icon" aria-hidden="true">
       <ProjectorIcon :name="question.confirm ? 'shield-alert' : 'message-circle-question'" />
@@ -112,17 +160,34 @@ const judgeIcons = {
           >
         </template>
         <template v-else>
-          <UiControl
+          <AgentRichInput
+            ref="richInput"
             v-model="input"
-            appearance="inset"
+            v-model:parts="parts"
+            class="question-input"
+            :project-id="projectId"
             :aria-label="question.prompt"
-            :placeholder="question.placeholder || 'Введите ответ…'"
+            :placeholder="question.placeholder || 'Введите ответ… (@файл, вставьте или перетащите)'"
             :disabled="busy"
-            grow
-          />
-          <UiButton type="submit" size="sm" appearance="solid" :data-command="command" :busy="busy">
-            Ответить
-          </UiButton>
+            :rows="2"
+            multiline
+            submit-on-enter
+            :prepare-on-submit="false"
+            @submit="submitFreeAnswer"
+          >
+            <template #actions>
+              <UiButton
+                type="submit"
+                size="sm"
+                appearance="solid"
+                :data-command="command"
+                :disabled="busy || preparing"
+                :busy="busy || preparing"
+              >
+                Ответить
+              </UiButton>
+            </template>
+          </AgentRichInput>
         </template>
       </div>
       <UiMessage v-if="error" role="alert" tone="danger" size="xs" flush wrap>{{
@@ -239,6 +304,11 @@ const judgeIcons = {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
+}
+.question-input {
+  flex: 1 1 100%;
+  width: 100%;
+  background: var(--theme-inset-background, var(--bg-2));
 }
 .answers :deep(button) {
   max-width: 100%;
