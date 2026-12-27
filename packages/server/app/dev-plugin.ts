@@ -11,6 +11,8 @@ import type { RuntimeModule } from "./runtime-contract.ts";
 /** Keep this entry lightweight: the config bundle must never contain the server API graph. */
 export function projectorPlugin(): Plugin {
   let runtime: DevRuntime | undefined;
+  let roots: string[] = [];
+  const isApiFile = (file: string) => roots.some((root) => file.startsWith(root + "/"));
   const entry = fileURLToPath(new URL("./plugin.ts", import.meta.url));
   return {
     name: "projector-api",
@@ -18,16 +20,27 @@ export function projectorPlugin(): Plugin {
       // Tests that need API/PTY bind their own isolated servers; the Vitest coordinator does not.
       return mode !== "test";
     },
+    async watchChange(file) {
+      // Vite dispatches watchChange to the client by default, even for SSR sources.
+      if (this.environment.name !== "client" || !this.environment.config.experimental.bundledDev)
+        return;
+      const path = normalizePath(file);
+      if (isApiFile(path) && !this.environment.config.configFileDependencies.includes(path))
+        await runtime?.update(path);
+    },
     async hotUpdate({ file }) {
       if (this.environment.name !== "ssr") return;
-      const root = normalizePath(this.environment.config.root) + "/";
       const path = normalizePath(file);
-      if (!path.startsWith(root + "packages/server/") && !path.startsWith(root + "packages/core/"))
-        return;
+      if (!isApiFile(path)) return;
       await runtime?.update(path);
       return [];
     },
     async configureServer(server) {
+      roots = ["server", "core"].map(
+        (name) => normalizePath(server.config.root) + "/packages/" + name,
+      );
+      // Bundled dev watches the client graph separately and skips the SSR hotUpdate hook.
+      if (server.config.experimental.bundledDev) server.watcher.add(roots);
       const environment = server.environments.ssr;
       if (!isRunnableDevEnvironment(environment))
         throw new Error("Projector requires a runnable SSR environment");

@@ -84,12 +84,15 @@ try {
     plugin,
     (await readFile(plugin, "utf8")).replace("os.capabilities.nativeDesktop", "false"),
   );
+  const bundledDev = process.argv.includes("--bundled");
+  await writeFile(join(root, "index.html"), "<!doctype html><title>HMR</title>");
   const configFile = join(root, "vite.config.ts");
   await writeFile(
     configFile,
     `
     import { projectorPlugin } from './packages/server/app/dev-plugin.ts';
     export default {
+      experimental: { bundledDev: ${bundledDev} },
       plugins: [projectorPlugin()],
       ssr: { external: ${JSON.stringify([...external].filter((name) => !name.startsWith("@ai-projector/")))} },
       optimizeDeps: { noDiscovery: true, entries: [] },
@@ -102,6 +105,7 @@ try {
   logger.error = (message) => errors.push(message);
   server = await createServer({ root, configFile, customLogger: logger });
   await server.listen();
+  assert.equal(Boolean(server.config.experimental.bundledDev), bundledDev);
   let base = `http://127.0.0.1:${server.httpServer.address().port}`;
   const call = async (path, method = "GET", body) => {
     const res = await fetch(base + path, {
@@ -232,6 +236,17 @@ try {
     assert.equal(data.socket.readyState, WebSocket.OPEN);
     console.log(`live generation ${revision}`);
   }
+  const coreFile = join(root, "packages/core/modules/app-paths/index.ts");
+  const coreSource = await readFile(coreFile, "utf8");
+  await writeFile(coreFile, coreSource + "\nexport const testCoreRevision = 1;\n");
+  await writeFile(
+    healthFile,
+    'import { testCoreRevision } from "@ai-projector/core/modules/app-paths/index.ts";\n' +
+      health(healthRevision).replace("ok: true,", "ok: true, testCoreRevision,"),
+  );
+  await until(async () => (await call("/api/health")).testCoreRevision === 1, "core import");
+  await writeFile(coreFile, coreSource + "\nexport const testCoreRevision = 2;\n");
+  await until(async () => (await call("/api/health")).testCoreRevision === 2, "core update");
   const workingErrors = errors.length;
   const broken = healthRevision;
   const recovered = healthRevision + 1;
