@@ -34,7 +34,12 @@ const clip = (text: string) => (text.length > RESULT_LIMIT ? text.slice(0, RESUL
 async function finish(entry: Live): Promise<void> {
   const { job } = entry;
   const status: AgentJobStatus = entry.stopping ? "stopped" : entry.failure ? "error" : "done";
-  job.result = clip((entry.final ?? entry.collected).trim());
+  // ACP and Projector repeat the entire stream in done.text. Other adapters
+  // supply a separate or corrected answer only at completion.
+  const final = entry.final?.trim();
+  const separate = final && final !== entry.collected.trim();
+  const start = status === "done" ? entry.answerStart : 0;
+  job.result = clip(separate ? final : entry.collected.slice(start).trim());
   if (job.history?.at(-1)?.role === "user")
     job.history.push({ role: "assistant", content: job.result.slice(0, 20_000) });
   if (entry.failure && !entry.stopping) {

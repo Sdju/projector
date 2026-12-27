@@ -1553,7 +1553,17 @@ test("Canvas team runs research, clarification, FIX and PASS in one worktree", a
         });
         if (allow) await writeFile(join(options.cwd, "draft.md"), "Фильтр");
       }
-      options.emit("done", { text: replies.shift() });
+      const reply = replies.shift();
+      if (reply.startsWith("FIX:") || reply.startsWith("PASS:")) {
+        const progress = "Проверяю diff и связанные файлы.";
+        options.emit("text", { text: progress });
+        options.emit("tool", { id: "read", name: "Read", input: {} });
+        options.emit("tool-result", { id: "read", name: "Read", output: "ok" });
+        options.emit("text", { text: reply.slice(0, 2) });
+        options.emit("status", { phase: "thinking" });
+        options.emit("text", { text: reply.slice(2) });
+        options.emit("done", { text: progress + reply });
+      } else options.emit("done", { text: reply });
     },
   });
   await withTempEnv(async ({ repo, projectId }) => {
@@ -1607,6 +1617,8 @@ test("Canvas team runs research, clarification, FIX and PASS in one worktree", a
       expect(store.read(projectId, run.canvas.id).blocks[0].showResult).toBe(false);
       expect(prompts[2]).toContain("Открытые");
       expect(prompts[4]).toContain("FIX: пустой список");
+      expect(prompts[4]).not.toContain("Проверяю diff");
+      expect(run.output.result).toBe("Исправлено\n\nPASS: проверено");
       expect(store.read(projectId, run.canvas.id).blocks).toContainEqual(
         expect.objectContaining({ id: "result", text: expect.stringContaining("PASS: проверено") }),
       );

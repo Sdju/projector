@@ -24,7 +24,11 @@ window.fetch = async url => {
     job.worktreeCleared = true;
     return Response.json({discarded:true});
   }
-  if (path.endsWith("/"+job.id)) return Response.json({job,journal:[]});
+  if (path.endsWith("/"+job.id)) return Response.json({job:{...job,result:"FIX: замечание"},journal:[
+    {at:1,event:"text",data:{text:"Проверяю"}},
+    {at:2,event:"thought",data:{text:"Анализ"}},
+    {at:3,event:"text",data:{text:"FIX: замечание"}}
+  ]});
   return Response.json({bindings:[],jobs:[]});
 };
 let scope;
@@ -51,6 +55,9 @@ jobTest(
     const resume = '[aria-label="Продолжить задание"]';
     await click('[aria-label="Влить изменения в проект"]');
     expect(await browser.evaluate("fixture.calls")).toEqual([]);
+    expect(await browser.evaluate("document.body.innerText.split('FIX: замечание').length-1")).toBe(
+      1,
+    );
     await click(confirm);
     await expect
       .poll(() => browser.evaluate("document.body.innerText"))

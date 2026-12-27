@@ -41,6 +41,15 @@ const fake = {
     const { emit } = options;
     emit("session", { id: "sess-1", backend: "fake-job" });
     const task = options.message;
+    if (task === "stream" || task === "replace") {
+      emit("text", { text: "Проверяю" });
+      emit("thought", { text: "Ход работы" });
+      emit("text", { text: "FI" });
+      emit("usage", { input: 3, output: 1 });
+      emit("text", { text: "X: ошибка" });
+      if (task === "replace") emit("done", { text: "Итог от агента" });
+      return;
+    }
     if (task === "hang") {
       emit("text", { text: "working" });
       if (!options.abort.aborted)
@@ -174,6 +183,20 @@ const settled = (id) =>
   });
 
 describe("background agent jobs", () => {
+  it.each([
+    ["stream", "FIX: ошибка"],
+    ["replace", "Итог от агента"],
+  ])("keeps progress in the journal and returns only the answer (%s)", async (task, result) => {
+    const { job, journal } = await settled((await start(task)).id);
+    expect(job.result).toBe(result);
+    expect(
+      journal
+        .filter((item) => item.event === "text")
+        .map((item) => item.data.text)
+        .join(""),
+    ).toBe("ПроверяюFIX: ошибка");
+  });
+
   it("runs a task without a client and keeps the journal, answer and changed files", async () => {
     const job = await start("quick");
     expect(job.status).toBe("queued");

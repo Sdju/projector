@@ -42,6 +42,8 @@ export interface Live {
   failureInfo?: AgentFailure;
   final?: string;
   collected: string;
+  /** Offset in the raw stream, independent of journal truncation and chunk boundaries. */
+  answerStart?: number;
   snapshot?: GitSnapshot;
   touched: Set<string>;
   tools?: Map<string, string>;
@@ -196,6 +198,18 @@ function observe(entry: Live, operation?: string, changed = false) {
 export function onEvent(entry: Live, event: AgentEventName, data: unknown): void {
   const { job } = entry;
   const body = (data ?? {}) as Record<string, unknown>;
+  // Only a new foreground action separates messages. Usage, status and late
+  // tool results may arrive between two deltas of the same answer.
+  if (
+    event === "thought" ||
+    event === "input" ||
+    event === "question-request" ||
+    event === "permission-request" ||
+    (event === "tool" &&
+      !body.parent &&
+      !entry.tools?.has(asString(body.id) || asString(body.name)))
+  )
+    entry.answerStart = entry.collected.length;
   switch (event) {
     case "status":
     case "context":

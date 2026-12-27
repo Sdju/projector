@@ -86,7 +86,9 @@ const questions = computed<AgentQuestionRequest[]>(() =>
 // The journal holds the streamed answer; the stored result only adds what a long one cut off.
 const outcome = computed(() => {
   const result = job.value?.result?.trim() ?? "";
-  return finished.value && result && result !== turn.value.text.trim() ? result : "";
+  if (!finished.value || !result || result === turn.value.text.trim()) return "";
+  const last = turn.value.parts?.findLast((part) => part.type === "text");
+  return last?.text.trim() === result ? "" : result;
 });
 const now = useElapsedClock();
 const meta = computed(() =>
