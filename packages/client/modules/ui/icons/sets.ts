@@ -4,6 +4,7 @@
  * `simple-icons:github`. Adding an icon means one import and one map entry here.
  */
 import LucideAppWindow from "~icons/lucide/app-window";
+import LucideArchive from "~icons/lucide/archive";
 import LucideArchiveRestore from "~icons/lucide/archive-restore";
 import LucideArrowDown from "~icons/lucide/arrow-down";
 import LucideArrowLeft from "~icons/lucide/arrow-left";
@@ -97,6 +98,7 @@ import LucidePalette from "~icons/lucide/palette";
 import LucidePanelLeft from "~icons/lucide/panel-left";
 import LucidePanelRight from "~icons/lucide/panel-right";
 import LucidePanelsTopLeft from "~icons/lucide/panels-top-left";
+import LucidePause from "~icons/lucide/pause";
 import LucidePencil from "~icons/lucide/pencil";
 import LucidePencilLine from "~icons/lucide/pencil-line";
 import LucidePin from "~icons/lucide/pin";
@@ -167,6 +169,7 @@ import type { Component } from "vue";
 
 export const lucideIcons: Record<string, Component> = {
   "app-window": LucideAppWindow,
+  archive: LucideArchive,
   "archive-restore": LucideArchiveRestore,
   "arrow-down": LucideArrowDown,
   "arrow-left": LucideArrowLeft,
@@ -260,6 +263,7 @@ export const lucideIcons: Record<string, Component> = {
   "panel-left": LucidePanelLeft,
   "panel-right": LucidePanelRight,
   "panels-top-left": LucidePanelsTopLeft,
+  pause: LucidePause,
   pencil: LucidePencil,
   "pencil-line": LucidePencilLine,
   pin: LucidePin,

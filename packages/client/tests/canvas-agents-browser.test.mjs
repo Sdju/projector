@@ -39,7 +39,7 @@ test(
       await browser.open(fixture.url("/__agents"));
       await browser.viewport(360, 700);
       const content = 'document.querySelector(".workflow-agent")?.innerText';
-      const timer = 'document.querySelector(".workflow-agent header span")?.textContent';
+      const timer = 'document.querySelector(".workflow-agent .agent-duration")?.textContent';
       const wait = async (expression) => {
         for (let i = 0; i < 160; i++) {
           if (await browser.evaluate(expression)) return;

@@ -565,9 +565,10 @@ workspaceTest(
       await browser.evaluate(`{
  const original=window.fetch;
  const doc={id:'${id}',title:'Ревью',revision:2,runs:{go:'abc123'},blocks:[
- {type:'group',id:'review',layout:'card',title:'Проверка изменений',children:['summary','go']},
+ {type:'group',id:'review',layout:'card',title:'Проверка изменений',children:['summary','result','go']},
+ {type:'text',id:'result',text:'**literal**'},
  {type:'text',id:'summary',text:'Проверка завершена. Осталось согласовать исправления.'},
- {type:'workflow',id:'go',workflowId:'user/review',label:'Запустить проверку',showResult:true,showAsk:true}]};
+ {type:'workflow',id:'go',workflowId:'user/review',label:'Запустить проверку',showRun:true,showResult:true,showAsk:true}]};
  window.posts=[];
  let run={id:'abc123',steps:[],rev:5,status:'needs-user',pending:{stepId:'apply',createdAt:1,prompt:'Как поступить с замечаниями?',options:[{id:'fix',label:'Исправить'},{id:'skip',label:'Оставить как есть'}]}};
  if(!${restored}){delete doc.runs;doc.revision=1}
@@ -593,6 +594,13 @@ workspaceTest(
     expect(await browser.evaluate("posts.length")).toBe(1);
     await open(true);
     await expect.poll(content).toContain("Исправить");
+    expect(await content()).toContain("**literal**");
+    expect(await content()).not.toContain("Итог задачи");
+    expect(
+      await browser.evaluate(
+        `document.querySelector('article.canvas [data-command="ide.workflow.run.open"]').matches(':enabled')`,
+      ),
+    ).toBe(true);
     await browser.evaluate("window.dispatchEvent(new Event('projector:events-open'))");
     await browser.click('article.canvas [data-command="ide.canvas.workflow.answer"]');
     await expect.poll(content).toContain("Исправления согласованы");
@@ -670,6 +678,7 @@ workspaceTest(
         browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
       )
       .toBe("review");
+    await browser.click('.execution [data-step-id="confirm"]');
     await click("ide.canvas.workflow.answer");
     await expect
       .poll(() => browser.evaluate("document.body.innerText"))
@@ -686,6 +695,19 @@ workspaceTest(
         browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
       )
       .toBe("fix");
+    const question = '.execution [data-step-id="confirm"]';
+    const hasQuestion = () =>
+      browser.evaluate("!!document.querySelector(" + JSON.stringify(question) + ")");
+    expect(await hasQuestion()).toBe(false);
+    await click("ide.canvas.workflow.toggleAskNodes");
+    await browser.click(question);
+    await expect
+      .poll(() =>
+        browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
+      )
+      .toBe("confirm");
+    await click("ide.canvas.workflow.toggleAskNodes");
+    await expect.poll(hasQuestion).toBe(false);
     await browser.click(".execution summary");
     expect(
       await browser.evaluate('document.querySelector(".execution .history")?.innerText'),

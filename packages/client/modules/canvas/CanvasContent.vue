@@ -21,14 +21,17 @@ const containers = { card: widgets.Card, columns: widgets.Columns, row: widgets.
 </script>
 <template>
   <template v-for="block in items" :key="block.id">
-    <h2 v-if="block.type === 'heading'">{{ block.text }}</h2>
-    <p v-else-if="block.type === 'text'">{{ block.text }}</p>
-    <AgentMarkdown
-      v-else-if="block.type === 'markdown'"
-      :key="JSON.stringify(block.images)"
-      :text="block.text"
-      :images="block.images"
-    />
+    <h2 v-if="block.type === 'heading'" class="canvas-heading">{{ block.text }}</h2>
+
+    <section v-else-if="block.type === 'markdown'" class="canvas-markdown md-article">
+      <AgentMarkdown
+        :key="JSON.stringify(block.images)"
+        :text="block.text"
+        :images="block.images"
+      />
+    </section>
+
+    <p v-else-if="block.type === 'text'" class="canvas-text">{{ block.text }}</p>
     <CanvasView
       v-else-if="block.type === 'view'"
       :block="block"
@@ -81,16 +84,24 @@ const containers = { card: widgets.Card, columns: widgets.Columns, row: widgets.
   </template>
 </template>
 <style scoped>
-h2,
-p {
+.canvas-heading {
   margin: 0;
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
 }
-h2 {
-  font-size: 1.45em;
-}
-p {
+.canvas-text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
   white-space: pre-wrap;
-  line-height: 1.6;
+}
+.canvas-markdown {
+  min-width: 0;
+  color: var(--text-2);
 }
 .stack {
   display: grid;

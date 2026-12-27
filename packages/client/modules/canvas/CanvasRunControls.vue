@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { computed, inject, onBeforeUnmount, ref, useId, watch } from "vue";
 import type {
   WorkflowRun,
@@ -6,13 +7,19 @@ import type {
   WorkflowStepExecutorOverride,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import { useCommandScope } from "../ui/commands/index.ts";
+import { ProjectorIcon } from "../ui/icons/index.ts";
 import { UiButton } from "../ui/UiButton/index.ts";
 import { UiControl } from "../ui/UiControl/index.ts";
 import { controlWorkflowRun } from "../workflows/index.ts";
 import { canvasRunCapabilities } from "./run-controls.ts";
 import { canvasScopeKey } from "./scope.ts";
 
-const props = defineProps<{ run: WorkflowRun; projectId: string; archived?: boolean }>();
+const props = defineProps<{
+  run: WorkflowRun;
+  projectId: string;
+  archived?: boolean;
+  embedded?: boolean;
+}>();
 const emit = defineEmits<{ refresh: []; runChange: [run: WorkflowRun] }>();
 
 const busy = ref(false);
@@ -191,7 +198,12 @@ const visible = computed(
 </script>
 
 <template>
-  <section v-if="visible" class="controls" aria-label="Управление запуском">
+  <section
+    v-if="visible"
+    class="controls"
+    :class="{ 'is-embedded': embedded }"
+    aria-label="Управление запуском"
+  >
     <div class="row">
       <span v-if="caps.pausing" class="note" role="status">Приостановка после текущего шага…</span>
       <UiButton
@@ -201,8 +213,10 @@ const visible = computed(
         :disabled="busy"
         data-command="ide.canvas.workflow.pause"
         @click="execute('ide.canvas.workflow.pause')"
-        >Пауза</UiButton
       >
+        <ProjectorIcon name="pause" aria-hidden="true" />
+        Пауза
+      </UiButton>
       <UiButton
         v-if="caps.canResume"
         type="button"
@@ -211,8 +225,10 @@ const visible = computed(
         :disabled="busy"
         data-command="ide.canvas.workflow.resume"
         @click="execute('ide.canvas.workflow.resume')"
-        >{{ caps.pausing ? "Отменить паузу" : "Продолжить" }}</UiButton
       >
+        <ProjectorIcon name="play" aria-hidden="true" />
+        {{ caps.pausing ? "Отменить паузу" : "Продолжить" }}
+      </UiButton>
       <UiButton
         v-if="caps.canStop"
         type="button"
@@ -221,12 +237,15 @@ const visible = computed(
         :disabled="busy"
         data-command="ide.canvas.workflow.stop"
         @click="execute('ide.canvas.workflow.stop')"
-        >Остановить</UiButton
       >
+        <ProjectorIcon name="square" aria-hidden="true" />
+        Остановить
+      </UiButton>
       <UiButton
         v-if="caps.canRetryStep"
         type="button"
         size="sm"
+        :active="picker === 'retry'"
         :disabled="busy"
         :data-command="caps.retrySteps.length === 1 ? 'ide.canvas.workflow.retryStep' : undefined"
         @click="
@@ -234,24 +253,36 @@ const visible = computed(
             ? execute('ide.canvas.workflow.retryStep', { stepId: caps.retrySteps[0]!.id })
             : (picker = picker === 'retry' ? '' : 'retry')
         "
-        >Повторить шаг</UiButton
       >
+        <ProjectorIcon name="rotate-ccw" aria-hidden="true" />
+        Повторить шаг
+      </UiButton>
       <UiButton
         v-if="caps.canChangeExecutor"
         type="button"
         size="sm"
+        :active="picker === 'executor'"
         :disabled="busy"
         @click="openExecutorPicker"
-        >Сменить исполнителя</UiButton
       >
+        <ProjectorIcon name="sliders-horizontal" aria-hidden="true" />
+        Сменить исполнителя
+      </UiButton>
     </div>
 
-    <div v-if="picker === 'retry' && caps.canRetryStep" class="row">
-      <select v-model="retryStepId" :disabled="busy" aria-label="Шаг для повтора">
+    <div v-if="picker === 'retry' && caps.canRetryStep" class="picker-panel">
+      <UiControl
+        as="select"
+        appearance="inset"
+        v-model="retryStepId"
+        :disabled="busy"
+        aria-label="Шаг для повтора"
+        class="picker-field"
+      >
         <option v-for="s in caps.retrySteps" :key="s.id" :value="s.id">
           {{ s.label }} ({{ s.id }})
         </option>
-      </select>
+      </UiControl>
       <UiButton
         type="button"
         size="sm"
@@ -259,32 +290,53 @@ const visible = computed(
         :disabled="busy || !retryStepId"
         data-command="ide.canvas.workflow.retryStep"
         @click="execute('ide.canvas.workflow.retryStep', { stepId: retryStepId })"
-        >Запустить повтор</UiButton
       >
+        <ProjectorIcon name="rotate-ccw" aria-hidden="true" />
+        Запустить повтор
+      </UiButton>
     </div>
 
-    <div v-if="picker === 'executor' && caps.canChangeExecutor" class="row">
-      <select v-model="executorStepId" :disabled="busy" aria-label="Шаг для смены исполнителя">
+    <div v-if="picker === 'executor' && caps.canChangeExecutor" class="picker-panel">
+      <UiControl
+        as="select"
+        appearance="inset"
+        v-model="executorStepId"
+        :disabled="busy"
+        aria-label="Шаг для смены исполнителя"
+        class="picker-field"
+      >
         <option v-for="s in caps.executorSteps" :key="s.id" :value="s.id">
           {{ s.label }} ({{ s.id }})
         </option>
-      </select>
-      <select v-if="roles.length" v-model="role" :disabled="busy" aria-label="Новая роль">
+      </UiControl>
+      <UiControl
+        v-if="roles.length"
+        as="select"
+        appearance="inset"
+        v-model="role"
+        :disabled="busy"
+        aria-label="Новая роль"
+        class="picker-field"
+      >
         <option value="">Без смены роли</option>
         <option v-for="r in roles" :key="r.id" :value="r.id">{{ r.label }}</option>
-      </select>
+      </UiControl>
       <UiControl
         v-else
+        appearance="inset"
         v-model="role"
         placeholder="ID роли"
         aria-label="ID роли"
         :disabled="busy"
+        class="picker-field"
       />
       <UiControl
+        appearance="inset"
         v-model="model"
         placeholder="Модель (опц.)"
         aria-label="Новая модель"
         :disabled="busy"
+        class="picker-field"
       />
       <UiButton
         type="button"
@@ -299,11 +351,13 @@ const visible = computed(
             model: model.trim() || undefined,
           })
         "
-        >Применить</UiButton
       >
+        <ProjectorIcon name="check" aria-hidden="true" />
+        Применить
+      </UiButton>
     </div>
 
-    <p v-if="error" role="alert">{{ error }}</p>
+    <UiMessage v-if="error" role="alert" tone="danger" size="xs" flush wrap>{{ error }}</UiMessage>
   </section>
 </template>
 
@@ -313,19 +367,40 @@ const visible = computed(
   gap: var(--sp-2);
   min-width: 0;
 }
+.controls.is-embedded {
+  flex: 0 1 auto;
+}
+.controls.is-embedded:has(.picker-panel) {
+  flex: 1 0 100%;
+}
 .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
 }
-.note {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+.row :deep(svg),
+.picker-panel :deep(svg) {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
-p {
-  margin: 0;
-  color: var(--danger, #e5534b);
-  white-space: pre-wrap;
+.picker-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--theme-raised-background, var(--bg-3));
+}
+.picker-field {
+  flex: 1 1 160px;
+  min-height: var(--control-h-sm);
+}
+.note {
+  color: var(--warn);
+  font-size: var(--fs-xs);
 }
 </style>

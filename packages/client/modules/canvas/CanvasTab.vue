@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import { provideChatContext } from "../chat/index.ts";
 import CanvasContent from "./CanvasContent.vue";
 import { computed, provide, ref, shallowRef, watch } from "vue";
 import type { CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
+import { UiLoader } from "../ui/UiLoader/index.ts";
 import { useTabReadout } from "../ui/runtime/index.ts";
 import { ensureProjectWidgets, widgetProjectKey } from "../widget-runtime/index.ts";
 
@@ -74,10 +76,15 @@ const layout = computed(() => {
 </script>
 <template>
   <article class="canvas" :aria-label="doc?.title">
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="canvasScope.scriptError.value || canvasScope.saveError.value" role="alert">
-      {{ canvasScope.scriptError.value || canvasScope.saveError.value }}
-    </p>
+    <UiMessage
+      v-if="error || canvasScope.scriptError.value || canvasScope.saveError.value"
+      role="alert"
+      tone="danger"
+      size="xs"
+      flush
+      wrap
+      >{{ error || canvasScope.scriptError.value || canvasScope.saveError.value }}</UiMessage
+    >
     <CanvasContent
       v-if="doc"
       :key="doc.id"
@@ -88,16 +95,25 @@ const layout = computed(() => {
       :execute="execute"
       :canvas-scope="canvasScope"
     />
-    <p v-else-if="!error">Загрузка Canvas…</p>
+    <UiLoader v-else-if="!error" :padding="4">Загрузка Canvas…</UiLoader>
   </article>
 </template>
 <style scoped>
 .canvas {
-  padding: clamp(12px, 3%, 32px);
+  width: 100%;
+  max-width: 1020px;
+  margin-inline: auto;
+  padding: var(--sp-5) clamp(var(--sp-3), 3vw, var(--sp-6));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--sp-4);
   overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .canvas {
+    padding: var(--sp-3);
+    gap: var(--sp-3);
+  }
 }
 </style>

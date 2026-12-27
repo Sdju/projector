@@ -14,6 +14,7 @@ const props = withDefaults(
   defineProps<{
     steps: WorkflowStepRecord[];
     selectedStepId?: string;
+    hiddenIds?: ReadonlySet<string>;
     /** Parent already wraps the graph (expanded dialog). */
     embedded?: boolean;
   }>(),
@@ -26,8 +27,13 @@ const emit = defineEmits<{
 
 const markerId = `wf-arrow-${useId()}`;
 const loopMarkerId = `wf-loop-arrow-${useId()}`;
-const layout = computed(() => computeWorkflowGraphLayout(props.steps, props.selectedStepId));
+const layout = computed(() =>
+  computeWorkflowGraphLayout(props.steps, props.selectedStepId, props.hiddenIds),
+);
 const useViewport = computed(() => !props.embedded && layout.value.nodes.length > 0);
+const graphStyle = computed(() =>
+  useViewport.value ? { "--wf-layout-h": `${layout.value.height}px` } : undefined,
+);
 
 function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
   if (!props.selectedStepId) return false;
@@ -37,7 +43,7 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 </script>
 
 <template>
-  <div class="wf-graph" :class="{ 'is-viewport': useViewport }">
+  <div class="wf-graph" :class="{ 'is-viewport': useViewport }" :style="graphStyle">
     <component
       :is="useViewport ? ImageViewport : 'div'"
       v-bind="
@@ -69,22 +75,22 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
             viewBox="0 0 8 8"
             refX="7"
             refY="4"
-            markerWidth="6"
-            markerHeight="6"
+            markerWidth="5.5"
+            markerHeight="5.5"
             orient="auto-start-reverse"
           >
-            <path d="M 0 0 L 8 4 L 0 8 z" class="wf-graph-arrow" />
+            <path d="M 0 1 L 7 4 L 0 7 z" class="wf-graph-arrow" />
           </marker>
           <marker
             :id="loopMarkerId"
             viewBox="0 0 8 8"
             refX="7"
             refY="4"
-            markerWidth="6.5"
-            markerHeight="6.5"
+            markerWidth="6"
+            markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 0 L 8 4 L 0 8 z" class="wf-graph-arrow is-loop-back" />
+            <path d="M 0 1 L 7 4 L 0 7 z" class="wf-graph-arrow is-loop-back" />
           </marker>
         </defs>
         <g v-for="edge in layout.edges" :key="edge.id">
@@ -126,12 +132,20 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
             {{ node.step.label }} · {{ workflowKindPresentation[node.step.kind].label }} ·
             {{ stepStatusLabel(node.step.status) }}
           </title>
-          <rect :width="node.width" :height="node.height" rx="8" ry="8" class="wf-node-box" />
-          <circle cx="19" cy="23" r="4" class="wf-node-status-dot" />
-          <text x="32" y="27" class="wf-node-title">
-            {{ node.step.label.length > 25 ? `${node.step.label.slice(0, 24)}…` : node.step.label }}
+          <rect :width="node.width" :height="node.height" rx="10" ry="10" class="wf-node-box" />
+          <rect
+            x="1.5"
+            y="10"
+            width="3"
+            :height="node.height - 20"
+            rx="1.5"
+            class="wf-node-accent"
+          />
+          <circle cx="19" cy="23" r="3.5" class="wf-node-status-dot" />
+          <text x="30" y="27" class="wf-node-title">
+            {{ node.step.label.length > 24 ? `${node.step.label.slice(0, 23)}…` : node.step.label }}
           </text>
-          <text x="16" y="48" class="wf-node-meta">
+          <text x="16" y="47" class="wf-node-meta">
             {{ workflowKindPresentation[node.step.kind].label }}
           </text>
           <text x="16" y="65" class="wf-node-state">
@@ -156,32 +170,35 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 
 <style scoped>
 .wf-graph {
+  --wf-grid-dot: color-mix(in srgb, var(--line-strong) 38%, transparent);
+  --wf-surface: var(--theme-inset-background, var(--bg-sunken));
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background:
-    radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 20px 20px,
-    var(--bg-sunken);
+    radial-gradient(circle at 1px 1px, var(--wf-grid-dot) 1px, transparent 0) 0 0 / 24px 24px,
+    var(--wf-surface);
   min-height: 118px;
 }
 
 .wf-graph.is-viewport {
   display: flex;
   flex-direction: column;
-  height: min(52vh, 440px);
-  min-height: 240px;
+  height: clamp(224px, calc(var(--wf-layout-h, 160px) + 112px), min(50vh, 420px));
+  min-height: 224px;
   overflow: hidden;
 }
 
 .wf-graph.is-viewport :deep(.image-viewport) {
   flex: 1;
   min-height: 0;
+  background: transparent;
 }
 
 .wf-graph.is-viewport :deep(.image-canvas) {
   background:
-    radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 20px 20px,
-    var(--bg-sunken);
+    radial-gradient(circle at 1px 1px, var(--wf-grid-dot) 1px, transparent 0) 0 0 / 24px 24px,
+    var(--wf-surface);
 }
 
 .wf-graph-host {
@@ -194,8 +211,8 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 }
 
 .wf-graph-edge {
-  stroke: var(--line-strong);
-  stroke-width: 1.5;
+  stroke: color-mix(in srgb, var(--line-strong) 80%, transparent);
+  stroke-width: 1.35;
 }
 
 .wf-graph-edge.is-running {
@@ -205,7 +222,7 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 }
 
 .wf-graph-edge.is-done {
-  stroke: color-mix(in srgb, var(--run) 55%, var(--line-strong));
+  stroke: color-mix(in srgb, var(--run) 45%, var(--line-strong));
 }
 
 .wf-graph-edge.is-error {
@@ -214,7 +231,7 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 
 .wf-graph-edge.is-loop-back {
   stroke: var(--info);
-  stroke-width: 1.75;
+  stroke-width: 1.5;
   stroke-dasharray: 5 4;
 }
 
@@ -232,8 +249,8 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 
 .wf-loop-badge-bg {
   fill: var(--bg-2);
-  stroke: var(--info);
-  stroke-width: 1.25;
+  stroke: color-mix(in srgb, var(--info) 65%, var(--line));
+  stroke-width: 1;
 }
 
 .wf-loop-badge-text {
@@ -248,60 +265,74 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
 }
 
 .wf-node-box {
-  fill: var(--bg-2);
-  stroke: var(--line-strong);
+  fill: color-mix(in srgb, var(--bg-2) 84%, transparent);
+  stroke: var(--line);
   stroke-width: 1;
   transition:
     fill var(--t-fast),
-    stroke var(--t-fast);
+    stroke var(--t-fast),
+    stroke-width var(--t-fast);
+}
+
+.wf-node-accent {
+  fill: var(--line-strong);
+  opacity: 0.85;
 }
 
 .wf-graph-node:hover .wf-node-box,
 .wf-graph-node:focus-visible .wf-node-box {
-  fill: var(--bg-3);
-  stroke-width: 1.75;
+  fill: color-mix(in srgb, var(--bg-3) 90%, transparent);
+  stroke: var(--line-strong);
+  stroke-width: 1.25;
 }
 
 .wf-graph-node.is-done .wf-node-box {
-  stroke: var(--run);
+  stroke: color-mix(in srgb, var(--run) 40%, var(--line));
 }
 
 .wf-graph-node.is-running .wf-node-box {
-  stroke: var(--info);
+  stroke: color-mix(in srgb, var(--info) 65%, var(--line));
 }
 
 .wf-graph-node.is-needs-user .wf-node-box {
-  stroke: var(--warn);
+  stroke: color-mix(in srgb, var(--warn) 65%, var(--line));
 }
 
 .wf-graph-node.is-error .wf-node-box {
-  stroke: var(--err);
+  stroke: color-mix(in srgb, var(--err) 65%, var(--line));
 }
 
 .wf-graph-node.is-selected .wf-node-box {
-  fill: var(--bg-3);
-  stroke: var(--focus);
-  stroke-width: 2;
+  fill: color-mix(in srgb, var(--accent) 12%, var(--bg-2));
+  stroke: var(--accent);
+  stroke-width: 1.75;
 }
 
 .wf-node-status-dot {
   fill: var(--muted);
 }
 
-.wf-graph-node.is-done .wf-node-status-dot {
+.wf-graph-node.is-done .wf-node-status-dot,
+.wf-graph-node.is-done .wf-node-accent {
   fill: var(--run);
 }
 
-.wf-graph-node.is-running .wf-node-status-dot {
+.wf-graph-node.is-running .wf-node-status-dot,
+.wf-graph-node.is-running .wf-node-accent {
   fill: var(--info);
+}
+
+.wf-graph-node.is-running .wf-node-status-dot {
   animation: wf-node-pulse 1.4s ease-in-out infinite;
 }
 
-.wf-graph-node.is-needs-user .wf-node-status-dot {
+.wf-graph-node.is-needs-user .wf-node-status-dot,
+.wf-graph-node.is-needs-user .wf-node-accent {
   fill: var(--warn);
 }
 
-.wf-graph-node.is-error .wf-node-status-dot {
+.wf-graph-node.is-error .wf-node-status-dot,
+.wf-graph-node.is-error .wf-node-accent {
   fill: var(--err);
 }
 
@@ -311,15 +342,21 @@ function isNodeSelected(node: (typeof layout.value.nodes)[number]): boolean {
   font-weight: 600;
 }
 
-.wf-node-meta,
-.wf-node-duration {
+.wf-node-meta {
   fill: var(--muted);
   font-size: var(--fs-2xs);
+}
+
+.wf-node-duration {
+  fill: var(--muted);
+  font: var(--fs-2xs) var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .wf-node-state {
   fill: var(--text-2);
   font-size: var(--fs-2xs);
+  font-weight: 500;
 }
 
 .wf-graph-node.is-done .wf-node-state {

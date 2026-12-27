@@ -107,3 +107,24 @@ test("collapses ctx.loop iterations into a single body chain with a loop-back ar
   expect(loopBack.label).toBe("↻ ×2");
   expect(loopBack.labelY).toBeLessThan(byId.get("loop/iter-2/dev").y);
 });
+
+test("hidden questions preserve branches, chained dependencies and joins", () => {
+  const steps = [
+    step("root"),
+    step("a", { dependsOn: ["root"] }),
+    step("q1", { kind: "ask", dependsOn: ["a"] }),
+    step("q2", { kind: "ask", dependsOn: ["q1"] }),
+    step("b", { dependsOn: ["root"] }),
+    step("c", { dependsOn: ["q2"] }),
+    step("join", { dependsOn: ["q1", "q2", "b"] }),
+  ];
+  const layout = computeWorkflowGraphLayout(steps, undefined, new Set(["q1", "q2"]));
+  expect(layout.nodes.map((n) => n.step.id).sort()).toEqual(["a", "b", "c", "join", "root"]);
+  expect(layout.edges.map((e) => e.id).sort()).toEqual([
+    "a->c",
+    "a->join",
+    "b->join",
+    "root->a",
+    "root->b",
+  ]);
+});

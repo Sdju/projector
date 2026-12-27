@@ -13,6 +13,7 @@ export {
   stopWorkflowRun,
 } from "./api/client.ts";
 export { registerWorkflowCommands, type WorkflowCommandHandlers } from "./model/commands.ts";
+export { runStatusTone, workflowBadgeTone } from "./model/presentation.ts";
 export {
   statusLabel,
   refreshWorkflowsBucket,

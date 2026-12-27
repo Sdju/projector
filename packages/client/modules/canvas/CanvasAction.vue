@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { UiInline } from "../ui/UiInline/index.ts";
+import { UiCard } from "../ui/UiCard/index.ts";
+import { UiMessage } from "../ui/UiMessage/index.ts";
 import {
   computed,
   inject,
@@ -11,18 +14,23 @@ import {
 } from "vue";
 import type { CanvasBlock, CanvasDocument } from "@ai-projector/core/modules/canvas/index.ts";
 import { useCommandScope } from "../ui/commands/index.ts";
+import { ProjectorIcon } from "../ui/icons/index.ts";
+import { UiBadge } from "../ui/UiBadge/index.ts";
+import { UiButton } from "../ui/UiButton/index.ts";
+import { AgentMarkdown } from "../chat/index.ts";
 import CanvasExecution from "./CanvasExecution.vue";
 import CanvasWorktree from "./CanvasWorktree.vue";
 import CanvasQuestion from "./CanvasQuestion.vue";
 import CanvasRunControls from "./CanvasRunControls.vue";
-import { UiButton } from "../ui/UiButton/index.ts";
 import { createForm, formKey } from "../agent-widgets/form/index.ts";
 import { registeredWidgets } from "../widget-runtime/index.ts";
 import {
   WorkflowAgents,
+  runStatusTone,
   startWorkflowRun,
   statusLabel,
   useWorkflowRunLive,
+  workflowBadgeTone,
 } from "../workflows/index.ts";
 import { runCanvasAgent } from "./agent.ts";
 import { canvasRequest, focusBlock } from "./api.ts";
@@ -68,6 +76,10 @@ watch(
 );
 const { run: live, error, refresh } = useWorkflowRunLive(runId);
 const current = computed(() => (live.value?.id === runId.value ? live.value : null));
+const isTaskInstance = computed(() => Boolean(current.value?.canvas?.templateId));
+const runBadgeTone = computed(() =>
+  current.value ? workflowBadgeTone(runStatusTone(current.value.status)) : "neutral",
+);
 const busy = computed(
   () =>
     pending.value ||
@@ -183,92 +195,166 @@ async function openRun() {
 }
 </script>
 <template>
-  <form class="launch" ref="action" tabindex="-1" @submit.prevent="submit">
-    <UiButton
-      v-if="current?.canvas?.templateId"
-      size="sm"
-      data-command="ide.canvas.open"
-      @click="
-        execute('ide.canvas.open', { canvasId: current.canvas.templateId, blockId: block.id })
-      "
-      >Новая задача</UiButton
-    >
-    <fieldset v-else :disabled="doc.archived || busy">
-      <component
-        v-for="field in block.fields"
-        :key="field.name"
-        :is="widgets.Field"
-        v-bind="field"
-      />
-      <UiButton
-        type="submit"
-        appearance="solid"
-        :data-command="command"
-        :disabled="doc.archived || busy"
-        :title="destination"
-        :busy="pending"
-        >{{ block.label }}</UiButton
+  <div class="canvas-action">
+    <div :class="isTaskInstance ? 'task-toolbar' : 'launch'">
+      <form
+        class="launch"
+        :class="{ 'is-form-card': !isTaskInstance && !!block.fields?.length }"
+        ref="action"
+        tabindex="-1"
+        @submit.prevent="submit"
       >
-    </fieldset>
-    <UiButton
-      v-if="block.type === 'workflow' && runId && block.showRun"
-      size="sm"
-      appearance="quiet"
-      data-command="ide.workflow.run.open"
-      @click="openRun"
-      >{{ block.workflowId }} · {{ current ? statusLabel(current.status) : "загрузка" }}</UiButton
+        <fieldset v-if="!isTaskInstance && block.fields?.length" :disabled="doc.archived || busy">
+          <component
+            v-for="field in block.fields"
+            :key="field.name"
+            :is="widgets.Field"
+            v-bind="field"
+          />
+        </fieldset>
+        <UiInline wrap>
+          <UiButton
+            v-if="!isTaskInstance"
+            type="submit"
+            appearance="solid"
+            :data-command="command"
+            :disabled="doc.archived || busy"
+            :title="destination"
+            :busy="pending"
+          >
+            <ProjectorIcon name="play" aria-hidden="true" />
+            {{ block.label }}
+          </UiButton>
+          <UiButton
+            v-if="block.type === 'workflow' && runId && block.showRun"
+            size="sm"
+            appearance="quiet"
+            class="run-link"
+            data-command="ide.workflow.run.open"
+            @click="openRun"
+          >
+            <ProjectorIcon name="workflow" aria-hidden="true" />
+            <span class="run-link-id">{{ block.workflowId }}</span>
+            <UiBadge :tone="runBadgeTone">{{
+              current ? statusLabel(current.status) : "загрузка"
+            }}</UiBadge>
+          </UiButton>
+          <UiButton
+            size="sm"
+            v-if="current?.canvas?.templateId"
+            data-command="ide.canvas.open"
+            @click="
+              execute('ide.canvas.open', {
+                canvasId: current.canvas.templateId,
+                blockId: block.id,
+              })
+            "
+          >
+            <ProjectorIcon name="plus" aria-hidden="true" />
+            Новая задача
+          </UiButton>
+        </UiInline>
+      </form>
+      <CanvasRunControls
+        v-if="block.type === 'workflow' && current"
+        :run="current"
+        :project-id="projectId"
+        :archived="doc.archived"
+        :embedded="isTaskInstance"
+        @run-change="(next) => (runId = next.id)"
+        @refresh="refresh"
+      />
+    </div>
+    <CanvasQuestion
+      v-if="block.type === 'workflow' && block.showAsk && current?.pending && !doc.archived"
+      :key="current.id + ':' + current.pending.stepId + ':' + current.pending.createdAt"
+      :run="current"
+      :question="current.pending"
+      :project-id="projectId"
+      @refresh="refresh"
+    />
+
+    <CanvasWorktree
+      v-if="current?.taskWorktree && current.endedAt && !doc.archived"
+      :key="current.id"
+      :run="current"
+      :copy="current.taskWorktree"
+      @refresh="refresh"
+    />
+
+    <CanvasExecution
+      v-if="current?.canvas?.exclusive"
+      :key="current.id"
+      :run="current"
+      :doc="doc"
+      :execute="execute"
+    />
+
+    <WorkflowAgents v-if="block.type === 'workflow' && current?.steps?.length" :run="current" />
+
+    <div
+      v-if="current?.taskResolution"
+      class="canvas-notice"
+      :class="current.taskResolution === 'merge' ? 'is-success' : 'is-neutral'"
+      role="status"
     >
-  </form>
-  <CanvasQuestion
-    v-if="block.type === 'workflow' && block.showAsk && current?.pending && !doc.archived"
-    :key="current.id + ':' + current.pending.stepId + ':' + current.pending.createdAt"
-    :run="current"
-    :question="current.pending"
-    :project-id="projectId"
-    @refresh="refresh"
-  />
-  <CanvasRunControls
-    v-if="block.type === 'workflow' && current"
-    :run="current"
-    :project-id="projectId"
-    :archived="doc.archived"
-    @run-change="(next) => (runId = next.id)"
-    @refresh="refresh"
-  />
-  <CanvasWorktree
-    v-if="current?.taskWorktree && current.endedAt && !doc.archived"
-    :key="current.id"
-    :run="current"
-    :copy="current.taskWorktree"
-    @refresh="refresh"
-  />
-  <CanvasExecution
-    v-if="current?.canvas?.exclusive"
-    :key="current.id"
-    :run="current"
-    :doc="doc"
-    :execute="execute"
-  />
-  <WorkflowAgents v-if="block.type === 'workflow' && current?.steps?.length" :run="current" />
-  <p v-if="current?.taskResolution" role="status">
-    {{ current.taskResolution === "merge" ? "Изменения приняты" : "Изменения отклонены" }}
-  </p>
-  <p v-if="notice" role="status">{{ notice }}</p>
-  <p v-if="failure || error || current?.error" role="alert">
-    {{ failure || error || current?.error }}
-  </p>
-  <pre
-    v-if="
-      block.type === 'workflow' &&
-      block.showResult &&
-      current?.status === 'done' &&
-      current.output !== undefined
-    "
-    >{{
-      typeof current.output === "string" ? current.output : JSON.stringify(current.output, null, 2)
-    }}</pre>
+      <ProjectorIcon
+        :name="current.taskResolution === 'merge' ? 'circle-check' : 'circle-slash'"
+        aria-hidden="true"
+      />
+      <span>{{
+        current.taskResolution === "merge" ? "Изменения приняты" : "Изменения отклонены"
+      }}</span>
+    </div>
+
+    <div v-if="notice" class="canvas-notice is-neutral" role="status">
+      <ProjectorIcon name="info" aria-hidden="true" />
+      <span>{{ notice }}</span>
+    </div>
+
+    <UiMessage
+      v-if="failure || error || current?.error"
+      role="alert"
+      tone="danger"
+      size="xs"
+      flush
+      wrap
+      >{{ failure || error || current?.error }}</UiMessage
+    >
+    <UiCard
+      v-if="
+        block.type === 'workflow' &&
+        block.showResult &&
+        current?.status === 'done' &&
+        current.output !== undefined
+      "
+      class="canvas-output"
+    >
+      <div v-if="typeof current.output === 'string'" class="md-article">
+        <AgentMarkdown :text="current.output" />
+      </div>
+      <pre v-else class="canvas-output-pre">{{ JSON.stringify(current.output, null, 2) }}</pre>
+    </UiCard>
+  </div>
 </template>
 <style scoped>
+.canvas-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.task-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--theme-inset-background, var(--bg-2));
+}
 .launch,
 fieldset {
   display: grid;
@@ -280,20 +366,66 @@ fieldset {
   margin: 0;
   padding: 0;
 }
-.launch:has([data-command="ide.canvas.open"]) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.launch.is-form-card {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--theme-inset-background, var(--bg-2));
+}
+.launch :deep(svg) {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.run-link {
+  padding-inline: var(--sp-2);
+  color: var(--text-2);
+}
+.run-link-id {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
 }
 button {
   justify-self: start;
   max-width: 100%;
   white-space: normal;
-  height: auto;
 }
-p,
-pre {
+.canvas-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--theme-inset-background, var(--bg-2));
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.canvas-notice svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.canvas-notice.is-success {
+  border-color: color-mix(in srgb, var(--run) 45%, var(--line));
+  background: color-mix(in srgb, var(--run) 7%, var(--theme-inset-background, var(--bg-2)));
+  color: var(--run);
+}
+.canvas-notice.is-success svg {
+  color: var(--run);
+}
+.canvas-output {
+  min-width: 0;
+}
+.canvas-output-pre {
   margin: 0;
+  color: var(--text-2);
+  font: var(--fs-xs) / 1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

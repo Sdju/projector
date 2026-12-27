@@ -3,6 +3,7 @@ import { ref, useId } from "vue";
 import type { WorkflowRun } from "@ai-projector/core/modules/workflows/index.ts";
 import { confirmDialog } from "../../common/utilities/dialog.ts";
 import { useCommandScope } from "../ui/commands/index.ts";
+import { ProjectorIcon } from "../ui/icons/index.ts";
 import { UiButton } from "../ui/UiButton/index.ts";
 import { canvasRunAction } from "../workflows/index.ts";
 
@@ -20,16 +21,25 @@ const actions = [
   {
     action: "diff",
     title: "Показать diff",
+    icon: "file-diff",
+    appearance: "outline" as const,
+    tone: "neutral" as const,
     description: "Посмотреть изменения всех этапов задачи с момента создания копии.",
   },
   {
     action: "merge",
     title: "Принять изменения",
+    icon: "git-merge",
+    appearance: "solid" as const,
+    tone: "neutral" as const,
     description: "Закоммитить изменения копии и влить их в исходную ветку проекта.",
   },
   {
     action: "discard",
     title: "Отклонить изменения",
+    icon: "trash-2",
+    appearance: "outline" as const,
+    tone: "danger" as const,
     description:
       "Удалить ветку и рабочую копию задачи со всеми файлами без возможности восстановления.",
   },
@@ -76,32 +86,96 @@ for (const { action, title, description } of actions) {
 }
 </script>
 <template>
-  <section>
-    <code>{{ copy.branch }}</code>
-    <UiButton
-      v-for="{ action, title } in actions"
-      :key="action"
-      size="sm"
-      :disabled="busy"
-      :data-command="prefix + action"
-      @click="execute(prefix + action)"
-      >{{ title }}</UiButton
-    >
-    <p v-if="note" role="status">{{ note }}</p>
-    <pre v-if="diff">{{ diff }}</pre>
+  <section class="worktree-card" aria-label="Рабочая копия задачи">
+    <div class="worktree-bar">
+      <div class="worktree-branch">
+        <ProjectorIcon name="git-branch" aria-hidden="true" />
+        <code>{{ copy.branch }}</code>
+      </div>
+      <div class="worktree-actions">
+        <UiButton
+          v-for="{ action, title, icon, appearance, tone } in actions"
+          :key="action"
+          size="sm"
+          :appearance="appearance"
+          :tone="tone"
+          :disabled="busy"
+          :data-command="prefix + action"
+          @click="execute(prefix + action)"
+        >
+          <ProjectorIcon :name="icon" aria-hidden="true" />
+          {{ title }}
+        </UiButton>
+      </div>
+    </div>
+    <p v-if="note" class="worktree-note" role="status">{{ note }}</p>
+    <pre v-if="diff" class="worktree-diff">{{ diff }}</pre>
   </section>
 </template>
 <style scoped>
-section {
+.worktree-card {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--accent) 5%, var(--theme-inset-background, var(--bg-2)));
+}
+.worktree-bar {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+}
+.worktree-branch {
+  display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
 }
-pre {
+.worktree-branch svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.worktree-branch code {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--theme-raised-background, var(--bg-3));
+  color: var(--text);
+  font: var(--fs-xs) var(--mono);
+  overflow-wrap: anywhere;
+}
+.worktree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.worktree-actions :deep(svg) {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.worktree-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.worktree-diff {
+  margin: 0;
   width: 100%;
   max-height: 50vh;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--theme-inset-background, var(--bg-sunken));
+  color: var(--text-2);
+  font: var(--fs-xs) / 1.5 var(--mono);
   overflow: auto;
   white-space: pre;
 }

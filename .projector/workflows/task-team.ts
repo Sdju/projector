@@ -32,13 +32,35 @@ export default defineWorkflow({
         upsert: [
           // The dedicated result block replaces the preset's raw JSON preview.
           ...(action?.showResult ? [{ ...action, showResult: false }] : []),
+          {
+            id: "task-card",
+            type: "group",
+            layout: "card",
+            title: "Задача",
+            children: ["brief", "route", "state"],
+          },
           { id: "brief", type: "text", text: task },
           { id: "route", type: "text", text: path },
           { id: "state", type: "text", text: state },
-          ...(result ? [{ id: "result", type: "text", text: result.slice(0, 64000) }] : []),
+          ...(result
+            ? [
+                {
+                  id: "result-card",
+                  type: "group" as const,
+                  layout: "card" as const,
+                  title: "Итог задачи",
+                  children: ["result"],
+                },
+                { id: "result", type: "markdown" as const, text: result.slice(0, 64000) },
+              ]
+            : []),
         ],
         ...(!result && snapshot.blocks.some((block) => block.id === "result")
-          ? { remove: ["result"] }
+          ? {
+              remove: snapshot.blocks
+                .filter((b) => b.id === "result" || b.id === "result-card")
+                .map((b) => b.id),
+            }
           : {}),
       });
     };

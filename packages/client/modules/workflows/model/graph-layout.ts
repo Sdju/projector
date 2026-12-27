@@ -84,6 +84,7 @@ function makeLoopBackEdge(
 export function computeWorkflowGraphLayout(
   rawSteps: WorkflowStepRecord[],
   selectedStepId?: string,
+  hiddenIds?: ReadonlySet<string>,
 ): WorkflowGraphLayout {
   const { steps, iterationsByNodeId, loopBacks } = collapseLoopSteps(rawSteps, selectedStepId);
   const nodes: WorkflowGraphNode[] = [];
@@ -151,6 +152,25 @@ export function computeWorkflowGraphLayout(
     prevTopId = step.id;
   }
 
+  // Resolve implicit order and nested branches before bypassing hidden nodes.
+  const visible = hiddenIds?.size ? steps.filter((step) => !hiddenIds.has(step.id)) : steps;
+  if (hiddenIds?.size) {
+    for (const step of visible) {
+      const deps = new Set(predsById.get(step.id));
+      const seen = new Set<string>();
+      for (const id of deps) {
+        if (!hiddenIds.has(id)) continue;
+        deps.delete(id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const parent of predsById.get(id) ?? []) {
+          if (parent !== step.id && !seen.has(parent)) deps.add(parent);
+        }
+      }
+      predsById.set(step.id, [...deps]);
+    }
+  }
+
   const colById = new Map<string, number>();
   const visiting = new Set<string>();
   const computeCol = (id: string): number => {
@@ -167,7 +187,7 @@ export function computeWorkflowGraphLayout(
 
   let maxCol = 0;
   const columns = new Map<number, WorkflowStepRecord[]>();
-  for (const step of steps) {
+  for (const step of visible) {
     const col = computeCol(step.id);
     maxCol = Math.max(maxCol, col);
     const list = columns.get(col) ?? [];
@@ -278,7 +298,7 @@ export function computeWorkflowGraphLayout(
   }
 
   const edgeKeys = new Set<string>();
-  for (const step of steps) {
+  for (const step of visible) {
     const to = byId.get(step.id);
     if (!to) continue;
     for (const predId of predsById.get(step.id) ?? []) {
@@ -291,8 +311,9 @@ export function computeWorkflowGraphLayout(
   }
 
   for (const loop of loopBacks) {
-    const from = byId.get(loop.exitNodeId);
-    const to = byId.get(loop.entryNodeId);
+    const body = loop.bodyNodeIds.filter((id) => byId.has(id));
+    const from = byId.get(loop.exitNodeId) ?? byId.get(body.at(-1) ?? "");
+    const to = byId.get(loop.entryNodeId) ?? byId.get(body[0] ?? "");
     if (!from || !to) continue;
     const bodyYs = loop.bodyNodeIds
       .map((id) => byId.get(id)?.y)
