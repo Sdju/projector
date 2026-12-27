@@ -4,6 +4,7 @@ import type {
   WorkflowRun,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import {
+  type JobPending,
   canvasRequestPending,
   clearCanvasJobs,
   assertCopyAvailable,
@@ -104,7 +105,12 @@ export async function checkTaskBinding(
 export function createCanvasTask(run: WorkflowRun, persist: () => void, signal: AbortSignal) {
   const project = run.projectId!,
     path = run.cwd!;
-  const requests = new AsyncLocalStorage<{ jobId: string; id: string; answer?: string }>();
+  const requests = new AsyncLocalStorage<{
+    jobId: string;
+    id: string;
+    answer?: string;
+    judge?: JobPending["judge"];
+  }>();
   let creating: ReturnType<typeof createWorktree> | undefined;
   async function create() {
     const { id, branch, cwd } = await createWorktree(project, path);

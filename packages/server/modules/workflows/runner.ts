@@ -265,7 +265,8 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
     onAsk(question: WorkflowPendingQuestion) {
       controller.signal.throwIfAborted();
       if (run.pending) throw new Error("Дождитесь ответа на предыдущий вопрос");
-      run.pending = question;
+      const request = task?.requests.getStore();
+      run.pending = request?.judge ? { ...question, judge: request.judge } : question;
       run.status = "needs-user";
       persist();
       return new Promise<string>((resolveAnswer, rejectAnswer) => {
@@ -275,7 +276,6 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
           rejectAnswer(new Error(STOPPED_WORKFLOW_ERROR));
         };
         controller.signal.addEventListener("abort", onAbort, { once: true });
-        const request = task?.requests.getStore();
         entry.pendingAnswer = {
           request,
           resolve(value: string) {

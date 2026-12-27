@@ -61,10 +61,6 @@ const outcome = computed(() => {
   }
   return statusLabel(status);
 });
-const route = computed(() => {
-  const block = props.doc.blocks.find((b) => b.id === "route");
-  return block?.type === "text" ? block.text : "";
-});
 function result(s: WorkflowStepRecord) {
   return (
     s.error ||
@@ -72,20 +68,24 @@ function result(s: WorkflowStepRecord) {
     (typeof s.output === "string" ? s.output : JSON.stringify(s.output, null, 2))
   );
 }
+const answers = computed(() =>
+  props.run.steps.filter(
+    (s) => s.kind === "ask" && s.id !== props.run.pending?.stepId && s.output !== undefined,
+  ),
+);
+function answerLabel(s: WorkflowStepRecord) {
+  const options = (s.input as { options?: unknown } | undefined)?.options;
+  if (Array.isArray(options)) {
+    const option = options.find((o) => field(o, "id") === s.output);
+    if (option) return field(option, "label");
+  }
+  return result(s);
+}
 const events = computed(() => {
   const history = props.doc.blocks.find((b) => b.id === "history");
   const steps = props.run.steps;
   return steps.flatMap((s, index) => {
-    if (s.kind === "ask")
-      return [
-        {
-          id: s.id,
-          next: undefined,
-          label: field(s.input, "prompt") || s.label,
-          text:
-            result(s) ?? (s.id === props.run.pending?.stepId ? "Ожидание ответа" : "Без ответа"),
-        },
-      ];
+    if (s.kind === "ask") return [];
     const demo =
       history?.type === "steps" && s.output === true
         ? history.items.find((item) => item.title === s.label)?.text
@@ -103,8 +103,8 @@ const events = computed(() => {
 </script>
 <template>
   <section class="execution" aria-label="Ход задачи">
-    <strong>{{ outcome }}</strong>
-    <span v-if="route">{{ route }}</span>
+    <strong>{{ run.pending ? "Ход задачи" : outcome }}</strong>
+
     <UiButton
       v-if="run.resumedFromRunId"
       size="sm"
@@ -118,9 +118,23 @@ const events = computed(() => {
       :selected-step-id="step?.id"
       @select="(stepId) => scope.executeCommand('ide.canvas.workflow.step', { stepId })"
     />
-    <div v-if="step">
+    <div
+      v-if="step?.kind === 'ask' && selected && step.id !== run.pending?.stepId"
+      class="decision"
+    >
+      <pre>{{ field(step.input, "prompt") || step.label }}</pre>
+      <b>{{ answerLabel(step) }}</b>
+    </div>
+    <div
+      v-else-if="
+        step &&
+        step.kind !== 'ask' &&
+        result(step) &&
+        !events.some((event) => event.id === step?.id)
+      "
+    >
       <b>{{ step.label }}</b>
-      <pre v-if="result(step)">{{ result(step) }}</pre>
+      <pre>{{ result(step) }}</pre>
     </div>
     <div v-for="event in events" :key="event.id" class="decision">
       <UiButton
@@ -134,6 +148,15 @@ const events = computed(() => {
       <b v-else>{{ event.label }}</b>
       <pre>{{ event.text }}</pre>
     </div>
+    <details v-if="answers.length">
+      <summary>История ответов · {{ answers.length }}</summary>
+      <div class="history">
+        <div v-for="item in answers" :key="item.id" class="decision">
+          <pre>{{ field(item.input, "prompt") || item.label }}</pre>
+          <b>{{ answerLabel(item) }}</b>
+        </div>
+      </div>
+    </details>
   </section>
 </template>
 <style scoped>
@@ -143,8 +166,16 @@ const events = computed(() => {
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
-.execution > span {
-  color: var(--accent);
+summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.history {
+  display: grid;
+  gap: var(--sp-3);
+  padding-block: var(--sp-2);
+  max-height: 18rem;
+  overflow: auto;
 }
 .decision {
   padding-inline-start: var(--sp-3);

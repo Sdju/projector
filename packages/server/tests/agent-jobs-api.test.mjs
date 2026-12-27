@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test, vi } from "vite-plus/test";
 
 const root = await realpath(await mkdtemp(join(tmpdir(), "projector-jobs-api-")));
 const work = join(root, "work");
@@ -688,7 +688,22 @@ test("a new chat reuses a restored folder and its saved history prevents cleanup
   expect((await manage("clean")).ok).toBe(false);
 });
 
-test("Canvas permission cannot be granted through tool-result, jobs or generic workflow answers", async () => {
+test("Canvas uses Judge before requesting an exclusive manual permission", async ({
+  onTestFinished,
+}) => {
+  const verdict = await import("../modules/judge/verdict.ts");
+  const assessment = {
+    score: 4,
+    label: "высокий",
+    reason: "Запись",
+    confidence: "high",
+    conflict: false,
+  };
+  const judge = vi
+    .spyOn(verdict, "judgeAction")
+    .mockResolvedValueOnce({ ...assessment, score: 1, label: "безопасно", reason: "Чтение" })
+    .mockResolvedValue(assessment);
+  onTestFinished(() => judge.mockRestore());
   const { canvasStore } = await import("../modules/canvas/index.ts");
   const { userWorkflowsDir } = await import("../modules/workflows/index.ts");
   registerAgentBackend({
@@ -696,6 +711,8 @@ test("Canvas permission cannot be granted through tool-result, jobs or generic w
     label: "Approval",
     capabilities: { hosted: true },
     async run(options) {
+      const read = await options.approve({ title: "Read?", tool: "read", input: {} });
+      if (!read) throw new Error("Read denied");
       const allowed = await options.approve({ title: "Write?", tool: "write", detail: "test" });
       options.emit("done", { text: String(allowed) });
     },
@@ -728,6 +745,11 @@ test("Canvas permission cannot be granted through tool-result, jobs or generic w
   const pending = await until(async () => {
     const next = await read();
     return next.pending && next;
+  });
+  expect(judge.mock.calls.map(([action]) => action.tool)).toEqual(["read", "write"]);
+  expect(pending.pending).toMatchObject({
+    prompt: "Write?",
+    judge: { score: 4, reason: "Запись" },
   });
   const jobPath = "/api/agent/jobs/" + pending.steps[0].jobId;
   const { job } = await (await request(jobPath)).json();

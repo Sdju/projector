@@ -615,12 +615,12 @@ workspaceTest(
  {type:"text",id:"before",text:"Before\\n".repeat(100)},
  {type:"workflow",id:"go",workflowId:"user/task",label:"Start",showAsk:true}]};
  window.posts=[];
- const run={id:"ab1234567890",projectId:"browser-tab-test",workflowTitle:"Task",workflowId:"user/task",steps:[],createdAt:1,rev:5,canvas:{id,blockId:"go",exclusive:true},taskWorktree:{id:"12345678",branch:"projector/12345678"},status:"needs-user",pending:{stepId:"confirm",createdAt:1,prompt:"Allow?",options:[{id:"yes",label:"Allow"}]}};
+ const run={id:"ab1234567890",projectId:"browser-tab-test",workflowTitle:"Task",workflowId:"user/task",steps:[],createdAt:1,rev:5,canvas:{id,blockId:"go",exclusive:true},taskWorktree:{id:"12345678",branch:"projector/12345678"},status:"needs-user",pending:{stepId:"confirm",createdAt:1,prompt:"Allow?\\nbash\\n$ sed -n 1,80p packages/client/modules/ui/icons/registry.ts",confirm:true,judge:{score:3,label:"умеренный",reason:"Проверьте команду",confidence:"medium"},options:[{id:"yes",label:"Да"},{id:"no",label:"Нет"}]}};
  window.fetch=async(url,init={})=>{
  if(String(url).includes('/canvases'))return Response.json(doc);
  if(String(url).includes('/workflows/runs/')){
  if(!run.steps.length)run.steps=[{id:'review',label:'Ревью 1',kind:'step',status:'done',startedAt:1,endedAt:2,output:'FIX: проверка'},
- {id:'confirm',label:'Разрешение',kind:'ask',status:run.status,startedAt:2,input:{prompt:"Allow?"}}];
+ {id:'confirm',label:'Разрешение',kind:'ask',status:run.status,startedAt:2,input:{prompt:run.pending.prompt,options:run.pending.options}}];
  if(init.method==="POST"){
  if(!url.endsWith("/canvas"))throw Error("wrong endpoint");
  const body=JSON.parse(init.body);
@@ -654,6 +654,16 @@ workspaceTest(
         browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
       )
       .toBe("confirm");
+    expect(
+      await browser.evaluate(`(() => {
+      const q=document.querySelector("article.canvas .question");
+      const buttons=q.querySelectorAll("button");
+      return [q.innerText.includes("Проверьте команду"),
+        buttons[0].offsetTop===buttons[1].offsetTop,
+        q.getBoundingClientRect().bottom<=document.querySelector(".execution").getBoundingClientRect().top,
+        document.querySelector("article.canvas").innerText.split("Allow?").length-1];
+    })()`),
+    ).toEqual([true, true, true, 1]);
     await browser.click('.execution [data-step-id="review"]');
     await expect
       .poll(() =>
@@ -676,6 +686,10 @@ workspaceTest(
         browser.evaluate("document.querySelector('.execution .is-selected')?.dataset.stepId"),
       )
       .toBe("fix");
+    await browser.click(".execution summary");
+    expect(
+      await browser.evaluate('document.querySelector(".execution .history")?.innerText'),
+    ).toContain("Да");
     await click("ide.canvas.worktree.diff");
     await expect.poll(() => browser.evaluate("document.body.innerText")).toContain("+draft");
     expect(await browser.evaluate("posts")).toEqual([

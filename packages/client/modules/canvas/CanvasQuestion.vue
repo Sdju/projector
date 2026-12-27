@@ -55,37 +55,79 @@ scope.registerCommand({
 });
 </script>
 <template>
-  <form @submit.prevent="execute(command, { value: input })">
-    <p>{{ question.prompt }}</p>
-    <template v-if="question.options?.length">
-      <UiButton
-        v-for="opt in question.options"
-        :key="opt.id"
-        type="button"
-        :data-command="command"
-        :title="opt.description"
-        :disabled="busy"
-        @click="execute(command, { value: opt.id })"
-        >{{ opt.label }}</UiButton
-      >
-    </template>
-    <template v-else>
-      <UiControl
-        v-model="input"
-        :aria-label="question.prompt"
-        :placeholder="question.placeholder"
-        :disabled="busy"
-        grow
-      />
-      <UiButton type="submit" appearance="solid" :data-command="command" :busy="busy"
-        >Ответить</UiButton
-      >
-    </template>
+  <form class="question" @submit.prevent="execute(command, { value: input })">
+    <strong>{{ question.confirm ? "Требуется подтверждение" : "Вопрос" }}</strong>
+    <div v-if="question.judge" class="verdict">
+      <b>Судья · {{ question.judge.score }}/5 · {{ question.judge.label }}</b>
+      <span>{{ question.judge.reason }}</span>
+      <span v-if="question.judge.effect">{{ question.judge.effect }}</span>
+    </div>
+    <pre v-if="question.confirm">{{ question.prompt }}</pre>
+    <p v-else>{{ question.prompt }}</p>
+    <div class="answers">
+      <template v-if="question.options?.length">
+        <UiButton
+          v-for="opt in question.options"
+          :key="opt.id"
+          type="button"
+          :data-command="command"
+          :title="opt.description"
+          :disabled="busy"
+          @click="execute(command, { value: opt.id })"
+          >{{ opt.label }}</UiButton
+        >
+      </template>
+      <template v-else>
+        <UiControl
+          v-model="input"
+          :aria-label="question.prompt"
+          :placeholder="question.placeholder"
+          :disabled="busy"
+          grow
+        />
+        <UiButton type="submit" appearance="solid" :data-command="command" :busy="busy"
+          >Ответить</UiButton
+        >
+      </template>
+    </div>
     <p v-if="error" role="alert">{{ error }}</p>
   </form>
 </template>
 <style scoped>
-form {
+.question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  overflow-wrap: anywhere;
+}
+.verdict {
+  display: grid;
+  gap: var(--sp-1);
+  color: var(--muted);
+}
+.verdict b {
+  color: var(--text);
+}
+pre {
+  margin: 0;
+  padding: var(--sp-2);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.12);
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: var(--fs-sm);
+}
+.answers button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.answers {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);

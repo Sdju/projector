@@ -47,7 +47,7 @@ watchPostEffect(() => {
     requestAnimationFrame(() => {
       if (node.isConnected && focusBlock.value === target) {
         node.focus({ preventScroll: true });
-        node.scrollIntoView({ block: "center" });
+        node.scrollIntoView({ block: current.value?.canvas?.exclusive ? "start" : "center" });
         focusBlock.value = undefined;
       }
     });
@@ -183,7 +183,7 @@ async function openRun() {
 }
 </script>
 <template>
-  <form ref="action" tabindex="-1" @submit.prevent="submit">
+  <form class="launch" ref="action" tabindex="-1" @submit.prevent="submit">
     <UiButton
       v-if="current?.canvas?.templateId"
       size="sm"
@@ -218,34 +218,15 @@ async function openRun() {
       @click="openRun"
       >{{ block.workflowId }} · {{ current ? statusLabel(current.status) : "загрузка" }}</UiButton
     >
-    <CanvasExecution
-      v-if="current?.canvas?.exclusive"
-      :key="current.id"
-      :run="current"
-      :doc="doc"
-      :execute="execute"
-    />
-    <WorkflowAgents v-if="block.type === 'workflow' && current?.steps?.length" :run="current" />
-    <p v-if="current?.taskResolution" role="status">
-      {{ current.taskResolution === "merge" ? "Изменения приняты" : "Изменения отклонены" }}
-    </p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="failure || error || current?.error" role="alert">
-      {{ failure || error || current?.error }}
-    </p>
-    <pre
-      v-if="
-        block.type === 'workflow' &&
-        block.showResult &&
-        current?.status === 'done' &&
-        current.output !== undefined
-      "
-      >{{
-        typeof current.output === "string"
-          ? current.output
-          : JSON.stringify(current.output, null, 2)
-      }}</pre>
   </form>
+  <CanvasQuestion
+    v-if="block.type === 'workflow' && block.showAsk && current?.pending && !doc.archived"
+    :key="current.id + ':' + current.pending.stepId + ':' + current.pending.createdAt"
+    :run="current"
+    :question="current.pending"
+    :project-id="projectId"
+    @refresh="refresh"
+  />
   <CanvasRunControls
     v-if="block.type === 'workflow' && current"
     :run="current"
@@ -261,17 +242,34 @@ async function openRun() {
     :copy="current.taskWorktree"
     @refresh="refresh"
   />
-  <CanvasQuestion
-    v-if="block.type === 'workflow' && block.showAsk && current?.pending && !doc.archived"
-    :key="current.id + ':' + current.pending.stepId + ':' + current.pending.createdAt"
+  <CanvasExecution
+    v-if="current?.canvas?.exclusive"
+    :key="current.id"
     :run="current"
-    :question="current.pending"
-    :project-id="projectId"
-    @refresh="refresh"
+    :doc="doc"
+    :execute="execute"
   />
+  <WorkflowAgents v-if="block.type === 'workflow' && current?.steps?.length" :run="current" />
+  <p v-if="current?.taskResolution" role="status">
+    {{ current.taskResolution === "merge" ? "Изменения приняты" : "Изменения отклонены" }}
+  </p>
+  <p v-if="notice" role="status">{{ notice }}</p>
+  <p v-if="failure || error || current?.error" role="alert">
+    {{ failure || error || current?.error }}
+  </p>
+  <pre
+    v-if="
+      block.type === 'workflow' &&
+      block.showResult &&
+      current?.status === 'done' &&
+      current.output !== undefined
+    "
+    >{{
+      typeof current.output === "string" ? current.output : JSON.stringify(current.output, null, 2)
+    }}</pre>
 </template>
 <style scoped>
-form,
+.launch,
 fieldset {
   display: grid;
   gap: var(--sp-3);
@@ -281,6 +279,11 @@ fieldset {
   border: 0;
   margin: 0;
   padding: 0;
+}
+.launch:has([data-command="ide.canvas.open"]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
 }
 button {
   justify-self: start;

@@ -305,7 +305,7 @@ export async function executeAgentStep(
           seenPendingIds.add(card.id);
           const handle = () => handlePendingCard(job.id, card, options, env.task);
           const updated = await (env.task
-            ? env.task.requests.run({ jobId: job.id, id: card.id }, handle)
+            ? env.task.requests.run({ jobId: job.id, id: card.id, judge: card.judge }, handle)
             : handle());
           if (!updated && env.task)
             throw new Error("Обработайте запрос агента через ctx.ask или ctx.confirm на Canvas");

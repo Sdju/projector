@@ -222,7 +222,7 @@ export function createWorkflowContext(
           hooks.onStepUpdate(stepId, { status: "running" });
           return answer;
         },
-        { input: { prompt: options.prompt }, after: options.after },
+        { input: { prompt: options.prompt, options: options.options }, after: options.after },
       );
     },
 

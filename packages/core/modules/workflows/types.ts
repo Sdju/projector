@@ -1,3 +1,4 @@
+import type { JudgeVerdict } from "../agent-judge/index.ts";
 import type {
   WorkflowLaunchForm,
   WorkflowQuestionOption,
@@ -131,6 +132,7 @@ export interface WorkflowPendingQuestion {
   defaultValue?: string;
   options?: WorkflowQuestionOption[];
   confirm?: boolean;
+  judge?: JudgeVerdict;
   createdAt: number;
 }
 
