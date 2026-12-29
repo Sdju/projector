@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ProjectorIcon } from "../../ui/icons/index.ts";
 import ComposerLayout from "./ComposerLayout.vue";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import type { MessageChip, MessagePart } from "../../agent-core/index.ts";
 import AgentInput from "./AgentInput.vue";
 import AgentDictation from "./AgentDictation.vue";
@@ -10,6 +10,7 @@ import AgentFormPanel from "./AgentFormPanel.vue";
 import AgentWorkClock from "./AgentWorkClock.vue";
 import AgentQuote from "./AgentQuote.vue";
 import { UiButton } from "../../ui/UiButton/index.ts";
+import { useCommandScope } from "../../ui/commands/index.ts";
 
 const draft = defineModel<string>({ required: true });
 const parts = defineModel<MessagePart[]>("parts", { default: () => [] });
@@ -77,6 +78,35 @@ const input = ref<InstanceType<typeof AgentInput>>();
 const dictation = ref<InstanceType<typeof AgentDictation>>();
 const formPanel = ref<InstanceType<typeof AgentFormPanel>>();
 const formSubmittable = ref(false);
+const filePicker = ref<HTMLInputElement>();
+const commands = useCommandScope(`composer:${useId()}`, () => ({
+  surface: "agent-chat",
+  project: props.projectId ?? null,
+}));
+
+async function chooseFiles() {
+  if (props.disabled) return;
+  dismissForm();
+  await nextTick();
+  filePicker.value?.click();
+}
+
+function filesSelected(event: Event) {
+  const picker = event.target as HTMLInputElement;
+  const files = [...(picker.files ?? [])];
+  picker.value = "";
+  if (files.length) void input.value?.attachFiles(files);
+}
+
+commands.scope.registerCommand({
+  id: "ide.chat.attach",
+  palette: false,
+  title: "Прикрепить файлы",
+  description:
+    "Открывает системный выбор файлов и добавляет выбранные вложения в черновик сообщения.",
+  enabled: () => !props.disabled && !formOpen.value,
+  run: chooseFiles,
+});
 watch(
   () => formOpen.value,
   (open) => {
@@ -194,7 +224,30 @@ defineExpose({
       @open="(chip) => emit('open', chip)"
       @fail="(message) => emit('fail', message)"
     />
-    <template #controls><slot name="controls" /></template>
+    <template #controls>
+      <template v-if="!formOpen">
+        <input
+          ref="filePicker"
+          class="file-picker"
+          type="file"
+          multiple
+          tabindex="-1"
+          aria-hidden="true"
+          @change="filesSelected"
+        />
+        <UiButton
+          shape="icon"
+          size="sm"
+          title="Прикрепить файлы"
+          aria-label="Прикрепить файлы"
+          :disabled="disabled"
+          @click="commands.scope.executeCommand('ide.chat.attach')"
+        >
+          <ProjectorIcon name="paperclip" aria-hidden="true" />
+        </UiButton>
+      </template>
+      <slot name="controls" />
+    </template>
     <template #dictation>
       <AgentDictation v-if="!formOpen" ref="dictation" :project-id="projectId" :input="input" />
     </template>
@@ -219,6 +272,9 @@ defineExpose({
 </template>
 
 <style scoped>
+.file-picker {
+  display: none;
+}
 .composer-form {
   min-width: 0;
   border-bottom: 1px solid var(--line);

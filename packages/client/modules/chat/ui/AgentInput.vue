@@ -43,11 +43,12 @@ const emit = defineEmits<{ submit: []; open: [chip: MessageChip]; fail: [message
 const host = ref<HTMLElement>();
 const view = shallowRef<EditorView>();
 let dictationRange: { from: number; to: number; valid: boolean } | undefined;
-const { acceptsDrag, dropData, pasteImages, rememberCaret, beginDrag, endDrag } = useComposerDrop({
-  projectId: () => props.projectId,
-  view,
-  onFail: (message) => emit("fail", message),
-});
+const { acceptsDrag, dropData, pasteImages, attachFiles, rememberCaret, beginDrag, endDrag } =
+  useComposerDrop({
+    projectId: () => props.projectId,
+    view,
+    onFail: (message) => emit("fail", message),
+  });
 
 const trigger = ref<ComposerTrigger>();
 const dismissed = ref("");
@@ -259,6 +260,7 @@ defineExpose({
   },
   acceptsDrag,
   dropData,
+  attachFiles,
   beginDrag,
   endDrag,
   /** Puts the cursor behind everything written. */

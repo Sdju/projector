@@ -94,6 +94,7 @@ import LucideMonitor from "~icons/lucide/monitor";
 import LucideNetwork from "~icons/lucide/network";
 import LucidePackage from "~icons/lucide/package";
 import LucidePalette from "~icons/lucide/palette";
+import LucidePaperclip from "~icons/lucide/paperclip";
 import LucidePanelLeft from "~icons/lucide/panel-left";
 import LucidePanelRight from "~icons/lucide/panel-right";
 import LucidePanelsTopLeft from "~icons/lucide/panels-top-left";
@@ -257,6 +258,7 @@ export const lucideIcons: Record<string, Component> = {
   network: LucideNetwork,
   package: LucidePackage,
   palette: LucidePalette,
+  paperclip: LucidePaperclip,
   "panel-left": LucidePanelLeft,
   "panel-right": LucidePanelRight,
   "panels-top-left": LucidePanelsTopLeft,

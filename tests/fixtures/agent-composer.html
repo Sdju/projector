@@ -14,15 +14,29 @@
     '<IntelligentForm summary="Fold"><Field type="text" name="note" label="Заметка" initial="ok" /></IntelligentForm>';
   const draft = ref("");
   const parts = ref([]);
-  window.fixture = { ready: true, submitted: [] };
+  window.fixture = { ready: true, submitted: [], uploads: [], commands: {}, warnings: [] };
+  const warn = console.warn;
+  console.warn = (...args) => {
+    window.fixture.warnings.push(args.join(" "));
+    warn(...args);
+  };
+  globalThis.fetch = async (url) => {
+    if (!String(url).startsWith("/api/agent/attachments?")) throw new Error("unexpected " + url);
+    window.fixture.uploads.push(String(url));
+    return {
+      ok: true,
+      json: async () => ({ path: "/tmp/selected.txt", mime: "text/plain" }),
+    };
+  };
   const scope = {
     id: "composer-fixture",
     activate() {},
-    registerCommand() {
+    registerCommand(command) {
+      window.fixture.commands[command.id] = command;
       return () => {};
     },
     describe() {},
-    executeCommand: async () => {},
+    executeCommand: async (id) => window.fixture.commands[id]?.run(),
     resolveKeybinding() {},
     dispose() {},
   };

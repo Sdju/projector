@@ -49,7 +49,9 @@ test.concurrent(
 
     // Folding returns the text field; it must not submit the form.
     await browser.click(".composer-form .form-fold");
-    await wait('document.querySelector(".composer-form") === null');
+    await wait(
+      'document.querySelector(".composer-form") === null && !document.querySelector(".composer").classList.contains("form-mode")',
+    );
     expect(await browser.evaluate("window.fixture.submitted.length")).toBe(0);
     expect(
       await browser.evaluate('document.querySelector(".composer").classList.contains("form-mode")'),
@@ -62,6 +64,57 @@ test.concurrent(
       "Заметка",
     );
     expect(await browser.evaluate("window.fixture.submitted.length")).toBe(0);
+    expect(browser.errors).toEqual([]);
+  },
+);
+
+test.concurrent(
+  "the attachment button uploads files chosen through the system picker",
+  { skip: !chromium, timeout: 30000, retry: 1 },
+  async ({ onTestFinished }) => {
+    const html = await readFile(
+      new URL("../../../tests/fixtures/agent-composer.html", import.meta.url),
+      "utf8",
+    );
+    const fixture = await createBrowserFixture({
+      pages: { "/composer": html.replace("            form,\n", "") },
+    });
+    onTestFinished(() => fixture.close());
+    const browser = await createChromium(fixture.directory);
+    onTestFinished(() => browser.close());
+    await browser.open(fixture.url("/composer"));
+    const wait = async (expression, ms = 8000) => {
+      for (let waited = 0; waited < ms; waited += 50) {
+        if (await browser.evaluate(expression)) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(await browser.evaluate(expression)).toBeTruthy();
+    };
+
+    await wait('document.querySelector("[aria-label=\\"Прикрепить файлы\\"]") !== null');
+    await browser.evaluate(`(() => {
+      document.querySelector(".file-picker").click = () => { window.fixture.pickerOpened = true; };
+    })()`);
+    await browser.click('[aria-label="Прикрепить файлы"]');
+    await wait("window.fixture.pickerOpened === true");
+    expect(await browser.evaluate('document.querySelector(".file-picker").multiple')).toBe(true);
+    await browser.evaluate(`(() => {
+      const picker = document.querySelector(".file-picker");
+      const data = new DataTransfer();
+      data.items.add(new File(["selected contents"], "selected.txt", { type: "text/plain" }));
+      picker.files = data.files;
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await wait(
+      'window.fixture.uploads.length === 1 && document.querySelector(".composer-chip") !== null',
+    );
+    expect(await browser.evaluate("window.fixture.uploads[0]")).toContain("selected.txt");
+    expect(await browser.evaluate('document.querySelector(".file-picker").value')).toBe("");
+    expect(
+      await browser.evaluate(
+        'window.fixture.warnings.filter((warning) => warning.includes("показана запасная"))',
+      ),
+    ).toEqual([]);
     expect(browser.errors).toEqual([]);
   },
 );

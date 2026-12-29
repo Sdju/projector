@@ -100,7 +100,7 @@ test.concurrent(
     const browser = await createChromium(fixture.directory);
     onTestFinished(() => browser.close());
     await browser.open(fixture.url("/dictation"));
-    expect(await browser.evaluate("window.fixture.scopeCount")).toBe(2);
+    expect(await browser.evaluate("window.fixture.scopeCount")).toBe(4);
     const wait = async (expression, ms = 8000) => {
       for (let waited = 0; waited < ms; waited += 50) {
         if (await browser.evaluate(expression)) return;
@@ -127,7 +127,7 @@ test.concurrent(
     );
     expect(await browser.evaluate("window.fixture.submitted")).toBe(0);
 
-    await browser.evaluate(`window.fixture.commands["ide.dictation.start"].run()`);
+    await browser.evaluate(`document.querySelector('[aria-label="Начать диктовку"]').click()`);
     await wait("document.querySelector('[aria-label=\"Завершить диктовку\"]') !== null");
     await browser.evaluate(
       `window.fixture.nodes.findLast((node) => typeof node.port.onmessage === "function").port.onmessage({ data: new Float32Array([0, 0.5]) })`,
