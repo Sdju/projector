@@ -32,10 +32,10 @@ export async function withMergeWorkflow<T>(
             if (status === "needs-user" && !interactive) queueMicrotask(() => controller.abort());
           },
           async finalize(ctx, output) {
-            const result = output as { status?: string; message?: string } | null;
+            const result = output as { status?: string; message?: string; report?: string } | null;
             if (result?.status !== "ready")
               throw new Error(result?.message || "Workflow не разрешил слияние");
-            return apply(ctx);
+            return apply(ctx, builtin ? result.report : undefined);
           },
           onStarted(runId) {
             if (interactive && (!builtin || input.resumed || input.conflicts.length))

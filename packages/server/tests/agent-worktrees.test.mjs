@@ -283,3 +283,61 @@ test("an external worktree folder can be removed without deleting its branch", a
   await manageCopy("external-remove", main, "", "remove", "", "", stale.path);
   expect(await findCopy()).toBeUndefined();
 });
+
+test("merge asks about incompatible intent and confirms the resolution without dumping the branch", async () => {
+  const { mergeWorkflow } = await import("../modules/workflows/builtin-merge.ts");
+  await import("../../../tests/helpers/builtins.mjs");
+  const main = await project("resolution");
+  const copy = await createWorktree("resolution", main);
+  await writeFile(join(copy.cwd, "app/a.txt"), "source\n");
+  for (let i = 0; i < 40; i++)
+    await writeFile(join(copy.cwd, `clean-${i}.txt`), "unrelated-patch-content\n");
+  await writeFile(join(main, "app/a.txt"), "target\n");
+  git(main, "commit", "-qam", "target");
+
+  const result = await mergeWorktree("resolution", copy.id, main, {
+    builtin: true,
+    async run(_, cwd, input, apply) {
+      const ctx = {
+        cwd,
+        signal: new AbortController().signal,
+        step: (_, fn) => fn(),
+        async ask({ id, prompt, confirm }) {
+          if (id === "resolution") return "agent";
+          if (!id) {
+            expect(prompt).toBe("Какой режим оставить?");
+            return "Оба";
+          }
+          expect(id).toBe("merge-apply");
+          expect(confirm).toBe(true);
+          expect(prompt).toContain("Сохранены оба режима");
+          expect(prompt).toContain("Тесты не запускались");
+          expect(prompt).toContain("Вне конфликтов исправлено файлов: 1");
+          expect(prompt).toContain("clean-1.txt");
+          expect(prompt).not.toMatch(/unrelated-patch-content|diff --git|clean-39/);
+          expect(prompt.length).toBeLessThan(800);
+          expect(await readFile(join(main, "app/a.txt"), "utf8")).toBe("target\n");
+          return "apply";
+        },
+        async agent({ continueJobId, task }) {
+          if (!continueJobId)
+            return { jobId: "first", result: '{"question":"Какой режим оставить?"}' };
+          expect(continueJobId).toBe("first");
+          expect(task).toContain("Оба");
+          await writeFile(join(cwd, "app/a.txt"), "target\nsource\n");
+          await writeFile(join(cwd, "clean-1.txt"), "extra\n");
+          git(cwd, "add", "-A");
+          return {
+            result:
+              '{"decision":"Сохранены оба режима","checks":"Тесты не запускались","risk":"diff --git a/b b/b"}',
+          };
+        },
+      };
+      const output = await mergeWorkflow.run(ctx, input);
+      expect(output.status).toBe("ready");
+      return apply(ctx, output.report);
+    },
+  });
+  expect(result.merged).toBe(true);
+  expect(await readFile(join(main, "app/a.txt"), "utf8")).toBe("target\nsource\n");
+});

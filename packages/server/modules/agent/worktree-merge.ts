@@ -4,7 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { dataDir } from "@ai-projector/core/modules/app-paths/index.ts";
 import type { WorkflowContext } from "@ai-projector/core/modules/workflows/index.ts";
-import { PATCH_LIMIT, secretPath } from "./jobs-diff.ts";
+import { secretPath } from "./jobs-diff.ts";
 import { git, rawGit, IDENTITY, branchName, head, dirty, sameWorktree } from "./worktree-git.ts";
 
 export interface MergeInput {
@@ -22,7 +22,7 @@ export interface MergePolicy {
     projectId: string,
     cwd: string,
     input: MergeInput,
-    apply: (ctx: WorkflowContext) => Promise<MergeResult>,
+    apply: (ctx: WorkflowContext, report?: string) => Promise<MergeResult>,
   ): Promise<MergeResult>;
 }
 
@@ -63,7 +63,7 @@ async function verify(cwd: string, base: string) {
     const detail = String((error as { stdout?: string }).stdout ?? "").slice(0, 1500);
     throw new Error("Проверьте маркеры конфликтов и пробелы (git diff --check). " + detail);
   }
-  return tree;
+  return { tree, files: paths.split("\0").filter(Boolean).length };
 }
 
 export async function withMergeCopy(
@@ -115,28 +115,61 @@ export async function withMergeCopy(
     const original = resumed || conflicts.length ? undefined : await git(cwd, ["write-tree"]);
     if (!policy && conflicts.length)
       throw new Error("Конфликт, проект не изменён: " + conflicts.join(", "));
+    // Capture Git's automatic result before the resolver can modify the index.
+    const automatic = resumed
+      ? undefined
+      : (original ??
+        (await git(cwd, ["rev-parse", "--verify", "AUTO_MERGE^{tree}"]).catch(() => undefined)));
     keep = !!policy;
     return await (policy
       ? policy.run(projectId, cwd, { ...input, conflicts, resumed }, apply)
       : apply());
 
-    async function apply(ctx?: WorkflowContext) {
+    async function apply(ctx?: WorkflowContext, report?: string) {
       const check = () => verify(cwd, base);
-      const tree = ctx
+      const { tree, files } = ctx
         ? await ctx.step("merge-verify", check, { label: "Проверка результата" })
         : await check();
       if (tree !== original) {
         if (fast || !ctx) throw new Error("Результат слияния изменился");
-        const patch = await rawGit(cwd, ["diff", "--no-ext-diff", "--no-textconv", base, tree]);
-        const preview =
-          patch.length > PATCH_LIMIT
-            ? patch.slice(0, PATCH_LIMIT) + `\n… Полный diff: git diff ${base} ${tree} в ${cwd}`
-            : patch || "Изменения относительно целевой ветки отсутствуют";
+        const details = [
+          `${source.branch} → ${target.branch}`,
+          resumed
+            ? "Продолжение сохранённого слияния."
+            : `Файлов с конфликтами: ${conflicts.length}.`,
+          files
+            ? `Изменено файлов относительно цели: ${files}.`
+            : "Дерево целевой ветки не изменится.",
+          "Конфликтов в индексе нет. git diff --check прошёл.",
+        ];
+        if (automatic) {
+          const resolved = new Set(conflicts);
+          const paths = await rawGit(cwd, [
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            automatic,
+            tree,
+          ]);
+          const extra = paths.split("\0").filter((path) => path && !resolved.has(path));
+          if (extra.length)
+            details.push(
+              `Вне конфликтов исправлено файлов: ${extra.length}. ${extra
+                .filter((path) => !secretPath(path))
+                .slice(0, 3)
+                .map((path) => JSON.stringify(path))
+                .join(", ")
+                .slice(0, 180)}`,
+            );
+        }
+        if (report) details.push("", report);
+        details.push("", `Полный diff по запросу: git diff ${base} ${tree}`);
         const answer = await ctx.ask({
           id: "merge-apply",
           confirm: true,
           label: "Применение решения",
-          prompt: "Проверьте изменения относительно " + target.branch + "\n" + preview,
+          prompt: details.join("\n"),
           options: [
             { id: "apply", label: "Применить решение" },
             { id: "cancel", label: "Отменить слияние" },
