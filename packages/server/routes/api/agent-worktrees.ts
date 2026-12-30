@@ -1,4 +1,5 @@
 import {
+  type MergePolicy,
   assertCopyAvailable,
   holdJobWorktree,
   worktreeInventory,
@@ -7,6 +8,7 @@ import {
   removeWorktree,
   worktreeStatus,
 } from "../../modules/agent/index.ts";
+import { withMergeWorkflow } from "../../modules/workflows/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
@@ -71,9 +73,9 @@ export const routes: RouteDefinition[] = [
       );
     },
   },
-  {
+  ...(["merge", "discard"] as const).map((action): RouteDefinition => ({
     method: "POST",
-    path: "/api/agent/worktree/merge",
+    path: "/api/agent/worktree/" + action,
     handler: async ({ req, res }) => {
       if (!accessAllowed(req, true))
         throw new HttpError(403, "Доступно только со страницы Projector");
@@ -81,33 +83,22 @@ export const routes: RouteDefinition[] = [
       const projectId = asString(body.projectId);
       const id = asString(body.id);
       const root = await projectPath(projectId);
-      const release = holdJobWorktree(id);
-      try {
-        await assertCopyAvailable(projectId, id, "chat");
-        json(res, 200, await mergeWorktree(projectId, id, root));
-      } finally {
-        release();
+      async function settle(policy?: MergePolicy) {
+        const release = holdJobWorktree(id);
+        try {
+          await assertCopyAvailable(projectId, id, "chat");
+          if (action === "merge") return await mergeWorktree(projectId, id, root, policy);
+          await removeWorktree(projectId, id, root);
+          return { ok: true };
+        } finally {
+          release();
+        }
       }
+      const result =
+        action === "merge"
+          ? await withMergeWorkflow(settle, body.interactive === true)
+          : await settle();
+      json(res, "runId" in result ? 202 : 200, result);
     },
-  },
-  {
-    method: "POST",
-    path: "/api/agent/worktree/discard",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Доступно только со страницы Projector");
-      const body = await readBody(req);
-      const projectId = asString(body.projectId);
-      const id = asString(body.id);
-      const root = await projectPath(projectId);
-      const release = holdJobWorktree(id);
-      try {
-        await assertCopyAvailable(projectId, id, "chat");
-        await removeWorktree(projectId, id, root);
-      } finally {
-        release();
-      }
-      json(res, 200, { ok: true });
-    },
-  },
+  })),
 ];

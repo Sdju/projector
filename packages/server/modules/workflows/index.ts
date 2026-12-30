@@ -1,3 +1,4 @@
+export { withMergeWorkflow } from "./merge.ts";
 export { canvasWorktree } from "./canvas-task.ts";
 export {
   answerWorkflowRun,

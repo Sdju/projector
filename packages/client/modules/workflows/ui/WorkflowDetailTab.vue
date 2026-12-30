@@ -45,7 +45,11 @@ const editorKey = computed(() =>
     workflow.value?.savedInput,
   ]),
 );
-const canRun = computed(() => Boolean(workflow.value?.trusted && !workflow.value.error));
+const canRun = computed(() =>
+  Boolean(
+    workflow.value?.trusted && !workflow.value.error && workflow.value.slot !== "git.mergeWorktree",
+  ),
+);
 
 watch(
   [editorKey, () => !!launchForm.value],
@@ -218,7 +222,11 @@ async function handleFork(target: "project" | "user"): Promise<void> {
         @fork="handleFork"
       />
 
-      <section class="wf-card wf-launch-card">
+      <section v-if="workflow.slot === 'git.mergeWorktree'" class="wf-card">
+        Для запуска выберите «Принять изменения» в Canvas или влейте рабочую копию из задания или
+        чата.
+      </section>
+      <section v-else class="wf-card wf-launch-card">
         <form
           ref="launchControls"
           class="wf-launch-form"

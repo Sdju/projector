@@ -22,6 +22,7 @@ import {
   worktreeStatus,
 } from "../../modules/agent/index.ts";
 import { readAgentRole } from "../../modules/agent-roles/index.ts";
+import { withMergeWorkflow } from "../../modules/workflows/index.ts";
 import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
@@ -213,15 +214,22 @@ export const routes: RouteDefinition[] = [
       });
     },
   },
-  {
+  ...(["merge", "discard"] as const).map((action): RouteDefinition => ({
     method: "POST",
-    path: "/api/agent/jobs/:id([0-9a-f]{12})/worktree/merge",
+    path: "/api/agent/jobs/:id([0-9a-f]{12})/worktree/" + action,
     handler: async ({ req, res, params }) => {
       pageOnly(req);
       try {
-        const result = await settleJobWorktree(params.id!, "merge");
+        const id = params.id!;
+        const result =
+          action === "merge"
+            ? await withMergeWorkflow(
+                (policy) => settleJobWorktree(id, action, policy),
+                (await readBody(req)).interactive === true,
+              )
+            : await settleJobWorktree(id, action);
         if (!result) throw new HttpError(404, "Задание не найдено");
-        json(res, 200, result);
+        json(res, "runId" in result ? 202 : 200, result);
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
         if (/Дождитесь|уже занята/.test(message)) throw new HttpError(409, message);
@@ -229,24 +237,7 @@ export const routes: RouteDefinition[] = [
         throw error;
       }
     },
-  },
-  {
-    method: "POST",
-    path: "/api/agent/jobs/:id([0-9a-f]{12})/worktree/discard",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      try {
-        const result = await settleJobWorktree(params.id!, "discard");
-        if (!result) throw new HttpError(404, "Задание не найдено");
-        json(res, 200, result);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        if (/Дождитесь|уже занята/.test(message)) throw new HttpError(409, message);
-        if (/Проект не найден/.test(message)) throw new HttpError(404, message);
-        throw error;
-      }
-    },
-  },
+  })),
   {
     method: "POST",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/stop",

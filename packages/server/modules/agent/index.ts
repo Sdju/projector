@@ -192,6 +192,12 @@ export {
   renameArchivedChat,
 } from "./chat-archive.ts";
 export {
+  unresolvedPaths,
+  type MergePolicy,
+  type MergeResult,
+  type MergeInput,
+} from "./worktree-merge.ts";
+export {
   worktreeDiff,
   createWorktree,
   forkWorktree,

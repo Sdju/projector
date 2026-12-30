@@ -11,6 +11,7 @@ import { asString, json, readBody } from "../../modules/transport/index.ts";
 import type { RouteContext, RouteDefinition } from "../../modules/transport/index.ts";
 import {
   canvasWorktree,
+  withMergeWorkflow,
   answerWorkflowRun,
   controlWorkflowRun,
   deleteWorkflowRun,
@@ -129,7 +130,13 @@ export const routes: RouteDefinition[] = [
       res.setHeader("Cache-Control", "no-store");
       const projectId = url.searchParams.get("projectId") || undefined;
       const workflowId = url.searchParams.get("workflowId") || undefined;
-      json(res, 200, { runs: await listWorkflowRuns({ projectId, workflowId }) });
+      json(res, 200, {
+        runs: await listWorkflowRuns({
+          projectId,
+          workflowId,
+          activeMerge: url.searchParams.get("activeMerge") || undefined,
+        }),
+      });
     },
   },
   {
@@ -258,7 +265,15 @@ export const routes: RouteDefinition[] = [
       }
       if (body.action !== "diff" && body.action !== "merge" && body.action !== "discard")
         throw new HttpError(400, "Неизвестное действие");
-      json(res, 200, await canvasWorktree(id, binding, asString(body.worktreeId), body.action));
+      const copy = asString(body.worktreeId);
+      const result =
+        body.action === "merge"
+          ? await withMergeWorkflow(
+              (policy) => canvasWorktree(id, binding, copy, "merge", policy),
+              body.interactive === true,
+            )
+          : await canvasWorktree(id, binding, copy, body.action);
+      json(res, "runId" in result ? 202 : 200, result);
     },
   },
   {

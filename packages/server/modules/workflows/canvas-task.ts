@@ -4,6 +4,7 @@ import type {
   WorkflowRun,
 } from "@ai-projector/core/modules/workflows/index.ts";
 import {
+  type MergePolicy,
   type JobPending,
   canvasRequestPending,
   clearCanvasJobs,
@@ -138,6 +139,7 @@ export async function canvasWorktree(
   binding: CanvasBinding,
   id: string,
   action: "diff" | "merge" | "discard",
+  policy?: MergePolicy,
 ) {
   if (settling.has(runId)) throw new HttpError(409, "Копия занята");
   settling.add(runId);
@@ -159,18 +161,25 @@ export async function canvasWorktree(
       await assertCopyAvailable(projectId, id, "job");
       await worktreeCwd(projectId, id, cwd);
       assertCanvasOwner(run, binding);
-      const result =
-        action === "merge"
-          ? await mergeWorktree(projectId, id, cwd)
-          : (await removeWorktree(projectId, id, cwd), { removed: true, message: "Копия удалена" });
-      if (result.removed) {
+      const onRemoved = async () => {
         run.taskResolution = action;
         delete run.taskWorktree;
         run.rev++;
         await writeRunRecord(run);
         scheduleWorkflowBroadcast();
         await clearCanvasJobs(projectId, id);
-      }
+      };
+      const result =
+        action === "merge"
+          ? await mergeWorktree(
+              projectId,
+              id,
+              cwd,
+              policy && { ...policy, checkOwner: () => assertCanvasOwner(run, binding) },
+              onRemoved,
+            )
+          : (await removeWorktree(projectId, id, cwd), { removed: true, message: "Копия удалена" });
+      if (action === "discard") await onRemoved();
       return result;
     } finally {
       release();

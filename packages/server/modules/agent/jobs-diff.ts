@@ -1,7 +1,6 @@
-import { os } from "@ai-projector/core/modules/os/index.ts";
+import { rawGit as git } from "./worktree-git.ts";
 import { stat } from "node:fs/promises";
 
-const MAX_BUFFER = 16 * 1024 * 1024;
 /** The patch the agent reads: enough for a review, small enough for a model answer. */
 export const PATCH_LIMIT = 60_000;
 const SECRET_NAMES = new Set([".ssh", ".aws", ".npmrc", ".netrc", ".git-credentials"]);
@@ -15,23 +14,10 @@ export const secretPath = (path: string) =>
         SECRET_PATTERNS.some((pattern) => pattern.test(segment)),
     );
 
-async function git(cwd: string, args: string[]): Promise<string> {
-  return (await os.tools.execFile("git", args, { cwd, maxBuffer: MAX_BUFFER })).stdout;
-}
-
 /** `git diff --no-index` exits with 1 when files differ: its stdout is still the patch. */
 async function noIndex(cwd: string, path: string): Promise<string> {
   try {
-    return (
-      await os.tools.execFile(
-        "git",
-        ["--no-pager", "diff", "--no-index", "--", "/dev/null", path],
-        {
-          cwd,
-          maxBuffer: MAX_BUFFER,
-        },
-      )
-    ).stdout;
+    return await git(cwd, ["--no-pager", "diff", "--no-index", "--", "/dev/null", path]);
   } catch (error) {
     const stdout = (error as { stdout?: unknown }).stdout;
     return typeof stdout === "string" ? stdout : "";

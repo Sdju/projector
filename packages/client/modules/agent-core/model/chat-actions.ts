@@ -1,3 +1,4 @@
+import { followMerge } from "./job-open.ts";
 import { computed, watch } from "vue";
 import {
   discardWorktree,
@@ -253,8 +254,8 @@ export function useChatActions(
     const id = worktreeId();
     if (!id) throw new Error("Чат работает не в изолированной копии");
     if (state.busy) throw new Error("Дождитесь окончания ответа");
-    const result = await mergeWorktree(projectId, id);
-    endWorktree(id);
+    const result = await followMerge(await mergeWorktree(projectId, id));
+    if (result.removed !== false) endWorktree(id);
     return result.message ?? "";
   }
 

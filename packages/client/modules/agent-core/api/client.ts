@@ -1,3 +1,5 @@
+import { requestJson } from "../../../common/utilities/request-json.ts";
+import type { JobWorktreeResult } from "./jobs.ts";
 import { deviceUrl } from "../../../common/utilities/device-url.ts";
 import { discardResponseBody } from "../../../common/utilities/response-body.ts";
 import { clearPendingRequest } from "../model/chat-state.ts";
@@ -262,21 +264,16 @@ export async function fetchWorktree(projectId: string, id: string): Promise<Work
   );
 }
 
-const post = (url: string, projectId: string, id: string, failure: string) =>
-  getJson<{ merged?: boolean; message?: string }>(
-    url,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId, id }),
-    },
-    failure,
-  );
-
-/** Brings the isolated copy's changes into the project and deletes the copy. */
 export const mergeWorktree = (projectId: string, id: string) =>
-  post("/api/agent/worktree/merge", projectId, id, "Не удалось влить изменения");
+  requestJson<JobWorktreeResult>("/api/agent/worktree/merge", {
+    method: "POST",
+    json: { projectId, id, interactive: true },
+    fallbackError: "Не удалось влить изменения",
+  });
 
-/** Deletes the isolated copy with everything the agent did in it. */
 export const discardWorktree = (projectId: string, id: string) =>
-  post("/api/agent/worktree/discard", projectId, id, "Не удалось удалить копию");
+  requestJson<JobWorktreeResult>("/api/agent/worktree/discard", {
+    method: "POST",
+    json: { projectId, id },
+    fallbackError: "Не удалось удалить копию",
+  });

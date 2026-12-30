@@ -39,7 +39,19 @@ export async function readWorkflowRun(id: string): Promise<WorkflowRun | undefin
 export async function listWorkflowRuns(filter?: {
   projectId?: string;
   workflowId?: string;
+  activeMerge?: string;
 }): Promise<WorkflowRunSummary[]> {
+  if (filter?.activeMerge) {
+    for (const { run } of workflowRunState.active.values()) {
+      if (
+        run.projectId === filter.projectId &&
+        run.slot === "git.mergeWorktree" &&
+        (run.input as { worktreeId?: string })?.worktreeId === filter.activeMerge
+      )
+        return [summarizeWorkflowRun(run)];
+    }
+    return [];
+  }
   const merged = new Map(
     (await listRunRecords(filter)).map((summary) => [summary.id, summary] as const),
   );

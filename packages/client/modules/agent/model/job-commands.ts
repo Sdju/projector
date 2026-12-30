@@ -11,6 +11,7 @@ import {
   fetchJobs,
   forkJob,
   jobFinished,
+  followMerge,
   mergeJobWorktree,
   retryJob,
   sendJobMessage,
@@ -220,14 +221,14 @@ export function registerJobCommands(
     "Влить копию задания в проект",
     async (args) => {
       const id = text(commandArgs(args), "job");
-      const result = await mergeJobWorktree(id);
+      const result = await followMerge(await mergeJobWorktree(id));
       return { job: id, merged: result.merged, message: result.message };
     },
     () => true,
     undefined,
     {
       description:
-        "Коммитит изменения задания в его изолированной копии и вливает ветку в проект (git merge), затем удаляет копию, если в ней не осталось локальных изменений или игнорируемых файлов. Доступно только завершённому заданию. Меняет файлы и историю git: только по явной просьбе пользователя. При конфликте слияние отменяется, проект остаётся как был.",
+        "Коммитит изменения задания в его изолированной копии и вливает ветку в проект (git merge), затем удаляет копию, если в ней не осталось локальных изменений или игнорируемых файлов. Доступно только завершённому заданию. Меняет файлы и историю git: только по явной просьбе пользователя. При конфликте открывается workflow слияния для исправления и подтверждения результата.",
       arguments: { job: JOB },
     },
   );

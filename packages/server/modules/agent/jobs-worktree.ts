@@ -11,6 +11,7 @@ import {
 } from "./jobs-store.ts";
 import { readJob, startJob } from "./jobs.ts";
 import { loadProjects } from "../projects/index.ts";
+import type { MergePolicy } from "./worktree-merge.ts";
 import { forkWorktree, mergeWorktree, removeWorktree } from "./worktrees.ts";
 import { assertAgentRunnable } from "./registry.ts";
 import { hotState } from "../hot-state/index.ts";
@@ -168,7 +169,11 @@ export async function retryJob(
 }
 
 /** Merges or discards a copy only while no other job owns or is transferring it. */
-export async function settleJobWorktree(id: string, action: "merge" | "discard") {
+export async function settleJobWorktree(
+  id: string,
+  action: "merge" | "discard",
+  policy?: MergePolicy,
+) {
   const initial = await readJob(id);
   if (!initial) return null;
   const worktree = finishedCopy(initial.job);
@@ -182,12 +187,15 @@ export async function settleJobWorktree(id: string, action: "merge" | "discard")
     const project = (await loadProjects()).find((item) => item.id === job.projectId);
     if (!project) throw new Error("Проект не найден");
     await assertCopyAvailable(project.id, worktree.id, "job");
+    let updated: AgentJob | null = job;
     const result =
       action === "merge"
-        ? await mergeWorktree(project.id, worktree.id, project.path)
+        ? await mergeWorktree(project.id, worktree.id, project.path, policy, async () => {
+            updated = await clearJobWorktree(id);
+          })
         : (await removeWorktree(project.id, worktree.id, project.path),
           { discarded: true, removed: true });
-    return { ...result, job: result.removed ? await clearJobWorktree(id) : job };
+    return { ...result, job: action === "discard" ? await clearJobWorktree(id) : updated };
   } finally {
     release();
   }

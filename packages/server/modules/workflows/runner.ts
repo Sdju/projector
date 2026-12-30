@@ -5,6 +5,7 @@ import {
   isWorkflowRunFinished,
   type StartWorkflowRequest,
   type WorkflowPendingQuestion,
+  type WorkflowContext,
   type WorkflowRun,
   type WorkflowRunStatus,
   type WorkflowSlotId,
@@ -35,6 +36,9 @@ import { pruneOldWorkflowRuns, readRunRecordWithCheckpoints } from "./store.ts";
 const MAX_WORKFLOW_CALL_DEPTH = 10;
 
 export interface StartWorkflowOptions extends StartWorkflowRequest {
+  onStarted?: (runId: string) => void;
+  /** Server-only finalization before a slot run completes. */
+  finalize?: (ctx: WorkflowContext, output: unknown) => Promise<unknown>;
   cwd?: string;
   slot?: WorkflowSlotId;
   signal?: AbortSignal;
@@ -65,6 +69,8 @@ export async function startWorkflow(options: StartWorkflowOptions): Promise<Work
 async function startWorkflowInner(options: StartWorkflowOptions): Promise<WorkflowRun> {
   const loaded = await resolveWorkflow(options.workflowId, options.projectId);
   const definition = loaded.definition!;
+  if ((definition.slot === "git.mergeWorktree") !== !!options.finalize)
+    throw new HttpError(409, "Запустите слияние из рабочей копии");
   const callStack = options.callStack ?? [];
   if (callStack.includes(definition.id)) {
     const chain = [...callStack, definition.id].join(" → ");
@@ -316,6 +322,7 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
     try {
       const rawOutput = await definition.run(ctx, parsedInput);
       finalOutput = definition.output ? definition.output.parse(rawOutput) : rawOutput;
+      if (options.finalize) finalOutput = await options.finalize(ctx, finalOutput);
       finalStatus = controller.signal.aborted ? "stopped" : "done";
     } catch (error) {
       finalStatus = controller.signal.aborted ? "stopped" : "error";
@@ -360,6 +367,7 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
   })();
 
   workflowRunState.active.set(id, entry);
+  options.onStarted?.(id);
   scheduleWorkflowBroadcast();
   return run;
 }

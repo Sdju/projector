@@ -8,16 +8,14 @@ import type {
 } from "./decisions.ts";
 import type { WorkflowLaunchForm } from "./launch-form.ts";
 
-export type WorkflowSlotId = "git.commitMessage" | "review.diff" | "agent.judge" | "pr.description";
+export type WorkflowSlotId =
+  | "git.mergeWorktree"
+  | "git.commitMessage"
+  | "review.diff"
+  | "agent.judge"
+  | "pr.description";
 
 export type WorkflowThinkingLevel = "off" | "on" | "minimal" | "low" | "medium" | "high" | "max";
-
-export interface WorkflowSlotSpec {
-  id: WorkflowSlotId;
-  title: string;
-  description: string;
-  builtinWorkflowId?: string;
-}
 
 export interface WorkflowStepUsage {
   inputTokens?: number;

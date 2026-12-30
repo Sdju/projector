@@ -12,6 +12,7 @@ import {
 import { HttpError } from "../http/index.ts";
 import { REVIEW_DIFF_WORKFLOW_TEMPLATE, reviewDiffWorkflow } from "./builtin-review.ts";
 
+import { mergeWorkflow, mergeTemplate } from "./builtin-merge.ts";
 const MAX_DIFF_CHARS = 20_000;
 
 export interface CommitMessageWorkflowInput {
@@ -133,11 +134,13 @@ export const commitMessageWorkflow = defineWorkflow<
 });
 
 export const BUILTIN_WORKFLOWS: readonly WorkflowDefinition<any, any>[] = [
+  mergeWorkflow,
   commitMessageWorkflow,
   reviewDiffWorkflow,
 ];
 
 export const BUILTIN_WORKFLOW_TEMPLATES: Record<string, string> = {
+  "builtin/merge-worktree": mergeTemplate,
   [BUILTIN_REVIEW_DIFF_WORKFLOW_ID]: REVIEW_DIFF_WORKFLOW_TEMPLATE,
   [BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID]: `import { defineWorkflow, z } from "@ai-projector/workflow-api";
 

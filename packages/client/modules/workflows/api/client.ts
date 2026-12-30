@@ -1,3 +1,5 @@
+import { requestJson as request } from "../../../common/utilities/request-json.ts";
+export { fetchWorkflowRun } from "../../../common/utilities/workflow-run.ts";
 import type {
   AnswerWorkflowRequest,
   StartWorkflowRequest,
@@ -7,16 +9,6 @@ import type {
   WorkflowRunSummary,
   WorkflowSlotId,
 } from "@ai-projector/core/modules/workflows/index.ts";
-
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json" },
-  });
-  const data = (await response.json()) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error || "Ошибка запроса workflows");
-  return data;
-}
 
 export function fetchWorkflowCatalog(projectId?: string): Promise<WorkflowCatalog> {
   const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
@@ -30,7 +22,7 @@ export function saveWorkflowDefaults(
 ): Promise<unknown> {
   return request("/api/workflows/defaults", {
     method: "PUT",
-    body: JSON.stringify({ workflowId, projectId, input }),
+    json: { workflowId, projectId, input },
   });
 }
 
@@ -40,7 +32,7 @@ export function setWorkflowSlot(
 ): Promise<{ overrides: Partial<Record<WorkflowSlotId, string>> }> {
   return request("/api/workflows/slots", {
     method: "PUT",
-    body: JSON.stringify({ slot, workflowId }),
+    json: { slot, workflowId },
   });
 }
 
@@ -53,79 +45,64 @@ export function forkWorkflowScript(body: {
 }): Promise<{ filePath: string; workflowId: string }> {
   return request("/api/workflows/fork", {
     method: "POST",
-    body: JSON.stringify(body),
+    json: body,
   });
 }
 
 export function setProjectWorkflowsTrust(projectId: string, trusted: boolean): Promise<unknown> {
   return request("/api/workflows/trust", {
     method: "POST",
-    body: JSON.stringify({ projectId, trusted }),
+    json: { projectId, trusted },
   });
 }
 
 export async function fetchWorkflowRuns(filter?: {
   projectId?: string;
   workflowId?: string;
+  activeMerge?: string;
 }): Promise<WorkflowRunSummary[]> {
   const params = new URLSearchParams();
   if (filter?.projectId) params.set("projectId", filter.projectId);
+  if (filter?.activeMerge) params.set("activeMerge", filter.activeMerge);
   if (filter?.workflowId) params.set("workflowId", filter.workflowId);
   const query = params.toString() ? `?${params.toString()}` : "";
   const { runs } = await request<{ runs: WorkflowRunSummary[] }>(`/api/workflows/runs${query}`);
   return runs;
 }
 
-export async function fetchWorkflowRun(id: string): Promise<WorkflowRun> {
-  const { run } = await request<{ run: WorkflowRun }>(
-    `/api/workflows/runs/${encodeURIComponent(id)}`,
-  );
-  return run;
-}
-
-export async function startWorkflowRun(body: StartWorkflowRequest): Promise<WorkflowRun> {
-  const { run } = await request<{ run: WorkflowRun }>("/api/workflows/runs", {
+async function postRun(path: string, json: unknown) {
+  const { run } = await request<{ run: WorkflowRun }>("/api/workflows/runs" + path, {
     method: "POST",
-    body: JSON.stringify(body),
+    json,
   });
   return run;
 }
 
-export async function controlWorkflowRun(
-  id: string,
-  body: WorkflowRunControlRequest,
-): Promise<WorkflowRun> {
-  const { run } = await request<{ run: WorkflowRun }>(
-    `/api/workflows/runs/${encodeURIComponent(id)}/control`,
-    { method: "POST", body: JSON.stringify(body) },
-  );
-  return run;
+export function startWorkflowRun(body: StartWorkflowRequest) {
+  return postRun("", body);
+}
+
+export function controlWorkflowRun(id: string, body: WorkflowRunControlRequest) {
+  return postRun(`/${encodeURIComponent(id)}/control`, body);
 }
 
 export function stopWorkflowRun(id: string): Promise<WorkflowRun> {
   return controlWorkflowRun(id, { action: "stop" });
 }
 
-export async function answerWorkflowRun(
+export function answerWorkflowRun(
   id: string,
   value: string,
   rev?: number,
   requestId?: string,
   parts?: AnswerWorkflowRequest["parts"],
 ): Promise<WorkflowRun> {
-  const { run } = await request<{ run: WorkflowRun }>(
-    `/api/workflows/runs/${encodeURIComponent(id)}/answer`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        value,
-        rev,
-        requestId,
-        ...(parts?.length ? { parts } : {}),
-      }),
-    },
-  );
-  return run;
+  return postRun(`/${encodeURIComponent(id)}/answer`, {
+    value,
+    rev,
+    requestId,
+    parts: parts?.length ? parts : undefined,
+  });
 }
 
 export function canvasRunAction(
@@ -141,13 +118,19 @@ export function canvasRunAction(
     | { action: "diff" | "merge" | "discard"; worktreeId: string },
 ) {
   return request<{
+    runId?: string;
     patch?: string;
     files?: string[];
     truncated?: boolean;
     message?: string;
   }>("/api/workflows/runs/" + encodeURIComponent(run.id) + "/canvas", {
     method: "POST",
-    body: JSON.stringify({ ...body, canvasId: run.canvas?.id, blockId: run.canvas?.blockId }),
+    json: {
+      ...body,
+      interactive: body.action === "merge" || undefined,
+      canvasId: run.canvas?.id,
+      blockId: run.canvas?.blockId,
+    },
   });
 }
 

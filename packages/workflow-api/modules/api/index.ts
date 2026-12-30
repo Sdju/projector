@@ -1,10 +1,5 @@
 import { z } from "zod";
-import type {
-  WorkflowAgentFailure,
-  WorkflowDefinition,
-  WorkflowSlotId,
-  WorkflowSlotSpec,
-} from "./types.ts";
+import type { WorkflowAgentFailure, WorkflowDefinition, WorkflowSlotId } from "./types.ts";
 
 export type WorkflowOptionSource = "agent" | "chat-role" | "router";
 
@@ -70,7 +65,6 @@ export type {
   WorkflowShellOptions,
   WorkflowShellResult,
   WorkflowSlotId,
-  WorkflowSlotSpec,
   WorkflowStepOptions,
   WorkflowStepUsage,
   WorkflowThinkingLevel,
@@ -79,7 +73,21 @@ export type {
 export const BUILTIN_COMMIT_MESSAGE_WORKFLOW_ID = "builtin/commit-message";
 export const BUILTIN_REVIEW_DIFF_WORKFLOW_ID = "builtin/review";
 
+export interface WorkflowSlotSpec {
+  id: WorkflowSlotId;
+  title: string;
+  description: string;
+  builtinWorkflowId?: string;
+}
+
 export const WORKFLOW_SLOTS: readonly WorkflowSlotSpec[] = [
+  {
+    id: "git.mergeWorktree",
+    title: "Слияние рабочей копии",
+    description:
+      "Подготавливает результат слияния, разрешает конфликты и проверяет изменения перед принятием.",
+    builtinWorkflowId: "builtin/merge-worktree",
+  },
   {
     id: "git.commitMessage",
     title: "Сообщение коммита",

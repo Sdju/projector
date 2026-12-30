@@ -1,4 +1,8 @@
-import { ref, watch } from "vue";
+import { useWorkflowRunLive } from "../../../common/utilities/workflow-run.ts";
+import { isWorkflowRunFinished } from "@ai-projector/core/modules/workflows/index.ts";
+import { until } from "@vueuse/core";
+import type { JobWorktreeResult } from "../api/jobs.ts";
+import { effectScope, ref, watch } from "vue";
 import { useIdeCommands } from "../../ide/index.ts";
 import { chatTabCommand } from "../lib/chat-tab.ts";
 
@@ -6,6 +10,28 @@ import { chatTabCommand } from "../lib/chat-tab.ts";
 const request = ref<
   { projectId: string; command: string; args: Record<string, unknown> } | undefined
 >();
+
+export async function followMerge(result: JobWorktreeResult) {
+  if (!result.runId || !result.projectId) return result;
+  request.value = {
+    projectId: result.projectId,
+    command: "ide.workflow.run.open",
+    args: { runId: result.runId },
+  };
+  const scope = effectScope(true);
+  const id = ref(result.runId);
+  const { run, error } = scope.run(() => useWorkflowRunLive(id))!;
+  try {
+    await until(
+      () => !!error.value || (!!run.value && isWorkflowRunFinished(run.value.status)),
+    ).toBe(true);
+    if (run.value?.status !== "done" || !run.value.output)
+      throw new Error(error.value || run.value?.error || "Слияние прервано");
+    return run.value.output as JobWorktreeResult;
+  } finally {
+    scope.stop();
+  }
+}
 
 export function requestJobTab(projectId: string, job: string): void {
   request.value = { projectId, command: "ide.workbench.agent.job.open", args: { job } };

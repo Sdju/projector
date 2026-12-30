@@ -213,6 +213,9 @@ export async function fetchJobWorktree(id: string): Promise<JobWorktreeStatus | 
 }
 
 export interface JobWorktreeResult {
+  runId?: string;
+  projectId?: string;
+  removed?: boolean;
   merged?: boolean;
   message?: string;
   discarded?: boolean;
@@ -222,7 +225,7 @@ export interface JobWorktreeResult {
 export async function mergeJobWorktree(id: string): Promise<JobWorktreeResult> {
   return call<JobWorktreeResult>(
     `/api/agent/jobs/${id}/worktree/merge`,
-    { method: "POST" },
+    { method: "POST", body: JSON.stringify({ interactive: true }) },
     "Не удалось влить копию задания",
   );
 }

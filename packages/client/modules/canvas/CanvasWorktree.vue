@@ -1,17 +1,42 @@
 <script setup lang="ts">
-import { ref, useId } from "vue";
-import type { WorkflowRun } from "@ai-projector/core/modules/workflows/index.ts";
+import CanvasQuestion from "./CanvasQuestion.vue";
+import { computed, watch, onMounted, ref, useId } from "vue";
+import {
+  isWorkflowRunFinished,
+  type WorkflowRun,
+} from "@ai-projector/core/modules/workflows/index.ts";
 import { confirmDialog } from "../../common/utilities/dialog.ts";
 import { useCommandScope } from "../ui/commands/index.ts";
 import { ProjectorIcon } from "../ui/icons/index.ts";
 import { UiButton } from "../ui/UiButton/index.ts";
-import { canvasRunAction } from "../workflows/index.ts";
+import { canvasRunAction, fetchWorkflowRuns, useWorkflowRunLive } from "../workflows/index.ts";
 
 const props = defineProps<{ run: WorkflowRun; copy: NonNullable<WorkflowRun["taskWorktree"]> }>();
 const emit = defineEmits<{ refresh: [] }>();
-const busy = ref(false);
 const diff = ref("");
 const note = ref("");
+const pending = ref(false);
+const mergeId = ref("");
+const busy = computed(() => pending.value || !!mergeId.value);
+const { run: merge, refresh, error } = useWorkflowRunLive(mergeId);
+watch(merge, (run) => {
+  if (!run || !isWorkflowRunFinished(run.status)) return;
+  note.value = run.error ?? (run.output as { message?: string })?.message ?? "";
+  mergeId.value = "";
+  emit("refresh");
+});
+onMounted(async () => {
+  if (!props.run.projectId) return;
+  try {
+    const [active] = await fetchWorkflowRuns({
+      projectId: props.run.projectId,
+      activeMerge: props.copy.id,
+    });
+    if (active && !busy.value) mergeId.value = active.id;
+  } catch (error) {
+    note.value = error instanceof Error ? error.message : String(error);
+  }
+});
 const { scope, run: execute } = useCommandScope("canvas-copy:" + useId(), () => ({
   surface: "canvas",
   runId: props.run.id,
@@ -53,7 +78,9 @@ for (const { action, title, description } of actions) {
     enabled: () => !busy.value,
     run: async () => {
       if (busy.value) return;
-      busy.value = true;
+      pending.value = true;
+      note.value = "";
+      diff.value = "";
       try {
         if (
           action !== "diff" &&
@@ -67,6 +94,10 @@ for (const { action, title, description } of actions) {
         )
           return;
         const result = await canvasRunAction(props.run, { action, worktreeId: props.copy.id });
+        if (result.runId) {
+          mergeId.value = result.runId;
+          return;
+        }
         if (action === "diff")
           diff.value =
             [
@@ -77,9 +108,12 @@ for (const { action, title, description } of actions) {
               .filter(Boolean)
               .join("\n") || "Нет видимых изменений";
         note.value = result.message ?? "";
+      } catch (error) {
+        note.value = error instanceof Error ? error.message : String(error);
+        throw error;
       } finally {
-        busy.value = false;
-        emit("refresh");
+        pending.value = false;
+        if (!mergeId.value) emit("refresh");
       }
     },
   });
@@ -108,7 +142,24 @@ for (const { action, title, description } of actions) {
         </UiButton>
       </div>
     </div>
-    <p v-if="note" class="worktree-note" role="status">{{ note }}</p>
+    <template v-if="mergeId">
+      <UiButton
+        size="sm"
+        appearance="quiet"
+        data-command="ide.workflow.run.open"
+        @click="scope.executeCommand('ide.workflow.run.open', { runId: mergeId })"
+        >Слияние · {{ merge?.pending ? "Требуется ответ" : "Открыть запуск" }}</UiButton
+      >
+      <CanvasQuestion
+        v-if="merge?.pending && run.projectId"
+        :key="merge.pending.stepId"
+        :run="merge"
+        :question="merge.pending"
+        :project-id="run.projectId"
+        @refresh="refresh"
+      />
+    </template>
+    <p v-if="error || note" class="worktree-note" role="status">{{ error || note }}</p>
     <pre v-if="diff" class="worktree-diff">{{ diff }}</pre>
   </section>
 </template>
