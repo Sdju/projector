@@ -69,7 +69,7 @@ test.concurrent(
 );
 
 test.concurrent(
-  "the attachment button uploads files chosen through the system picker",
+  "the first @ option opens the attachment picker by keyboard and mouse",
   { skip: !chromium, timeout: 30000, retry: 1 },
   async ({ onTestFinished }) => {
     const html = await readFile(
@@ -91,15 +91,35 @@ test.concurrent(
       expect(await browser.evaluate(expression)).toBeTruthy();
     };
 
-    await wait('document.querySelector("[aria-label=\\"Прикрепить файлы\\"]") !== null');
-    await browser.evaluate(`(() => {
-      document.querySelector(".file-picker").click = () => { window.fixture.pickerOpened = true; };
+    await wait('document.querySelector(".cm-content") !== null');
+    await browser.evaluate('document.querySelector("#fixture").style.paddingTop = "180px"');
+    const state = await browser.evaluate(`(() => {
+      const picker = document.querySelector(".composer input[type=file]");
+      window.fixture.picker = picker;
+      picker.addEventListener("click", (event) => {
+        event.preventDefault();
+        window.fixture.pickerOpened = true;
+      });
+      return { hidden: picker.hidden, boxes: picker.getClientRects().length, multiple: picker.multiple };
     })()`);
-    await browser.click('[aria-label="Прикрепить файлы"]');
-    await wait("window.fixture.pickerOpened === true");
-    expect(await browser.evaluate('document.querySelector(".file-picker").multiple')).toBe(true);
+    expect(state).toEqual({ hidden: true, boxes: 0, multiple: true });
+    await browser.click(".cm-content");
+    await browser.call("Input.insertText", { text: "Текст " });
+    for (const method of ["keyboard", "mouse"]) {
+      await browser.evaluate("window.fixture.pickerOpened = false");
+      await browser.call("Input.insertText", { text: "@" });
+      await wait(
+        'document.querySelector(".suggestion.active .label")?.textContent === "Добавить вложение"',
+      );
+      if (method === "keyboard") await browser.key("Enter");
+      else await browser.click(".suggestion");
+      await wait("window.fixture.pickerOpened === true");
+      expect(await browser.evaluate('document.querySelector(".cm-content").textContent')).toBe(
+        "Текст ",
+      );
+    }
     await browser.evaluate(`(() => {
-      const picker = document.querySelector(".file-picker");
+      const picker = window.fixture.picker;
       const data = new DataTransfer();
       data.items.add(new File(["selected contents"], "selected.txt", { type: "text/plain" }));
       picker.files = data.files;
@@ -109,7 +129,7 @@ test.concurrent(
       'window.fixture.uploads.length === 1 && document.querySelector(".composer-chip") !== null',
     );
     expect(await browser.evaluate("window.fixture.uploads[0]")).toContain("selected.txt");
-    expect(await browser.evaluate('document.querySelector(".file-picker").value')).toBe("");
+    expect(await browser.evaluate("window.fixture.picker.value")).toBe("");
     expect(
       await browser.evaluate(
         'window.fixture.warnings.filter((warning) => warning.includes("показана запасная"))',

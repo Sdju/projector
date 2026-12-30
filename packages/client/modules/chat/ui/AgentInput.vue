@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { UiPopupSurface } from "../../ui/UiPopupSurface/index.ts";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { ProjectorIcon } from "../../ui/icons/index.ts";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { Compartment, EditorSelection, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
@@ -28,6 +29,7 @@ import {
 import { useComposerDrop } from "../lib/drop.ts";
 import {
   triggerAt,
+  sameTrigger,
   useComposerSuggestions,
   type ComposerSuggestion,
   type ComposerTrigger,
@@ -44,6 +46,7 @@ const props = withDefaults(
     projectId?: string;
     commands?: { name: string; description?: string }[];
     mentions?: ComposerSuggestion[];
+    onAttach?: () => void;
     placeholder?: string;
     disabled?: boolean;
     multiline?: boolean;
@@ -72,13 +75,13 @@ const { acceptsDrag, dropData, pasteImages, attachFiles, rememberCaret, beginDra
   });
 
 const contentAttrs = () => inputContentAttributes(props);
-
 const trigger = ref<ComposerTrigger>();
 const dismissed = ref("");
 const { suggestions, active } = useComposerSuggestions({
   projectId: () => props.projectId,
   commands: () => props.commands,
   mentions: () => props.mentions,
+  attach: () => props.onAttach,
   trigger,
   dismissed,
 });
@@ -99,6 +102,7 @@ function accept(index = active.value): boolean {
   }
   suggestions.value = [];
   target.focus();
+  item.attach?.();
   return true;
 }
 function moveActive(step: number): boolean {
@@ -223,11 +227,7 @@ onMounted(() => {
           if (update.selectionSet) rememberCaret();
           if (update.docChanged || update.selectionSet) {
             const next = triggerAt(update.state, Boolean(props.mentions));
-            const same =
-              next?.kind === trigger.value?.kind &&
-              next?.from === trigger.value?.from &&
-              next?.query === trigger.value?.query;
-            if (!same) trigger.value = next;
+            if (!sameTrigger(trigger.value, next)) trigger.value = next;
           }
         }),
       ],
@@ -357,7 +357,10 @@ defineExpose({
         @mousedown.prevent="accept(index)"
         @mousemove="active = index"
       >
-        <span class="icon" aria-hidden="true" v-html="item.icon" />
+        <span v-if="item.attach" class="icon" aria-hidden="true"
+          ><ProjectorIcon name="paperclip"
+        /></span>
+        <span v-else class="icon" aria-hidden="true" v-html="item.icon" />
         <span class="label">{{ item.label }}</span>
         <span v-if="item.detail" class="detail u-truncate" :class="{ path: item.path }">{{
           item.detail

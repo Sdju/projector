@@ -20,7 +20,12 @@ export interface ComposerSuggestion {
   path?: boolean;
   chip?: MessageChip;
   insert?: string;
-  icon: string;
+  icon?: string;
+  attach?: () => void;
+}
+
+export function sameTrigger(a?: ComposerTrigger, b?: ComposerTrigger) {
+  return a?.kind === b?.kind && a?.from === b?.from && a?.query === b?.query;
 }
 
 export function triggerAt(
@@ -49,6 +54,7 @@ export function useComposerSuggestions(options: {
   projectId: () => string | undefined;
   commands: () => { name: string; description?: string }[] | undefined;
   mentions?: () => ComposerSuggestion[] | undefined;
+  attach?: () => (() => void) | undefined;
   trigger: Ref<ComposerTrigger | undefined>;
   dismissed: Ref<string>;
 }) {
@@ -88,12 +94,14 @@ export function useComposerSuggestions(options: {
     const mentions = (options.mentions?.() ?? []).filter((item) =>
       item.label.toLocaleLowerCase().includes(query),
     );
-    const projectId = options.projectId();
-    if (!projectId) {
-      suggestions.value = mentions;
-      active.value = 0;
-      return;
+    const attach = options.attach?.();
+    if (!query && attach) {
+      mentions.unshift({ key: "ide.chat.attach", label: "Добавить вложение", insert: "", attach });
     }
+    suggestions.value = mentions;
+    active.value = 0;
+    const projectId = options.projectId();
+    if (!projectId) return;
     const controller = (search = new AbortController());
     timer = setTimeout(async () => {
       try {
@@ -113,9 +121,8 @@ export function useComposerSuggestions(options: {
             };
           }),
         ];
-        active.value = 0;
       } catch {
-        if (!controller.signal.aborted) suggestions.value = mentions;
+        // Keep the local suggestions when workspace search is unavailable.
       }
     }, 60);
   }
@@ -130,7 +137,7 @@ export function useComposerSuggestions(options: {
     { deep: true },
   );
   watch(
-    () => options.mentions?.(),
+    [() => options.mentions?.(), () => options.attach?.()],
     () => {
       if (options.trigger.value?.kind === "file") void refresh();
     },
