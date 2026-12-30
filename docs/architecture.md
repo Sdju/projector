@@ -38,9 +38,9 @@ Projector организован по FEOD во всех шести пакета
 
 ## HTTP-роутер (`rou3`) и HMR-контракт
 
-- Маршруты в `packages/server/routes/` экспортируют `routes: RouteDefinition[]` (`method`, `path`, `handler`). `packages/server/app/api.ts` собирает их и передаёт в `createRouteDispatcher` (`modules/transport`, библиотека `rou3`).
-- Обработчик получает `{ req, res, url, method, path, params }`. Параметры пути остаются **URL-кодированными** (декодирование выполняется явно там, где требует контракт). Роутер допускает один завершающий `/`.
-- Для собственного ответа `405` путь дополнительно регистрируется с `method: ""`; прочие неподдерживаемые методы дают `404`.
+- Маршруты в `packages/server/routes/` объявляются через `defineRoute` / `createRouteBuilder` из `modules/api-route` и экспортируют `routes`. Спецификация задаёт `method`, `path`, `access` (`public`/`read`/`write`), опциональные `project`, `body`, `bodyLimit`, `status` и `handler`; `createRouteBuilder` задаёт общие для файла значения по умолчанию. `packages/server/app/api.ts` передаёт определения в `createRouteDispatcher` (`modules/transport`, библиотека `rou3`).
+- Обработчик получает `{ req, res, url, method, path, params, signal, body, project }`. Параметры пути декодируются один раз в `defineRoute`; `signal` отменяется при разрыве соединения. Возвращённое значение автоматически отправляется как JSON, а потоковые и бинарные обработчики продолжают работать напрямую с Node `req`/`res`. Роутер допускает один завершающий `/`.
+- `modules/transport` ограничивает JSON-тело (по умолчанию 16 MiB), отклоняет не-объекты в `readBody`, добавляет `Cache-Control: no-store` к JSON-ответам и централизованно возвращает `405` с `Allow` для известного пути. `method: ""` нужен только особому fallback OpenAI-шлюза. Маршруты плагинов используют те же чтение тела, JSON, `405` и отмену по закрытию ответа.
 - **HMR-инвариант:** роутер пересоздаётся на каждое поколение HTTP-обработчиков и **не владеет** процессами, WebSocket или SSE-подписками. Авторизация (`middlewares`) выполняется до диспетчеризации; потоковые обработчики работают напрямую с Node `req`/`res`.
 - **HMR-состояние:** серверные слоты, переживающие перезагрузку модулей, объявляются только через `packages/server/modules/hot-state` (`hotState`, `readHotState`, `setHotState`), что проверяется правилом `projector/no-server-global-this`. Ключи лежат на `globalThis` с префиксом `projector`, `hotStateKeys()` даёт инвентаризацию, `resetHotState()` очищает слоты в тестах.
 

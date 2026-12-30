@@ -19,6 +19,7 @@ import { loadProjects } from "../projects/index.ts";
 import { updateBotItemService } from "./bot-work.ts";
 import { str, type BotCommandSpec } from "./command-types.ts";
 import { readBotItem } from "./items.ts";
+import { NotFoundError } from "../http/index.ts";
 
 async function startBotJob(
   context: { botId: string; projectId: string },
@@ -48,7 +49,7 @@ async function startBotJob(
       .map((item) => item.id),
   });
   const itemId = str(args.itemId) || str(args.item) || undefined;
-  if (itemId && !readBotItem(itemId, bot.id)) throw new Error("Обязательство не найдено");
+  if (itemId && !readBotItem(itemId, bot.id)) throw new NotFoundError("Обязательство не найдено");
   const picked = jobSelectionArgs(args.model, args.selection);
   const job = await launchProjectJob({
     projectId: targetProject,
@@ -87,7 +88,7 @@ async function jobForBot(
   const bot = await readBot(context.botId);
   if (!bot) throw new Error("Бот не найден");
   const found = await readJob(id);
-  if (!found) throw new Error("Задание не найдено");
+  if (!found) throw new NotFoundError("Задание не найдено");
   if (!botAllowsProject(bot, found.job.projectId))
     throw new Error("Задание принадлежит другому проекту");
   return found;
@@ -158,7 +159,7 @@ export const jobCommandSpecs: BotCommandSpec[] = [
           ? await waitForJob(id, Number(args.rev) || 0, wait)
           : await jobForBot(context, args);
       if (!found || !botAllowsProject(bot, found.job.projectId))
-        throw new Error("Задание не найдено");
+        throw new NotFoundError("Задание не найдено");
       return { ...found.job, resultPreview: answerPreview(found.job.result, 300) };
     },
   },

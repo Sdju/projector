@@ -181,7 +181,7 @@ test("loads legacy single-Hub settings and persists the migrated list on save", 
   }
 });
 
-test("local pages read the connector roster and remote activity", () => {
+test("local pages read the connector roster and remote activity", async () => {
   const route = routes.find((item) => item.method === "GET" && item.path === "/api/hub/devices");
   const response = {
     statusCode: 0,
@@ -204,7 +204,7 @@ test("local pages read the connector roster and remote activity", () => {
     { id: "laptop", name: "Laptop", protocol: 1, online: true },
   ]);
   noteHubActivity("laptop", 42);
-  void route.handler({
+  await route.handler({
     req: request(),
     res: response,
     url: new URL("http://localhost/api/hub/devices"),
@@ -222,7 +222,7 @@ test("local pages read the connector roster and remote activity", () => {
     activity: { laptop: 42 },
   });
   // A page's same-origin GET has no Origin; a present origin still has to match.
-  void route.handler({
+  await route.handler({
     req: request("http://localhost:4177"),
     res: response,
     url: new URL("http://localhost/api/hub/devices"),
@@ -231,15 +231,14 @@ test("local pages read the connector roster and remote activity", () => {
     params: {},
   });
   expect(response.statusCode).toBe(200);
-  expect(
-    () =>
-      void route.handler({
-        req: request("https://evil.example"),
-        res: response,
-        url: new URL("http://localhost/api/hub/devices"),
-        method: "GET",
-        path: "/api/hub/devices",
-        params: {},
-      }),
-  ).toThrow("Projector");
+  await expect(
+    route.handler({
+      req: request("https://evil.example"),
+      res: response,
+      url: new URL("http://localhost/api/hub/devices"),
+      method: "GET",
+      path: "/api/hub/devices",
+      params: {},
+    }),
+  ).rejects.toThrow("Projector");
 });

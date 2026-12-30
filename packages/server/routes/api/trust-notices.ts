@@ -1,4 +1,4 @@
-import { accessAllowed } from "../../modules/access/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 import { projectRoleState, setProjectRoleTrust } from "../../modules/agent-roles/index.ts";
 import { projectPresetState, setProjectPresetTrust } from "../../modules/agent-presets/index.ts";
 import { decideDevcontainer, devcontainerState } from "../../modules/devcontainer/index.ts";
@@ -16,13 +16,13 @@ import {
   setProjectWorkflowTrust,
 } from "../../modules/workflows/index.ts";
 import { readTrustNotices } from "../../modules/trust-notices/index.ts";
-import { asString, json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
+import { asString } from "../../modules/transport/index.ts";
 import type { TrustNotice } from "@ai-projector/core/modules/trust-notices/index.ts";
 
-const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Уведомления доверия доступны только со страницы Projector");
-};
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Уведомления доверия доступны только со страницы Projector",
+});
 
 /** Trusting a file that changed after its notice would trust unseen content. */
 function unchanged(notice: TrustNotice, hash: string | undefined): void {
@@ -71,42 +71,30 @@ async function trustFromNotice(notice: TrustNotice): Promise<void> {
   await trustPlugin(notice.plugin);
 }
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "GET",
     path: "/api/trust-notices",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
+    handler: async () => {
       // A file may have changed while the page was closed or outside the watched tree. Discovery is
       // also the only place that knows whether an installed plugin still matches its trust hash.
       await discoverPlugins();
       await auditAllProjectTrust();
-      json(res, 200, { notices: await readTrustNotices() });
+      return { notices: await readTrustNotices() };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/trust-notices",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ body }) => {
       const id = asString(body.id).trim();
       if (!id) throw new HttpError(400, "Укажите id уведомления");
       const notice = (await readTrustNotices()).find((item) => item.id === id);
       if (!notice) throw new HttpError(404, "Уведомление не найдено");
       await trustFromNotice(notice);
-      json(res, 200, { notices: await readTrustNotices() });
+      return { notices: await readTrustNotices() };
     },
-  },
-  {
-    method: "",
-    path: "/api/trust-notices",
-    handler: ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Допустимы GET и POST" });
-    },
-  },
+  }),
 ];

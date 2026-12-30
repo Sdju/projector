@@ -9,16 +9,16 @@ import {
 } from "../../../modules/projects/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 
-import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
 
 import { normalizeProject, withRuntime } from "../../../modules/project-presentation/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/projects/resolve",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    body: true,
+    handler: async ({ body }) => {
       if (typeof body.path !== "string" || !body.path.trim())
         throw new HttpError(400, "Укажите путь к проекту");
       const directory = expandPath(body.path);
@@ -30,8 +30,7 @@ export const routes: RouteDefinition[] = [
           () => false,
         ));
         // Keep the stored path (and thus the agent chat key); only the casing of the open may differ.
-        json(res, 200, { project: withRuntime(existing), missing });
-        return;
+        return { project: withRuntime(existing), missing };
       }
       const draft = await inspectProject(directory, true);
       const candidate = normalizeProject({ ...draft, path: directory });
@@ -46,28 +45,29 @@ export const routes: RouteDefinition[] = [
           created = true;
         }
       });
-      json(res, 200, { project: withRuntime(project), created });
+      return { project: withRuntime(project), created };
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "GET",
     path: "/api/projects",
-    handler: async ({ res }) => {
+    handler: async () => {
       const projects = await loadProjects();
-      json(res, 200, { projects: projects.map(withRuntime) });
+      return { projects: projects.map(withRuntime) };
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/projects",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    status: 201,
+    body: true,
+    handler: async ({ body }) => {
       const project = normalizeProject(body);
       if (!project.path) throw new Error("Укажите путь к проекту");
       await updateProjects((projects) => {
         projects.unshift(project);
       });
-      json(res, 201, { project: withRuntime(project) });
+      return { project: withRuntime(project) };
     },
-  },
+  }),
 ];

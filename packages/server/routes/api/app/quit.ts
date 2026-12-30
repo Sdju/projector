@@ -2,16 +2,16 @@ import { appUrl } from "@ai-projector/core/modules/app-paths/index.ts";
 
 import { quitDesktop } from "../../../modules/window/index.ts";
 
-import { json, type RouteDefinition } from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/app/quit",
-    handler: async ({ res }) => {
+    handler: async () => {
       await quitDesktop(appUrl());
-      json(res, 200, { ok: true });
       setTimeout(() => process.exit(0), 100).unref();
+      return { ok: true };
     },
-  },
+  }),
 ];

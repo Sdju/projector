@@ -1,10 +1,10 @@
 import { applicationIcon } from "../../../modules/launcher/index.ts";
 
 import { sendIconFile, sendLetterIcon } from "../../../modules/project-presentation/index.ts";
-import type { RouteDefinition } from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/launcher/icon",
     handler: async ({ res, url }) => {
@@ -13,5 +13,5 @@ export const routes: RouteDefinition[] = [
       if (file) sendIconFile(res, file);
       else sendLetterIcon(res, id);
     },
-  },
+  }),
 ];

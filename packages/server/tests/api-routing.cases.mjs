@@ -36,7 +36,7 @@ test("API dispatch preserves fallthrough, method errors and the canonical MCP en
       version: expect.any(String),
     });
     expect((await call("/api/health/")).status).toBe(200);
-    expect((await call("/api/health", "POST")).status).toBe(404);
+    expect((await call("/api/health", "POST")).status).toBe(405);
     const session = await call("/api/browser/session");
     expect(session.status).toBe(200);
     expect(JSON.parse(session.body).key).toMatch(/^[0-9a-f]{16}$/);

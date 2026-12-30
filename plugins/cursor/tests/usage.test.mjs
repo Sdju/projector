@@ -156,9 +156,9 @@ describe("Grok usage API is bounded, sanitized and cached", () => {
     expect(grokCalls).toBe(1);
     expect(regionCalls).toBe(1);
     expect(await handleUsage({ res, method: "POST", path: usageUrl.pathname, url: usageUrl })).toBe(
-      true,
+      false,
     );
-    expect(res.statusCode).toBe(405);
+    expect(handleUsage.allowed(usageUrl.pathname)).toEqual(["GET"]);
     resetUsageWatch();
     resetUsageNetworkContext();
     await readWatchedUsage(agentId);

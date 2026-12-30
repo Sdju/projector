@@ -11,7 +11,7 @@ import {
   type WorkflowSlotId,
   type WorkflowStepRecord,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { HttpError } from "../http/index.ts";
+import { ConflictError, HttpError } from "../http/index.ts";
 import { createCanvasTask, checkTaskBinding } from "./canvas-task.ts";
 import { bindWorkflowCanvas } from "./canvas.ts";
 import { createWorkflowContext } from "./context.ts";
@@ -281,7 +281,7 @@ async function startWorkflowInner(options: StartWorkflowOptions): Promise<Workfl
     },
     onAsk(question: WorkflowPendingQuestion) {
       controller.signal.throwIfAborted();
-      if (run.pending) throw new Error("Дождитесь ответа на предыдущий вопрос");
+      if (run.pending) throw new ConflictError("Дождитесь ответа на предыдущий вопрос");
       const request = task?.requests.getStore();
       run.pending = request?.judge ? { ...question, judge: request.judge } : question;
       run.status = "needs-user";

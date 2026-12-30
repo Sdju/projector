@@ -3,36 +3,27 @@ import {
   installAntigravitySkill,
   removeAntigravitySkill,
 } from "../../modules/agents/antigravity/index.ts";
-import { json, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 
 /**
  * Antigravity endpoints: `/api/antigravity/skill` manages
  * `~/.gemini/config/skills/projector/SKILL.md`. Limits use the shared agent endpoint
  * (`/api/agent/usage/antigravity`), like every other agent.
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/antigravity/skill",
-    handler: async ({ res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await antigravitySkillState());
-    },
-  },
-  {
+    handler: () => antigravitySkillState(),
+  }),
+  defineRoute({
     method: "PUT",
     path: "/api/antigravity/skill",
-    handler: async ({ res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await installAntigravitySkill());
-    },
-  },
-  {
+    handler: () => installAntigravitySkill(),
+  }),
+  defineRoute({
     method: "DELETE",
     path: "/api/antigravity/skill",
-    handler: async ({ res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await removeAntigravitySkill());
-    },
-  },
+    handler: () => removeAntigravitySkill(),
+  }),
 ];

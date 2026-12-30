@@ -14,6 +14,7 @@ import {
   type BotItemComment,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { routineDatabase } from "./db.ts";
+import { ConflictError, NotFoundError } from "../http/index.ts";
 
 function transaction<T>(task: () => T): T {
   const db = routineDatabase();
@@ -177,7 +178,7 @@ export function updateBotItemRecord(
 ): BotItem {
   return transaction(() => {
     const current = readBotItem(id, botId);
-    if (!current) throw new Error("Обязательство не найдено");
+    if (!current) throw new NotFoundError("Обязательство не найдено");
     const title = input.title === undefined ? current.title : normalizeBotItemTitle(input.title);
     if (!title) throw new Error("Укажите название обязательства");
     const doneMeans =
@@ -242,7 +243,7 @@ export function addBotItemCommentRecord(
     throw new Error(`Комментарий длиннее ${BOT_ITEM_LIMITS.comment} знаков`);
   return transaction(() => {
     const current = readBotItem(id, botId);
-    if (!current) throw new Error("Обязательство не найдено");
+    if (!current) throw new NotFoundError("Обязательство не найдено");
     const comments: BotItemComment[] = [
       ...current.comments,
       commentOf(text.slice(0, BOT_ITEM_LIMITS.comment), author, now),
@@ -267,9 +268,11 @@ export function answerBotItemRecord(
   if (!text) throw new Error("Напишите ответ");
   return transaction(() => {
     const current = readBotItem(id, botId);
-    if (!current) throw new Error("Обязательство не найдено");
+    if (!current) throw new NotFoundError("Обязательство не найдено");
     if (current.status !== "needs-user")
-      throw new Error(`${botItemStatusLabel(current.status)}: обязательство не ждёт ответа`);
+      throw new ConflictError(
+        `${botItemStatusLabel(current.status)}: обязательство не ждёт ответа`,
+      );
     const comments: BotItemComment[] = [
       ...current.comments,
       commentOf(text.slice(0, BOT_ITEM_LIMITS.comment), "user", now),
@@ -288,7 +291,7 @@ export function deleteBotItemRecord(botId: string, id: string): void {
   const result = routineDatabase()
     .prepare("DELETE FROM bot_items WHERE id = ? AND bot_id = ?")
     .run(id, botId);
-  if (!result.changes) throw new Error("Обязательство не найдено");
+  if (!result.changes) throw new NotFoundError("Обязательство не найдено");
 }
 
 export function moveBotItemRecords(botId: string, projectId: string): void {

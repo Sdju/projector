@@ -1,13 +1,11 @@
 import { listSnapshots } from "../../modules/processes/index.ts";
 
-import { json, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/status",
-    handler: ({ res }) => {
-      json(res, 200, { processes: listSnapshots() });
-    },
-  },
+    handler: () => ({ processes: listSnapshots() }),
+  }),
 ];

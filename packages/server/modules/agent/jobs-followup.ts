@@ -8,6 +8,7 @@ import { drive, isFinished, open, readJob } from "./jobs.ts";
 import { loadJob, publicJob, type AgentJob } from "./jobs-store.ts";
 import { holdJobWorktree } from "./jobs-worktree.ts";
 import { assertAgentRunnable } from "./registry.ts";
+import { ConflictError } from "../http/index.ts";
 
 /** A finished job is being reopened right now: a second follow-up must not race it. */
 const resuming = new Set<string>();
@@ -22,9 +23,9 @@ export async function followUpJob(
   if (!message) throw new Error("Напишите уточнение агенту");
   const active = live.get(id);
   if ((active && !isFinished(active.job.status)) || resuming.has(id))
-    throw new Error("Задание ещё работает: уточнение уйдёт в текущий ход");
+    throw new ConflictError("Задание ещё работает: уточнение уйдёт в текущий ход");
   if (active?.finalizing) await active.finalizing;
-  if (live.has(id)) throw new Error("Задание ещё работает: уточнение уйдёт в текущий ход");
+  if (live.has(id)) throw new ConflictError("Задание ещё работает: уточнение уйдёт в текущий ход");
   resuming.add(id);
   let release: (() => void) | undefined;
   try {
@@ -38,7 +39,7 @@ export async function followUpJob(
     if (!found) return null;
     const { job, journal } = found;
     if (!isFinished(job.status))
-      throw new Error("Задание ещё работает: уточнение уйдёт в текущий ход");
+      throw new ConflictError("Задание ещё работает: уточнение уйдёт в текущий ход");
     if (!(await stat(job.cwd).catch(() => null))?.isDirectory())
       throw new Error("Папка задания не найдена");
     const previous = job.result;

@@ -30,14 +30,15 @@ import {
   type NewGroupTurnInput,
   type UpdateBotGroupInput,
 } from "./groups.ts";
+import { HttpError } from "../http/index.ts";
 
 export { buildGroupTurnPrompt };
 
-export class BotGroupError extends Error {
-  readonly status: 400 | 404 | 409;
+export class BotGroupError extends HttpError {
+  declare readonly status: 400 | 404 | 409;
   constructor(status: 400 | 404 | 409, message: string) {
-    super(message);
-    this.status = status;
+    super(status, message);
+    this.name = "BotGroupError";
   }
 }
 

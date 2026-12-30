@@ -1,8 +1,7 @@
 import { normalizeReviewDiffOutput } from "@ai-projector/core/modules/workspace/index.ts";
-import { accessAllowed } from "../../../../modules/access/index.ts";
+import { defineRoute } from "../../../../modules/api-route/index.ts";
 import { HttpError } from "../../../../modules/http/index.ts";
-import { findProject } from "../../../../modules/projects/index.ts";
-import { json, readBody, type RouteDefinition } from "../../../../modules/transport/index.ts";
+import { json, type RouteDefinition } from "../../../../modules/transport/index.ts";
 import {
   resolveSlotWorkflow,
   runSlotWorkflow,
@@ -10,19 +9,14 @@ import {
 } from "../../../../modules/workflows/index.ts";
 
 export const routes: RouteDefinition[] = [
-  {
+  defineRoute({
     method: "POST",
     path: "/api/projects/:id/workspace/review",
-    handler: async ({ req, res, params }) => {
-      const project = await findProject(params.id);
-      if (!project) {
-        json(res, 404, { error: "Проект не найден" });
-        return;
-      }
-      if (!accessAllowed(req, true)) {
-        throw new HttpError(403, "Операции доступны только со страницы Projector");
-      }
-      const body = await readBody(req);
+    access: "write",
+    denied: "Операции доступны только со страницы Projector",
+    project: "param",
+    body: true,
+    handler: async ({ res, project, body, signal }) => {
       const input: Record<string, unknown> = {};
       if (
         body.scope === "auto" ||
@@ -38,18 +32,13 @@ export const routes: RouteDefinition[] = [
       }
       if (typeof body.role === "string" && body.role.trim()) input.role = body.role.trim();
       if (typeof body.router === "string" && body.router.trim()) input.router = body.router.trim();
-      res.setHeader("Cache-Control", "no-store");
 
       if (body.wait === true) {
-        const controller = new AbortController();
-        res.on("close", () => {
-          if (!res.writableEnded) controller.abort();
-        });
         const { run, output } = await runSlotWorkflow("review.diff", {
           projectId: project.id,
           cwd: project.path,
           input,
-          signal: controller.signal,
+          signal,
         });
         json(res, 200, { run, ...normalizeReviewDiffOutput(output) });
         return;
@@ -68,5 +57,5 @@ export const routes: RouteDefinition[] = [
       });
       json(res, 201, { run });
     },
-  },
+  }),
 ];

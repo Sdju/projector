@@ -13,7 +13,8 @@ import {
   setGatewayOrigins,
 } from "../../modules/openai-gateway/index.ts";
 import { isLocalRequest } from "../../modules/access/index.ts";
-import { json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
+import { json, readBody } from "../../modules/transport/index.ts";
 
 const state = () => ({
   enabled: gatewayEnabled(),
@@ -42,11 +43,12 @@ async function runGateway(res: ServerResponse, action: () => void | Promise<void
   }
 }
 
-const upstream = (path: string): RouteDefinition => ({
-  method: "POST",
-  path: `${GATEWAY_PREFIX}${path}`,
-  handler: ({ req, res }) => runGateway(res, () => forward(req, res, path)),
-});
+const upstream = (path: string) =>
+  defineRoute({
+    method: "POST",
+    path: `${GATEWAY_PREFIX}${path}`,
+    handler: ({ req, res }) => runGateway(res, () => forward(req, res, path)),
+  });
 
 /**
  * OpenAI-совместимый API под `/api/openai/v1` для других приложений на машине. Запросы идут
@@ -54,18 +56,16 @@ const upstream = (path: string): RouteDefinition => ({
  * действуют общие правила доступа (в LAN с паролем — пароль). Выключен, пока не включат
  * через `/api/openai`.
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/openai",
-    handler: ({ res }) => {
-      json(res, 200, state());
-    },
-  },
-  {
+    handler: () => state(),
+  }),
+  defineRoute({
     method: "PUT",
     path: "/api/openai",
-    handler: async ({ req, res }) => {
+    handler: async ({ req }) => {
       if (!isLocalRequest(req))
         throw new HttpError(403, "Шлюз настраивается только с локальной машины");
       const body = await readBody(req);
@@ -80,44 +80,33 @@ export const routes: RouteDefinition[] = [
       if (typeof body.enabled === "boolean") setGatewayEnabled(body.enabled);
       if (body.apiKey !== undefined) setGatewayKey((body.apiKey ?? "").trim());
       if (body.origins !== undefined) setGatewayOrigins(body.origins);
-      json(res, 200, state());
+      return state();
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "GET",
     path: `${GATEWAY_PREFIX}/models`,
     handler: ({ res }) =>
       runGateway(res, async () => {
         json(res, 200, await listModels());
       }),
-  },
+  }),
   upstream("/chat/completions"),
   upstream("/completions"),
   upstream("/embeddings"),
-  {
-    method: "",
-    path: GATEWAY_PREFIX,
-    handler: ({ res, method, path }) =>
-      runGateway(res, () => {
-        openAiError(
-          res,
-          404,
-          `Неизвестный метод: ${method} ${path.slice(GATEWAY_PREFIX.length)}`,
-          "not_found_error",
-        );
-      }),
-  },
-  {
-    method: "",
-    path: `${GATEWAY_PREFIX}/**`,
-    handler: ({ res, method, path }) =>
-      runGateway(res, () => {
-        openAiError(
-          res,
-          404,
-          `Неизвестный метод: ${method} ${path.slice(GATEWAY_PREFIX.length)}`,
-          "not_found_error",
-        );
-      }),
-  },
+  ...["", "/**"].map((suffix) =>
+    defineRoute({
+      method: "",
+      path: `${GATEWAY_PREFIX}${suffix}`,
+      handler: ({ res, method, path }) =>
+        runGateway(res, () => {
+          openAiError(
+            res,
+            404,
+            `Неизвестный метод: ${method} ${path.slice(GATEWAY_PREFIX.length)}`,
+            "not_found_error",
+          );
+        }),
+    }),
+  ),
 ];

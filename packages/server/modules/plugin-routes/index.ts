@@ -13,6 +13,13 @@ import {
 import { accessAllowed } from "../access/index.ts";
 import { HttpError } from "../http/index.ts";
 import { readHotState, setHotState } from "../hot-state/index.ts";
+import {
+  createResponseAbort,
+  json,
+  methodNotAllowed,
+  readJson,
+  readRawBody,
+} from "../transport/index.ts";
 
 /** Default for the body helper; a handler may pass a larger `maxBytes` or read `req` itself. */
 export const PLUGIN_ROUTE_BODY_DEFAULT = 4 * 1024 * 1024;
@@ -183,40 +190,8 @@ function allowedMethodsOf(route: PluginHttpRoute): PluginHttpMethod[] {
   return [...route.methods, "HEAD"];
 }
 
-function readBody(req: IncomingMessage, maxBytes = PLUGIN_ROUTE_BODY_DEFAULT): Promise<Buffer> {
-  const declared = Number(req.headers["content-length"] ?? 0);
-  if (Number.isFinite(declared) && declared > maxBytes)
-    return Promise.reject(new HttpError(413, "Тело запроса плагина слишком большое"));
-  return new Promise((resolveBody, rejectBody) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    const fail = (error: Error) => {
-      req.off("data", onData);
-      req.off("end", onEnd);
-      req.off("error", fail);
-      // Drain the rest so a keep-alive connection is not left half-read after 413.
-      req.resume();
-      rejectBody(error);
-    };
-    const onData = (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > maxBytes) {
-        fail(new HttpError(413, "Тело запроса плагина слишком большое"));
-        return;
-      }
-      chunks.push(chunk);
-    };
-    const onEnd = () => {
-      req.off("data", onData);
-      req.off("end", onEnd);
-      req.off("error", fail);
-      resolveBody(Buffer.concat(chunks));
-    };
-    req.on("data", onData);
-    req.on("end", onEnd);
-    req.on("error", fail);
-  });
-}
+const readBody = (req: IncomingMessage, maxBytes = PLUGIN_ROUTE_BODY_DEFAULT): Promise<Buffer> =>
+  readRawBody(req, maxBytes, "Тело запроса плагина слишком большое");
 
 function headerOf(req: IncomingMessage, name: string): string | undefined {
   const value = req.headers[name.toLowerCase()];
@@ -242,21 +217,14 @@ function contextFor(
     signal,
     header: (name) => headerOf(req, name),
     readBody: (maxBytes) => readBody(req, maxBytes),
-    async readJson(maxBytes) {
-      const body = await readBody(req, maxBytes);
-      if (!body.length) return undefined;
-      try {
-        return JSON.parse(body.toString("utf8")) as unknown;
-      } catch {
-        throw new HttpError(400, "Тело запроса плагина не является JSON");
-      }
-    },
-    json(status, body) {
-      res.statusCode = status;
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
-      res.setHeader("Cache-Control", "no-store");
-      res.end(JSON.stringify(body));
-    },
+    readJson: (maxBytes) =>
+      readJson(
+        req,
+        maxBytes,
+        "Тело запроса плагина слишком большое",
+        "Тело запроса плагина не является JSON",
+      ),
+    json: (status, body) => json(res, status, body),
   };
 }
 
@@ -269,17 +237,14 @@ async function dispatchMatch(
   const { req, res } = context;
   if (!accessAllowed(req, route.access === "local" ? false : method !== "GET" && method !== "HEAD"))
     throw new HttpError(403, "Маршрут плагина доступен только со страницы Projector");
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  res.once("close", abort);
+  const abort = createResponseAbort(res);
   try {
-    await route.handle(contextFor(route, req, res, context.url, method, params, controller.signal));
+    await route.handle(contextFor(route, req, res, context.url, method, params, abort.signal));
   } catch (error) {
     if (res.writableEnded || res.destroyed) return true;
     throw error;
   } finally {
-    res.off("close", abort);
-    controller.abort();
+    abort.dispose();
   }
   if (!res.writableEnded) {
     res.statusCode = 204;
@@ -308,10 +273,6 @@ export async function handlePluginRoute(context: {
 
   const other = findRoute(state.paths, "", context.url.pathname);
   if (!other) return false;
-  const { res } = context;
-  res.setHeader("Allow", allowedMethodsOf(other.data).join(", "));
-  res.setHeader("Cache-Control", "no-store");
-  res.statusCode = 405;
-  res.end(JSON.stringify({ error: "Метод не поддерживается" }));
+  methodNotAllowed(context.res, allowedMethodsOf(other.data));
   return true;
 }

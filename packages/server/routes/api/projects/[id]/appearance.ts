@@ -3,70 +3,48 @@ import {
   setProjectAppearanceTrust,
   writeProjectAppearance,
 } from "../../../../modules/project-appearance/index.ts";
-import { accessAllowed } from "../../../../modules/access/index.ts";
+import { createRouteBuilder } from "../../../../modules/api-route/index.ts";
 import { auditProjectTrust } from "../../../../modules/project-trust/index.ts";
 import { HttpError } from "../../../../modules/http/index.ts";
-import {
-  json,
-  readBody,
-  type RouteContext,
-  type RouteDefinition,
-} from "../../../../modules/transport/index.ts";
+import type { RouteDefinition } from "../../../../modules/transport/index.ts";
 
-const pageOnly = (req: RouteContext["req"], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Оформление проекта доступно только со страницы Projector");
-};
+const route = createRouteBuilder({
+  denied: "Оформление проекта доступно только со страницы Projector",
+});
 
 /** Project `.projector/appearance.json`: colour scheme and font overrides with a trust gate. */
 export const routes: RouteDefinition[] = [
-  {
+  route({
     method: "GET",
     path: "/api/projects/:id/appearance",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      try {
-        json(res, 200, await projectAppearanceState(params.id));
-      } catch (error) {
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверный проект");
-      }
-    },
-  },
-  {
+    access: "read",
+    project: "param",
+    handler: ({ project }) => projectAppearanceState(project.id),
+  }),
+  route({
     method: "PUT",
     path: "/api/projects/:id/appearance",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
-      try {
-        const state = await writeProjectAppearance(params.id, body);
-        void auditProjectTrust(params.id);
-        json(res, 200, state);
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Не удалось сохранить");
-      }
+    access: "write",
+    project: "param",
+    body: true,
+    handler: async ({ project, body }) => {
+      const state = await writeProjectAppearance(project.id, body);
+      void auditProjectTrust(project.id);
+      return state;
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/projects/:id/appearance/trust",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    project: "param",
+    body: true,
+    handler: async ({ project, body }) => {
       if (typeof body.trusted !== "boolean")
         throw new HttpError(400, "trusted должен быть boolean");
-      try {
-        const state = await setProjectAppearanceTrust(params.id, body.trusted);
-        void auditProjectTrust(params.id);
-        json(res, 200, state);
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверное доверие");
-      }
+      const state = await setProjectAppearanceTrust(project.id, body.trusted);
+      void auditProjectTrust(project.id);
+      return state;
     },
-  },
+  }),
 ];

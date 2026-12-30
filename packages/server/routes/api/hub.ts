@@ -1,4 +1,4 @@
-import { accessAllowed, isLocalRequest } from "../../modules/access/index.ts";
+import { isLocalRequest } from "../../modules/access/index.ts";
 import {
   configureHub,
   hubPresence,
@@ -6,21 +6,20 @@ import {
   requestHubLoginLink,
 } from "../../modules/hub/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
-import { json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
+import { readBody } from "../../modules/transport/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     // Hub serves the same path to pages outside this machine. Locally the connector answers
     // from its last snapshot, so a page on this machine can list the other devices too.
     method: "GET",
     path: "/api/hub/devices",
-    handler: ({ req, res }) => {
-      // Read-only: a same-origin GET carries no Origin, so only a foreign one is rejected.
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Доступно только со страницы Projector");
+    access: "read",
+    denied: "Доступно только со страницы Projector",
+    handler: ({ req }) => {
       const { enabled, online, url, deviceId, error, relay } = hubStatus();
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, {
+      return {
         enabled,
         online,
         url,
@@ -29,35 +28,34 @@ export const routes: RouteDefinition[] = [
         local: true,
         relay: isLocalRequest(req) && relay,
         ...hubPresence(),
-      });
+      };
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "GET",
     path: "/api/hub",
-    handler: ({ req, res }) => {
+    handler: ({ req }) => {
       if (!isLocalRequest(req)) throw new HttpError(403, "Настройки Hub доступны только локально");
-      json(res, 200, hubStatus());
+      return hubStatus();
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "PUT",
     path: "/api/hub",
-    handler: async ({ req, res }) => {
+    handler: async ({ req }) => {
       if (!isLocalRequest(req))
         throw new HttpError(403, "Подключение Hub доступно только локально");
-      const body = await readBody(req);
-      configureHub(body);
-      json(res, 200, hubStatus());
+      configureHub(await readBody(req));
+      return hubStatus();
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/hub/login-link",
-    handler: async ({ req, res }) => {
+    handler: ({ req }) => {
       if (!isLocalRequest(req))
         throw new HttpError(403, "Ссылка входа Hub доступна только локально");
-      json(res, 200, await requestHubLoginLink());
+      return requestHubLoginLink();
     },
-  },
+  }),
 ];

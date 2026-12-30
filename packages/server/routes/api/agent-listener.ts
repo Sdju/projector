@@ -1,18 +1,16 @@
-import { accessAllowed } from "../../modules/access/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { listenerState, listenerTranscribe } from "../../modules/agent-roles/index.ts";
-import { json, readBody } from "../../modules/transport/index.ts";
-import type { RouteDefinition } from "../../modules/transport/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 
 /** A decoded recording: five minutes of 16 kHz mono WAV is 9.6 MB, base64 adds a third. */
 const AUDIO_BASE64_LIMIT = 22 * 1024 * 1024;
 const AUDIO_BYTES_LIMIT = 16 * 1024 * 1024;
 const BODY_LIMIT = AUDIO_BASE64_LIMIT + 64 * 1024;
 
-const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Listener доступен только со страницы Projector");
-};
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Listener доступен только со страницы Projector",
+});
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -41,30 +39,26 @@ function audioFrom(body: Record<string, unknown>): { base64: string; mime: strin
 }
 
 /** The built-in Listener role: its recognition model, its context and one transcription call. */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "GET",
     path: "/api/agent/listener",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await listenerState());
-    },
-  },
-  {
+    handler: () => listenerState(),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/listener/transcribe",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req, BODY_LIMIT);
+    access: "write",
+    body: true,
+    bodyLimit: BODY_LIMIT,
+    handler: async ({ body }) => {
       const started = Date.now();
       const result = await listenerTranscribe({
         audio: audioFrom(body),
         ...(text(body.language) ? { language: text(body.language) } : {}),
         ...(text(body.hints) ? { hints: text(body.hints) } : {}),
       });
-      json(res, 200, { ...result, ms: Date.now() - started });
+      return { ...result, ms: Date.now() - started };
     },
-  },
+  }),
 ];

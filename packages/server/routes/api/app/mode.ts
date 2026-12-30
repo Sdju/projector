@@ -5,18 +5,20 @@ import { os } from "@ai-projector/core/modules/os/index.ts";
 import { isServerMode } from "@ai-projector/core/modules/server-mode/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 import { isLocalRequest } from "../../../modules/access/index.ts";
-import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
+import { readBody } from "../../../modules/transport/index.ts";
 import { readHotState, setHotState } from "../../../modules/hot-state/index.ts";
 
 /**
  * Сборка и перезапуск выполняются отдельным процессом CLI: он переживает остановку
  * этого сервера. Ответ уходит сразу, страница ждёт нового pid через /api/health.
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/app/mode",
-    handler: async ({ req, res }) => {
+    status: 202,
+    handler: async ({ req }) => {
       if (!isLocalRequest(req))
         throw new HttpError(403, "Переключение доступно только с локальной машины");
       const { mode } = (await readBody(req)) as { mode?: unknown };
@@ -49,7 +51,7 @@ export const routes: RouteDefinition[] = [
       } finally {
         closeSync(log);
       }
-      json(res, 202, { ok: true });
+      return { ok: true };
     },
-  },
+  }),
 ];

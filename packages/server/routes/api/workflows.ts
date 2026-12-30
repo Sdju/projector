@@ -3,12 +3,11 @@ import {
   type WorkflowRunControlRequest,
   isWorkflowSlotId,
 } from "@ai-projector/core/modules/workflows/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 import { partsFrom } from "../../modules/agent/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { auditProjectTrust } from "../../modules/project-trust/index.ts";
 import { asString, json, readBody } from "../../modules/transport/index.ts";
-import type { RouteContext, RouteDefinition } from "../../modules/transport/index.ts";
 import {
   canvasWorktree,
   withMergeWorkflow,
@@ -27,53 +26,42 @@ import {
   writeSlotOverride,
 } from "../../modules/workflows/index.ts";
 
-const pageOnly = (req: RouteContext["req"], change = false) => {
-  if (!accessAllowed(req, change)) {
-    throw new HttpError(403, "Workflows доступны только со страницы Projector");
-  }
-};
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Workflows доступны только со страницы Projector",
+});
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "GET",
     path: "/api/workflows",
-    handler: async ({ req, res, url }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      const projectId = url.searchParams.get("projectId") || undefined;
-      json(res, 200, await getWorkflowCatalog(projectId));
-    },
-  },
-  {
+    handler: ({ url }) => getWorkflowCatalog(url.searchParams.get("projectId") || undefined),
+  }),
+  route({
     method: "GET",
     path: "/api/workflows/slots",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { overrides: await readSlotOverrides() });
-    },
-  },
-  {
+    handler: async () => ({ overrides: await readSlotOverrides() }),
+  }),
+  route({
     method: "PUT",
     path: "/api/workflows/defaults",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ body }) => {
       await setWorkflowDefaults(
         asString(body.workflowId).trim(),
         asString(body.projectId).trim() || undefined,
         body.input,
       );
-      json(res, 200, { ok: true });
+      return { ok: true };
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/workflows/slots",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ body }) => {
       const slot = asString(body.slot).trim();
       if (!isWorkflowSlotId(slot)) {
         throw new HttpError(400, `Неизвестный слот workflow: "${slot}"`);
@@ -83,16 +71,16 @@ export const routes: RouteDefinition[] = [
           ? null
           : asString(body.workflowId).trim();
       const overrides = await writeSlotOverride(slot, workflowId);
-      json(res, 200, { overrides });
+      return { overrides };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/workflows/fork",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    status: 201,
+    body: true,
+    handler: async ({ body }) => {
       const sourceId = asString(body.sourceId).trim();
       const target = body.target === "project" ? "project" : "user";
       const projectId = asString(body.projectId).trim() || undefined;
@@ -104,48 +92,41 @@ export const routes: RouteDefinition[] = [
         await setProjectWorkflowTrust(projectId, true);
         await auditProjectTrust(projectId);
       }
-      json(res, 201, created);
+      return created;
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/workflows/trust",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ body }) => {
       const projectId = asString(body.projectId).trim();
       if (!projectId) throw new HttpError(400, "Укажите projectId");
       const trusted = body.trusted === true;
       const state = await setProjectWorkflowTrust(projectId, trusted);
       await auditProjectTrust(projectId);
-      json(res, 200, { projectTrust: state });
+      return { projectTrust: state };
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/workflows/runs",
-    handler: async ({ req, res, url }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      const projectId = url.searchParams.get("projectId") || undefined;
-      const workflowId = url.searchParams.get("workflowId") || undefined;
-      json(res, 200, {
-        runs: await listWorkflowRuns({
-          projectId,
-          workflowId,
-          activeMerge: url.searchParams.get("activeMerge") || undefined,
-        }),
-      });
-    },
-  },
-  {
+    handler: async ({ url }) => ({
+      runs: await listWorkflowRuns({
+        projectId: url.searchParams.get("projectId") || undefined,
+        workflowId: url.searchParams.get("workflowId") || undefined,
+        activeMerge: url.searchParams.get("activeMerge") || undefined,
+      }),
+    }),
+  }),
+  route({
     method: "POST",
     path: "/api/workflows/runs",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    status: 201,
+    body: true,
+    handler: async ({ body }) => {
       const workflowId = asString(body.workflowId).trim();
       if (!workflowId) throw new HttpError(400, "Укажите workflowId");
       const projectId = asString(body.projectId).trim() || undefined;
@@ -165,87 +146,79 @@ export const routes: RouteDefinition[] = [
         stepOverrides,
         requestId,
       });
-      json(res, 201, { run });
+      return { run };
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/workflows/runs/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
+    handler: async ({ params }) => {
+      const id = params.id!;
       const run = await readWorkflowRun(id);
       if (!run) throw new HttpError(404, `Запуск workflow "${id}" не найден`);
-      json(res, 200, { run });
+      return { run };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/workflows/runs/:id/stop",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    handler: async ({ req, params }) => {
+      const id = params.id!;
       const body = await readBody(req).catch(() => ({}) as Record<string, unknown>);
       const run = await controlWorkflowRun(id, {
         action: "stop",
         rev: typeof body.rev === "number" ? body.rev : undefined,
         requestId: asString(body.requestId).trim() || undefined,
       });
-      json(res, 200, { run });
+      return { run };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/workflows/runs/:id/control",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ params, body }) => {
       const action = asString(body.action).trim();
       if (!["pause", "resume", "stop", "retry", "change-executor"].includes(action)) {
         throw new HttpError(400, "Неизвестное действие управления запуском");
       }
-      const run = await controlWorkflowRun(id, {
+      const run = await controlWorkflowRun(params.id!, {
         ...body,
         action,
       } as unknown as WorkflowRunControlRequest);
-      json(res, 200, { run });
+      return { run };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/workflows/runs/:id/answer",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ params, body }) => {
       const value = asString(body.value);
       if (body.rev !== undefined && (typeof body.rev !== "number" || !Number.isFinite(body.rev))) {
         throw new HttpError(400, "rev должен быть числом.");
       }
       const run = await answerWorkflowRun(
-        id,
+        params.id!,
         value,
         body.rev as number | undefined,
         undefined,
         asString(body.requestId).trim() || undefined,
         partsFrom(body.parts),
       );
-      json(res, 200, { run });
+      return { run };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/workflows/runs/:id/canvas",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    body: true,
+    handler: async ({ res, params, body }) => {
+      const id = params.id!;
       const binding = { id: asString(body.canvasId), blockId: asString(body.blockId) };
       if (
         body.action === "answer" &&
@@ -260,8 +233,7 @@ export const routes: RouteDefinition[] = [
           asString(body.requestId).trim() || undefined,
           partsFrom(body.parts),
         );
-        json(res, 200, { run });
-        return;
+        return { run };
       }
       if (body.action !== "diff" && body.action !== "merge" && body.action !== "discard")
         throw new HttpError(400, "Неизвестное действие");
@@ -275,16 +247,14 @@ export const routes: RouteDefinition[] = [
           : await canvasWorktree(id, binding, copy, body.action);
       json(res, "runId" in result ? 202 : 200, result);
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/workflows/runs/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      await deleteWorkflowRun(id);
-      json(res, 200, { deleted: true });
+    access: "write",
+    handler: async ({ params }) => {
+      await deleteWorkflowRun(params.id!);
+      return { deleted: true };
     },
-  },
+  }),
 ];

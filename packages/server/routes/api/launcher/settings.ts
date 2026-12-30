@@ -14,65 +14,57 @@ import {
   setFavoriteDirectory,
 } from "../../../modules/launcher/index.ts";
 
-import {
-  json,
-  readBody,
-  asString,
-  type RouteDefinition,
-} from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
+import { asString } from "../../../modules/transport/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/launcher/folders",
-    handler: async ({ res }) => {
-      json(res, 200, { folders: (await preferences()).directories });
-    },
-  },
-  {
+    handler: async () => ({ folders: (await preferences()).directories }),
+  }),
+  defineRoute({
     method: ["POST", "DELETE"],
     path: "/api/launcher/folders",
-    handler: async ({ req, res, method }) => {
-      const body = await readBody(req);
+    body: true,
+    handler: async ({ body, method }) => {
       const folder =
         method === "POST" ? await favoriteFolderPath(asString(body.path)) : asString(body.path);
       await setFavoriteDirectory(folder, method === "POST");
-      json(res, 200, { folders: (await preferences()).directories });
+      return { folders: (await preferences()).directories };
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/launcher/folders/create",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    status: 201,
+    body: true,
+    handler: async ({ body }) => {
       const { project, route } = await createProjectIn(
         await favoriteFolderPath(asString(body.folder)),
         projectPath(asString(body.name)),
       );
-      json(res, 201, {
-        project: { id: project.id, name: project.name, path: project.path },
-        route,
-      });
+      return { project: { id: project.id, name: project.name, path: project.path }, route };
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "GET",
     path: "/api/launcher/settings",
-    handler: async ({ res }) => {
+    handler: async () => {
       const prefs = await preferences();
-      json(res, 200, {
+      return {
         mode: prefs.mode,
         shortcut: prefs.shortcut,
         rightPanel: prefs.rightPanel,
         hotkey: await shortcutStatus(),
-      });
+      };
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "PUT",
     path: "/api/launcher/settings",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    body: true,
+    handler: async ({ body }) => {
       const mode = body.mode === undefined ? undefined : validInterfaceMode(body.mode);
       const shortcut = body.shortcut === undefined ? undefined : asString(body.shortcut);
       if (shortcut !== undefined && !shortcuts.includes(shortcut))
@@ -88,14 +80,14 @@ export const routes: RouteDefinition[] = [
       // Update an existing resident process without showing its palette.
       if (shortcut !== undefined) await startTray(appUrl()).catch(() => undefined);
       const prefs = await preferences();
-      json(res, 200, {
+      return {
         mode: prefs.mode,
         shortcut: prefs.shortcut,
         rightPanel: prefs.rightPanel,
         hotkey: await shortcutStatus(),
-      });
+      };
     },
-  },
+  }),
 ];
 
 function validInterfaceMode(value: unknown): "native" | "window" | "browser" {

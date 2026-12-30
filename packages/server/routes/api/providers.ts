@@ -5,34 +5,28 @@ import {
 } from "../../modules/providers/index.ts";
 import type { OpenAIProviderWrite } from "../../modules/providers/index.ts";
 
-import { json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/providers",
-    handler: async ({ res }) => {
-      json(res, 200, await loadPublicProviders(envFallbackFromProcess()));
-    },
-  },
-  {
+    handler: () => loadPublicProviders(envFallbackFromProcess()),
+  }),
+  defineRoute({
     method: "PUT",
     path: "/api/providers",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    body: true,
+    handler: ({ body }) => {
       const providers = Array.isArray(body.providers) ? body.providers : [];
-      json(
-        res,
-        200,
-        await saveProviders(
-          {
-            activeProviderId:
-              typeof body.activeProviderId === "string" ? body.activeProviderId : null,
-            providers: providers as OpenAIProviderWrite[],
-          },
-          envFallbackFromProcess(),
-        ),
+      return saveProviders(
+        {
+          activeProviderId:
+            typeof body.activeProviderId === "string" ? body.activeProviderId : null,
+          providers: providers as OpenAIProviderWrite[],
+        },
+        envFallbackFromProcess(),
       );
     },
-  },
+  }),
 ];

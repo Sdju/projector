@@ -224,7 +224,7 @@ defineExpose({
       :project-id="projectId"
       :commands="commands"
       :mentions="mentions"
-      :on-attach="disabled ? undefined : requestAttachment"
+      v-bind="{ onAttach: disabled ? undefined : requestAttachment }"
       :placeholder="placeholder"
       @submit="submitActive"
       @open="(chip) => emit('open', chip)"

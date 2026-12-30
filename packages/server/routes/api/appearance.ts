@@ -18,9 +18,14 @@ import {
   writeAppearance,
 } from "../../modules/appearance/index.ts";
 import { discoverPlugins } from "../../modules/plugins/index.ts";
-import { json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { json } from "../../modules/transport/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
+
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Настройки доступны только со страницы Projector",
+});
 
 /** Applies the saved scheme and its settings before the stylesheet paints. */
 function bootstrapScript(
@@ -88,13 +93,11 @@ async function appearanceResponse() {
   };
 }
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "GET",
     path: "/api/appearance/bootstrap.js",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
+    handler: async ({ res }) => {
       res.setHeader("Content-Type", "text/javascript; charset=utf-8");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "no-store");
@@ -108,63 +111,39 @@ export const routes: RouteDefinition[] = [
       );
       res.end(bootstrapScript(settings, theme));
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/appearance",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await appearanceResponse());
-    },
-  },
-  {
+    handler: () => appearanceResponse(),
+  }),
+  route({
     method: "POST",
     path: "/api/appearance/wallpaper",
+    access: "write",
     handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
       json(res, 201, await saveWallpaper(req, req.headers["content-type"]));
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/appearance/wallpaper",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      await sendWallpaper(res);
-    },
-  },
-  {
+    handler: ({ res }) => sendWallpaper(res),
+  }),
+  route({
     method: "PUT",
     path: "/api/appearance",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ body }) => {
       if (body.choice === undefined && body.fonts === undefined && body.themeSettings === undefined)
         throw new HttpError(400, "Укажите choice, fonts или themeSettings");
       const [catalog, userThemes] = await Promise.all([discoverPlugins(), discoverUserThemes()]);
       const externalThemes = [...catalog.availableThemes, ...userThemes];
-      const settings = await writeAppearance(
+      return writeAppearance(
         { choice: body.choice, fonts: body.fonts, themeSettings: body.themeSettings },
         externalThemes,
       );
-      json(res, 200, settings);
     },
-  },
-  {
-    method: "",
-    path: "/api/appearance",
-    handler: ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Метод не поддерживается" });
-    },
-  },
+  }),
 ];

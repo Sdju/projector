@@ -165,7 +165,7 @@ test("the jobs API validates what a client sends and runs a job to its answer", 
     403,
   );
   const answer = await request(`/api/agent/jobs/${created.job.id}/answer`, "POST", { text: "да" });
-  expect(answer.status).toBe(400);
+  expect(answer.status).toBe(409);
 
   expect((await request(`/api/agent/jobs/${created.job.id}`, "DELETE", undefined, "")).status).toBe(
     403,

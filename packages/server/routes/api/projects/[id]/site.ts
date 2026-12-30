@@ -1,8 +1,5 @@
 import { pipeline } from "node:stream/promises";
-import { findProject } from "../../../../modules/projects/index.ts";
-import { HttpError } from "../../../../modules/http/index.ts";
-import { json, type RouteDefinition } from "../../../../modules/transport/index.ts";
-import { accessAllowed } from "../../../../modules/access/index.ts";
+import { defineRoute } from "../../../../modules/api-route/index.ts";
 import { openProjectSiteFile } from "../../../../modules/workspace/index.ts";
 
 const sitePath = "/api/projects/:id/site/**";
@@ -12,25 +9,15 @@ const sitePath = "/api/projects/:id/site/**";
  * без переписывания. Документ исполняется в песочнице без origin Projector: его скрипты
  * не получают доступ к API (терминалы, запись файлов).
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: ["GET", "HEAD"],
     path: sitePath,
-    handler: async ({ req, res, url, method, path, params }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Просмотр доступен только со страницы Projector");
-      const project = await findProject(decodeURIComponent(params.id));
-      if (!project) {
-        json(res, 404, { error: "Проект не найден" });
-        return;
-      }
-      let relative: string;
-      try {
-        relative = (params["0"] ?? "").split("/").map(decodeURIComponent).join("/");
-      } catch {
-        throw new HttpError(400, "Некорректный путь");
-      }
-      const file = await openProjectSiteFile(project.path, relative);
+    access: "read",
+    denied: "Просмотр доступен только со страницы Projector",
+    project: "param",
+    handler: async ({ res, url, method, path, params, project }) => {
+      const file = await openProjectSiteFile(project.path, params["0"] ?? "");
       if ("redirect" in file) {
         res.writeHead(307, { Location: `${path}/${url.search}` }).end();
         return;
@@ -52,12 +39,5 @@ export const routes: RouteDefinition[] = [
       }
       await pipeline(file.stream, res).catch(() => res.destroy());
     },
-  },
-  {
-    method: "",
-    path: sitePath,
-    handler: () => {
-      throw new HttpError(405, "Допустим только GET");
-    },
-  },
+  }),
 ];

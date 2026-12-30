@@ -97,6 +97,33 @@ const noServerGlobalThis = {
   },
 };
 
+const SERVER_API_ROUTES = /(?:^|\/)packages\/server\/routes\/api\//;
+
+const noLegacyApiRoute = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Built-in API routes declare access through defineRoute instead of calling accessAllowed in handlers",
+    },
+    schema: [],
+    messages: {
+      direct:
+        "Manual accessAllowed checks bypass the shared API route contract. Declare access on defineRoute/createRouteBuilder.",
+    },
+  },
+  create(context) {
+    if (!SERVER_API_ROUTES.test(pathOf(context))) return {};
+    return {
+      CallExpression(node) {
+        if (node.callee?.type === "Identifier" && node.callee.name === "accessAllowed") {
+          context.report({ node, messageId: "direct" });
+        }
+      },
+    };
+  },
+};
+
 const noVueStyleSrc = {
   meta: {
     type: "problem",
@@ -140,6 +167,7 @@ export default {
   rules: {
     "no-direct-icon-import": noDirectIconImport,
     "no-server-global-this": noServerGlobalThis,
+    "no-legacy-api-route": noLegacyApiRoute,
     "no-vue-style-src": noVueStyleSrc,
   },
 };

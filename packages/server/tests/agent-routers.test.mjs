@@ -108,17 +108,16 @@ describe("agent router contract & role binding", () => {
     expect(role?.routerId).toBe("router-review");
     expect(snapshotOfRole(role).routerId).toBe("router-review");
 
-    // Service roles cannot bind a routerId.
-    expect(
-      normalizeAgentRole({
-        id: "doctor",
-        name: "Доктор",
-        kind: "service",
-        agent: "projector",
-        routerId: "router-review",
-        selection: {},
-      }),
-    ).toBeUndefined();
+    const service = normalizeAgentRole({
+      id: "doctor",
+      name: "Доктор",
+      kind: "service",
+      agent: "projector",
+      routerId: "router-review",
+      selection: {},
+    });
+    expect(service?.routerId).toBe("router-review");
+    expect(snapshotOfRole(service).routerId).toBe("router-review");
   });
 });
 

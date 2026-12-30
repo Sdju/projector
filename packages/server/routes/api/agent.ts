@@ -39,7 +39,7 @@ import {
   handleAgentRun,
 } from "../../modules/agent/index.ts";
 
-import { accessAllowed } from "../../modules/access/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 import {
   FEATURE_PROMPT_END,
   featurePrompt,
@@ -53,11 +53,14 @@ import { readBody, asString, json } from "../../modules/transport/index.ts";
 
 import type { RouteDefinition, RouteHandler } from "../../modules/transport/index.ts";
 
-const route = (method: string, path: string, handler: RouteHandler): RouteDefinition => ({
-  method,
-  path,
-  handler,
-});
+const route = (
+  method: string,
+  path: string,
+  handler: RouteHandler,
+  access?: "write",
+): RouteDefinition => defineRoute({ method, path, handler, access });
+const write = (method: string, path: string, handler: RouteHandler): RouteDefinition =>
+  route(method, path, handler, "write");
 
 async function projectPath(projectId: string): Promise<string> {
   const project = (await loadProjects()).find((item) => item.id === projectId);
@@ -186,12 +189,12 @@ async function loadHistoryForClient(
 
 export const routes: RouteDefinition[] = [
   route("GET", "/api/agent/history/:id", async ({ res, params }) => {
-    const id = decodeURIComponent(params.id!);
+    const id = params.id!;
     json(res, 200, { ...(await loadHistoryForClient(id)), ...historyMeta(id) });
   }),
   route("PUT", "/api/agent/history/:id", async ({ req, res, params }) => {
-    const id = decodeURIComponent(params.id!);
-    const body = await readBody(req);
+    const id = params.id!;
+    const body = await readBody(req, 256 * 1024 * 1024);
     const project = asString(body.projectId);
     const backend = asString(body.backend);
     const title = asString(body.title);
@@ -233,9 +236,7 @@ export const routes: RouteDefinition[] = [
     await setAgentEnabled(asString(body.backend), body.enabled);
     json(res, 200, { disabled: (await preferences()).disabledAgents });
   }),
-  route("POST", "/api/agent/attachments", async ({ req, res, url }) => {
-    if (!accessAllowed(req, true))
-      throw new HttpError(403, "Загрузка доступна только со страницы Projector");
+  write("POST", "/api/agent/attachments", async ({ req, res, url }) => {
     const type = (req.headers["content-type"] ?? "").split(";")[0]!.trim();
     json(res, 201, await saveAttachment(req, type, url.searchParams.get("name") ?? ""));
   }),
@@ -272,9 +273,7 @@ export const routes: RouteDefinition[] = [
     const backend = url.searchParams.get("backend") ?? undefined;
     json(res, 200, { commands: await agentCommands(backend, cwd) });
   }),
-  route("POST", "/api/agent/rewind-files", async ({ req, res }) => {
-    if (!accessAllowed(req, true))
-      throw new HttpError(403, "Откат доступен только со страницы Projector");
+  write("POST", "/api/agent/rewind-files", async ({ req, res }) => {
     const body = await readBody(req);
     const cwd = await agentFolder(asString(body.projectId), asString(body.worktree));
     const backend = asString(body.backend) || undefined;
@@ -297,9 +296,7 @@ export const routes: RouteDefinition[] = [
     const sessions = await agentSessions(backend || undefined, cwd);
     json(res, 200, { sessions: await withoutInjectedTitles(sessions, backend, projectId) });
   }),
-  route("POST", "/api/agent/sessions/update", async ({ req, res }) => {
-    if (!accessAllowed(req, true))
-      throw new HttpError(403, "Изменение доступно только со страницы Projector");
+  write("POST", "/api/agent/sessions/update", async ({ req, res }) => {
     const body = await readBody(req);
     const cwd = await projectPath(asString(body.projectId));
     const sessionId = asString(body.sessionId);
@@ -310,9 +307,7 @@ export const routes: RouteDefinition[] = [
     });
     json(res, 200, { ok: true });
   }),
-  route("POST", "/api/agent/sessions/delete", async ({ req, res }) => {
-    if (!accessAllowed(req, true))
-      throw new HttpError(403, "Удаление доступно только со страницы Projector");
+  write("POST", "/api/agent/sessions/delete", async ({ req, res }) => {
     const body = await readBody(req);
     const cwd = await projectPath(asString(body.projectId));
     const sessionId = asString(body.sessionId);
@@ -344,9 +339,7 @@ export const routes: RouteDefinition[] = [
     if (accepted) runsChanged();
     json(res, accepted ? 200 : 410, { accepted });
   }),
-  route("POST", "/api/agent/inject", async ({ req, res }) => {
-    if (!accessAllowed(req, true))
-      throw new HttpError(403, "Доступно только со страницы Projector");
+  write("POST", "/api/agent/inject", async ({ req, res }) => {
     const body = await readBody(req);
     const text = asString(body.text).trim();
     if (!text) throw new Error("Напишите сообщение агенту");

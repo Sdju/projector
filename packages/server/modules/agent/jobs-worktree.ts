@@ -15,12 +15,13 @@ import type { MergePolicy } from "./worktree-merge.ts";
 import { forkWorktree, mergeWorktree, removeWorktree } from "./worktrees.ts";
 import { assertAgentRunnable } from "./registry.ts";
 import { hotState } from "../hot-state/index.ts";
+import { ConflictError, NotFoundError } from "../http/index.ts";
 
 /** Copy mutations are exclusive across retry, fork, follow-up, merge and discard. */
 const copies = hotState("projectorJobCopies", () => new Set<string>());
 
 export function holdJobWorktree(id: string): () => void {
-  if (copies.has(id)) throw new Error("Копия уже занята другим заданием");
+  if (copies.has(id)) throw new ConflictError("Копия уже занята другим заданием");
   copies.add(id);
   return () => copies.delete(id);
 }
@@ -34,11 +35,11 @@ async function assertCopyFree(id: string, owner: string): Promise<void> {
       (job) => job && job.id !== owner && !isFinished(job.status) && job.worktree?.id === id,
     )
   )
-    throw new Error("Копия уже занята другим заданием");
+    throw new ConflictError("Копия уже занята другим заданием");
 }
 
 function finishedCopy(job: AgentJob): { id: string; branch: string } {
-  if (!isFinished(job.status)) throw new Error("Дождитесь завершения задания");
+  if (!isFinished(job.status)) throw new ConflictError("Дождитесь завершения задания");
   if (job.canvasTask) throw new Error("Копией управляет Canvas задачи");
   if (!job.worktree) throw new Error("Задание работает без копии");
   return job.worktree;
@@ -50,7 +51,7 @@ export async function clearJobWorktree(
   transferredTo?: string,
 ): Promise<AgentJob | null> {
   const settled = (job: AgentJob) => {
-    if (!isFinished(job.status)) throw new Error("Дождитесь завершения задания");
+    if (!isFinished(job.status)) throw new ConflictError("Дождитесь завершения задания");
     markJobWorktreeCleared(job, transferredTo);
     return job;
   };
@@ -90,7 +91,7 @@ export async function forkJob(id: string, task?: string): Promise<AgentJob | nul
     finishedCopy(job);
     await assertCopyFree(worktree.id, id);
     const project = (await loadProjects()).find((item) => item.id === job.projectId);
-    if (!project) throw new Error("Проект не найден");
+    if (!project) throw new NotFoundError("Проект не найден");
     assertAgentRunnable(job.backend, job.projectId);
     const copy = await forkWorktree(project.id, project.path, job.cwd);
     const customTask = task?.trim();
@@ -130,7 +131,7 @@ export async function retryJob(
   if (initial.job.canvasTask) throw new Error("Продолжите задачу через workflow");
   if (initial.job.worktreeCleared)
     throw new Error("Копия задания удалена или передана другому заданию");
-  if (!isFinished(initial.job.status)) throw new Error("Задание ещё работает");
+  if (!isFinished(initial.job.status)) throw new ConflictError("Задание ещё работает");
   const worktree = initial.job.worktree;
   const release = worktree ? holdJobWorktree(worktree.id) : undefined;
   try {
@@ -138,7 +139,7 @@ export async function retryJob(
     if (!found) return null;
     const { job } = found;
     if (job.worktreeCleared || !isFinished(job.status))
-      throw new Error("Задание ещё работает или его копия уже передана");
+      throw new ConflictError("Задание ещё работает или его копия уже передана");
     const text = task?.trim();
     // A follow-up keeps the original goal; a retry with new words replaces it.
     const nextTask = text ? (append ? `${job.task}\n\n${text}` : text) : job.task;
@@ -185,7 +186,7 @@ export async function settleJobWorktree(
     finishedCopy(job);
     await assertCopyFree(worktree.id, id);
     const project = (await loadProjects()).find((item) => item.id === job.projectId);
-    if (!project) throw new Error("Проект не найден");
+    if (!project) throw new NotFoundError("Проект не найден");
     await assertCopyAvailable(project.id, worktree.id, "job");
     let updated: AgentJob | null = job;
     const result =

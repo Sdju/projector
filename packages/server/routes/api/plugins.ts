@@ -27,7 +27,7 @@ import {
   pluginPackageName,
   pluginStorageMaxBytes,
 } from "@ai-projector/core/modules/plugins/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import {
   discoverProjectPlugins,
@@ -35,7 +35,12 @@ import {
   setProjectPluginTrust,
 } from "../../modules/project-plugins/index.ts";
 import { auditProjectTrust } from "../../modules/project-trust/index.ts";
-import { asString, json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
+import { asString, json, readBody } from "../../modules/transport/index.ts";
+
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Плагины доступны только со страницы Projector",
+});
 
 const assetPath = "/api/plugins/assets/:key/:hash/**";
 const storagePath = "/api/plugins/:key/storage";
@@ -96,26 +101,11 @@ function storageFailure(error: unknown): never {
   throw error;
 }
 
-function methodNotAllowed(path: string, error = "Метод не поддерживается"): RouteDefinition {
-  return {
-    method: "",
-    path,
-    handler: ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error });
-    },
-  };
-}
-
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: ["GET", "HEAD"],
     path: readmePath,
-    handler: async ({ req, res, method, params }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
+    handler: async ({ res, method, params }) => {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
       const markdown = await readPluginReadme(await catalogPlugin(params.key));
@@ -132,22 +122,14 @@ export const routes: RouteDefinition[] = [
       }
       res.end(body);
     },
-  },
-  {
+  }),
+  route({
     method: ["GET", "HEAD"],
     path: readmeFilePath,
-    handler: async ({ req, res, method, params }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
+    handler: async ({ res, method, params }) => {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
-      let relative: string;
-      try {
-        relative = (params["0"] ?? "").split("/").map(decodeURIComponent).join("/");
-      } catch {
-        throw new HttpError(400, "Некорректный путь README");
-      }
-      const asset = await openPluginReadmeFile(await catalogPlugin(params.key), relative);
+      const asset = await openPluginReadmeFile(await catalogPlugin(params.key), params["0"] ?? "");
       if (!asset) {
         json(res, 404, { error: "Файл README недоступен" });
         return;
@@ -162,25 +144,15 @@ export const routes: RouteDefinition[] = [
       }
       await pipeline(asset.stream, res).catch(() => res.destroy());
     },
-  },
-  methodNotAllowed(readmePath, "Допустим только GET"),
-  methodNotAllowed(readmeFilePath, "Допустим только GET"),
-  {
+  }),
+  route({
     method: ["GET", "HEAD"],
     path: assetPath,
-    handler: async ({ req, res, method, params }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
+    handler: async ({ res, method, params }) => {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
-      let relative: string;
-      try {
-        relative = (params["0"] ?? "").split("/").map(decodeURIComponent).join("/");
-      } catch {
-        throw new HttpError(400, "Некорректный путь ассета");
-      }
       const plugin = await catalogPlugin(params.key);
-      const asset = await openPluginAsset(plugin, params.hash ?? "", relative);
+      const asset = await openPluginAsset(plugin, params.hash ?? "", params["0"] ?? "");
       if (!asset) {
         json(res, 404, { error: "Ассет плагина недоступен" });
         return;
@@ -195,78 +167,62 @@ export const routes: RouteDefinition[] = [
       }
       await pipeline(asset.stream, res).catch(() => res.destroy());
     },
-  },
-  methodNotAllowed(assetPath, "Допустим только GET"),
-  {
+  }),
+  route({
     method: "GET",
     path: storagePath,
-    handler: async ({ req, res, params }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
+    handler: async ({ params }) => {
       const name = await storagePackage(params.key);
       const data = await readPluginStorage(name).catch(storageFailure);
-      json(res, 200, { data });
+      return { data };
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: storagePath,
-    handler: async ({ req, res, params }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
+    access: "write",
+    handler: async ({ req, params }) => {
       const name = await storagePackage(params.key);
       const body = await readBody(req, storageBodyLimit);
       if (!("value" in body)) throw new HttpError(400, "Укажите ключ и значение");
       await writePluginStorageValue(name, body.key, body.value).catch(storageFailure);
-      json(res, 200, { ok: true });
+      return { ok: true };
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: storagePath,
-    handler: async ({ req, res, params, url }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
+    access: "write",
+    handler: async ({ params, url }) => {
       const name = await storagePackage(params.key);
       const key = url.searchParams.get("key");
       if (!key) throw new HttpError(400, "Укажите ключ");
       await deletePluginStorageValue(name, key).catch(storageFailure);
-      json(res, 200, { ok: true });
+      return { ok: true };
     },
-  },
-  methodNotAllowed(storagePath),
-  {
+  }),
+  route({
     method: "GET",
     path: settingsPath,
-    handler: async ({ req, res, params }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
+    handler: async ({ params }) => {
       const plugin = await catalogPlugin(params.key);
       if (!plugin) throw new HttpError(404, "Плагин не найден");
-      const state = await readPluginSettings(plugin.id, plugin.settings).catch(storageFailure);
-      json(res, 200, state);
+      return readPluginSettings(plugin.id, plugin.settings).catch(storageFailure);
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: settingsPath,
-    handler: async ({ req, res, params }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
+    access: "write",
+    handler: async ({ req, params }) => {
       const plugin = await catalogPlugin(params.key);
       if (!plugin) throw new HttpError(404, "Плагин не найден");
       const body = await readBody(req, storageBodyLimit);
       try {
-        const state = await writePluginSettings(plugin.id, plugin.settings, {
+        return await writePluginSettings(plugin.id, plugin.settings, {
           values: body.values as Record<string, unknown> | undefined,
           secrets: body.secrets as Record<string, unknown> | undefined,
         });
-        json(res, 200, state);
       } catch (error) {
         if (error instanceof PluginStorageLimitError || error instanceof PluginStoragePathError)
           storageFailure(error);
@@ -276,106 +232,66 @@ export const routes: RouteDefinition[] = [
         );
       }
     },
-  },
-  methodNotAllowed(settingsPath),
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/plugins/preview",
-    handler: async ({ req, res, url }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await previewPluginFromSource(url.searchParams.get("source")));
-    },
-  },
-  {
+    handler: ({ url }) => previewPluginFromSource(url.searchParams.get("source")),
+  }),
+  route({
     method: "GET",
     path: "/api/plugins/search",
-    handler: async ({ req, res, url }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { plugins: await searchPlugins(url.searchParams.get("q")) });
-    },
-  },
-  {
+    handler: async ({ url }) => ({ plugins: await searchPlugins(url.searchParams.get("q")) }),
+  }),
+  route({
     method: "GET",
     path: "/api/plugins",
-    handler: async ({ req, res, url }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      const projectId = url.searchParams.get("projectId")?.trim() || undefined;
-      json(res, 200, await catalogFor(projectId));
-    },
-  },
-  {
+    handler: ({ url }) => catalogFor(url.searchParams.get("projectId")?.trim() || undefined),
+  }),
+  route({
     method: "POST",
     path: "/api/plugins",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ body }) => {
       const action = asString(body.action);
       const projectId = asString(body.projectId).trim() || undefined;
       if (projectId) {
         const name = projectPackageName(asString(body.id), projectId);
-        try {
-          if (action === "trust") {
-            await setProjectPluginTrust(projectId, name, true);
-            void auditProjectTrust(projectId);
-          } else if (action === "untrust") {
-            await setProjectPluginTrust(projectId, name, false);
-            void auditProjectTrust(projectId);
-          } else if (action === "enable") {
-            await setProjectPluginEnabled(projectId, name, true);
-          } else if (action === "disable") {
-            await setProjectPluginEnabled(projectId, name, false);
-          } else if (action !== "refresh") {
-            throw new HttpError(
-              400,
-              "Проектные плагины лежат в .projector/plugins: установка и удаление выполняются в проекте",
-            );
-          }
-        } catch (error) {
-          if (error instanceof HttpError) throw error;
-          throw new HttpError(400, error instanceof Error ? error.message : "Ошибка плагина");
+        if (action === "trust") {
+          await setProjectPluginTrust(projectId, name, true);
+          void auditProjectTrust(projectId);
+        } else if (action === "untrust") {
+          await setProjectPluginTrust(projectId, name, false);
+          void auditProjectTrust(projectId);
+        } else if (action === "enable") {
+          await setProjectPluginEnabled(projectId, name, true);
+        } else if (action === "disable") {
+          await setProjectPluginEnabled(projectId, name, false);
+        } else if (action !== "refresh") {
+          throw new HttpError(
+            400,
+            "Проектные плагины лежат в .projector/plugins: установка и удаление выполняются в проекте",
+          );
         }
-        json(res, 200, await catalogFor(projectId));
-        return;
+        return catalogFor(projectId);
       }
-      if (action === "refresh") json(res, 200, await discoverPlugins());
-      else if (action === "enable") json(res, 200, await setPluginEnabled(asString(body.id), true));
-      else if (action === "disable")
-        json(res, 200, await setPluginEnabled(asString(body.id), false));
-      else if (action === "install") json(res, 200, await installPlugin(body.path));
-      else if (action === "install-source")
-        json(res, 200, await installPluginFromSource(body.source, { build: body.build === true }));
-      else if (action === "rebuild")
-        json(res, 200, await rebuildPlugin({ id: asString(body.id), path: asString(body.path) }));
-      else if (action === "update")
-        json(
-          res,
-          200,
-          await updatePlugin(asString(body.id), {
-            ...(asString(body.source) ? { source: asString(body.source) } : {}),
-            ...(typeof body.build === "boolean" ? { build: body.build } : {}),
-          }),
-        );
-      else if (action === "trust") json(res, 200, await trustPlugin(asString(body.id)));
-      else if (action === "remove") json(res, 200, await removePlugin(asString(body.id)));
-      else throw new HttpError(400, "Неизвестное действие с плагином");
+      if (action === "refresh") return discoverPlugins();
+      if (action === "enable") return setPluginEnabled(asString(body.id), true);
+      if (action === "disable") return setPluginEnabled(asString(body.id), false);
+      if (action === "install") return installPlugin(body.path);
+      if (action === "install-source")
+        return installPluginFromSource(body.source, { build: body.build === true });
+      if (action === "rebuild")
+        return rebuildPlugin({ id: asString(body.id), path: asString(body.path) });
+      if (action === "update")
+        return updatePlugin(asString(body.id), {
+          ...(asString(body.source) ? { source: asString(body.source) } : {}),
+          ...(typeof body.build === "boolean" ? { build: body.build } : {}),
+        });
+      if (action === "trust") return trustPlugin(asString(body.id));
+      if (action === "remove") return removePlugin(asString(body.id));
+      throw new HttpError(400, "Неизвестное действие с плагином");
     },
-  },
-  {
-    method: "",
-    path: "/api/plugins",
-    handler: ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Плагины доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Метод не поддерживается" });
-    },
-  },
+  }),
 ];

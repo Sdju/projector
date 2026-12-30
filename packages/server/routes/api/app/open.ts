@@ -4,19 +4,18 @@ import { openLauncher, openRoute, startTray } from "../../../modules/window/inde
 import { interfaceMode } from "../../../modules/launcher/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 
-import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
 import { notifyLauncherShow } from "../../../modules/events/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/app/open",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    body: true,
+    handler: async ({ body }) => {
       if (body.tray === true) {
         await startTray(appUrl());
-        json(res, 200, { ok: true });
-        return;
+        return { ok: true };
       }
       const route = typeof body.route === "string" ? body.route : "";
       if (route) {
@@ -27,8 +26,7 @@ export const routes: RouteDefinition[] = [
           route,
           body.mode ? interfaceMode(body.mode) : undefined,
         );
-        json(res, 200, { ok: true, url: `${appUrl()}${route}`, mode });
-        return;
+        return { ok: true, url: `${appUrl()}${route}`, mode };
       }
       const mode = await openLauncher(
         appUrl(),
@@ -38,7 +36,7 @@ export const routes: RouteDefinition[] = [
       if (mode === "window") {
         notifyLauncherShow();
       }
-      json(res, 200, { ok: true, url: appUrl(), mode });
+      return { ok: true, url: appUrl(), mode };
     },
-  },
+  }),
 ];

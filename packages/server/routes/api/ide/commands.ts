@@ -1,4 +1,4 @@
-import { accessAllowed } from "../../../modules/access/index.ts";
+import { createRouteBuilder } from "../../../modules/api-route/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
 import {
   claimIdeCommand,
@@ -12,12 +12,9 @@ import {
   runCommandOverlay,
   withCommandOverlay,
 } from "../../../modules/agent/index.ts";
-import {
-  asString,
-  json,
-  readBody,
-  type RouteDefinition,
-} from "../../../modules/transport/index.ts";
+import { asString, json, readBody } from "../../../modules/transport/index.ts";
+
+const route = createRouteBuilder({ denied: "Доступ запрещён" });
 
 function commandCall(value: unknown): AgentCommandCall {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -39,20 +36,19 @@ function commandCall(value: unknown): AgentCommandCall {
  * The bridge of the built-in IDE MCP server: an external agent's tool call arrives here with the
  * server's key, the open page claims it and returns the result of the live command registry.
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "POST",
     path: "/api/ide/command-request",
+    access: "read",
     handler: async ({ req, res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      if (!accessAllowed(req, false)) throw new HttpError(403, "Доступ запрещён");
       const header = req.headers.authorization;
       const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : null;
       if (!(await ideMcpTokenMatches(token))) throw new HttpError(403, "Неверный ключ MCP");
-      const body = await readBody(req);
-      const projectId = asString(body.projectId);
-      const request = commandCall(body.request);
-      const runId = asString(body.runId);
+      const input = await readBody(req);
+      const projectId = asString(input.projectId);
+      const request = commandCall(input.request);
+      const runId = asString(input.runId);
       const overlay = runId ? runCommandOverlay(runId) : undefined;
       if (overlay && (overlay.projectId ?? "") !== projectId)
         throw new HttpError(403, "Ход агента относится к другому проекту");
@@ -63,38 +59,36 @@ export const routes: RouteDefinition[] = [
         return;
       }
       if (!projectId) throw new HttpError(400, "Укажите projectId");
-      const session = asString(body.session) || projectId;
+      const session = asString(input.session) || projectId;
       const approved =
         runId && request.operation === "execute"
           ? await approveAgentMcpCommand(runId, projectId, request)
           : false;
-      json(res, 200, {
+      return {
         output: await requestIdeCommand(projectId, session, request, 60_000, { approved }),
-      });
+      };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/ide/command-request/claim",
-    handler: async ({ req, res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      if (!accessAllowed(req, true)) throw new HttpError(403, "Доступно только странице Projector");
-      const body = await readBody(req);
-      json(res, 200, { claimed: claimIdeCommand(asString(body.id), asString(body.page)) });
-    },
-  },
-  {
+    access: "write",
+    denied: "Доступно только странице Projector",
+    body: true,
+    handler: ({ body }) => ({ claimed: claimIdeCommand(asString(body.id), asString(body.page)) }),
+  }),
+  route({
     method: "POST",
     path: "/api/ide/command-request/result",
-    handler: async ({ req, res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      if (!accessAllowed(req, true)) throw new HttpError(403, "Доступно только странице Projector");
-      const body = await readBody(req);
+    access: "write",
+    denied: "Доступно только странице Projector",
+    body: true,
+    handler: ({ res, body }) => {
       const accepted = completeIdeCommand(asString(body.id), asString(body.page), {
         output: body.output,
         error: asString(body.error) || undefined,
       });
       json(res, accepted ? 200 : 410, { accepted });
     },
-  },
+  }),
 ];

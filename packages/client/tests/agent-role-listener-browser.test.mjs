@@ -212,6 +212,7 @@ test.concurrent(
     await wait("window.fixture.saved.length === 1");
     expect(await browser.evaluate("window.fixture.saved[0]")).toEqual({
       selection: { provider: "openai:whisper-1" },
+      routerId: "",
       language: "ru",
       prompt: "Projector, TypeScript",
     });
@@ -224,6 +225,7 @@ test.concurrent(
     expect(await browser.evaluate('document.querySelectorAll(".role select")[1].value')).toBe("ru");
     expect(await browser.evaluate("window.fixture.saved[1]")).toEqual({
       selection: { provider: "openai:gpt-4o-mini-transcribe" },
+      routerId: "",
       prompt: "Projector, TypeScript",
     });
 
@@ -295,10 +297,11 @@ test.concurrent(
       .poll(() => browser.evaluate("window.fixture.saved[0]"))
       .toEqual({
         selection: { provider: "local:commit" },
+        routerId: "",
         prompt: "Use Conventional Commits.",
       });
     expect(await state()).toMatchObject({
-      provider: "local:commit",
+      provider: "model:local:commit",
       prompt: "Use Conventional Commits.",
     });
 

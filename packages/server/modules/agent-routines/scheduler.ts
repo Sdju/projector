@@ -50,6 +50,7 @@ import {
   syncFinishedJobWakes,
 } from "./wake-scheduler.ts";
 import { activityOfWake, listBotWakes, pruneWakes, queuedWakes } from "./wakes.ts";
+import { ConflictError, NotFoundError } from "../http/index.ts";
 
 const TICK_MS = 15_000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -160,13 +161,15 @@ export async function runBotRoutineNow(
 ): Promise<BotRoutineRun> {
   const bot = await requireBot(botId);
   const routine = readRoutineRecord(routineId, botId);
-  if (!routine) throw new Error("Расписание не найдено");
+  if (!routine) throw new NotFoundError("Расписание не найдено");
   const id = requestId?.trim().slice(0, 120) || randomUUID();
   const runKey = manualRunKey(routineId, id);
   const existing = readRoutineRunByKey(runKey);
   if (existing) return existing;
   if (countQueuedRuns(botId) >= ROUTINE_LIMITS.queuedPerBot)
-    throw new Error("У бота уже есть ожидающий запуск: дождитесь его или приостановите расписание");
+    throw new ConflictError(
+      "У бота уже есть ожидающий запуск: дождитесь его или приостановите расписание",
+    );
   const { run } = insertRoutineRun({
     routineId,
     botId,

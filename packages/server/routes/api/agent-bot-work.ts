@@ -1,5 +1,4 @@
 import { BOT_ID } from "@ai-projector/core/modules/agent-bot/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
 import { readBot } from "../../modules/agent-bots/index.ts";
 import {
   answerBotItemService,
@@ -14,65 +13,45 @@ import {
   readBotItemService,
   updateBotItemService,
 } from "../../modules/agent-routines/index.ts";
-import { HttpError } from "../../modules/http/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
+import { NotFoundError } from "../../modules/http/index.ts";
 import { json, readBody } from "../../modules/transport/index.ts";
-import type { RouteContext, RouteDefinition } from "../../modules/transport/index.ts";
+import type { RouteDefinition } from "../../modules/transport/index.ts";
 
-const pageOnly = (req: RouteContext["req"], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Боты доступны только со страницы Projector");
-};
-
-async function botAction<T>(task: () => Promise<T>): Promise<T> {
-  try {
-    return await task();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Не удалось выполнить действие";
-    if (message.toLocaleLowerCase().endsWith("не найдено")) throw new HttpError(404, message);
-    if (/не ждёт ответа|уже (?:выполняется|завершено)|Ключ запроса/.test(message))
-      throw new HttpError(409, message);
-    throw error;
-  }
-}
+const route = createRouteBuilder({ denied: "Боты доступны только со страницы Projector" });
 
 const botRoute = (
-  method: RouteDefinition["method"],
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   run: (ctx: {
     id: string;
     params: Record<string, string>;
     body: () => Promise<Record<string, unknown>>;
   }) => Promise<{ status?: number; data: unknown }>,
-): RouteDefinition => ({
-  method,
-  path,
-  handler: async ({ req, res, params }) => {
-    pageOnly(req, method !== "GET");
-    const id = decodeURIComponent(params.id ?? "");
-    const bot = BOT_ID.test(id) ? await readBot(id) : undefined;
-    if (!bot) throw new HttpError(404, "Бот не найден");
-    if (method === "GET") res.setHeader("Cache-Control", "no-store");
-    const { status = 200, data } = await botAction(() =>
-      run({ id, params, body: () => readBody(req) }),
-    );
-    json(res, status, data);
-  },
-});
+): RouteDefinition =>
+  route({
+    method,
+    path,
+    access: method === "GET" ? "read" : "write",
+    handler: async ({ req, res, params }) => {
+      const id = params.id!;
+      const bot = BOT_ID.test(id) ? await readBot(id) : undefined;
+      if (!bot) throw new NotFoundError("Бот не найден");
+      const { status = 200, data } = await run({ id, params, body: () => readBody(req) });
+      json(res, status, data);
+    },
+  });
 
-const param = (params: Record<string, string>, key: string) =>
-  decodeURIComponent(params[key] ?? "");
+const param = (params: Record<string, string>, key: string) => params[key] ?? "";
 
 /** Obligations, one-shot waits and their inbox view. */
 export const routes: RouteDefinition[] = [
-  {
+  route({
     method: "GET",
     path: "/api/agent/bot-items",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { items: await listAllBotItemsService() });
-    },
-  },
+    access: "read",
+    handler: async () => ({ items: await listAllBotItemsService() }),
+  }),
   botRoute("GET", "/api/agent/bots/:id/items", async ({ id }) => ({
     data: { items: await listBotItemsService(id) },
   })),

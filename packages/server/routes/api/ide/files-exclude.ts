@@ -1,38 +1,22 @@
 import { readFilesExclude, writeFilesExclude } from "../../../modules/workspace/index.ts";
-import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
-import { accessAllowed } from "../../../modules/access/index.ts";
-import { HttpError } from "../../../modules/http/index.ts";
+import { createRouteBuilder } from "../../../modules/api-route/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Настройки доступны только со страницы Projector",
+});
+
+export const routes = [
+  route({
     method: "GET",
     path: "/api/ide/files-exclude",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { exclude: await readFilesExclude() });
-    },
-  },
-  {
+    handler: async () => ({ exclude: await readFilesExclude() }),
+  }),
+  route({
     method: "PUT",
     path: "/api/ide/files-exclude",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
-      json(res, 200, { exclude: await writeFilesExclude(body.exclude ?? body) });
-    },
-  },
-  {
-    method: "",
-    path: "/api/ide/files-exclude",
-    handler: ({ req, res }) => {
-      if (!accessAllowed(req, false))
-        throw new HttpError(403, "Настройки доступны только со страницы Projector");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Метод не поддерживается" });
-    },
-  },
+    access: "write",
+    body: true,
+    handler: async ({ body }) => ({ exclude: await writeFilesExclude(body.exclude ?? body) }),
+  }),
 ];

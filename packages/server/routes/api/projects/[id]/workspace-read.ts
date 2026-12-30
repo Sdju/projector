@@ -1,5 +1,4 @@
 import { chatImage } from "../../../../modules/agent/index.ts";
-import { findProject } from "../../../../modules/projects/index.ts";
 import { pathSearchOptions } from "@ai-projector/core/modules/workspace/index.ts";
 import { HttpError } from "../../../../modules/http/index.ts";
 import {
@@ -7,7 +6,7 @@ import {
   type RouteContext,
   type RouteDefinition,
 } from "../../../../modules/transport/index.ts";
-import { accessAllowed } from "../../../../modules/access/index.ts";
+import { defineRoute, type Project } from "../../../../modules/api-route/index.ts";
 import {
   listProjectDirectory,
   projectEntryInfo,
@@ -37,14 +36,6 @@ import {
   sendProjectDownload,
 } from "../../../../modules/workspace/index.ts";
 
-type Project = NonNullable<Awaited<ReturnType<typeof findProject>>>;
-
-async function requireProject({ res, params }: Pick<RouteContext, "res" | "params">) {
-  const project = await findProject(params.id);
-  if (!project) json(res, 404, { error: "Проект не найден" });
-  return project;
-}
-
 const text = (url: URL, key: string) => url.searchParams.get(key) ?? "";
 
 const params = (url: URL) => Object.fromEntries(url.searchParams);
@@ -58,16 +49,14 @@ function route(
   message: string,
   handler: Handler,
 ): RouteDefinition {
-  return {
+  return defineRoute({
     method,
     path,
-    handler: async (context) => {
-      const project = await requireProject(context);
-      if (!project) return;
-      if (!accessAllowed(context.req, access)) throw new HttpError(403, message);
-      await handler(context, project);
-    },
-  };
+    access: access ? "write" : "read",
+    denied: message,
+    project: "param",
+    handler: (context) => handler(context, context.project),
+  });
 }
 
 const view = (path: string, handler: Handler) =>

@@ -1,5 +1,5 @@
 import { readWatchedUsage } from "../../modules/usage-watch/index.ts";
-import { json, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 
 /**
  * `?fresh=1` is the user's refresh: it skips the interval and the backoff. `?fresh=auto` is an
@@ -15,22 +15,10 @@ function freshOf(url: URL): boolean | "auto" {
  * clock, so this endpoint normally serves the cached answer and only reads on `?fresh=…` or when
  * nothing has been read yet (first paint after a restart).
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/agent/usage/:id",
-    handler: async ({ res, params, url }) => {
-      const id = decodeURIComponent(params.id!);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await readWatchedUsage(id, { fresh: freshOf(url) }));
-    },
-  },
-  {
-    method: "",
-    path: "/api/agent/usage/:id",
-    handler: ({ res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Метод не поддерживается" });
-    },
-  },
+    handler: ({ params, url }) => readWatchedUsage(params.id!, { fresh: freshOf(url) }),
+  }),
 ];

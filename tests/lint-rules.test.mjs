@@ -13,6 +13,7 @@ const oxlintBin = join(dirname(vitePlusRequire.resolve("oxlint/package.json")), 
 const plugin = fileURLToPath(new URL("../scripts/lint/projector-plugin.mjs", import.meta.url));
 const RULE = "projector(no-direct-icon-import)";
 const HOT_STATE_RULE = "projector(no-server-global-this)";
+const API_ROUTE_RULE = "projector(no-legacy-api-route)";
 const STYLE_SRC_RULE = "projector(no-vue-style-src)";
 
 /** Lints a temporary tree with only the project plugin enabled, like the architecture runner. */
@@ -33,6 +34,7 @@ function lint(files, rule = RULE) {
         rules: {
           "projector/no-direct-icon-import": "error",
           "projector/no-server-global-this": "error",
+          "projector/no-legacy-api-route": "error",
           "projector/no-vue-style-src": "error",
         },
       }),
@@ -111,6 +113,25 @@ test("direct globalThis in server modules is reported outside hot-state and test
     expect(item.filename).toMatch(/packages\/server\/modules\/example\/state\.ts$/);
     expect(item.message).toContain("hot-state");
   }
+});
+
+test("manual access checks are rejected only in built-in API routes", () => {
+  const diagnostics = lint(
+    {
+      "packages/server/routes/api/example.ts": [
+        'import { accessAllowed } from "../../modules/access/index.ts";',
+        "export const handler = ({ req }) => accessAllowed(req, true);",
+      ].join("\n"),
+      "packages/server/modules/access/example.ts":
+        'import { accessAllowed } from "./index.ts"; export const allowed = accessAllowed;',
+      "packages/server/routes/api/local.ts":
+        'import { isLocalRequest } from "../../modules/access/index.ts"; export const local = isLocalRequest;',
+    },
+    API_ROUTE_RULE,
+  );
+  expect(diagnostics).toHaveLength(1);
+  expect(diagnostics[0].filename).toMatch(/packages\/server\/routes\/api\/example\.ts$/);
+  expect(diagnostics[0].message).toContain("defineRoute");
 });
 
 test("Vue style blocks with src are reported, inline styles stay clean", () => {

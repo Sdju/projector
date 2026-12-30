@@ -14,16 +14,15 @@ import {
 } from "../../modules/agent-roles/index.ts";
 import { isAgentBackend } from "../../modules/agent/index.ts";
 import { syncBotsForRole } from "../../modules/agent-bots/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
-import { asString, json, readBody } from "../../modules/transport/index.ts";
-import type { RouteDefinition } from "../../modules/transport/index.ts";
+import { asString } from "../../modules/transport/index.ts";
 import { isServiceRoleId, roleDisplayName } from "@ai-projector/core/modules/agent-role/index.ts";
 
-const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Роли доступны только со страницы Projector");
-};
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Роли доступны только со страницы Projector",
+});
 
 /** A chat role from the request body; the id is part of the address, never of the payload. */
 function chatRoleFrom(body: Record<string, unknown>, savedAgent?: string): Record<string, unknown> {
@@ -46,51 +45,35 @@ function chatRoleFrom(body: Record<string, unknown>, savedAgent?: string): Recor
 }
 
 /** Built-in service roles and user-created chat roles. */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "GET",
     path: "/api/agent/roles",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await roleSettings());
-    },
-  },
-  {
+    handler: () => roleSettings(),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/roles",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      try {
-        json(res, 201, await createChatRole(chatRoleFrom(await readBody(req))));
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверная роль");
-      }
-    },
-  },
-  {
+    access: "write",
+    status: 201,
+    body: true,
+    handler: ({ body }) => createChatRole(chatRoleFrom(body)),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/roles/avatar",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req, 3 * 1024 * 1024);
-      try {
-        json(res, 201, await saveRoleAvatar(asString(body.base64), asString(body.mime)));
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверное изображение");
-      }
-    },
-  },
-  {
+    access: "write",
+    status: 201,
+    body: true,
+    bodyLimit: 3 * 1024 * 1024,
+    handler: ({ body }) => saveRoleAvatar(asString(body.base64), asString(body.mime)),
+  }),
+  route({
     method: "GET",
     path: "/api/agent/roles/avatars/:file",
+    access: "public",
     handler: async ({ res, params }) => {
-      const file = decodeURIComponent(params.file ?? "");
-      const avatar = await readRoleAvatar(file);
+      const avatar = await readRoleAvatar(params.file!);
       if (!avatar) throw new HttpError(404, "Аватар роли не найден");
       res.writeHead(200, {
         "Content-Type": avatar.mime,
@@ -100,90 +83,54 @@ export const routes: RouteDefinition[] = [
       });
       res.end(avatar.bytes);
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/roles/order",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      try {
-        json(res, 200, await reorderChatRoles(roleIdsOf((await readBody(req)).ids)));
-      } catch (error) {
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверный порядок ролей");
-      }
-    },
-  },
-  {
+    access: "write",
+    body: true,
+    handler: ({ body }) => reorderChatRoles(roleIdsOf(body.ids)),
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/roles/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      const body = await readBody(req);
-      try {
-        if (isServiceRoleId(id)) {
-          const selection =
-            body.selection && typeof body.selection === "object" && !Array.isArray(body.selection)
-              ? body.selection
-              : {};
-          json(
-            res,
-            200,
-            await saveServiceRole(id, selection, body.prompt, body.language, body.routerId),
-          );
-        } else {
-          const saved = await readAgentRole(id);
-          const result = await saveChatRole(
-            id,
-            chatRoleFrom(body, saved?.kind === "chat" ? saved.agent : undefined),
-          );
-          const updatedRole = result.roles.find((role) => role.id === id && role.kind === "chat");
-          if (updatedRole) {
-            await syncBotsForRole(updatedRole, {
-              previousDisplayName: saved?.kind === "chat" ? roleDisplayName(saved) : undefined,
-              isShadowedInProject: async (projectId) =>
-                Boolean(await readProjectAgentRole(projectId, id)),
-            });
-          }
-          json(res, 200, result);
-        }
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(
-          400,
-          error instanceof Error ? error.message : "Неверные настройки роли",
-        );
+    access: "write",
+    body: true,
+    handler: async ({ params, body }) => {
+      const id = params.id!;
+      if (isServiceRoleId(id)) {
+        const selection =
+          body.selection && typeof body.selection === "object" && !Array.isArray(body.selection)
+            ? body.selection
+            : {};
+        return saveServiceRole(id, selection, body.prompt, body.language, body.routerId);
       }
+      const saved = await readAgentRole(id);
+      const result = await saveChatRole(
+        id,
+        chatRoleFrom(body, saved?.kind === "chat" ? saved.agent : undefined),
+      );
+      const updatedRole = result.roles.find((role) => role.id === id && role.kind === "chat");
+      if (updatedRole) {
+        await syncBotsForRole(updatedRole, {
+          previousDisplayName: saved?.kind === "chat" ? roleDisplayName(saved) : undefined,
+          isShadowedInProject: async (projectId) =>
+            Boolean(await readProjectAgentRole(projectId, id)),
+        });
+      }
+      return result;
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/roles/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      try {
-        json(res, 200, await deleteChatRole(id));
-      } catch (error) {
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверная роль");
-      }
-    },
-  },
-  {
+    access: "write",
+    handler: ({ params }) => deleteChatRole(params.id!),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/roles/:id/reset",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      try {
-        json(res, 200, await resetServiceRole(id));
-      } catch (error) {
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверная роль");
-      }
-    },
-  },
+    access: "write",
+    handler: ({ params }) => resetServiceRole(params.id!),
+  }),
 ];

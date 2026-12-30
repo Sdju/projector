@@ -54,11 +54,11 @@
 
 ### План миграции
 
-- [ ] Усилить `packages/server/modules/transport`: лимит тела, `readJsonObject`, `no-store` по умолчанию, `AbortSignal`, `405` при необходимости; перевести `plugin-routes` на общие хелперы.
-- [ ] Добавить `defineRoute`, `requireProject` (единый хелпер) и типизированные ошибки `404`/`409`/`400`.
-- [ ] Убрать парсинг русских сообщений об ошибках в `agent-routers.ts`, `agent-bots.ts`, `agent-bot-work.ts`, `agent-jobs.ts`.
-- [ ] Перевести CRUD+trust роуты (`agent-presets`, `agent-project-roles`, `agent-project-widgets`, `projects/[id]/appearance`) на единый фабричный билдер (связано с п. 3).
-- [ ] Поэтапно перевести остальные роуты `routes/api/*` на `defineRoute` и выровнять статус `404` + порядок `accessAllowed` → `findProject`.
+- [x] Усилить `packages/server/modules/transport`: лимит тела, `readJsonObject`, `no-store` по умолчанию, `AbortSignal`, `405` при необходимости; перевести `plugin-routes` на общие хелперы.
+- [x] Добавить `defineRoute`, `requireProject` (единый хелпер) и типизированные ошибки `404`/`409`/`400`.
+- [x] Убрать парсинг русских сообщений об ошибках в `agent-routers.ts`, `agent-bots.ts`, `agent-bot-work.ts`, `agent-jobs.ts`.
+- [x] Перевести CRUD+trust роуты (`agent-presets`, `agent-project-roles`, `agent-project-widgets`, `projects/[id]/appearance`) на единый фабричный билдер (связано с п. 3).
+- [x] Поэтапно перевести остальные роуты `routes/api/*` на `defineRoute` и выровнять статус `404` + порядок `accessAllowed` → `findProject`.
 
 ---
 

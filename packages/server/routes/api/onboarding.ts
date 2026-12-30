@@ -3,40 +3,33 @@ import {
   getOnboardingState,
   resetOnboarding,
 } from "../../modules/onboarding/index.ts";
-import { json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/onboarding",
-    handler: async ({ url, res }) => {
-      const checkOnly = url.searchParams.get("check") === "1";
-      json(res, 200, await getOnboardingState({ checkOnly }));
-    },
-  },
-  {
+    handler: ({ url }) => getOnboardingState({ checkOnly: url.searchParams.get("check") === "1" }),
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/onboarding/complete",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    body: true,
+    handler: ({ body }) => {
       const enabledBackends = Array.isArray(body.enabledBackends)
         ? body.enabledBackends.filter((id): id is string => typeof id === "string")
         : undefined;
-      json(res, 200, await completeOnboarding({ enabledBackends }));
+      return completeOnboarding({ enabledBackends });
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/onboarding/skip",
-    handler: async ({ res }) => {
-      json(res, 200, await completeOnboarding({ skip: true }));
-    },
-  },
-  {
+    handler: () => completeOnboarding({ skip: true }),
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/onboarding/reset",
-    handler: async ({ res }) => {
-      json(res, 200, await resetOnboarding());
-    },
-  },
+    handler: () => resetOnboarding(),
+  }),
 ];

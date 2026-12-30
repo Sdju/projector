@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { isLocalRequest, accessAllowed } from "../../modules/access/index.ts";
+import { isLocalRequest } from "../../modules/access/index.ts";
 import {
   projectDirectory,
   runSecretScript,
@@ -10,7 +10,8 @@ import {
 import { broadcastEvent } from "../../modules/events/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { ideOwnerPage } from "../../modules/ide/index.ts";
-import { asString, json, readBody, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
+import { asString, json, readBody } from "../../modules/transport/index.ts";
 
 function localOnly(req: IncomingMessage): void {
   if (!isLocalRequest(req))
@@ -26,14 +27,14 @@ function text(value: unknown, limit: number): string {
  * a page may ask the server to run the script (`reveal`), and a tool that already holds the value
  * may hand it to the live page (`push`). Neither response repeats the secret to the caller.
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/agent/secret-show/push",
-    handler: async ({ req, res }) => {
-      res.setHeader("Cache-Control", "no-store");
+    access: "read",
+    denied: "Доступ запрещён",
+    handler: async ({ req }) => {
       localOnly(req);
-      if (!accessAllowed(req, false)) throw new HttpError(403, "Доступ запрещён");
       const body = await readBody(req);
       const secret = typeof body.secret === "string" ? body.secret : "";
       if (!secret.trim() || secret.length > SECRET_SHOW_LIMITS.secret || secret.includes("\0"))
@@ -55,24 +56,22 @@ export const routes: RouteDefinition[] = [
         session ? ideOwnerPage(session) : undefined,
         true,
       );
-      if (!sent) {
-        json(res, 200, {
+      if (!sent)
+        return {
           shown: false,
           delivered: false,
           error: "Страница Projector не открыта на этой машине",
-        });
-        return;
-      }
-      json(res, 200, { shown: true, delivered: true, label: label || "Секрет" });
+        };
+      return { shown: true, delivered: true, label: label || "Секрет" };
     },
-  },
-  {
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/agent/secret-show/reveal",
+    access: "write",
+    denied: "Доступно только странице Projector",
     handler: async ({ req, res }) => {
-      res.setHeader("Cache-Control", "no-store");
       localOnly(req);
-      if (!accessAllowed(req, true)) throw new HttpError(403, "Доступно только странице Projector");
       const body = await readBody(req);
       const script = typeof body.script === "string" ? body.script : "";
       if (!script.trim() || script.length > SECRET_SHOW_LIMITS.script)
@@ -81,11 +80,11 @@ export const routes: RouteDefinition[] = [
       const comment = text(body.comment, SECRET_SHOW_LIMITS.comment);
       const cwd = await projectDirectory(asString(body.projectId));
       try {
-        json(res, 200, {
+        return {
           secret: await runSecretScript(script, cwd ? { cwd } : {}),
           ...(label ? { label } : {}),
           ...(comment ? { comment } : {}),
-        });
+        };
       } catch (error) {
         const detail = error instanceof SecretScriptError ? error.detail : "";
         json(res, 400, {
@@ -94,5 +93,5 @@ export const routes: RouteDefinition[] = [
         });
       }
     },
-  },
+  }),
 ];

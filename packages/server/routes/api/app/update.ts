@@ -4,41 +4,24 @@ import {
   dismissAppUpdate,
   readAppUpdate,
 } from "../../../modules/app-update/index.ts";
-import {
-  asString,
-  json,
-  readBody,
-  type RouteDefinition,
-} from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
+import { asString } from "../../../modules/transport/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/app/update",
-    handler: async ({ res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await readAppUpdate());
-    },
-  },
-  {
+    handler: () => readAppUpdate(),
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/app/update",
-    handler: async ({ req, res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    body: true,
+    handler: ({ body }) => {
       const action = asString(body.action).trim();
-      if (action === "check") json(res, 200, await checkAppUpdate());
-      else if (action === "dismiss")
-        json(res, 200, await dismissAppUpdate(asString(body.version).trim() || undefined));
-      else throw new HttpError(400, "action: check или dismiss");
+      if (action === "check") return checkAppUpdate();
+      if (action === "dismiss") return dismissAppUpdate(asString(body.version).trim() || undefined);
+      throw new HttpError(400, "action: check или dismiss");
     },
-  },
-  {
-    method: "",
-    path: "/api/app/update",
-    handler: ({ res }) => {
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 405, { error: "Допустимы GET и POST" });
-    },
-  },
+  }),
 ];

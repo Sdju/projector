@@ -8,22 +8,13 @@ import {
   setProjectRoleTrust,
 } from "../../modules/agent-roles/index.ts";
 import { isAgentBackend } from "../../modules/agent/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 import { auditProjectTrust } from "../../modules/project-trust/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
-import { asString, json, readBody } from "../../modules/transport/index.ts";
-import type { RouteContext, RouteDefinition } from "../../modules/transport/index.ts";
+import { json } from "../../modules/transport/index.ts";
+import type { RouteDefinition } from "../../modules/transport/index.ts";
 
-const pageOnly = (req: RouteContext["req"], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Роли проекта доступны только со страницы Projector");
-};
-
-function projectIdOf(value: unknown): string {
-  const id = asString(value).trim();
-  if (!id) throw new HttpError(400, "Укажите projectId");
-  return id;
-}
+const route = createRouteBuilder({ denied: "Роли проекта доступны только со страницы Projector" });
 
 function roleFrom(body: Record<string, unknown>, savedAgent?: string): Record<string, unknown> {
   const role = body.role;
@@ -42,110 +33,74 @@ function roleFrom(body: Record<string, unknown>, savedAgent?: string): Record<st
 
 /** Roles stored in a project's `.projector/roles.json` and the trust decision for that file. */
 export const routes: RouteDefinition[] = [
-  {
+  route({
     method: "GET",
     path: "/api/agent/project-roles",
-    handler: async ({ req, res, url }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      try {
-        json(res, 200, await projectRoleState(projectIdOf(url.searchParams.get("projectId"))));
-      } catch (error) {
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверный проект");
-      }
-    },
-  },
-  {
+    access: "read",
+    project: "input",
+    handler: ({ project }) => projectRoleState(project.id),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/project-roles",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
-      const projectId = projectIdOf(body.projectId);
-      try {
-        const state = await createProjectRole(projectId, roleFrom(body));
-        void auditProjectTrust(projectId);
-        json(res, 201, state);
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверная роль");
-      }
+    access: "write",
+    project: "input",
+    body: true,
+    handler: async ({ res, project, body }) => {
+      const state = await createProjectRole(project.id, roleFrom(body));
+      void auditProjectTrust(project.id);
+      json(res, 201, state);
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/project-roles/trust",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "write",
+    project: "input",
+    body: true,
+    handler: async ({ project, body }) => {
       if (typeof body.trusted !== "boolean")
         throw new HttpError(400, "trusted должен быть boolean");
-      const projectId = projectIdOf(body.projectId);
-      try {
-        const state = await setProjectRoleTrust(projectId, body.trusted);
-        void auditProjectTrust(projectId);
-        json(res, 200, state);
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверное доверие");
-      }
+      const state = await setProjectRoleTrust(project.id, body.trusted);
+      void auditProjectTrust(project.id);
+      return state;
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/project-roles/order",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
-      const projectId = projectIdOf(body.projectId);
-      try {
-        const state = await reorderProjectRoles(projectId, roleIdsOf(body.ids));
-        void auditProjectTrust(projectId);
-        json(res, 200, state);
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверный порядок ролей");
-      }
+    access: "write",
+    project: "input",
+    body: true,
+    handler: async ({ project, body }) => {
+      const state = await reorderProjectRoles(project.id, roleIdsOf(body.ids));
+      void auditProjectTrust(project.id);
+      return state;
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/project-roles/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
-      const id = decodeURIComponent(params.id ?? "");
-      const projectId = projectIdOf(body.projectId);
-      try {
-        const saved = (await projectRoleState(projectId)).roles.find((role) => role.id === id);
-        const state = await saveProjectRole(projectId, id, roleFrom(body, saved?.agent));
-        void auditProjectTrust(projectId);
-        json(res, 200, state);
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверная роль");
-      }
+    access: "write",
+    project: "input",
+    body: true,
+    handler: async ({ params, project, body }) => {
+      const id = params.id!;
+      const saved = (await projectRoleState(project.id)).roles.find((role) => role.id === id);
+      const state = await saveProjectRole(project.id, id, roleFrom(body, saved?.agent));
+      void auditProjectTrust(project.id);
+      return state;
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/project-roles/:id",
-    handler: async ({ req, res, params, url }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      const projectId = projectIdOf(url.searchParams.get("projectId"));
-      try {
-        const state = await deleteProjectRole(projectId, id);
-        void auditProjectTrust(projectId);
-        json(res, 200, state);
-      } catch (error) {
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверная роль");
-      }
+    access: "write",
+    project: "input",
+    handler: async ({ params, project }) => {
+      const state = await deleteProjectRole(project.id, params.id!);
+      void auditProjectTrust(project.id);
+      return state;
     },
-  },
+  }),
 ];

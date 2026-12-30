@@ -1,5 +1,4 @@
-import { findProject } from "../../../../modules/projects/index.ts";
-import { HttpError } from "../../../../modules/http/index.ts";
+import { defineRoute } from "../../../../modules/api-route/index.ts";
 import {
   json,
   readBody,
@@ -8,7 +7,6 @@ import {
 } from "../../../../modules/transport/index.ts";
 import { uploadTerminalFile } from "../../../../modules/terminal/index.ts";
 import { terminalControl } from "../../../../modules/terminal-control/index.ts";
-import { accessAllowed } from "../../../../modules/access/index.ts";
 
 /** HTTP compatibility and binary upload; the browser controls sessions over WS. */
 async function control({ req, res, url, method, params }: RouteContext, sessionId?: string) {
@@ -20,7 +18,6 @@ async function control({ req, res, url, method, params }: RouteContext, sessionI
     body,
     url.searchParams.get("link") ?? undefined,
   );
-  res.setHeader("Cache-Control", "no-store");
   json(
     res,
     result.error ? 409 : method === "POST" && (!sessionId || body.action === "restart") ? 201 : 200,
@@ -29,23 +26,23 @@ async function control({ req, res, url, method, params }: RouteContext, sessionI
 }
 
 export const routes: RouteDefinition[] = [
-  {
+  defineRoute({
     method: "PUT",
     path: "/api/projects/:id/terminals/:sessionId",
-    handler: async ({ req, res, url, params }) => {
-      if (!(await findProject(params.id))) throw new HttpError(404, "Проект не найден");
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Загрузка доступна только со страницы Projector");
+    access: "write",
+    denied: "Загрузка доступна только со страницы Projector",
+    project: "param",
+    handler: async ({ req, res, url, params, project }) => {
       json(res, 201, {
         path: await uploadTerminalFile(
-          params.id,
-          params.sessionId,
+          project.id,
+          params.sessionId!,
           req,
           url.searchParams.get("name") ?? "",
         ),
       });
     },
-  },
+  }),
   {
     method: ["GET", "POST", "DELETE"],
     path: "/api/projects/:id/terminals",

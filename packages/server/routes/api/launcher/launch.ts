@@ -1,20 +1,16 @@
 import { launchItem } from "../../../modules/launcher/index.ts";
 
-import {
-  json,
-  readBody,
-  asString,
-  type RouteDefinition,
-} from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
+import { asString } from "../../../modules/transport/index.ts";
 
 import type { LaunchActionId } from "@ai-projector/core/modules/launcher/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/launcher/launch",
-    handler: async ({ req, res }) => {
-      const body = await readBody(req);
+    body: true,
+    handler: ({ body }) => {
       const action = asString(body.action);
       if (
         action &&
@@ -32,16 +28,12 @@ export const routes: RouteDefinition[] = [
         ].includes(action)
       )
         throw new Error("Неизвестное действие");
-      json(
-        res,
-        200,
-        await launchItem(
-          asString(body.id),
-          (action || undefined) as LaunchActionId | undefined,
-          body.inline === true,
-          asString(body.arg) || undefined,
-        ),
+      return launchItem(
+        asString(body.id),
+        (action || undefined) as LaunchActionId | undefined,
+        body.inline === true,
+        asString(body.arg) || undefined,
       );
     },
-  },
+  }),
 ];

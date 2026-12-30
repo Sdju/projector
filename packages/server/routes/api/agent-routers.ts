@@ -9,16 +9,13 @@ import {
   saveForcedQuotaScopes,
 } from "../../modules/agent-routers/index.ts";
 import { normalizeAgentRouter } from "@ai-projector/core/modules/agent-router/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
-import { HttpError } from "../../modules/http/index.ts";
-import { asString, json, readBody } from "../../modules/transport/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
+import { HttpError, NotFoundError } from "../../modules/http/index.ts";
+import { asString, json } from "../../modules/transport/index.ts";
 import type { RouteDefinition } from "../../modules/transport/index.ts";
 import type { MessagePart } from "../../modules/agent/index.ts";
 
-const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Роутеры доступны только со страницы Projector");
-};
+const route = createRouteBuilder({ denied: "Роутеры доступны только со страницы Projector" });
 
 function routerBody(body: Record<string, unknown>): Record<string, unknown> {
   const router = body.router;
@@ -42,38 +39,38 @@ function previewParts(body: Record<string, unknown>): MessagePart[] | undefined 
   return parts.length ? parts : undefined;
 }
 
+function previewRequest(body: Record<string, unknown>) {
+  return {
+    message: asString(body.message),
+    parts: previewParts(body),
+    roleId: asString(body.roleId) || undefined,
+    projectId: asString(body.projectId) || undefined,
+  };
+}
+
 /** Standalone reusable Agent Routers (models + execution agents). */
 export const routes: RouteDefinition[] = [
-  {
+  route({
     method: "GET",
     path: "/api/agent/routers",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await routerSettings());
-    },
-  },
-  {
+    access: "read",
+    handler: () => routerSettings(),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/routers",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      try {
-        json(res, 201, await createAgentRouter(routerBody(await readBody(req))));
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        throw new HttpError(400, error instanceof Error ? error.message : "Неверный роутер");
-      }
+    access: "write",
+    body: true,
+    handler: async ({ res, body }) => {
+      json(res, 201, await createAgentRouter(routerBody(body)));
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/routers/preview",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
+    access: "read",
+    body: true,
+    handler: async ({ body }) => {
       const raw = body.router;
       const draft =
         raw && typeof raw === "object" && !Array.isArray(raw)
@@ -83,92 +80,50 @@ export const routes: RouteDefinition[] = [
             })
           : undefined;
       if (!draft) throw new HttpError(400, "Некорректный черновик роутера");
-      const result = await resolveAgentRoute(
-        draft,
-        {
-          message: asString(body.message),
-          parts: previewParts(body),
-          roleId: asString(body.roleId) || undefined,
-          projectId: asString(body.projectId) || undefined,
-        },
-        { rememberChoice: false },
-      );
-      json(res, 200, { decision: result.decision });
+      const result = await resolveAgentRoute(draft, previewRequest(body), {
+        rememberChoice: false,
+      });
+      return { decision: result.decision };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/routers/:id/preview",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      const router = await readAgentRouter(id);
-      if (!router) throw new HttpError(404, `Неизвестный роутер: ${id}`);
-      const body = await readBody(req);
-      const result = await resolveAgentRoute(
-        router,
-        {
-          message: asString(body.message),
-          parts: previewParts(body),
-          roleId: asString(body.roleId) || undefined,
-          projectId: asString(body.projectId) || undefined,
-        },
-        { rememberChoice: false },
-      );
-      json(res, 200, { decision: result.decision });
+    access: "read",
+    body: true,
+    handler: async ({ params, body }) => {
+      const router = await readAgentRouter(params.id!);
+      if (!router) throw new NotFoundError(`Неизвестный роутер: ${params.id}`);
+      const result = await resolveAgentRoute(router, previewRequest(body), {
+        rememberChoice: false,
+      });
+      return { decision: result.decision };
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/routers/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      const body = await readBody(req);
-      try {
-        json(res, 200, await saveAgentRouter(id, routerBody(body)));
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        const message = error instanceof Error ? error.message : "Неверный роутер";
-        throw new HttpError(message.startsWith("Неизвестный") ? 404 : 400, message);
-      }
-    },
-  },
-  {
+    access: "write",
+    body: true,
+    handler: ({ params, body }) => saveAgentRouter(params.id!, routerBody(body)),
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/routers/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const id = decodeURIComponent(params.id ?? "");
-      try {
-        json(res, 200, await deleteAgentRouter(id));
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        const message = error instanceof Error ? error.message : "Не удалось удалить роутер";
-        throw new HttpError(message.startsWith("Неизвестный") ? 404 : 400, message);
-      }
-    },
-  },
-  {
+    access: "write",
+    handler: ({ params }) => deleteAgentRouter(params.id!),
+  }),
+  route({
     method: "GET",
     path: "/api/agent/quota-force",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { forced: await readForcedQuotaScopes() });
-    },
-  },
-  {
+    access: "read",
+    handler: async () => ({ forced: await readForcedQuotaScopes() }),
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/quota-force",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      res.setHeader("Cache-Control", "no-store");
-      const body = await readBody(req);
-      json(res, 200, { forced: await saveForcedQuotaScopes(body.forced) });
-    },
-  },
+    access: "write",
+    body: true,
+    handler: async ({ body }) => ({ forced: await saveForcedQuotaScopes(body.forced) }),
+  }),
 ];

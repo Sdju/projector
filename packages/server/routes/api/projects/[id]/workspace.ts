@@ -1,4 +1,3 @@
-import { findProject } from "../../../../modules/projects/index.ts";
 import { HttpError } from "../../../../modules/http/index.ts";
 import {
   json,
@@ -6,7 +5,9 @@ import {
   type RouteContext,
   type RouteDefinition,
 } from "../../../../modules/transport/index.ts";
-import { accessAllowed, isLocalRequest } from "../../../../modules/access/index.ts";
+import { isLocalRequest } from "../../../../modules/access/index.ts";
+import { defineRoute, type Project } from "../../../../modules/api-route/index.ts";
+import { MAX_TEXT_BYTES } from "@ai-projector/core/modules/workspace/index.ts";
 import { runSlotWorkflow } from "../../../../modules/workflows/index.ts";
 import {
   commitProjectGit,
@@ -29,14 +30,6 @@ import {
   restoreProjectTrash,
 } from "../../../../modules/workspace/index.ts";
 
-type Project = NonNullable<Awaited<ReturnType<typeof findProject>>>;
-
-async function requireProject({ res, params }: Pick<RouteContext, "res" | "params">) {
-  const project = await findProject(params.id);
-  if (!project) json(res, 404, { error: "Проект не найден" });
-  return project;
-}
-
 type Handler = (context: RouteContext, project: Project) => void | Promise<void>;
 
 function route(
@@ -46,16 +39,14 @@ function route(
   message: string,
   handler: Handler,
 ): RouteDefinition {
-  return {
+  return defineRoute({
     method,
     path,
-    handler: async (context) => {
-      const project = await requireProject(context);
-      if (!project) return;
-      if (!accessAllowed(context.req, access)) throw new HttpError(403, message);
-      await handler(context, project);
-    },
-  };
+    access: access ? "write" : "read",
+    denied: message,
+    project: "param",
+    handler: (context) => handler(context, context.project),
+  });
 }
 
 const mutation = (method: "POST" | "PUT", path: string, message: string, handler: Handler) =>
@@ -67,14 +58,14 @@ export const routes: RouteDefinition[] = [
     "/api/projects/:id/workspace/file",
     "Сохранение доступно только со страницы Projector",
     async ({ req, res }, project) => {
-      const body = await readBody(req);
+      // The text and its original travel together, both JSON-escaped.
+      const body = await readBody(req, 4 * MAX_TEXT_BYTES);
       if (
         typeof body.path !== "string" ||
         typeof body.content !== "string" ||
         typeof body.original !== "string"
       )
         throw new HttpError(400, "Укажите путь, текст и исходное содержимое файла");
-      res.setHeader("Cache-Control", "no-store");
       json(res, 200, await saveProjectFile(project.path, body.path, body.content, body.original));
     },
   ),
@@ -111,7 +102,6 @@ export const routes: RouteDefinition[] = [
         throw new HttpError(403, "Показ в проводнике доступен только на этом компьютере");
       const body = await readBody(req);
       if (typeof body.path !== "string") throw new HttpError(400, "Укажите путь");
-      res.setHeader("Cache-Control", "no-store");
       json(res, 200, await revealProjectEntry(project.path, body.path));
     },
   ),
@@ -132,7 +122,6 @@ export const routes: RouteDefinition[] = [
           ? body.line
           : undefined;
       const editor = typeof body.editor === "string" ? body.editor : undefined;
-      res.setHeader("Cache-Control", "no-store");
       json(res, 200, await openProjectInEditor(project.path, body.path, { line, editor }));
     },
   ),
@@ -147,7 +136,6 @@ export const routes: RouteDefinition[] = [
           ? (value as string[])
           : undefined;
       if (typeof body.directory !== "string") throw new HttpError(400, "Укажите папку назначения");
-      res.setHeader("Cache-Control", "no-store");
       if (body.action === "check" || body.action === "clear") {
         const list = names(body.names);
         if (!list) throw new HttpError(400, "Укажите имена записей");
@@ -185,7 +173,6 @@ export const routes: RouteDefinition[] = [
     async ({ req, res, url }, project) => {
       const directory = url.searchParams.get("directory") ?? "";
       const entry = url.searchParams.get("path") ?? "";
-      res.setHeader("Cache-Control", "no-store");
       json(
         res,
         200,
@@ -203,7 +190,6 @@ export const routes: RouteDefinition[] = [
       const body = await readBody(req);
       if (typeof body.path !== "string" || typeof body.directory !== "string")
         throw new HttpError(400, "Укажите файл и папку назначения");
-      res.setHeader("Cache-Control", "no-store");
       json(res, 200, await moveProjectEntry(project.path, body.path, body.directory));
     },
   ),
@@ -216,7 +202,6 @@ export const routes: RouteDefinition[] = [
       for (const key of ["action", "path", "directory", "name"])
         if (typeof body[key] !== "string")
           throw new HttpError(400, "Некорректные параметры операции");
-      res.setHeader("Cache-Control", "no-store");
       json(
         res,
         200,
@@ -240,7 +225,6 @@ export const routes: RouteDefinition[] = [
         if (body[key] !== undefined && typeof body[key] !== "string")
           throw new HttpError(400, "Некорректные параметры ветки");
       if (typeof body.action !== "string") throw new HttpError(400, "Укажите действие с веткой");
-      res.setHeader("Cache-Control", "no-store");
       json(
         res,
         200,
@@ -264,7 +248,6 @@ export const routes: RouteDefinition[] = [
         throw new HttpError(400, "Укажите действие синхронизации");
       if (body.name !== undefined && typeof body.name !== "string")
         throw new HttpError(400, "Некорректное имя ветки");
-      res.setHeader("Cache-Control", "no-store");
       json(res, 200, await mutateProjectSync(project.path, body.action, body.name));
     },
   ),
@@ -275,7 +258,6 @@ export const routes: RouteDefinition[] = [
     async ({ req, res }, project) => {
       const body = await readBody(req);
       if (typeof body.message !== "string") throw new HttpError(400, "Введите сообщение коммита");
-      res.setHeader("Cache-Control", "no-store");
       json(
         res,
         200,
@@ -291,20 +273,15 @@ export const routes: RouteDefinition[] = [
     "POST",
     "/api/projects/:id/workspace/commit-message",
     "Операции доступны только со страницы Projector",
-    async ({ req, res }, project) => {
+    async ({ req, res, signal }, project) => {
       const body = await readBody(req);
-      const controller = new AbortController();
-      res.on("close", () => {
-        if (!res.writableEnded) controller.abort();
-      });
-      res.setHeader("Cache-Control", "no-store");
       const { output } = await runSlotWorkflow<string | { message: string; staged?: boolean }>(
         "git.commitMessage",
         {
           projectId: project.id,
           cwd: project.path,
           input: { stageAll: body.stageAll === true },
-          signal: controller.signal,
+          signal,
         },
       );
       const normalized =
@@ -335,7 +312,6 @@ export const routes: RouteDefinition[] = [
       // Permanent deletion is irreversible, so it never happens without an explicit confirmation.
       if (body.action !== "restore" && body.confirm !== true)
         throw new HttpError(400, "Подтвердите удаление из корзины");
-      res.setHeader("Cache-Control", "no-store");
       json(
         res,
         200,
@@ -354,7 +330,6 @@ export const routes: RouteDefinition[] = [
     async ({ req, res }, project) => {
       const body = await readBody(req);
       if (typeof body.action !== "string") throw new HttpError(400, "Укажите действие Git");
-      res.setHeader("Cache-Control", "no-store");
       if (body.action === "init") {
         json(res, 200, await initializeProjectGit(project.path));
         return;

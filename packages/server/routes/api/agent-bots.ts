@@ -4,7 +4,6 @@ import {
   snapshotOfRole,
   type AgentRoleSnapshot,
 } from "@ai-projector/core/modules/agent-role/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
 import {
   createBot,
   deleteBot,
@@ -31,15 +30,13 @@ import {
   runBotRoutineNow,
   updateBotRoutine,
 } from "../../modules/agent-routines/index.ts";
-import { HttpError } from "../../modules/http/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
+import { HttpError, NotFoundError } from "../../modules/http/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
 import { asString, json, readBody } from "../../modules/transport/index.ts";
 import type { RouteDefinition } from "../../modules/transport/index.ts";
 
-const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Боты доступны только со страницы Projector");
-};
+const route = createRouteBuilder({ denied: "Боты доступны только со страницы Projector" });
 
 async function assertProject(id: string): Promise<void> {
   if (!(await loadProjects()).some((project) => project.id === id))
@@ -48,42 +45,23 @@ async function assertProject(id: string): Promise<void> {
 
 async function botById(id: string) {
   const bot = BOT_ID.test(id) ? await readBot(id) : undefined;
-  if (!bot) throw new HttpError(404, "Бот не найден");
+  if (!bot) throw new NotFoundError("Бот не найден");
   return bot;
 }
 
-async function botAction<T>(task: () => Promise<T>): Promise<T> {
-  try {
-    return await task();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Не удалось выполнить действие";
-    if (message.toLocaleLowerCase().endsWith("не найдено")) throw new HttpError(404, message);
-    if (
-      /уже есть ожидающий запуск|не ждёт ответа|уже (?:выполняется|завершено)|Ключ запроса/.test(
-        message,
-      )
-    )
-      throw new HttpError(409, message);
-    throw error;
-  }
-}
-
 export const routes: RouteDefinition[] = [
-  {
+  route({
     method: "GET",
     path: "/api/agent/bots",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { bots: await listBots() });
-    },
-  },
-  {
+    access: "read",
+    handler: async () => ({ bots: await listBots() }),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/bots",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ res, body }) => {
       const projectId = asString(body.projectId);
       const roleId = asString(body.role);
       if (projectId) await assertProject(projectId);
@@ -116,13 +94,13 @@ export const routes: RouteDefinition[] = [
       });
       json(res, 201, { bot, bots: await listBots() });
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/bots/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    handler: async ({ req, params }) => {
+      const id = params.id!;
       const previous = await botById(id);
       const body = await readBody(req);
       if (body.agent !== undefined) {
@@ -166,157 +144,136 @@ export const routes: RouteDefinition[] = [
         moveProjectChat(bot.homeChatId, from, to);
         moveBotItemRecords(bot.id, to);
       }
-      json(res, 200, { bot, bots: await listBots() });
+      return { bot, bots: await listBots() };
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/bots/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    handler: async ({ params }) => {
+      const id = params.id!;
       await botById(id);
       deleteBotRoutines(id);
       deleteBotWork(id);
       await removeBotFromGroupsWithStop(id);
       await deleteBot(id);
-      json(res, 200, { bots: await listBots() });
+      return { bots: await listBots() };
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/bots/:id/memory",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { text: await readBotMemory(id) });
+    access: "read",
+    handler: async ({ params }) => {
+      await botById(params.id!);
+      return { text: await readBotMemory(params.id!) };
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/bots/:id/memory",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
+    access: "write",
+    handler: async ({ req, params }) => {
+      await botById(params.id!);
       const body = await readBody(req);
-      json(res, 200, { text: await writeBotMemory(id, body.text) });
+      return { text: await writeBotMemory(params.id!, body.text) };
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/bots/:id/memory",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
+    access: "write",
+    handler: async ({ req, params }) => {
+      await botById(params.id!);
       const body = await readBody(req);
-      json(res, 200, { text: await forgetBotMemory(id, body.fact) });
+      return { text: await forgetBotMemory(params.id!, body.fact) };
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/bots/:id/routines",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { routines: await listBotRoutines(id) });
+    access: "read",
+    handler: async ({ params }) => {
+      await botById(params.id!);
+      return { routines: await listBotRoutines(params.id!) };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/bots/:id/routines",
+    access: "write",
     handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+      const id = params.id!;
       await botById(id);
-      const body = await readBody(req);
-      const routine = await botAction(() => createBotRoutine(id, body));
+      const routine = await createBotRoutine(id, await readBody(req));
       json(res, 201, { routine, routines: await listBotRoutines(id) });
     },
-  },
-  {
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/bots/:id/routines/:routineId",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    handler: async ({ req, params }) => {
+      const id = params.id!;
       await botById(id);
-      const routineId = decodeURIComponent(params.routineId ?? "");
-      const body = await readBody(req);
-      const routine = await botAction(() => updateBotRoutine(id, routineId, body));
-      json(res, 200, { routine, routines: await listBotRoutines(id) });
+      const routine = await updateBotRoutine(id, params.routineId!, await readBody(req));
+      return { routine, routines: await listBotRoutines(id) };
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/bots/:id/routines/:routineId",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    handler: async ({ params }) => {
+      const id = params.id!;
       await botById(id);
-      const routineId = decodeURIComponent(params.routineId ?? "");
-      await botAction(() => deleteBotRoutine(id, routineId));
-      json(res, 200, { routines: await listBotRoutines(id) });
+      await deleteBotRoutine(id, params.routineId!);
+      return { routines: await listBotRoutines(id) };
     },
-  },
-  {
-    method: "POST",
-    path: "/api/agent/bots/:id/routines/:routineId/pause",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
-      const routineId = decodeURIComponent(params.routineId ?? "");
-      const routine = await botAction(() => pauseBotRoutine(id, routineId));
-      json(res, 200, { routine, routines: await listBotRoutines(id) });
-    },
-  },
-  {
-    method: "POST",
-    path: "/api/agent/bots/:id/routines/:routineId/resume",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
-      const routineId = decodeURIComponent(params.routineId ?? "");
-      const routine = await botAction(() => resumeBotRoutine(id, routineId));
-      json(res, 200, { routine, routines: await listBotRoutines(id) });
-    },
-  },
-  {
+  }),
+  ...(
+    [
+      ["pause", pauseBotRoutine],
+      ["resume", resumeBotRoutine],
+    ] as const
+  ).map(([action, change]) =>
+    route({
+      method: "POST",
+      path: `/api/agent/bots/:id/routines/:routineId/${action}`,
+      access: "write",
+      handler: async ({ params }) => {
+        const id = params.id!;
+        await botById(id);
+        const routine = await change(id, params.routineId!);
+        return { routine, routines: await listBotRoutines(id) };
+      },
+    }),
+  ),
+  route({
     method: "POST",
     path: "/api/agent/bots/:id/routines/:routineId/run",
+    access: "write",
     handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+      const id = params.id!;
       await botById(id);
-      const routineId = decodeURIComponent(params.routineId ?? "");
       const body = await readBody(req);
-      const run = await botAction(() =>
-        runBotRoutineNow(
-          id,
-          routineId,
-          typeof body.requestId === "string" ? body.requestId : undefined,
-        ),
+      const run = await runBotRoutineNow(
+        id,
+        params.routineId!,
+        typeof body.requestId === "string" ? body.requestId : undefined,
       );
       json(res, 202, { run, routines: await listBotRoutines(id) });
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/bots/:id/activity",
-    handler: async ({ req, res, url, params }) => {
-      pageOnly(req);
-      const id = decodeURIComponent(params.id ?? "");
-      await botById(id);
+    access: "read",
+    handler: async ({ url, params }) => {
+      await botById(params.id!);
       const limit = Number(url.searchParams.get("limit")) || 50;
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { activity: await listBotActivity(id, limit) });
+      return { activity: await listBotActivity(params.id!, limit) };
     },
-  },
+  }),
 ];

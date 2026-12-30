@@ -1,18 +1,16 @@
-import { accessAllowed } from "../../modules/access/index.ts";
-import { HttpError } from "../../modules/http/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 import { repairAnswer } from "../../modules/agents/projector/index.ts";
-import { asString, json, readBody } from "../../modules/transport/index.ts";
-import type { RouteDefinition } from "../../modules/transport/index.ts";
+import { asString } from "../../modules/transport/index.ts";
 
 /** One asynchronous Answer Doctor turn: the page validates the result and may ask again. */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/agent/answer-repair",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Восстановление ответа доступно только со страницы Projector");
-      const body = await readBody(req);
+    access: "write",
+    denied: "Восстановление ответа доступно только со страницы Projector",
+    body: true,
+    handler: async ({ body, signal }) => {
       const answer = asString(body.answer);
       const error = asString(body.error);
       if (!answer.trim()) throw new Error("Не передан ответ для восстановления");
@@ -24,8 +22,6 @@ export const routes: RouteDefinition[] = [
                 .slice(0, 20),
             )
           : undefined;
-      const abort = new AbortController();
-      res.on("close", () => abort.abort());
       const repaired = await repairAnswer({
         answer,
         error,
@@ -37,9 +33,9 @@ export const routes: RouteDefinition[] = [
         history: asString(body.history),
         selection,
         explicit: body.explicit === true,
-        signal: abort.signal,
+        signal,
       });
-      json(res, 200, { answer: repaired });
+      return { answer: repaired };
     },
-  },
+  }),
 ];

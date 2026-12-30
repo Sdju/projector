@@ -35,6 +35,7 @@ import {
 } from "./registry.ts";
 import { createWorktree, removeWorktree } from "./worktrees.ts";
 import { startJobRetention } from "./jobs-retention.ts";
+import { ConflictError } from "../http/index.ts";
 
 export { drive } from "./jobs-run.ts";
 export { isFinished, onJobFinished } from "./jobs-live.ts";
@@ -336,7 +337,7 @@ export async function answerJob(
   workflowRunId?: string,
 ): Promise<AgentJob> {
   const entry = live.get(id);
-  if (!entry) throw new Error("Задание не ждёт ответа");
+  if (!entry) throw new ConflictError("Задание не ждёт ответа");
   if (entry.job.canvasTask && entry.job.canvasTask.runId !== workflowRunId)
     throw new Error("Ответьте на Canvas задачи");
   const card = answer.request
@@ -375,7 +376,7 @@ export async function removeJob(id: string): Promise<void> {
   const entry = live.get(id);
   if (entry) {
     if (!isFinished(entry.job.status))
-      throw new Error("Задание ещё работает: сначала остановите его");
+      throw new ConflictError("Задание ещё работает: сначала остановите его");
     // A finished job is still live while its final record and journal are written: let that
     // finish, then remove the files, so nothing is deleted halfway or recreated afterwards.
     await entry.finalizing;

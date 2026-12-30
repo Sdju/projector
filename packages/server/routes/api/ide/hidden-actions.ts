@@ -1,7 +1,8 @@
 import { settingsSection } from "../../../modules/settings-store/index.ts";
-import { accessAllowed } from "../../../modules/access/index.ts";
+import { createRouteBuilder } from "../../../modules/api-route/index.ts";
 import { HttpError } from "../../../modules/http/index.ts";
-import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
+
+const route = createRouteBuilder({ access: "read", denied: "Доступ запрещён" });
 
 const orderSection = settingsSection<Record<string, string[]>>("actionOrder", (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -16,22 +17,18 @@ const hiddenSection = settingsSection("hiddenActions", (value) =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [],
 );
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "GET",
     path: "/api/ide/action-order",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, false)) throw new HttpError(403, "Доступ запрещён");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, await orderSection.read());
-    },
-  },
-  {
+    handler: () => orderSection.read(),
+  }),
+  route({
     method: "PUT",
     path: "/api/ide/action-order",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true)) throw new HttpError(403, "Доступ запрещён");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: ({ body }) => {
       const validIds = (ids: unknown): ids is string[] =>
         Array.isArray(ids) &&
         ids.length <= 64 &&
@@ -62,29 +59,23 @@ export const routes: RouteDefinition[] = [
       } else {
         throw new HttpError(400, "Укажите scope и ids");
       }
-      const order = await orderSection.update((result) => ({
+      return orderSection.update((result) => ({
         ...result,
         ...Object.fromEntries(entries.map(({ scope, ids }) => [scope, ids])),
       }));
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, order);
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/ide/hidden-actions",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, false)) throw new HttpError(403, "Доступ запрещён");
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { hidden: await hiddenSection.read() });
-    },
-  },
-  {
+    handler: async () => ({ hidden: await hiddenSection.read() }),
+  }),
+  route({
     method: "PUT",
     path: "/api/ide/hidden-actions",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true)) throw new HttpError(403, "Доступ запрещён");
-      const body = await readBody(req);
+    access: "write",
+    body: true,
+    handler: async ({ body }) => {
       if (
         typeof body.id !== "string" ||
         !body.id ||
@@ -98,8 +89,7 @@ export const routes: RouteDefinition[] = [
         else items.delete(body.id as string);
         return [...items];
       });
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { hidden });
+      return { hidden };
     },
-  },
+  }),
 ];

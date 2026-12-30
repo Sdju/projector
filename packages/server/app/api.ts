@@ -4,7 +4,7 @@ import { registerBuiltinProviders } from "./providers.ts";
 import { routes as hubRoutes } from "../routes/api/hub.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError } from "../modules/http/index.ts";
-import { createRouteDispatcher, json } from "../modules/transport/index.ts";
+import { createRouteDispatcher, json, methodNotAllowed } from "../modules/transport/index.ts";
 import { handlePluginRoute } from "../modules/plugin-routes/index.ts";
 import { localOrigin } from "../middlewares/local-origin.ts";
 import { routes as integrationsActionsRoutes } from "../routes/api/integrations/[...action].ts";
@@ -194,7 +194,9 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       async () => (await dispatch(context)) || (await handlePluginRoute(context)),
     );
     if (handled) return true;
-    json(res, 404, { error: "Не найден" });
+    const allow = dispatch.allowed(url.pathname);
+    if (allow) methodNotAllowed(res, allow);
+    else json(res, 404, { error: "Не найден" });
   } catch (error) {
     json(res, error instanceof HttpError ? error.status : 400, {
       error: error instanceof Error ? error.message : "Ошибка",

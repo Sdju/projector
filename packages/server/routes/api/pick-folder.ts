@@ -1,14 +1,14 @@
 import { pickFolder } from "../../modules/folder-picker/index.ts";
 
-import { json, type RouteDefinition } from "../../modules/transport/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/pick-folder",
-    handler: async ({ res }) => {
+    handler: async () => {
       const picked = await pickFolder();
-      json(res, 200, { path: picked, cancelled: !picked });
+      return { path: picked, cancelled: !picked };
     },
-  },
+  }),
 ];

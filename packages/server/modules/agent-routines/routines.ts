@@ -9,6 +9,7 @@ import {
   type RoutineLastStatus,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { routineDatabase, routineOf, transaction, type RoutineRow } from "./db.ts";
+import { NotFoundError } from "../http/index.ts";
 
 export function listRoutineRecords(botId: string): BotRoutine[] {
   const rows = routineDatabase()
@@ -68,7 +69,7 @@ export function updateRoutineRecord(
 ): BotRoutine {
   return transaction(() => {
     const current = readRoutineRecord(id, botId);
-    if (!current) throw new Error("Расписание не найдено");
+    if (!current) throw new NotFoundError("Расписание не найдено");
     const name = input.name === undefined ? current.name : normalizeRoutineName(input.name);
     if (!name) throw new Error("Укажите название расписания");
     const prompt =
@@ -109,7 +110,7 @@ export function setRoutineEnabledRecord(
 ): BotRoutine {
   return transaction(() => {
     const current = readRoutineRecord(id, botId);
-    if (!current) throw new Error("Расписание не найдено");
+    if (!current) throw new NotFoundError("Расписание не найдено");
     if (enabled && current.schedule.type === "once" && current.schedule.runAt <= now)
       throw new Error("Время одноразового запуска уже прошло");
     const nextRunAt = enabled ? nextScheduledRunAt(current.schedule, now) : null;
@@ -141,7 +142,7 @@ export function setRoutineEnabledRecord(
 export function deleteRoutineRecord(botId: string, id: string): void {
   transaction(() => {
     const current = readRoutineRecord(id, botId);
-    if (!current) throw new Error("Расписание не найдено");
+    if (!current) throw new NotFoundError("Расписание не найдено");
     routineDatabase().prepare("DELETE FROM routine_runs WHERE routine_id = ?").run(id);
     routineDatabase().prepare("DELETE FROM routines WHERE id = ?").run(id);
   });

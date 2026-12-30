@@ -1,18 +1,16 @@
-import { accessAllowed } from "../../modules/access/index.ts";
-import { HttpError } from "../../modules/http/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 import { repairForm } from "../../modules/agents/projector/index.ts";
-import { asString, json, readBody } from "../../modules/transport/index.ts";
-import type { RouteDefinition } from "../../modules/transport/index.ts";
+import { asString } from "../../modules/transport/index.ts";
 
 /** One asynchronous Form Doctor turn: the page validates the result and may ask again. */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/agent/form-repair",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Восстановление формы доступно только со страницы Projector");
-      const body = await readBody(req);
+    access: "write",
+    denied: "Восстановление формы доступно только со страницы Projector",
+    body: true,
+    handler: async ({ body, signal }) => {
       const form = asString(body.form);
       const error = asString(body.error);
       if (!form.trim()) throw new Error("Не передана форма для восстановления");
@@ -24,8 +22,6 @@ export const routes: RouteDefinition[] = [
                 .slice(0, 20),
             )
           : undefined;
-      const abort = new AbortController();
-      res.on("close", () => abort.abort());
       const repaired = await repairForm({
         form,
         error,
@@ -36,9 +32,9 @@ export const routes: RouteDefinition[] = [
         limit: typeof body.limit === "number" ? body.limit : undefined,
         history: asString(body.history),
         selection,
-        signal: abort.signal,
+        signal,
       });
-      json(res, 200, { form: repaired });
+      return { form: repaired };
     },
-  },
+  }),
 ];

@@ -121,7 +121,9 @@ try {
     const socket = new WebSocket(base.replace("http:", "ws:") + path, { origin: base });
     sockets.push(socket);
     const messages = [];
-    socket.on("message", (raw) => messages.push(JSON.parse(raw.toString())));
+    socket.on("message", (raw) =>
+      messages.push(JSON.parse(typeof raw === "string" ? raw : Buffer.from(raw).toString())),
+    );
     await once(socket, "open");
     return { socket, messages };
   };
@@ -272,8 +274,8 @@ try {
   await writeFile(
     healthFile,
     health(mutated).replace(
-      "export const routes: RouteDefinition[] = [",
-      'export const routes: RouteDefinition[] = [{ method: "POST", path: "/api/test-once", handler: () => { globalThis.testMutations = (globalThis.testMutations ?? 0) + 1; throw new Error("request failure"); } },',
+      "export const routes = [",
+      'export const routes = [defineRoute({ method: "POST", path: "/api/test-once", access: "write", handler: () => { globalThis.testMutations = (globalThis.testMutations ?? 0) + 1; throw new Error("request failure"); } }),',
     ),
   );
   await until(

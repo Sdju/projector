@@ -23,20 +23,17 @@ import {
 } from "../../modules/agent/index.ts";
 import { readAgentRole } from "../../modules/agent-roles/index.ts";
 import { withMergeWorkflow } from "../../modules/workflows/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { createRouteBuilder, requireProject } from "../../modules/api-route/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
-import { loadProjects } from "../../modules/projects/index.ts";
 import { asString, json, readBody } from "../../modules/transport/index.ts";
-import type { RouteContext, RouteDefinition } from "../../modules/transport/index.ts";
+import type { RouteDefinition } from "../../modules/transport/index.ts";
 
 /** The longest task text. */
 const TASK_LIMIT = 20_000;
 /** The longest wait of a long poll, in seconds. */
 const WAIT_LIMIT = 45;
 
-const pageOnly = (req: RouteContext["req"]) => {
-  if (!accessAllowed(req, true)) throw new HttpError(403, "Доступно только со страницы Projector");
-};
+const route = createRouteBuilder({ denied: "Доступно только со страницы Projector" });
 
 /** A new job from the body of `POST /api/agent/jobs`; everything the client sends is checked here. */
 async function startFrom(body: Record<string, unknown>) {
@@ -73,24 +70,26 @@ async function startFrom(body: Record<string, unknown>) {
 
 /** Background agent jobs: start, list, read with the journal, stop, answer and remove. */
 export const routes: RouteDefinition[] = [
-  {
+  route({
     method: "GET",
     path: "/api/agent/jobs",
+    access: "public",
     handler: async ({ res, url }) => {
       json(res, 200, { jobs: await listJobs(url.searchParams.get("projectId") || undefined) });
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/jobs",
+    access: "write",
     handler: async ({ req, res }) => {
-      pageOnly(req);
       json(res, 201, { job: await startFrom(await readBody(req)) });
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/jobs/:id([0-9a-f]{12})",
+    access: "public",
     handler: async ({ res, url, params }) => {
       const id = params.id!;
       const wait = Math.min(Math.max(Number(url.searchParams.get("wait")) || 0, 0), WAIT_LIMIT);
@@ -100,19 +99,20 @@ export const routes: RouteDefinition[] = [
       if (!found) throw new HttpError(404, "Задание не найдено");
       json(res, 200, found);
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/jobs/:id([0-9a-f]{12})",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
+    access: "write",
+    handler: async ({ res, params }) => {
       await removeJob(params.id!);
       json(res, 200, { ok: true });
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/diff",
+    access: "public",
     handler: async ({ res, url, params }) => {
       const found = await readJob(params.id!);
       if (!found) throw new HttpError(404, "Задание не найдено");
@@ -123,13 +123,13 @@ export const routes: RouteDefinition[] = [
         diff: await jobDiff(found.job.cwd, limit || undefined, found.job.base, found.job.dirty),
       });
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/send",
+    access: "write",
     handler: async ({ req, res, params }) => {
       const id = params.id!;
-      pageOnly(req);
       const found = await readJob(id);
       if (!found) throw new HttpError(404, "Задание не найдено");
       const body = await readBody(req);
@@ -137,27 +137,21 @@ export const routes: RouteDefinition[] = [
       if (!text) throw new HttpError(400, "Напишите уточнение агенту");
       if (isFinished(found.job.status)) {
         // A finished job takes a follow-up as a new run in the same record, copy and session.
-        try {
-          const job = await followUpJob(id, text, partsFrom(body.parts));
-          if (!job) throw new HttpError(404, "Задание не найдено");
-          json(res, 200, { accepted: true, continued: true, job });
-        } catch (error) {
-          const message = error instanceof Error ? error.message : "";
-          if (/ещё работает|уже занята/.test(message)) throw new HttpError(409, message);
-          throw error;
-        }
+        const job = await followUpJob(id, text, partsFrom(body.parts));
+        if (!job) throw new HttpError(404, "Задание не найдено");
+        json(res, 200, { accepted: true, continued: true, job });
         return;
       }
       const accepted = await injectMessage(found.job.messageId, text);
       json(res, 200, { accepted, continued: false });
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/retry",
+    access: "write",
     handler: async ({ req, res, params }) => {
       const id = params.id!;
-      pageOnly(req);
       const body = await readBody(req);
       const task = asString(body.task).trim() || undefined;
       if (task && task.length > TASK_LIMIT)
@@ -166,40 +160,27 @@ export const routes: RouteDefinition[] = [
       if (!found) throw new HttpError(404, "Задание не найдено");
       if (!isHostedAgent(found.job.backend) || !isAgentAvailable(found.job.backend))
         throw new Error("Агент этого задания больше не может работать в фоне");
-      let job;
-      try {
-        job = await retryJob(id, task, body.append === true);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        if (/ещё работает|уже занята/.test(message)) throw new HttpError(409, message);
-        throw error;
-      }
-      json(res, 201, { job });
+      json(res, 201, { job: await retryJob(id, task, body.append === true) });
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/fork",
+    access: "write",
     handler: async ({ req, res, params }) => {
       const id = params.id!;
-      pageOnly(req);
       const task = asString((await readBody(req)).task).trim() || undefined;
       if (task && task.length > TASK_LIMIT)
         throw new Error(`Задание длиннее ${TASK_LIMIT} символов`);
-      try {
-        const job = await forkJob(id, task);
-        if (!job) throw new HttpError(404, "Задание не найдено");
-        json(res, 201, { job });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        if (/Дождитесь|уже занята/.test(message)) throw new HttpError(409, message);
-        throw error;
-      }
+      const job = await forkJob(id, task);
+      if (!job) throw new HttpError(404, "Задание не найдено");
+      json(res, 201, { job });
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/worktree",
+    access: "public",
     handler: async ({ res, params }) => {
       const found = await readJob(params.id!);
       if (!found) throw new HttpError(404, "Задание не найдено");
@@ -207,19 +188,18 @@ export const routes: RouteDefinition[] = [
         json(res, 200, { worktree: null });
         return;
       }
-      const project = (await loadProjects()).find((item) => item.id === found.job.projectId);
-      if (!project) throw new HttpError(404, "Проект не найден");
+      const project = await requireProject(found.job.projectId);
       json(res, 200, {
         worktree: await worktreeStatus(project.id, found.job.worktree.id, project.path),
       });
     },
-  },
-  ...(["merge", "discard"] as const).map((action): RouteDefinition => ({
-    method: "POST",
-    path: "/api/agent/jobs/:id([0-9a-f]{12})/worktree/" + action,
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      try {
+  }),
+  ...(["merge", "discard"] as const).map((action) =>
+    route({
+      method: "POST",
+      path: "/api/agent/jobs/:id([0-9a-f]{12})/worktree/" + action,
+      access: "write",
+      handler: async ({ req, res, params }) => {
         const id = params.id!;
         const result =
           action === "merge"
@@ -230,29 +210,24 @@ export const routes: RouteDefinition[] = [
             : await settleJobWorktree(id, action);
         if (!result) throw new HttpError(404, "Задание не найдено");
         json(res, "runId" in result ? 202 : 200, result);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        if (/Дождитесь|уже занята/.test(message)) throw new HttpError(409, message);
-        if (/Проект не найден/.test(message)) throw new HttpError(404, message);
-        throw error;
-      }
-    },
-  })),
-  {
+      },
+    }),
+  ),
+  route({
     method: "POST",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/stop",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
+    access: "write",
+    handler: async ({ res, params }) => {
       const job = await stopJob(params.id!);
       if (!job) throw new HttpError(404, "Задание не найдено");
       json(res, 200, { job });
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/jobs/:id([0-9a-f]{12})/answer",
+    access: "write",
     handler: async ({ req, res, params }) => {
-      pageOnly(req);
       const body = await readBody(req);
       const answers = body.answers;
       json(res, 200, {
@@ -270,5 +245,5 @@ export const routes: RouteDefinition[] = [
         }),
       });
     },
-  },
+  }),
 ];

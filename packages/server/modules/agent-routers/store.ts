@@ -7,6 +7,7 @@ import {
 } from "@ai-projector/core/modules/agent-router/index.ts";
 import { normalizeForcedQuotaScopes } from "@ai-projector/core/modules/usage-analytics/index.ts";
 import { createJsonStore, InvalidJsonDataError } from "../atomic-files/index.ts";
+import { NotFoundError } from "../http/index.ts";
 
 interface StoredRouters {
   version: 1;
@@ -139,7 +140,7 @@ export async function saveAgentRouter(id: string, value: unknown): Promise<Agent
   const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const state = await store.update((current) => {
     const index = current.routers.findIndex((router) => router.id === id);
-    if (index < 0) throw new Error(`Неизвестный роутер: ${id}`);
+    if (index < 0) throw new NotFoundError(`Неизвестный роутер: ${id}`);
     const router = normalizeAgentRouter({ ...(input as object), id });
     if (!router) {
       throw new Error(
@@ -154,7 +155,7 @@ export async function saveAgentRouter(id: string, value: unknown): Promise<Agent
 export async function deleteAgentRouter(id: string): Promise<AgentRouterSettings> {
   const state = await store.update((current) => {
     if (!current.routers.some((router) => router.id === id)) {
-      throw new Error(`Неизвестный роутер: ${id}`);
+      throw new NotFoundError(`Неизвестный роутер: ${id}`);
     }
     current.routers = current.routers.filter((router) => router.id !== id);
   });

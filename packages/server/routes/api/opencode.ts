@@ -1,30 +1,24 @@
 import { loadOpenCodeTrajectory } from "../../modules/agents/opencode/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { defineRoute } from "../../modules/api-route/index.ts";
 import { loadAgentSession, projectWorktreeScope } from "../../modules/agent/index.ts";
 import { splitFeaturePrompt } from "../../modules/agent-features/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
-import { loadProjects } from "../../modules/projects/index.ts";
-import { readBody, asString, json, type RouteDefinition } from "../../modules/transport/index.ts";
+import { asString, json } from "../../modules/transport/index.ts";
 
 /** OpenCode limits use the shared `/api/agent/usage/opencode`; this route only serves trajectories. */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "POST",
     path: "/api/opencode/trajectory",
-    handler: async ({ req, res }) => {
-      if (!accessAllowed(req, true))
-        throw new HttpError(403, "Траектория доступна только со страницы Projector");
-      const body = await readBody(req, 16_384);
+    access: "write",
+    denied: "Траектория доступна только со страницы Projector",
+    project: "input",
+    body: true,
+    bodyLimit: 16_384,
+    handler: async ({ res, project, body, signal }) => {
       const sessionId = asString(body.sessionId);
       if (!sessionId) throw new HttpError(400, "Укажите sessionId");
-      const projectId = asString(body.projectId);
-      if (!projectId) throw new HttpError(400, "Укажите projectId");
-      const project = (await loadProjects()).find((item) => item.id === projectId);
-      if (!project) throw new HttpError(404, "Проект не найден");
       res.setHeader("Cache-Control", "no-store");
-      const abort = new AbortController();
-      const close = () => abort.abort();
-      res.once("close", close);
       try {
         if (res.destroyed) return;
         const result = await loadOpenCodeTrajectory(
@@ -33,7 +27,7 @@ export const routes: RouteDefinition[] = [
             project: { cwd: project.path, worktrees: projectWorktreeScope(project.id) },
             format: body.format === "turns" ? "turns" : "records",
           },
-          abort.signal,
+          signal,
         );
         if (result.kind === "records") {
           res.statusCode = 200;
@@ -48,12 +42,10 @@ export const routes: RouteDefinition[] = [
           first.text = text;
           if (injected) first.injected = injected;
         }
-        if (!abort.signal.aborted) json(res, 200, { turns });
+        if (!signal.aborted) json(res, 200, { turns });
       } catch (error) {
-        if (!abort.signal.aborted) throw error;
-      } finally {
-        res.off("close", close);
+        if (!signal.aborted) throw error;
       }
     },
-  },
+  }),
 ];

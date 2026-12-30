@@ -1,26 +1,18 @@
-import { accessAllowed } from "../../../../modules/access/index.ts";
+import { defineRoute, type ApiRouteContext } from "../../../../modules/api-route/index.ts";
 import { canvasStore } from "../../../../modules/canvas/index.ts";
 import { broadcastEvent } from "../../../../modules/events/index.ts";
-import { HttpError } from "../../../../modules/http/index.ts";
-import { findProject } from "../../../../modules/projects/index.ts";
-import {
-  json,
-  readBody,
-  type RouteContext,
-  type RouteDefinition,
-} from "../../../../modules/transport/index.ts";
+import { json, readBody, type RouteDefinition } from "../../../../modules/transport/index.ts";
 
-async function handle({ req, res, params }: RouteContext, history = false) {
+async function handle(
+  { req, res, params, project: { id: project } }: ApiRouteContext<undefined, "param">,
+  history = false,
+) {
   const write = req.method !== "GET";
-  if (!accessAllowed(req, write)) throw new HttpError(403, "Canvas доступен только из Projector");
-  if (!(await findProject(params.id))) throw new HttpError(404, "Проект не найден");
   const body = write ? await readBody(req) : undefined;
   const store = canvasStore();
   try {
-    const project = params.id;
     const id = params.canvasId;
     if (history) {
-      res.setHeader("Cache-Control", "no-store");
       json(res, 200, store.history(project, id));
       return;
     }
@@ -39,18 +31,31 @@ async function handle({ req, res, params }: RouteContext, history = false) {
         id: result.id,
         revision: result.revision,
       });
-    res.setHeader("Cache-Control", "no-store");
     json(res, 200, result);
   } finally {
     store.close();
   }
 }
+const route = (
+  method: string,
+  path: string,
+  handler: (context: ApiRouteContext<undefined, "param">) => Promise<void> = handle,
+) =>
+  defineRoute({
+    method,
+    path,
+    access: method === "GET" ? "read" : "write",
+    denied: "Canvas доступен только из Projector",
+    project: "param",
+    handler,
+  });
+
 const path = "/api/projects/:id/canvases";
 export const routes: RouteDefinition[] = [
-  { method: "GET", path, handler: handle },
-  { method: "POST", path, handler: handle },
-  { method: "GET", path: path + "/:canvasId", handler: handle },
-  { method: "GET", path: path + "/:canvasId/history", handler: (ctx) => handle(ctx, true) },
-  { method: "PUT", path: path + "/:canvasId", handler: handle },
-  { method: "PATCH", path: path + "/:canvasId/data", handler: handle },
+  route("GET", path),
+  route("POST", path),
+  route("GET", path + "/:canvasId"),
+  route("GET", path + "/:canvasId/history", (context) => handle(context, true)),
+  route("PUT", path + "/:canvasId"),
+  route("PATCH", path + "/:canvasId/data"),
 ];

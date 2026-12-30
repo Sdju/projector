@@ -14,29 +14,28 @@ import {
   lanUrls,
   setLanPassword,
 } from "../../../modules/access/index.ts";
-import { json, readBody, type RouteDefinition } from "../../../modules/transport/index.ts";
+import { defineRoute } from "../../../modules/api-route/index.ts";
+import { readBody } from "../../../modules/transport/index.ts";
 
 /**
  * Состояние доступа по сети и его смена. Смена режима перезапускает сервер,
  * так как host привязки Vite меняется; пароль применяется сразу, без рестарта.
  */
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  defineRoute({
     method: "GET",
     path: "/api/app/network",
-    handler: ({ res }) => {
-      json(res, 200, {
-        mode: readNetworkMode(),
-        passwordRequired: hasLanPassword(),
-        lanUrl: lanUrl(),
-        lanUrls: lanUrls(),
-      });
-    },
-  },
-  {
+    handler: () => ({
+      mode: readNetworkMode(),
+      passwordRequired: hasLanPassword(),
+      lanUrl: lanUrl(),
+      lanUrls: lanUrls(),
+    }),
+  }),
+  defineRoute({
     method: "POST",
     path: "/api/app/network",
-    handler: async ({ req, res }) => {
+    handler: async ({ req }) => {
       if (!isLocalRequest(req))
         throw new HttpError(403, "Смена режима доступна только с локальной машины");
       const body = await readBody(req);
@@ -51,11 +50,9 @@ export const routes: RouteDefinition[] = [
       }
       if (restarted) {
         await restartProjector(appUrl());
-        json(res, 200, { ok: true, restarted: true });
         setTimeout(() => process.exit(0), 100).unref();
-      } else {
-        json(res, 200, { ok: true, restarted: false });
       }
+      return { ok: true, restarted };
     },
-  },
+  }),
 ];

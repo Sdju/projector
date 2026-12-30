@@ -8,6 +8,7 @@ import {
   type BotWakeActivity,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
 import { routineDatabase } from "./db.ts";
+import { ConflictError } from "../http/index.ts";
 
 export type WakeKind = BotWaitKind | "job" | "item";
 export type WakeTrigger = "job" | "wait" | "reminder" | "answer";
@@ -265,9 +266,9 @@ export function cancelBotWaitRecord(
   const wake = readWake(id);
   if (!wake || wake.botId !== botId || (wake.kind !== "wait" && wake.kind !== "reminder"))
     return undefined;
-  if (wake.status === "running") throw new Error("Ожидание уже выполняется");
+  if (wake.status === "running") throw new ConflictError("Ожидание уже выполняется");
   if (wake.status !== "pending" && wake.status !== "queued")
-    throw new Error("Ожидание уже завершено");
+    throw new ConflictError("Ожидание уже завершено");
   const updated = updateWake(id, { status: "canceled", endedAt: now, error: "Отменено" }, now);
   return updated ? waitOfWake(updated) : undefined;
 }

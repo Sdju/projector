@@ -29,6 +29,7 @@ import {
   readWakeByKey,
   waitOfWake,
 } from "./wakes.ts";
+import { ConflictError, NotFoundError } from "../http/index.ts";
 
 async function requireBot(botId: string) {
   const bot = await readBot(botId);
@@ -65,7 +66,7 @@ export async function listAllBotItemsService(): Promise<BotItem[]> {
 export async function readBotItemService(botId: string, itemId: string): Promise<BotItem> {
   const bot = await requireBot(botId);
   const item = BOT_ITEM_ID.test(itemId) ? readBotItem(itemId, botId) : undefined;
-  if (!item) throw new Error("Обязательство не найдено");
+  if (!item) throw new NotFoundError("Обязательство не найдено");
   return withBotName(item, bot.name);
 }
 
@@ -114,7 +115,7 @@ export async function answerBotItemService(
 ): Promise<BotItem> {
   const bot = await requireBot(botId);
   const before = readBotItem(itemId, botId);
-  if (!before) throw new Error("Обязательство не найдено");
+  if (!before) throw new NotFoundError("Обязательство не найдено");
   const text = answerText(input);
   if (!text) throw new Error("Напишите ответ");
   const item = answerBotItemRecord(botId, itemId, text);
@@ -207,7 +208,7 @@ export async function createBotWaitService(botId: string, input: BotWaitInput): 
   const fireAt = fireTime(input, now);
   const itemId =
     typeof input.itemId === "string" && input.itemId.trim() ? input.itemId.trim() : null;
-  if (itemId && !readBotItem(itemId, botId)) throw new Error("Обязательство не найдено");
+  if (itemId && !readBotItem(itemId, botId)) throw new NotFoundError("Обязательство не найдено");
   const requestId =
     typeof input.requestId === "string" && input.requestId.trim()
       ? input.requestId.trim().slice(0, 120)
@@ -218,7 +219,7 @@ export async function createBotWaitService(botId: string, input: BotWaitInput): 
     const existing = readWakeByKey(dedupeKey);
     if (existing) {
       if (existing.botId !== botId || (existing.kind !== "wait" && existing.kind !== "reminder"))
-        throw new Error("Ключ запроса уже занят");
+        throw new ConflictError("Ключ запроса уже занят");
       return waitOfWake(existing);
     }
   }
@@ -244,7 +245,7 @@ export async function createBotWaitService(botId: string, input: BotWaitInput): 
 export async function cancelBotWaitService(botId: string, waitId: string): Promise<BotWait> {
   await requireBot(botId);
   const wait = cancelBotWaitRecord(botId, waitId);
-  if (!wait) throw new Error("Ожидание не найдено");
+  if (!wait) throw new NotFoundError("Ожидание не найдено");
   runsChanged();
   return wait;
 }

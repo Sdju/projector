@@ -4,10 +4,9 @@ import {
   BOT_ID,
   botAllowsProject,
 } from "@ai-projector/core/modules/agent-bot/index.ts";
-import { accessAllowed } from "../../modules/access/index.ts";
+import { createRouteBuilder } from "../../modules/api-route/index.ts";
 import { listBots } from "../../modules/agent-bots/index.ts";
 import {
-  BotGroupError,
   createBotGroupRecord,
   deleteBotGroupWithStop,
   listBotGroupMessages,
@@ -19,13 +18,12 @@ import {
 } from "../../modules/agent-routines/index.ts";
 import { HttpError } from "../../modules/http/index.ts";
 import { loadProjects } from "../../modules/projects/index.ts";
-import { asString, json, readBody } from "../../modules/transport/index.ts";
-import type { RouteDefinition } from "../../modules/transport/index.ts";
+import { asString, readBody } from "../../modules/transport/index.ts";
 
-const pageOnly = (req: Parameters<typeof accessAllowed>[0], change = false) => {
-  if (!accessAllowed(req, change))
-    throw new HttpError(403, "Общие чаты ботов доступны только со страницы Projector");
-};
+const route = createRouteBuilder({
+  access: "read",
+  denied: "Общие чаты ботов доступны только со страницы Projector",
+});
 
 function groupById(id: string) {
   const group = BOT_GROUP_ID.test(id) ? readBotGroupRecord(id) : undefined;
@@ -79,67 +77,45 @@ function validateReplyMode(value: unknown, memberBotIds: readonly string[]): voi
   throw new HttpError(400, "Некорректный режим ответа replyMode");
 }
 
-async function groupAction<T>(task: () => Promise<T> | T): Promise<T> {
-  try {
-    return await task();
-  } catch (error) {
-    if (error instanceof HttpError) throw error;
-    if (error instanceof BotGroupError) throw new HttpError(error.status, error.message);
-    const message = error instanceof Error ? error.message : "Не удалось выполнить действие";
-    throw new HttpError(400, message);
-  }
-}
-
-export const routes: RouteDefinition[] = [
-  {
+export const routes = [
+  route({
     method: "GET",
     path: "/api/agent/bot-groups",
-    handler: async ({ req, res }) => {
-      pageOnly(req);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { groups: listBotGroupRecords() });
-    },
-  },
-  {
+    handler: () => ({ groups: listBotGroupRecords() }),
+  }),
+  route({
     method: "POST",
     path: "/api/agent/bot-groups",
-    handler: async ({ req, res }) => {
-      pageOnly(req, true);
-      const body = await readBody(req);
+    access: "write",
+    status: 201,
+    body: true,
+    handler: async ({ body }) => {
       const projectId = asString(body.projectId);
       if (projectId) await assertProject(projectId);
       const memberBotIds = await validateMemberBotIds(body.memberBotIds, projectId || undefined);
       validateReplyMode(body.replyMode, memberBotIds);
-      const group = await groupAction(() =>
-        createBotGroupRecord({
-          name: body.name,
-          ...(projectId ? { projectId } : {}),
-          memberBotIds,
-          replyMode: body.replyMode,
-        }),
-      );
-      json(res, 201, { group, groups: listBotGroupRecords() });
+      const group = createBotGroupRecord({
+        name: body.name,
+        ...(projectId ? { projectId } : {}),
+        memberBotIds,
+        replyMode: body.replyMode,
+      });
+      return { group, groups: listBotGroupRecords() };
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/bot-groups/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req);
-      const id = decodeURIComponent(params.id ?? "");
-      const group = groupById(id);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { group });
-    },
-  },
-  {
+    handler: ({ params }) => ({ group: groupById(params.id!) }),
+  }),
+  route({
     method: "PUT",
     path: "/api/agent/bot-groups/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    body: true,
+    handler: async ({ params, body }) => {
+      const id = params.id!;
       const existing = groupById(id);
-      const body = await readBody(req);
       const memberBotIds =
         body.memberBotIds !== undefined
           ? await validateMemberBotIds(body.memberBotIds, existing.projectId)
@@ -148,33 +124,30 @@ export const routes: RouteDefinition[] = [
         body.replyMode,
         memberBotIds ?? existing.members.map((member) => member.botId),
       );
-      const group = await groupAction(() =>
-        updateBotGroupWithStop(id, {
-          name: body.name,
-          memberBotIds,
-          replyMode: body.replyMode,
-        }),
-      );
-      json(res, 200, { group, groups: listBotGroupRecords() });
+      const group = await updateBotGroupWithStop(id, {
+        name: body.name,
+        memberBotIds,
+        replyMode: body.replyMode,
+      });
+      return { group, groups: listBotGroupRecords() };
     },
-  },
-  {
+  }),
+  route({
     method: "DELETE",
     path: "/api/agent/bot-groups/:id",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    handler: async ({ params }) => {
+      const id = params.id!;
       groupById(id);
       await deleteBotGroupWithStop(id);
-      json(res, 200, { groups: listBotGroupRecords() });
+      return { groups: listBotGroupRecords() };
     },
-  },
-  {
+  }),
+  route({
     method: "GET",
     path: "/api/agent/bot-groups/:id/messages",
-    handler: async ({ req, res, params, url }) => {
-      pageOnly(req);
-      const id = decodeURIComponent(params.id ?? "");
+    handler: ({ params, url }) => {
+      const id = params.id!;
       const group = groupById(id);
       const rawLimit = Number(url.searchParams.get("limit"));
       const limit =
@@ -190,40 +163,38 @@ export const routes: RouteDefinition[] = [
       const rows = listBotGroupMessages(id, limit + 1, beforeSequence);
       const hasMore = rows.length > limit;
       const messages = hasMore ? rows.slice(rows.length - limit) : rows;
-      res.setHeader("Cache-Control", "no-store");
-      json(res, 200, { group, messages, hasMore });
+      return { group, messages, hasMore };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/bot-groups/:id/messages",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    status: 201,
+    body: true,
+    handler: async ({ params, body }) => {
+      const id = params.id!;
       groupById(id);
-      const body = await readBody(req);
-      const message = await groupAction(() =>
-        sendBotGroupMessage(id, {
-          text: asString(body.text),
-          content: body.content,
-          messageId: asString(body.messageId) || undefined,
-          revision: typeof body.revision === "number" ? body.revision : undefined,
-        }),
-      );
-      json(res, 201, { message });
+      const message = await sendBotGroupMessage(id, {
+        text: asString(body.text),
+        content: body.content,
+        messageId: asString(body.messageId) || undefined,
+        revision: typeof body.revision === "number" ? body.revision : undefined,
+      });
+      return { message };
     },
-  },
-  {
+  }),
+  route({
     method: "POST",
     path: "/api/agent/bot-groups/:id/stop",
-    handler: async ({ req, res, params }) => {
-      pageOnly(req, true);
-      const id = decodeURIComponent(params.id ?? "");
+    access: "write",
+    handler: async ({ req, params }) => {
+      const id = params.id!;
       const group = groupById(id);
       const body = await readBody(req).catch(() => ({}) as Record<string, unknown>);
       const turnId = asString(body.turnId) || undefined;
       const stopped = await stopBotGroupTurns(id, turnId);
-      json(res, 200, { stopped, group, messages: listBotGroupMessages(id) });
+      return { stopped, group, messages: listBotGroupMessages(id) };
     },
-  },
+  }),
 ];
