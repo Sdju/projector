@@ -5,6 +5,7 @@ import { afterAll, afterEach, inject, vi } from "vite-plus/test";
 // Each file runs in its own fork. Include fixtures using os.tmpdir() and their children.
 const directory = await mkdtemp(join(inject("testRoot"), "f-"));
 process.env.TMPDIR = process.env.TEMP = process.env.TMP = directory;
+process.env.PROJECTOR_TEST_ROOT = directory;
 process.env.XDG_DATA_HOME = join(directory, "data");
 
 afterEach(() => vi.useRealTimers());

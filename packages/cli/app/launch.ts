@@ -2,10 +2,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { os } from "@ai-projector/core/modules/os/index.ts";
 import {
   appUrl,
   configuredAppPort,
+  dataDir,
   readServerMode,
 } from "@ai-projector/core/modules/app-paths/index.ts";
 import {
@@ -45,7 +45,7 @@ const manifest = rootManifest();
 if (manifest.name === IDE_PACKAGE) process.env[MANAGED_BY_NPM_ENV] ??= "1";
 const launchMode = (): ServerMode => (packaged ? "prod" : readServerMode());
 const fallbackUrl = appUrl(configuredAppPort());
-const DATA_DIR = join(os.dataHome(), "projector");
+const DATA_DIR = dataDir();
 const api = createApi(
   () => process.env.PROJECTOR_URL?.replace(/\/+$/, "") || localServerUrl(fallbackUrl),
 );

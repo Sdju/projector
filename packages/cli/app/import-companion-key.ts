@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { os } from "@ai-projector/core/modules/os/index.ts";
+import { dirname } from "node:path";
+import { providersPath } from "@ai-projector/core/modules/app-paths/index.ts";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 const PREFIX = "enc:v1:";
@@ -12,7 +12,7 @@ if (!SOURCE)
   throw new Error(
     "Укажите путь к providers.json: node packages/cli/app/import-companion-key.ts <path>",
   );
-const TARGET = join(os.dataHome(), "projector", "providers.json");
+const TARGET = providersPath();
 
 interface CompanionProvider {
   id?: string;
