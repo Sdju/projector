@@ -4,7 +4,7 @@ import {
   type AgentRole,
 } from "@ai-projector/core/modules/agent-role/index.ts";
 import type { MediaModel } from "@ai-projector/core/modules/media/index.ts";
-import { fetchMediaModels } from "../../media/index.ts";
+import { fetchMediaModels } from "../../media-api/index.ts";
 import { readListenerState, type ListenerState } from "../api/roles.ts";
 
 /**

@@ -200,7 +200,12 @@ export function baseTabViews(): TabViews {
       }),
     },
     keybindings: { component: KeybindingsEditor, ownKeys: true, keepAlive: true },
-    media: { component: MediaPanel, keepAlive: true, scroll: true },
+    media: {
+      component: MediaPanel,
+      keepAlive: true,
+      scroll: true,
+      props: (_tab, host) => ({ projectId: host.projectId }),
+    },
     ...workflowTabViews(),
     ...canvasViews,
     analytics: { component: AnalyticsSettings, keepAlive: true, scroll: true },

@@ -5,7 +5,10 @@ import {
   mediaCapabilityTitle,
   mediaModalityTitle,
 } from "@ai-projector/core/modules/media/index.ts";
-import { computed } from "vue";
+import { computed, ref, useId } from "vue";
+import { AgentChipPreview, AgentRichInput, useChipActions } from "../../chat/index.ts";
+import { useIdeCommands } from "../../ide/index.ts";
+import { ImageModal } from "../../ui/ImageModal/index.ts";
 import { UiButton } from "../../ui/UiButton/index.ts";
 import { UiControl } from "../../ui/UiControl/index.ts";
 import { UiHeading } from "../../ui/UiHeading/index.ts";
@@ -17,6 +20,13 @@ import { UiStack } from "../../ui/UiStack/index.ts";
 import { mediaFileUrl } from "../api/client.ts";
 import { useMediaPanel } from "../model/panel.ts";
 
+const props = defineProps<{ projectId?: string }>();
+const ide = useIdeCommands();
+const panelRef = ref<HTMLElement>();
+const richInput = ref<InstanceType<typeof AgentRichInput>>();
+const promptLabelId = useId();
+const preparing = ref(false);
+
 const {
   loading,
   refreshing,
@@ -26,7 +36,7 @@ const {
   providerId,
   modelId,
   prompt,
-  imageUrl,
+  promptParts,
   audioUrl,
   size,
   resolution,
@@ -38,6 +48,7 @@ const {
   providerOptions,
   modelOptions,
   selectedModel,
+  supportsImages,
   running,
   busy,
   canGenerate,
@@ -49,7 +60,29 @@ const {
   setCapability,
   setProvider,
   setModel,
-} = useMediaPanel();
+} = useMediaPanel({ projectId: () => props.projectId });
+
+const { open: openChip, image: chipPreview } = useChipActions(
+  () => props.projectId ?? "",
+  ide.api,
+  (message) => {
+    error.value = message;
+  },
+);
+
+async function submitWithInput(): Promise<void> {
+  if (busy.value || preparing.value) return;
+  if (capability.value !== "speech.transcribe") {
+    preparing.value = true;
+    try {
+      const ok = (await richInput.value?.beforeSubmit()) !== false;
+      if (!ok) return;
+    } finally {
+      preparing.value = false;
+    }
+  }
+  await submit();
+}
 
 const artifacts = computed(() => job.value?.artifacts ?? []);
 const modelOptionsList = computed(() => selectedModel.value?.options);
@@ -98,6 +131,7 @@ function statusLabel(): string {
 
 <template>
   <section
+    ref="panelRef"
     class="media-panel"
     @focusin="commands.scope.activate()"
     @pointerdown="commands.scope.activate()"
@@ -208,34 +242,31 @@ function statusLabel(): string {
           spellcheck="false"
         />
       </label>
-      <label v-else class="field">
-        <span>{{ capability === "speech.synthesize" ? "Текст" : "Запрос" }}</span>
-        <UiControl
+      <div v-else class="field">
+        <span :id="promptLabelId" class="field-label" @click="richInput?.focus()">
+          {{ capability === "speech.synthesize" ? "Текст" : "Запрос" }}
+        </span>
+        <AgentRichInput
+          ref="richInput"
           v-model="prompt"
+          v-model:parts="promptParts"
           name="media-prompt"
-          as="textarea"
+          :project-id="projectId"
           :rows="capability === 'video.generate' ? 4 : 3"
+          :disabled="busy"
+          :show-attach="supportsImages"
+          :aria-labelledby="promptLabelId"
           :placeholder="
             capability === 'speech.synthesize'
               ? 'Что произнести'
               : capability === 'video.generate'
-                ? 'Опишите сцену и движение камеры'
-                : 'Опишите изображение'
+                ? 'Опишите сцену и движение камеры (можно вставить или перетащить изображения)'
+                : 'Опишите изображение (можно вставить или перетащить исходные изображения)'
           "
+          @submit="submit"
+          @open="openChip"
         />
-      </label>
-      <label
-        v-if="capability === 'image.generate' || capability === 'video.generate'"
-        class="field"
-      >
-        <span>Исходное изображение (URL, необязательно)</span>
-        <UiControl
-          v-model="imageUrl"
-          name="media-image-url"
-          placeholder="https://example.com/source.png"
-          spellcheck="false"
-        />
-      </label>
+      </div>
 
       <div v-if="modelOptionsList" class="media-grid options">
         <label v-if="modelOptionsList.sizes?.length" class="field">
@@ -286,7 +317,11 @@ function statusLabel(): string {
       </div>
 
       <UiInline class="actions" wrap :gap="2">
-        <UiButton appearance="solid" :disabled="!canGenerate || busy" @click="submit">
+        <UiButton
+          appearance="solid"
+          :disabled="!canGenerate || busy || preparing"
+          @click="submitWithInput"
+        >
           {{ submitting ? "Запуск…" : running ? "Задача выполняется…" : "Сгенерировать" }}
         </UiButton>
         <UiButton v-if="running" @click="cancel">Отменить</UiButton>
@@ -344,6 +379,14 @@ function statusLabel(): string {
         </UiHint>
       </UiStack>
     </template>
+
+    <AgentChipPreview :project-id="projectId ?? ''" :scope="panelRef" />
+    <ImageModal
+      v-if="chipPreview"
+      :src="chipPreview.src"
+      :alt="chipPreview.alt"
+      @close="chipPreview = undefined"
+    />
   </section>
 </template>
 
@@ -417,6 +460,9 @@ function statusLabel(): string {
 }
 .field > span {
   font-weight: 600;
+}
+.field-label {
+  cursor: pointer;
 }
 .media {
   display: block;

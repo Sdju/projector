@@ -1,16 +1,21 @@
 import type {
   MediaArtifact,
   MediaCapability,
+  MediaInputSource,
   MediaJob,
   MediaModel,
+  MediaRequest,
   MediaState,
 } from "@ai-projector/core/modules/media/index.ts";
+import { readAttachment } from "../attachments/index.ts";
 import { HttpError } from "../http/index.ts";
+import { findProject } from "../projects/index.ts";
 import {
   envFallbackFromProcess,
   loadStoredProviders,
   resolveOpenAIProvider,
 } from "../providers/index.ts";
+import { readExternalImage, readProjectImage } from "../workspace-image/index.ts";
 import { artifactFile, discardArtifact, saveArtifact } from "./artifacts.ts";
 import {
   createMediaJob,
@@ -137,18 +142,45 @@ async function applySubmission(
   );
 }
 
+async function resolveInputSource(source: MediaInputSource): Promise<MediaInputSource> {
+  if (source.attachmentId) {
+    const stored = await readAttachment(source.attachmentId);
+    if (!stored) throw new HttpError(404, "Вложенное изображение не найдено");
+    return { base64: stored.content.toString("base64"), mime: stored.mime };
+  }
+  if (source.path) {
+    const image = source.projectId
+      ? await (async () => {
+          const project = await findProject(source.projectId!);
+          if (!project) throw new HttpError(404, "Проект не найден");
+          return readProjectImage(project.path, source.path!);
+        })()
+      : await readExternalImage(source.path);
+    return { base64: image.content.toString("base64"), mime: image.type };
+  }
+  return source;
+}
+
+async function resolveRequestInputs(request: MediaRequest): Promise<MediaRequest> {
+  const input = request.input;
+  if (!input?.images?.length) return request;
+  const images = await Promise.all(input.images.map(resolveInputSource));
+  return { ...request, input: { ...input, images } };
+}
+
 /** Единая точка запуска: синхронный результат тоже становится задачей со статусом succeeded. */
 export async function generateMedia(body: Record<string, unknown>): Promise<MediaJob> {
-  const request = parseRequest(body);
-  const { adapter, provider } = await resolveMediaProvider(request.providerId);
-  if (!adapter.capabilities.includes(request.capability))
-    throw new HttpError(400, `Адаптер «${adapter.kind}» не умеет ${request.capability}`);
+  const parsed = parseRequest(body);
+  const { adapter, provider } = await resolveMediaProvider(parsed.providerId);
+  if (!adapter.capabilities.includes(parsed.capability))
+    throw new HttpError(400, `Адаптер «${adapter.kind}» не умеет ${parsed.capability}`);
   const catalog = await adapter.listModels(
     providerContext(provider.id, provider.name, provider.kind, provider.url, ""),
   );
-  const knownModel = catalog.find((model) => model.id === request.model);
-  if (knownModel && knownModel.capability !== request.capability)
-    throw new HttpError(400, `Модель «${request.model}» не поддерживает ${request.capability}`);
+  const knownModel = catalog.find((model) => model.id === parsed.model);
+  if (knownModel && knownModel.capability !== parsed.capability)
+    throw new HttpError(400, `Модель «${parsed.model}» не поддерживает ${parsed.capability}`);
+  const request = await resolveRequestInputs(parsed);
   const job = createMediaJob({
     status: "queued",
     capability: request.capability,

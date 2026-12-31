@@ -210,11 +210,17 @@ export interface MediaModel extends MediaModelDetails {
   options?: MediaModelOptions;
 }
 
-/** Ссылка на входной файл: публичный URL, data URI или base64 без префикса. */
+/** Ссылка на входной файл: публичный URL, data URI, base64, вложение чата или файл изображения. */
 export interface MediaInputSource {
   url?: string;
   base64?: string;
   mime?: string;
+  /** Идентификатор изображения, загруженного через `/api/agent/attachments`. */
+  attachmentId?: string;
+  /** Путь к файлу изображения: относительный в проекте `projectId` или абсолютный на машине. */
+  path?: string;
+  /** Идентификатор проекта для относительного `path`. */
+  projectId?: string;
 }
 
 export interface MediaRequestInput {

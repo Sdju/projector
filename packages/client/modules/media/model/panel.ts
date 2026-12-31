@@ -1,3 +1,4 @@
+import type { MessagePart } from "@ai-projector/core/modules/agent-message/index.ts";
 import type {
   MediaCapability,
   MediaJob,
@@ -9,13 +10,18 @@ import { mediaCapabilityTitle } from "@ai-projector/core/modules/media/index.ts"
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { useCommandScope } from "../../ui/commands/index.ts";
 import { useIdeCommands } from "../../ide/index.ts";
+import { extractMediaPrompt } from "../lib/prompt.ts";
 import type { MediaModelsResult } from "./commands.ts";
 
 const RUNNING = new Set(["queued", "running"]);
 const MEDIA_SCOPE = "media";
 
+export interface UseMediaPanelOptions {
+  projectId?: () => string | undefined;
+}
+
 /** Состояние раздела «Медиа»: провайдеры, модели, форма и одна активная задача. */
-export function useMediaPanel() {
+export function useMediaPanel(options: UseMediaPanelOptions = {}) {
   const ide = useIdeCommands();
   const state = ref<MediaState | null>(null);
   const models = ref<MediaModel[]>([]);
@@ -27,7 +33,7 @@ export function useMediaPanel() {
   const providerId = ref("");
   const modelId = ref("");
   const prompt = ref("");
-  const imageUrl = ref("");
+  const promptParts = ref<MessagePart[]>([]);
   const audioUrl = ref("");
   const size = ref("");
   const resolution = ref("");
@@ -65,12 +71,21 @@ export function useMediaPanel() {
         model.id === modelId.value,
     ),
   );
+  const supportsImages = computed(
+    () => capability.value === "image.generate" || capability.value === "video.generate",
+  );
+  const resolvedPrompt = computed(() =>
+    extractMediaPrompt(prompt.value, promptParts.value, {
+      projectId: options.projectId?.(),
+      includeImages: supportsImages.value,
+    }),
+  );
   const running = computed(() => job.value !== null && RUNNING.has(job.value.status));
   const busy = computed(() => submitting.value || running.value);
   const canGenerate = computed(() => {
     if (busy.value || !selectedModel.value) return false;
     if (capability.value === "speech.transcribe") return Boolean(audioUrl.value.trim());
-    return Boolean(prompt.value.trim());
+    return Boolean(resolvedPrompt.value.text);
   });
   const ready = computed(() => (state.value?.providers.length ?? 0) > 0);
 
@@ -222,15 +237,16 @@ export function useMediaPanel() {
         capability: capability.value,
         providerId: providerId.value,
         model: model.id,
-        input: { text: prompt.value.trim() },
+        input: { text: resolvedPrompt.value.text },
         ...(Object.keys(options).length ? { options } : {}),
       };
+    const { text, images } = resolvedPrompt.value;
     return {
       capability: capability.value,
       providerId: providerId.value,
       model: model.id,
-      prompt: prompt.value.trim(),
-      ...(imageUrl.value.trim() ? { input: { images: [{ url: imageUrl.value.trim() }] } } : {}),
+      prompt: text,
+      ...(images.length ? { input: { images } } : {}),
       ...(Object.keys(options).length ? { options } : {}),
     };
   }
@@ -313,7 +329,7 @@ export function useMediaPanel() {
     providerId,
     modelId,
     prompt,
-    imageUrl,
+    promptParts,
     audioUrl,
     size,
     resolution,
@@ -325,6 +341,7 @@ export function useMediaPanel() {
     providerOptions,
     modelOptions,
     selectedModel,
+    supportsImages,
     running,
     busy,
     canGenerate,

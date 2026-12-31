@@ -1,10 +1,12 @@
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { mediaJobView } from "@ai-projector/core/modules/media/index.ts";
 import { createRouteDispatcher, readBody } from "../modules/transport/index.ts";
 import { routes } from "../routes/api/media.ts";
+import { saveAttachment } from "../modules/agent/index.ts";
 import { saveProviders, useProviderVault } from "../modules/providers/index.ts";
 import { createVault } from "../modules/secrets/index.ts";
 import { resetMediaArtifacts } from "../modules/media/artifacts.ts";
@@ -591,6 +593,79 @@ describe("media API with a QwenCloud provider", () => {
     expect((await mediaJob(started.body.id)).status).toBe("cancelled");
     expect(cancellations).toBe(1);
     expect(polls).toBe(1);
+  });
+
+  test("resolves attached and file image inputs before calling the adapter", async () => {
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2d8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const saved = await saveAttachment(Readable.from([pngBytes]), "image/png", "ref.png");
+    const externalDir = await mkdtemp(join(tmpdir(), "projector-media-ext-"));
+    const externalPath = join(externalDir, "second.png");
+    await writeFile(externalPath, pngBytes);
+
+    let sent;
+    globalThis.fetch = async (url, options) => {
+      if (String(url).includes("/services/aigc/multimodal-generation/generation")) {
+        sent = JSON.parse(options.body);
+        return Response.json({
+          output: {
+            choices: [{ message: { content: [{ image: "https://cdn.aliyuncs.com/out.png" }] } }],
+          },
+        });
+      }
+      if (String(url) === "https://cdn.aliyuncs.com/out.png") {
+        return new Response(pngBytes, { headers: { "content-type": "image/png" } });
+      }
+      throw new Error(`unexpected ${url}`);
+    };
+
+    try {
+      const result = await call("POST", "/api/media/generate", {
+        body: {
+          capability: "image.generate",
+          providerId: "qwen",
+          model: "qwen-image-2.0",
+          prompt: "объедини стиль",
+          input: {
+            images: [{ attachmentId: saved.id, mime: "image/png" }, { path: externalPath }],
+          },
+        },
+      });
+      expect(result.status).toBe(200);
+      expect(sent.input.messages[0].content).toStrictEqual([
+        { image: `data:image/png;base64,${pngBytes.toString("base64")}` },
+        { image: `data:image/png;base64,${pngBytes.toString("base64")}` },
+        { text: "объедини стиль" },
+      ]);
+
+      await expect(
+        call("POST", "/api/media/generate", {
+          body: {
+            capability: "image.generate",
+            providerId: "qwen",
+            model: "qwen-image-2.0",
+            prompt: "тест",
+            input: { images: [{ attachmentId: "bad-id" }] },
+          },
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+
+      await expect(
+        call("POST", "/api/media/generate", {
+          body: {
+            capability: "image.generate",
+            providerId: "qwen",
+            model: "qwen-image-2.0",
+            prompt: "тест",
+            input: { images: [{ attachmentId: "0000000000000000" }] },
+          },
+        }),
+      ).rejects.toMatchObject({ status: 404 });
+    } finally {
+      await rm(externalDir, { recursive: true, force: true });
+    }
   });
 
   test("issues a temporary key for QwenCloud only", async () => {
